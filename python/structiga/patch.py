@@ -374,16 +374,15 @@ class Patch:
 
     @classmethod
     def from_face(cls, face, shape=None):
-        r"""Read a face of structCAD, with the exact derivatives of its control points.
+        r"""Read a whole face of structCAD, with the exact derivatives of its control points.
 
         Parameters
         ----------
         face : structcad.api.Face
-            Untrimmed face: bounded by four edges, without holes. Planes, cylinders, cones, spheres and tori between lines and circular
-            arcs, and spline faces with their natural boundary.
+            Face that covers its whole patch: bounded by four edges, without holes. Planes, cylinders, cones, spheres and tori between lines and circular
+            arcs, and spline faces.
         shape : structcad.Shape, optional
-            For a spline face, the shape made by ``Model.nurbs_face``, whose control points are known as expressions of the parameters.
-            Without it, a spline face can be read only in a model without parameters.
+            Not needed any more: structCAD knows the derivatives of the control points of all its faces.
 
         Returns
         -------
@@ -393,30 +392,26 @@ class Patch:
         Raises
         ------
         ValueError
-            If the face is trimmed, has holes or poles, or its shape or derivatives cannot be represented exactly.
+            If the face is trimmed, has holes or poles, or becomes trimmed when a parameter changes.
 
         See Also
         --------
         refine : Needed before the analysis, because a plane has the degrees 1, 1.
+        structiga.Structure.from_shape : Shells from all faces of a shape, trimmed or not.
 
         Notes
         -----
-        An arc of the angle :math:`2\theta` with the end points :math:`P_0, P_2` and the middle point :math:`M` has the homogeneous control points
-
-        .. math::
-
-            (P_0, 1), \quad ((1 + c) M - C,\; c), \quad (P_2, 1), \qquad c = \cos\theta = \frac{h^2 - s^2}{h^2 + s^2},
-
-        with the middle of the chord :math:`C`, its half length :math:`h` and the rise :math:`s = |M - C|`. Arcs of more than 120 degrees are raised to degree
-        3, where the weights stay positive up to 240 degrees. Cylinders and cones are ruled between two arcs, and spheres and tori turn one
-        arc around the axis of the others. These formulas are analytic functions of the corner points and edge middles, whose derivatives
-        structCAD gives; they are carried through by complex steps [1]_, exact to rounding. The result is compared with the
-        surface and the area of the face.
-
-        References
-        ----------
-        .. [1] W. Squire and G. Trapp, "Using complex variables to estimate derivatives of real functions", *SIAM Review* 40 (1998) 110-112.
-           doi:10.1137/S003614459631241X
+        The patch is that of ``face.spline()``, see :class:`structcad.splines.SplineFace` for its form.
         """
-        from ._cad import read_face
-        return cls(*read_face(face, shape))
+        s = face.spline()
+        n, holes = len(s.outline), max((c.loop for c in s.outline), default=0)
+        what = f"the {s.kind} face {face.index}"
+        if holes:
+            raise ValueError(f"{what} has {holes} holes: only whole patches can be read alone. Structure.from_shape takes trimmed faces")
+        if s.poles or n < 4:
+            raise ValueError(f"{what} has {n} edges: a patch needs four. Split the face, and keep poles out of it, or use Structure.from_shape")
+        if s.leaving:
+            raise ValueError(f"{what} is a whole patch only at the present values of the parameters {s.leaving}: its gradients need Structure.from_shape")
+        if not s.whole:
+            raise ValueError(f"{what} is trimmed: its area is {face.area:.9g}, a part of its patch. Structure.from_shape takes trimmed faces")
+        return cls.from_spline(s)

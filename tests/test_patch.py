@@ -109,6 +109,19 @@ def test_from_face(which):
                 assert np.abs((8 * (v[1] - v[-1]) - v[2] + v[-2]) / 12 / e - d[i]).max() < 1e-7
 
 
+def test_spline_face_needs_no_shape():
+    """The derivatives of a spline face were refused without its shape; structCAD now gives them."""
+    sc = pytest.importorskip("structcad")
+    make = lambda r: si.Patch.from_face(sc_face(sc, r))
+    p, a, b = make(1.0), make(1.01), make(.99)
+    assert p.names == ("r",) and np.abs((a.P - b.P) / .02 - p.dP[0]).max() < 1e-12 and np.abs(p.dP).max() > 1
+
+
+def sc_face(sc, r):
+    m = sc.Model(r=r)
+    return m.nurbs_face([[(i, j * m["r"], 0) for j in range(4)] for i in range(4)]).faces[0]
+
+
 def test_from_face_refusals():
     sc = pytest.importorskip("structcad")
     m = sc.Model(r=1.0)
@@ -116,13 +129,17 @@ def test_from_face_refusals():
         si.Patch.from_face(m.sphere(1).faces[0])
     with pytest.raises(ValueError, match="1 holes"):
         si.Patch.from_face((m.rect(4, 4) - m.disk((2, 2, 0), m["r"])).faces[0])
-    s = m.nurbs_face([[(i, j * m["r"], 0) for j in range(4)] for i in range(4)])
-    with pytest.raises(ValueError, match="derivatives of the control points"):
-        si.Patch.from_face(s.faces[0])
+    m = sc.Model(w=0.0)                                                      # a side that turns with a parameter
+    t = m.cylinder(1, 5, origin=(0, 0, -2)) - m.box(9, 9, 9, origin=(-4, -4, 0)).rotate(m["w"], axis=(1, 0, 0))
+    turning = [f for f in t.faces if f.type == "cylinder" and f.spline().leaving]
+    with pytest.raises(ValueError, match="only at the present values"):
+        si.Patch.from_face(turning[0])
     n = sc.Model()
-    s = n.nurbs_face([[(i, j, .1 * i * j) for j in range(4)] for i in range(4)]) - n.box(1.5, 9, 9, origin=(-.5, -.5, -1))
+    whole = n.nurbs_face([[(i, j, .1 * i * j) for j in range(4)] for i in range(4)])
+    cut = (whole - n.box(1.5, 9, 9, origin=(-.5, -.5, -1))).faces[0]         # along a parameter line: structCAD cuts the patch as well
+    assert np.isclose(si.Patch.from_face(cut).refine((6, 6), (4, 4)).area(), cut.area, rtol=1e-7)
     with pytest.raises(ValueError, match="trimmed"):
-        si.Patch.from_face(s.faces[0])
+        si.Patch.from_face((whole - n.box(2, 9, 9, origin=(-1, -4, -1)).rotate(.2)).faces[0])
 
 
 def test_deformed_surface_returns_to_structcad():

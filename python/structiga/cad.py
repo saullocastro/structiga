@@ -315,7 +315,7 @@ class CadStructure(Structure):
             new = [x[np.abs(x[:, None] - np.unique(k)).min(1) > 1e-10 * np.ptp(k)] for x, k in zip(g, s.knots)]
             patch = Patch.from_spline(s).refine((p, q), knots=new)
             g = np.unique(patch.U), np.unique(patch.V)
-            rule, outline, status = (None, None, None) if s.whole and not s.leaving else _rule(s, g, p, q)
+            rule, outline, status = (None, None, None) if s.whole else _rule(s, g, p, q)
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             section = section if isinstance(section, Section) else section(f)
             shells.append(_Part(patch, section, rule, theory, outline))
@@ -684,7 +684,7 @@ class CadStructure(Structure):
                 m = part == i
                 uv, arm, d_uv, d_arm = _foot(self.splines[i], S[i], q.points[m], q.d_points[m])
                 L = np.ptp(q.points, 0).max()
-                if np.ptp(arm) > 1e-7 * L or np.any(np.ptp(d_arm, 0) > 1e-6 * (1 + np.abs(d_arm).max())):
+                if np.ptp(arm) > 1e-7 * L or np.any(np.ptp(d_arm, 0) > 1e-6 * (1 + np.abs(d_arm).max(initial=0))):
                     raise ValueError(f"the edge {e.index} is {arm.min():.6g} to {arm.max():.6g} away from the face {self.faces[i].index}, now or for other values of the parameters: an arm has one length")
                 r, d_r = _tangent(self.splines[i], uv, d_uv, q.tangents[m], q.d_tangents[m])
                 el = [np.zeros((m.sum(), 2), int) for _ in range(2)]

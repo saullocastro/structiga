@@ -140,7 +140,7 @@ def main(name):
         r = s.static()
         print(f"iga {i}: {s.n} unknowns, model {a:.2f} s, static {time.time() - t:.2f} s; work {r.compliance:.6g}, frequencies {s.frequencies(2).values.round(3)}, load factors {s.buckling(2).values.round(4)}", flush=True)
     shape, h = getattr(cs, name)()
-    for size in dict(perforated=(.04, .02, .01), cylinder=(.02, .012, .008), panel=(.016, .008, .005), wing=(.04, .02, .012))[name]:
+    for size in dict(perforated=(.04, .02, .01), cylinder=(.02, .012, .008), panel=(.016, .008, .005), wing=(.04, .025, .018))[name]:
         t, fe = time.time(), FE(shape, h, size)
         SUPPORTS[name](fe.fix, fe.edge_force, None, fe)
         u = fe.solve()
