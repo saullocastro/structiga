@@ -1,0 +1,24 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "structiga"
+version = "0.1.0.dev0"
+description = "Isogeometric shell analysis with exact shape gradients for structural design"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "BSD-3-Clause" }
+dependencies = ["numpy", "scipy"]
+
+[project.optional-dependencies]
+analysis = ["structsolve"]
+test = ["pytest", "structsolve"]
+doc = ["sphinx", "myst-nb", "numpydoc", "pydata-sphinx-theme", "matplotlib"]
+
+[tool.scikit-build]
+wheel.packages = ["python/structiga"]
+cmake.version = ">=3.18"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

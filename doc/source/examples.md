@@ -1,0 +1,9 @@
+# Worked examples
+
+```{toctree}
+:maxdepth: 1
+
+notebooks/linear_analyses
+notebooks/large_rotations
+notebooks/shape_gradients
+```

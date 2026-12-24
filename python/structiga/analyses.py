@@ -1,0 +1,647 @@
+"""Analyses with the solvers of structsolve, their results and the gradients of the results."""
+import warnings
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import gradients as gr
+from .gradients import RepeatedEigenvalueError
+
+
+def _structsolve():
+    try:
+        import structsolve
+    except ImportError as e:
+        raise ImportError("the analyses need structsolve: pip install structsolve") from e
+    return structsolve
+
+
+def _supported(shell):
+    """Refuse models that can still move as a rigid body."""
+    X = shell.patch.P.reshape(-1, 3)
+    X = (X - X.mean(0)) / np.ptp(X, 0).max()
+    R = np.zeros((shell.n, 6))
+    for k in range(3):
+        R[k::3, k] = 1
+        R[(k + 1) % 3::3, 3 + k], R[(k + 2) % 3::3, 3 + k] = -X[:, (k + 2) % 3], X[:, (k + 1) % 3]
+    C = sp.vstack(shell._rows) if shell._rows else sp.csr_matrix((1, shell.n))
+    s = np.linalg.svd(C @ R, compute_uv=False) if C.shape[0] >= 6 else np.r_[np.linalg.svd(C @ R, compute_uv=False), np.zeros(6 - C.shape[0])]
+    free = int(np.sum(s < 1e-9 * max(s[0], 1e-300)))
+    if free:
+        raise ValueError(f"the supports leave {free} rigid motions free")
+
+
+def _fixed_coefficients(shell):
+    if shell.geometric_supports:
+        raise ValueError(f"the coefficients of the support {shell.geometric_supports[0]} change with the geometry, which the gradients do not contain: use clamp(edge, 'row')")
+
+
+def _factor(K):
+    lu = splu(sp.csc_matrix(K))
+    return lu.solve
+
+
+def _modes(shell, V):
+    return shell.reduction[0] @ V
+
+
+class Static:
+    r"""Linear static solution.
+
+    Parameters
+    ----------
+    shell : Shell
+        Model with loads and supports.
+
+    Attributes
+    ----------
+    d : numpy.ndarray
+        Displacements of the control points, shape (n,).
+    f : numpy.ndarray
+        External force, shape (n,).
+
+    Raises
+    ------
+    ValueError
+        If the supports leave rigid motions free, or the equations were not solved.
+
+    Notes
+    -----
+    The free displacements follow from :math:`Z^T K Z q = Z^T (f - K d_0)`. For a function :math:`J = l \cdot d` the adjoint solution
+    :math:`\psi = Z \mu`, :math:`Z^T K Z \mu = Z^T l`, gives
+
+    .. math::
+
+        \frac{\partial J}{\partial P} = \psi^T \left(\frac{\partial f}{\partial P} - \frac{\partial K}{\partial P} d\right).
+
+    The compliance :math:`f \cdot d` without prescribed displacements is its own adjoint. The supports are kept as they are when the geometry changes.
+    """
+
+    def __init__(self, shell):
+        _supported(shell)
+        self.shell = shell
+        self.K, self.f = shell.calc_K0(), shell.calc_fext()
+        Z, d0 = shell.reduction
+        self._Kr = sp.csr_matrix(Z.T @ self.K @ Z)
+        b = Z.T @ (self.f - self.K @ d0)
+        q = np.asarray(_structsolve().solve(self._Kr, b, silent=True)).ravel()
+        if not np.linalg.norm(self._Kr @ q - b) <= 1e-6 * np.linalg.norm(b):
+            raise ValueError(f"the linear equations were not solved: relative residual {np.linalg.norm(self._Kr @ q - b) / np.linalg.norm(b):.3g}")
+        self.d = Z @ q + d0
+        self._solve = None
+
+    @property
+    def reactions(self):
+        """Forces of the supports.
+
+        Returns
+        -------
+        numpy.ndarray
+            ``K d - f``, shape (n,).
+        """
+        return self.K @ self.d - self.f
+
+    @property
+    def compliance(self):
+        """Work of the loads on the displacements.
+
+        Returns
+        -------
+        float
+            ``f . d``.
+        """
+        return float(self.f @ self.d)
+
+    def adjoint(self, l):
+        """Solution of the reduced equations for another right-hand side.
+
+        Parameters
+        ----------
+        l : array_like
+            Shape (n,).
+
+        Returns
+        -------
+        numpy.ndarray
+            Displacements with zero at the supports, shape (n,).
+        """
+        if self._solve is None:
+            self._solve = _factor(self._Kr)
+        Z = self.shell.reduction[0]
+        return Z @ self._solve(Z.T @ np.asarray(l, float))
+
+    def _propagate(self, l):
+        """Derivative of l . d for a constant vector l."""
+        psi = self.adjoint(l)
+        return gr.d_fext(self.shell, psi) - gr.d_KT(self.shell, None, psi, self.d)
+
+    def gradient(self, l):
+        """Derivative of a linear function of the displacements.
+
+        Parameters
+        ----------
+        l : array_like
+            Coefficients at the control points, shape (n,), which do not depend on the geometry.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of ``l . d``.
+
+        Raises
+        ------
+        ValueError
+            If a support has coefficients that depend on the geometry.
+        """
+        _fixed_coefficients(self.shell)
+        g = self._propagate(l)
+        g.value = float(np.dot(l, self.d))
+        return g
+
+    def displacement_gradient(self, uv, direction):
+        """Derivative of the displacement of a point.
+
+        Parameters
+        ----------
+        uv : tuple of float
+            Parameters of the point.
+        direction : array_like
+            Direction of the displacement, shape (3,).
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of ``direction . u(uv)``.
+        """
+        return _point_gradient(self, uv, direction, self.d)
+
+    def compliance_gradient(self):
+        """Derivative of the compliance.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of ``f . d``, with that of the loads.
+        """
+        g = self.gradient(self.f) + gr.d_fext(self.shell, self.d)
+        g.value = self.compliance
+        return g
+
+
+def _point_gradient(result, uv, direction, d):
+    s = result.shell
+    e = np.reshape(np.asarray(direction, float), 3)
+    s.patch.functions(uv)
+    l = ("point", "point", e, float(uv[0]), float(uv[1]))
+    g = result.gradient(s._k.load(*l, []))
+    v = g.value
+    g = g + gr.ShapeGradient(s.patch, *s._k.load_adjoint(*l, [], d))       # the functions at the point depend on the weights
+    g.value = v
+    return g
+
+
+class Eigenvalues:
+    """Eigenvalues with the check for clusters. Derived classes give `values`, `modes` and `_pair(i, j)`."""
+
+    def cluster(self, i, gap=1e-3):
+        """Numbers of the eigenvalues that are equal or nearly equal to one of them.
+
+        Parameters
+        ----------
+        i : int
+            Number of the eigenvalue, from 0.
+        gap : float, optional
+            Neighbours that differ by less than this fraction belong together, 1e-3 by default.
+
+        Returns
+        -------
+        list of int
+            Consecutive numbers that contain `i`.
+
+        Raises
+        ------
+        ValueError
+            If the eigenvalue was not computed, or the cluster may continue beyond the last computed one.
+        """
+        v = self._all
+        if not 0 <= i < len(self.values):
+            raise ValueError(f"eigenvalue {i} was not computed: there are {len(self.values)}")
+        near = lambda a, b: abs(v[a] - v[b]) <= gap * max(abs(v[a]), abs(v[b])) or max(abs(v[a]), abs(v[b])) <= self._zero
+        lo = hi = i
+        while lo > 0 and near(lo - 1, lo):
+            lo -= 1
+        while hi + 1 < len(v) and near(hi, hi + 1):
+            hi += 1
+        if hi == len(v) - 1 and not self._complete:
+            raise ValueError(f"eigenvalue {i} belongs to a group of nearly equal ones that goes on beyond the {len(v)} computed: ask for more")
+        return list(range(lo, hi + 1))
+
+    def gradient(self, i=0, gap=1e-3):
+        """Derivative of a single eigenvalue.
+
+        Parameters
+        ----------
+        i : int, optional
+            Number of the eigenvalue, from 0.
+        gap : float, optional
+            Smallest relative distance to the neighbours at which the eigenvalue counts as single, 1e-3 by default.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative with respect to the control points and weights.
+
+        Raises
+        ------
+        RepeatedEigenvalueError
+            If the eigenvalue is repeated or nearly so: it then has no gradient, or one that is valid only for tiny changes. Use :meth:`cluster_gradient`.
+        """
+        c = self.cluster(i, gap)
+        if len(c) > 1:
+            raise RepeatedEigenvalueError(f"eigenvalues {c[0]} to {c[-1]} are equal within {gap:g}: {self.values[c[0]:c[-1] + 1]}. A single one has no gradient; use cluster_gradient")
+        return self._scale(i, self._pair(i, i))
+
+    def cluster_gradient(self, i=0, gap=1e-3):
+        r"""Derivatives of a group of repeated or nearly equal eigenvalues.
+
+        Parameters
+        ----------
+        i : int, optional
+            Number of any eigenvalue of the group.
+        gap : float, optional
+            As in :meth:`cluster`.
+
+        Returns
+        -------
+        tuple
+            The gradient of the mean of the group, and a function ``split(dP, dw=None)`` that returns the derivatives of the single eigenvalues
+            along a direction of the control points and weights, in increasing order.
+
+        Notes
+        -----
+        With the modes :math:`\phi_i` of the group, the derivatives along one direction are the eigenvalues of the matrix
+        :math:`\phi_i^T (K' - \omega^2 M') \phi_j` [1]_, here for frequencies. They depend on the direction in a way that is not linear, so
+        that no gradient exists; the trace, and so the mean, has one. For nearly equal eigenvalues the mean of the group is used in the
+        matrix, and the results are those of the group as if it were repeated.
+
+        References
+        ----------
+        .. [1] A. P. Seyranian, E. Lund and N. Olhoff, "Multiple eigenvalues in structural optimization problems", *Structural Optimization* 8 (1994)
+           207-227. doi:10.1007/BF01742705
+        """
+        c = self.cluster(i, gap)
+        m = len(c)
+        G = {(a, b): self._scale(c[a], self._pair(c[a], c[b], float(np.mean(self._eig[c])))) for a in range(m) for b in range(a, m)}
+        mean = G[0, 0] * (1 / m)
+        for a in range(1, m):
+            mean = mean + G[a, a] * (1 / m)
+        mean.value = float(np.mean(self.values[c]))
+
+        def split(dP, dw=None):
+            A = np.zeros((m, m))
+            for (a, b), g in G.items():
+                A[a, b] = A[b, a] = np.sum(g.P * np.reshape(dP, g.P.shape)) + (0 if dw is None else np.sum(g.w * np.reshape(dw, g.w.shape)))
+            return np.linalg.eigvalsh(A)
+        return mean, split
+
+
+class Frequencies(Eigenvalues):
+    r"""Natural frequencies and modes.
+
+    Parameters
+    ----------
+    shell : Shell
+        Model; loads are not used.
+    k : int
+        Number of frequencies.
+    rotary : bool, optional
+        Include rotary inertia, False by default.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        Angular frequencies (radians per time), in increasing order.
+    modes : numpy.ndarray
+        Modes in the columns, shape (n, k), with ``phi' M phi = 1``.
+
+    Raises
+    ------
+    ValueError
+        If the section has no mass, or displacements are prescribed.
+
+    Notes
+    -----
+    :math:`K \phi = \omega^2 M \phi`, and for a single eigenvalue
+    :math:`2 \omega\, \omega' = \phi^T (K' - \omega^2 M') \phi`. Rigid motions of a free shell have frequencies that are zero up to rounding; they
+    form one group and have no gradient.
+    """
+
+    def __init__(self, shell, k=5, rotary=False):
+        if not shell.section.mass[0] > 0:
+            raise ValueError("the section has no mass per area")
+        self.shell, self.rotary = shell, rotary
+        Z, d0 = shell.reduction
+        if np.any(d0):
+            raise ValueError("prescribed displacements have no meaning for free vibrations")
+        K, M = sp.csr_matrix(Z.T @ shell.calc_K0() @ Z), sp.csr_matrix(Z.T @ shell.calc_M(rotary) @ Z)
+        m = min(k + 3, K.shape[0] - 2)                          # some more, to see the neighbours of the last one
+        lam, V = _structsolve().freq(K, M, num_eigvalues=m, silent=True, symmetric=True, sort=False)
+        lam, V = -np.real(lam), np.real(V)
+        o = np.argsort(lam)
+        lam, V = lam[o], V[:, o]
+        V = V / np.sqrt(np.sum(V * (M @ V), 0))
+        self._eig = lam
+        self._all = np.sqrt(np.maximum(lam, 0))
+        self._zero = 1e-5 * self._all.max()
+        self._complete = m >= K.shape[0] - 2 and m < k + 3
+        self.values, self.modes = self._all[:k], _modes(shell, V)
+        self._k = k
+
+    def _pair(self, i, j, mean=None):
+        _fixed_coefficients(self.shell)
+        a, b = self.modes[:, i], self.modes[:, j]
+        return gr.d_KT(self.shell, None, a, b) - (self._eig[i] if mean is None else mean) * gr.d_M(self.shell, a, b, self.rotary)
+
+    def _scale(self, i, g):
+        if self._all[i] <= self._zero:
+            raise RepeatedEigenvalueError(f"frequency {i} is that of a rigid motion ({self._all[i]:.3g}): it has no gradient")
+        g = g * (0.5 / self._all[i])
+        g.value = self._all[i]
+        return g
+
+
+class Buckling(Eigenvalues):
+    r"""Linear buckling load factors and modes.
+
+    Parameters
+    ----------
+    shell : Shell
+        Model with loads or prescribed displacements.
+    k : int
+        Number of load factors.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        Factors of the loads: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.
+    modes : numpy.ndarray
+        Modes in the columns, shape (n, k), with ``phi' K phi = 1``.
+    prebuckling : Static
+        Linear solution for the loads.
+
+    Raises
+    ------
+    ValueError
+        If the load factors are complex, as they can be with loads that follow the shell.
+
+    Notes
+    -----
+    :math:`(K + \lambda (K_G(d) - K_L)) \phi = 0` with the linear solution :math:`d` and the load stiffness :math:`K_L`. The derivative contains that of the
+    prestress: with :math:`s_i = \phi^T \partial K_G / \partial d_i\, \phi` and the adjoint solution :math:`Z^T K \psi = Z^T s`,
+
+    .. math::
+
+        \lambda' = \lambda \left[ \phi^T (K' + \lambda K_G') \phi + \lambda\, \psi^T (f' - K' d) \right], \qquad \phi^T K \phi = 1 .
+    """
+
+    def __init__(self, shell, k=5):
+        self.shell, self.prebuckling = shell, shell.static()
+        Z = shell.reduction[0]
+        d = self.prebuckling.d
+        if not np.any(d):
+            raise ValueError("the loads cause no displacements, so there is nothing to buckle")
+        K, KG = self.prebuckling._Kr, shell.calc_KG(d)
+        if shell.follower:
+            KG = KG - shell.calc_KL()
+        KG = sp.csr_matrix(Z.T @ KG @ Z)
+        m = min(k + 3, K.shape[0] - 2)
+        lam, V = _structsolve().lb(K, KG, num_eigvalues=m, silent=True)
+        if np.iscomplexobj(lam):
+            if np.abs(np.imag(lam)).max() > 1e-8 * np.abs(lam).max():
+                raise ValueError(f"complex load factors {lam}: the loads that follow the shell are not conservative")
+            lam, V = np.real(lam), np.real(V)
+        keep = np.isfinite(lam)
+        lam, V = lam[keep][:m], V[:, keep][:, :m]
+        self._all = self._eig = np.asarray(lam, float)
+        self._zero, self._complete = 0.0, len(lam) < k + 3
+        self.modes = _modes(shell, V / np.sqrt(np.abs(np.sum(V * (K @ V), 0))))
+        self.values = self._all[:k]
+
+    def _pair(self, i, j, mean=None):
+        _fixed_coefficients(self.shell)
+        if self.shell.follower:
+            raise ValueError("gradients of buckling loads are not available for loads that follow the shell: the derivative of their load stiffness is missing. "
+                             "Use add_pressure(p, follower=False) if this is meant")
+        s, a, b, lam = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean
+        G = gr.d_KG(s, self.prebuckling.d, a, b)
+        g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
+        g.d = None
+        return g
+
+    def _scale(self, i, g):
+        g = g * self._all[i]
+        g.value = self._all[i]
+        return g
+
+
+class Nonlinear:
+    r"""Path of nonlinear equilibrium states.
+
+    Parameters
+    ----------
+    shell : Shell
+        Model with loads or prescribed displacements, both multiplied by the load factor.
+    method : str
+        ``NL_method`` of ``structsolve.Analysis``.
+    options : dict
+        Attributes of ``structsolve.Analysis``.
+
+    Attributes
+    ----------
+    load_factors : numpy.ndarray
+        Load factors of the converged steps.
+    d : numpy.ndarray
+        Displacements of the control points of the converged steps, shape (n_steps, n).
+    analysis : structsolve.Analysis
+        The object that ran the analysis.
+
+    Raises
+    ------
+    ValueError
+        If an option is unknown or the supports leave rigid motions free.
+    RuntimeError
+        If no step converged, or load control did not reach the final load factor.
+
+    Warns
+    -----
+    RuntimeWarning
+        If the forces of a step are out of balance by more than 1e-4 of the largest force.
+
+    Notes
+    -----
+    The residual is :math:`R(q, \lambda) = Z^T (f_{int}(d) - \lambda f_{ext}(d))` with :math:`d = Z q + \lambda d_0`, and its Jacobian
+    :math:`Z^T (K_T - \lambda K_L) Z` is exact, so that Newton's method converges quadratically near the solution. In very thin shells it needs many
+    iterations before that, because a correction along a tangent stretches a rotating surface; ``too_slow_TOL=-1e9`` with a large ``maxNumIter`` lets it
+    go on. The default of ``relTOL`` is 1e-7 here, above the rounding error of the membrane forces of thin shells, and 1e-11 with prescribed displacements. For a function :math:`J = l \cdot d` at a fixed load factor,
+
+    .. math::
+
+        \frac{\partial J}{\partial P} = -\psi^T \left(\frac{\partial f_{int}}{\partial P} - \lambda \frac{\partial f_{ext}}{\partial P}\right), \qquad
+        Z^T (K_T - \lambda K_L)^T Z\, \mu = Z^T l, \quad \psi = Z \mu .
+
+    At a limit point the Jacobian is singular and the state has no derivative at a fixed load.
+    """
+
+    def __init__(self, shell, method="NR", options=None):
+        _supported(shell)
+        self.shell = shell
+        Z, d0 = shell.reduction
+        ref = shell.calc_fext()
+        full = lambda c, lbd: Z @ c + lbd * d0
+        zero = sp.csr_matrix((Z.shape[1],) * 2)
+        last = {}
+
+        def calc_fint(c, silent=False, inc=1.0):
+            d = full(c, inc)
+            r = shell.calc_fint(d)
+            if shell.follower:                                  # the loads change with the displacements: their change belongs to the left side
+                r = r - inc * (shell.calc_fext(d) - ref)
+            return Z.T @ r
+
+        def calc_kC(c=None, NLgeom=False, silent=False, inc=1.0):
+            if not NLgeom or c is None:
+                return sp.csr_matrix(Z.T @ shell.calc_K0() @ Z)
+            d = full(c, inc)
+            K = shell.calc_KT(d)
+            if shell.follower:
+                K = K - inc * shell.calc_KL(d)
+            last.update(c=np.array(c), inc=inc, K=K)
+            return sp.csr_matrix(Z.T @ K @ Z)
+
+        def calc_kG(c=None, NLgeom=False, silent=False):
+            return zero
+
+        if np.any(d0):
+            def calc_fext(inc=1.0, silent=False, c=None, lbd=None):
+                if c is None:
+                    return inc * (Z.T @ ref)
+                lbd = 0.0 if lbd is None else lbd
+                if not last or last["inc"] != lbd or not np.array_equal(last["c"], c):
+                    calc_kC(c, True, inc=lbd)
+                return inc * (Z.T @ (shell.calc_fext(full(c, lbd)) - last["K"] @ d0))
+        elif shell.follower:
+            def calc_fext(inc=1.0, silent=False, c=None):
+                return inc * (Z.T @ (ref if c is None else shell.calc_fext(full(c, 0.0))))
+        else:
+            def calc_fext(inc=1.0, silent=False):
+                return inc * (Z.T @ ref)
+
+        an = _structsolve().Analysis(calc_fext, calc_fint, calc_kC, calc_kG)
+        an.NL_method = method
+        # below 1e-8 lies the rounding of the membrane forces of thin shells; a prescribed displacement enlarges the reference
+        # force of the criterion by the ratio of membrane and bending stiffness, so it needs a smaller number
+        an.relTOL = 1e-11 if np.any(d0) else 1e-7
+        for k, v in (options or {}).items():
+            if not hasattr(an, k):
+                raise ValueError(f"unknown option {k!r} of structsolve.Analysis")
+            if k == "control_vector":
+                v = Z.T @ np.asarray(v, float)
+            setattr(an, k, v)
+        an.static(NLgeom=True, silent=True)
+        self.analysis = an
+        self.load_factors = np.array(an.increments, float)
+        if len(self.load_factors) == 0:
+            raise RuntimeError("no step converged: try a smaller initialInc")
+        self.d = np.array([full(c, l) for c, l in zip(an.cs, self.load_factors)])
+        worst = max(range(len(self.d)), key=self.residual)
+        if self.residual(worst) > 1e-4:
+            warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
+        if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
+            raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
+                               "use method='arc_length_crisfield'")
+
+    def _jacobian(self, i):
+        s, lam = self.shell, self.load_factors[i]
+        J = s.calc_KT(self.d[i])
+        return J - lam * s.calc_KL(self.d[i]) if s.follower else J
+
+    def residual(self, i=-1):
+        """Relative residual of a step.
+
+        Parameters
+        ----------
+        i : int, optional
+            Number of the step, the last by default.
+
+        Returns
+        -------
+        float
+            Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force.
+        """
+        Z = self.shell.reduction[0]
+        a, b = self.shell.calc_fint(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i])
+        return float(np.linalg.norm(Z.T @ (a - b)) / max(np.linalg.norm(a), np.linalg.norm(b), 1e-300))
+
+    def gradient(self, l, i=-1):
+        """Derivative of a linear function of the displacements at a fixed load factor.
+
+        Parameters
+        ----------
+        l : array_like
+            Coefficients at the control points, shape (n,), which do not depend on the geometry.
+        i : int, optional
+            Number of the step, the last by default.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of ``l . d``.
+
+        Raises
+        ------
+        ValueError
+            If the step is at a limit or bifurcation point, or a support has coefficients that depend on the geometry.
+        """
+        s = self.shell
+        _fixed_coefficients(s)
+        Z = s.reduction[0]
+        J = sp.csc_matrix(Z.T @ self._jacobian(i) @ Z)
+        K0 = sp.csc_matrix(Z.T @ s.calc_K0() @ Z)
+        lu = splu(J)
+        # smallest eigenvalue of J relative to the linear stiffness, by some inverse iterations
+        x = np.random.default_rng(0).standard_normal(J.shape[0])
+        for _ in range(12):
+            x = lu.solve(K0 @ x)
+            x /= np.sqrt(x @ (K0 @ x))
+        if not abs(x @ (J @ x)) > 1e-7:
+            raise ValueError(f"the tangent stiffness is singular at the load factor {self.load_factors[i]:.6g} (limit or bifurcation point): the state has no derivative at a fixed load")
+        psi = Z @ lu.solve(Z.T @ np.asarray(l, float), "T")
+        g = float(self.load_factors[i]) * gr.d_fext(s, psi, self.d[i]) - gr.d_fint(s, self.d[i], psi)
+        g.value, g.d = float(np.dot(l, self.d[i])), None
+        return g
+
+    def displacement_gradient(self, uv, direction, i=-1):
+        """Derivative of the displacement of a point at a fixed load factor.
+
+        Parameters
+        ----------
+        uv : tuple of float
+            Parameters of the point.
+        direction : array_like
+            Direction of the displacement, shape (3,).
+        i : int, optional
+            Number of the step, the last by default.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of ``direction . u(uv)``.
+        """
+        step = _Step(self, i)
+        return _point_gradient(step, uv, direction, self.d[i])
+
+
+class _Step:
+    def __init__(self, path, i):
+        self.shell, self.gradient = path.shell, lambda l: path.gradient(l, i)

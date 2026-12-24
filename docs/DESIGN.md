@@ -31,3 +31,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 3. Trimmed patches: quadrature on the cut elements from structCAD, stable small cuts, conditions on trimmed edges
 4. Reissner-Mindlin shell with finite rotations for thick laminates; higher-order integration rules; locking
 5. Shape optimisation examples, results back to structCAD (deformed CAD directly from the control points)
+
+## How the first step is built (`iga_core`)
+- **Point functions** (`src/shell.hpp`): the energy of a point depends on the derivatives of the reference and of the deformed position, G and g (15 numbers each). Its gradient
+  with respect to both and its Hessian with respect to g are written by hand, as templates of the number type. Everything else is these two functions with nested dual numbers:
+  KG is the Hessian along the linear solution, dK/dp the Hessian along dP/dp, and `a' (dK/dP) b` the *gradient* along a and b. The last is why the adjoint form is cheap: one evaluation gives
+  the derivative with respect to all 30 inputs, less than one assembly of K for cubic elements.
+- **Assembly** (`src/assemble.hpp`): surfaces, edges and points are tensor products of one-dimensional rules, so all loads share one loop. The sparsity is known from the degrees,
+  so entries are added in place and no triplets are sorted.
+- **Weights**: their derivatives are included, because the opening angle of an arc changes them: `df/dw_i = R_i (f_i - f) / w_i` for every field f.
+- **Faces of structCAD** give corner points and edge middles as expressions; the net is an analytic function of them and is differentiated by complex steps. For spline
+  faces the derivatives of the control points are missing in structCAD, except through the recipe of `Model.nurbs_face`.
+- **Supports** are eliminated constraints with constant coefficients, so they need no derivative; the exact clamp turns with the geometry and refuses gradients.
+- **Newton in thin shells** needs many iterations for large steps (see `doc/source/analyses.md`). A mixed treatment of the membrane forces at the quadrature points is a candidate for step 4.

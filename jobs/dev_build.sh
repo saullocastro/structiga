@@ -1,0 +1,14 @@
+#!/bin/bash
+# quick development build on this machine: the extension in place, one object per source, only what changed
+G=${CXX:-/opt/rh/devtoolset-11/root/usr/bin/g++}; P=${PYTHON:-~/miniconda3/envs/structcad/bin/python}; R=$(cd "$(dirname "$0")/.." && pwd)
+O=$R/build/obj; mkdir -p "$O"; cd "$R/src" || exit 1
+INC="$($P -m pybind11 --includes)"
+for f in *.cpp; do
+  o=$O/${f%.cpp}.o
+  if [ ! -f "$o" ] || [ -n "$(find . -maxdepth 1 \( -name "$f" -o -name '*.hpp' \) -newer "$o")" ]; then
+    ( rm -f "$o"; $G -std=gnu++17 -O3 -Wall -fPIC -fvisibility=hidden $INC -c "$f" -o "$o" ) &
+    while [ "$(jobs -rp | wc -l)" -ge 3 ]; do sleep 0.1; done
+  fi
+done; wait
+for f in *.cpp; do [ -f "$O/${f%.cpp}.o" ] || { echo "FAILED $f"; exit 1; }; done
+$G -shared -static-libstdc++ -static-libgcc "$O"/*.o -o "../python/structiga/_core$($P -c "import sysconfig;print(sysconfig.get_config_var('EXT_SUFFIX'))")" && echo built
