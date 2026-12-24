@@ -245,8 +245,8 @@ class Static:
             Number of the shell of a structure. By default all shells.
         how, parameter : optional
             Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value. ``"integral"``: the mean of order p over the area,
-            :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 20 by default, from below close to the largest value. It hardly depends on the mesh, and it is the only one for trimmed shells with a moving
-            outline.
+            :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 8 by default, below the largest value. It hardly depends on the mesh, and it is the only one for trimmed shells with a moving
+            outline. Its derivative is that of the exact integral. The higher p, the finer must be the elements at the peaks of the stresses for the quadrature to follow.
 
         Returns
         -------
@@ -349,7 +349,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear):
     if how == "integral":
         if uv is not None:
             raise ValueError("how='integral' is a mean over the whole shell: points (u, v) have no meaning for it")
-        p = 20.0 if parameter is None else float(parameter)
+        p = 8.0 if parameter is None else float(parameter)
         if not p >= 1:
             raise ValueError(f"exponent {p} of the mean: at least 1 is needed")
         return _integral(model, measure, d, use, p, linear)

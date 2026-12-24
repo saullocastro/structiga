@@ -76,8 +76,11 @@ class Model:
             return []
         key = len(self._links), len(self._rows) + sum(len(s._rows) for s in self.shells if s is not self)
         if self._ext is None or self._ext[0] != key:
+            if rows is None:                                    # the constraints without the extensions are collected there
+                self._constraints()
+                return self._ext[1]
             held, reached = np.zeros(self.n, bool), self.calc_K0().diagonal() > 0
-            for C in rows if rows is not None else self._constraints()[0]:
+            for C in rows:
                 held[C.indices] = True
             r = [(i, Extension(s, reached[self._places(i)], held[self._places(i)])) for i, s in enumerate(self.shells) if s.trimmed]
             self._ext = key, [(i, e) for i, e in r if e.matrix.shape[0]]

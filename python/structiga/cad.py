@@ -2,7 +2,7 @@
 import numpy as np
 import scipy.sparse as sp
 
-from .joints import Curve, Joint, _Surface
+from .joints import Curve, Joint, _normals, _Surface
 from .patch import EDGES, Patch
 from .section import Section, Value, isotropic
 from .shell import Shell
@@ -457,7 +457,7 @@ class CadStructure(Structure):
         return r
 
     # -- supports
-    def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True):
+    def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None):
         """Fix or prescribe displacements of edges, faces or a vertex.
 
         Parameters
@@ -472,6 +472,8 @@ class CadStructure(Structure):
             Hold the rotation about the edge as well, False by default.
         exact : bool, optional
             Hold the control points where the edges cover a whole side of a patch, True by default. Everywhere else, and with False, the edges are held by a penalty.
+        penalty : float, optional
+            Its factor. By default that of the structure.
 
         Raises
         ------
@@ -485,7 +487,7 @@ class CadStructure(Structure):
         """
         letters = isinstance(directions, str)
         if self._is_vertex(where):
-            self.add_support(self._vertex(where), directions, rotation, value)
+            self.add_support(self._vertex(where), directions, rotation, value, penalty)
             return
         try:
             edges = self.edges_at(where)
@@ -509,21 +511,21 @@ class CadStructure(Structure):
             for c in self._curves_at(e, True):
                 hold = (c.patch, e.index) not in done and len(directions) > 0
                 if hold or rotation:
-                    self.add_support(c, directions if hold else "", rotation, value if hold else 0.0)
+                    self.add_support(c, directions if hold else "", rotation, value if hold else 0.0, penalty)
 
-    def clamp(self, where, exact=True):
+    def clamp(self, where, exact=True, penalty=None):
         """Hold the displacements of edges and the rotation about them.
 
         Parameters
         ----------
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
-        exact : bool, optional
+        exact, penalty : optional
             As in :meth:`fix`. The rotation is always held by a penalty.
         """
-        self.fix(where, rotation=True, exact=exact)
+        self.fix(where, rotation=True, exact=exact, penalty=penalty)
 
-    def symmetry(self, where, normal):
+    def symmetry(self, where, normal, penalty=None):
         """Edges on a plane of symmetry.
 
         Parameters
@@ -532,12 +534,14 @@ class CadStructure(Structure):
             Edges as in :meth:`edges_at`, at which the surface meets the plane at a right angle.
         normal : str or array_like
             Normal of the plane: ``"x"``, ``"y"``, ``"z"`` or a vector.
+        penalty : float, optional
+            As in :meth:`fix`.
 
         Notes
         -----
         The displacement along the normal and the rotation about the edge are held.
         """
-        self.fix(where, normal, rotation=True)
+        self.fix(where, normal, rotation=True, penalty=penalty)
 
     # -- loads
     def add_edge_force(self, where, f):
@@ -655,7 +659,12 @@ class CadStructure(Structure):
             foot = {i: (lambda f, s=s: s.project(space.evaluate(np.clip(at(f), b.lo, b.hi)))[0]) for i, s in S.items()}
             for i in S:
                 Q.setdefault(i, _polygons(self.splines[i]))
-            under = lambda i, uv: _near(Q[i], uv, S[i].hi - S[i].lo)
+
+            def under(i, h):                                    # the foot is inside the outline, and the edge is above it and not beside the patch
+                uv, X = foot[i](h), space.evaluate(np.clip(at(h), b.lo, b.hi))
+                r = X - self.shells[i].patch.evaluate(uv)
+                n = _normals(self.shells[i].patch, uv)
+                return _near(Q[i], uv, S[i].hi - S[i].lo) & (np.linalg.norm(r - np.sum(r * n, 1)[:, None] * n, axis=1) < 1e-6 * np.ptp(space.P.reshape(-1, 3), 0).max())
             f, cuts = np.linspace(0, 1, 65), [0.0, 1.0]
             for lines, place in [(self.elements[b.n], at)] + [(self.elements[i], foot[i]) for i in S]:
                 uv = place(f)
@@ -664,12 +673,12 @@ class CadStructure(Structure):
                     for c in g[(g > uv[:, k].min() + z) & (g < uv[:, k].max() - z)]:
                         cuts += _changes(lambda h: place(h)[:, k] > c, f, uv[:, k] > c)
             for i in S:
-                cuts += _changes(lambda h: under(i, foot[i](h)), f, under(i, foot[i](f)))
+                cuts += _changes(lambda h: under(i, h), f, under(i, f))
             cuts = np.unique(cuts)
             cuts = cuts[np.r_[True, np.diff(cuts) > 1e-9]]
             mid, owner = (cuts[1:] + cuts[:-1]) / 2, np.full(len(cuts) - 1, -1)
             for i in S:
-                owner[(owner < 0) & under(i, foot[i](mid))] = i
+                owner[(owner < 0) & under(i, mid)] = i
             if owner.min() < 0:
                 raise ValueError(f"the edge {e.index} at {tuple(np.round(e.at(float(mid[owner.argmin()])), 6).tolist())} has no point of the faces {faces!r} below it")
             uv = at(cuts)                                       # further knot lines at the cuts make structCAD divide the edge there
