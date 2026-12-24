@@ -1,0 +1,33 @@
+# Design of structiga
+
+## Decisions
+- **Own package** (author, 2026-12-24). structCAD supplies geometry and its derivatives, structsolve the solution algorithms; laminates enter as
+  A, B, D matrices and mass per area, e.g. from structfea. Neither is needed to import structiga: the kernel takes plain arrays
+  (degrees, knots, control points, weights).
+- **C++17 kernel with a Python interface**, as structCAD. The strain and energy functions are templates of the number type, so that the derivatives with
+  respect to the geometry come from the same code as the matrices. Matrices are returned in SciPy sparse form.
+- **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages.
+
+## First element: Kirchhoff-Love shell, total Lagrangian, three displacements per control point
+No rotations as unknowns, so finite rotations need no parametrisation and no update formula: they are contained in the deformed base vectors.
+- mid-surface X(u, v) = sum R_i P_i, deformed x = X + sum R_i d_i; base vectors a_1, a_2, unit normal a_3
+- membrane strain: half the change of the first fundamental form; bending strain: the change of the second fundamental form; both exact for any displacement
+- St. Venant-Kirchhoff law through A, B, D in a local orthonormal frame with a material direction: small strains, arbitrarily large rotations
+- internal force = first variation of the energy, tangent stiffness = second variation, both complete (material and geometric part), so Newton converges quadratically
+- linear stiffness K = tangent at d = 0; geometric stiffness KG = derivative of the tangent along the linear solution; consistent mass matrix
+- needs C1 between elements: degree 2 or more inside a patch; between patches: coupling (below)
+
+## Gradients
+Unknowns q, control points P, design parameters p. All are exact derivatives of the discrete equations, not of the continuous ones.
+- dK/dP, dM/dP, dKG/dP, dfint/dP, dfext/dP. The full third-order objects are large: the main form is the product that design needs, computed element by element without
+  storing them: `a' (dK/dP) b` for all P at once (adjoint, eigenvalues), and `(dK/dp) ` as a sparse matrix for one given direction dP/dp
+- structCAD gives dP/dp (and dw/dp); the chain rule gives gradients with respect to CAD parameters
+- results: compliance, displacement, stress, volume and mass, natural frequencies, buckling loads (with the derivative of the prestress), repeated eigenvalues,
+  points on a nonlinear path at given load, and limit loads
+
+## Order of work
+1. Kernel, single patches, all analysis types, all gradients of the matrices (agent `iga_core`)
+2. Coupling of patches (penalty with a parameter that scales with material and size; then Nitsche), also non-matching, kinks and T-joints: stiffened panels
+3. Trimmed patches: quadrature on the cut elements from structCAD, stable small cuts, conditions on trimmed edges
+4. Reissner-Mindlin shell with finite rotations for thick laminates; higher-order integration rules; locking
+5. Shape optimisation examples, results back to structCAD (deformed CAD directly from the control points)
