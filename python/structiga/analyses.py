@@ -7,6 +7,7 @@ from scipy.sparse.linalg import splu
 
 from . import gradients as gr
 from .gradients import RepeatedEigenvalueError
+from .measures import smooth_maximum
 
 
 def _structsolve():
@@ -28,7 +29,7 @@ def _supported(model):
         X0.append(X.mean(0))
         L.append(np.ptp(X, 0).max())
         X = (X - X0[-1]) / L[-1]
-        R = np.zeros((s.n, 6))
+        R = np.zeros((3 * s.patch.n, 6))                        # the shear variables do not take part
         for k in range(3):
             R[k::3, k] = 1
             R[(k + 1) % 3::3, 3 + k], R[(k + 2) % 3::3, 3 + k] = -X[:, (k + 2) % 3], X[:, (k + 1) % 3]
@@ -36,7 +37,7 @@ def _supported(model):
     rows = model._constraints()[0]
     G = np.zeros((6 * m, 6 * m))
     if rows:
-        C = sp.csr_matrix(sp.vstack(rows) @ sp.block_diag([sp.csr_matrix(c) for c in cols], format="csr"))
+        C = sp.csr_matrix(sp.csc_matrix(sp.vstack(rows))[:, :3 * model._first[-1]] @ sp.block_diag([sp.csr_matrix(c) for c in cols], format="csr"))
         G += (C.T @ C).toarray()
     for j, side, X, displacement, rotation in getattr(model, "_pairs", ()):
         joint = model.joints[j]
@@ -60,9 +61,25 @@ def _supported(model):
         raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motions free")
 
 
-def _fixed_coefficients(shell):
-    if shell.geometric_supports:
-        raise ValueError(f"the coefficients of the support {shell.geometric_supports[0]} change with the geometry, which the gradients do not contain: use clamp(edge, 'row')")
+def _tilts(model, pairs):
+    """Sum over the pairs (r, v) of the derivative of mu . (C v), with the reactions C' mu = r of the supports: the terms of supports whose coefficients depend on the geometry."""
+    if not any(s._tilts for s in model.shells):
+        return None
+    C = sp.csc_matrix(sp.vstack(model._constraints()[0]))
+    solve = splu(sp.csc_matrix(C @ C.T + 1e-9 * abs(C).max()**2 * sp.identity(C.shape[0]))).solve      # rows may be redundant
+    total = None
+    for r, v in pairs:
+        mu = np.zeros(C.shape[0])
+        for _ in range(4):
+            mu += solve(C @ (r - C.T @ mu))
+        row = 0 if model.shells[0] is model else sum(c.shape[0] for c in model._rows)
+        for i, s in enumerate(model.shells):
+            start = np.cumsum([row] + [c.shape[0] for c in s._rows])
+            row = start[-1]
+            for k, t in s._tilts:
+                g = gr._embed(model, i, 0.0, *t.gradient(mu[start[k]:start[k + 1]], v[model._places(i)]))
+                total = g if total is None else total + g
+    return total
 
 
 def _factor(K):
@@ -103,7 +120,9 @@ class Static:
 
         \frac{\partial J}{\partial P} = \psi^T \left(\frac{\partial f}{\partial P} - \frac{\partial K}{\partial P} d\right).
 
-    The compliance :math:`f \cdot d` without prescribed displacements is its own adjoint. The supports are kept as they are when the geometry changes.
+    The compliance :math:`f \cdot d` without prescribed displacements is its own adjoint. Supports with constant coefficients are kept as they are when the geometry changes. If the
+    coefficients depend on the geometry, :math:`C(P)\, d = c`, the terms :math:`-\psi^T C'^T \lambda - \mu^T C' d` are added, with the reactions
+    :math:`C^T \lambda = f - K d` and :math:`C^T \mu = l - K \psi`.
     """
 
     def __init__(self, shell):
@@ -166,7 +185,9 @@ class Static:
     def _propagate(self, l):
         """Derivative of l . d for a constant vector l."""
         psi = self.adjoint(l)
-        return gr.d_fext(self.shell, psi) - gr.d_KT(self.shell, None, psi, self.d)
+        g = gr.d_fext(self.shell, psi) - gr.d_KT(self.shell, None, psi, self.d)
+        t = _tilts(self.shell, [(self.f - self.K @ self.d, psi), (l - self.K @ psi, self.d)])
+        return g if t is None else g - t
 
     def gradient(self, l):
         """Derivative of a linear function of the displacements.
@@ -180,13 +201,8 @@ class Static:
         -------
         structiga.gradients.ShapeGradient
             Derivative of ``l . d``.
-
-        Raises
-        ------
-        ValueError
-            If a support has coefficients that depend on the geometry.
         """
-        _fixed_coefficients(self.shell)
+        l = np.asarray(l, float)
         g = self._propagate(l)
         g.value = float(np.dot(l, self.d))
         return g
@@ -209,6 +225,36 @@ class Static:
             Derivative of ``direction . u(uv)``.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
+
+    def measure_gradient(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
+        """Value and derivative of a strain, resultant, stress or failure index, at a point or as a smooth maximum.
+
+        Parameters
+        ----------
+        measure : structiga.measures.Measure
+            What is measured.
+        uv : array_like, optional
+            Points, shape (m, 2). By default all quadrature points.
+        shell : int, optional
+            Number of the shell of a structure. By default all shells.
+        how, parameter : optional
+            Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Its `value` is that of the strains linear in the displacements. If the section has named parameters, their direct effect on the measure is contained in
+            ``parameters``, but not in the members `A`, `B`, `D` and `shear`.
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist or the measure does not suit it.
+        """
+        g = _measure(self.shell, measure, self.d, uv, shell, how, parameter, True)
+        v, e = g.value, self._propagate(g.d) + g
+        e.value, e.d = v, None
+        return e
 
     def compliance_gradient(self):
         """Derivative of the compliance.
@@ -235,6 +281,33 @@ def _point_gradient(result, uv, direction, d, shell):
     g = g + gr._get(s, s._k.load_adjoint([l], [], d, []))       # the functions at the point depend on the weights
     g.value = v
     return g
+
+
+def _measure(model, measure, d, uv, shell, how, parameter, linear):
+    """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements."""
+    if shell is not None and not 0 <= shell < len(model.shells):
+        raise ValueError(f"shell {shell} does not exist: there are {len(model.shells)}")
+    use = range(len(model.shells)) if shell is None else [shell]
+    if uv is not None and len(use) > 1:
+        raise ValueError("points (u, v) belong to one shell: give its number")
+    r = []
+    for i in use:
+        s, q = model.shells[i], d[model._places(i)]
+        at = s.points[0] if uv is None else np.atleast_2d(np.asarray(uv, float))
+        e = s.strains(q, at, linear)[0]
+        X, dX = measure._matrix(s)
+        r.append((i, s, q, at, e, X, dX) + measure._value(np.einsum("lci,mi->mlc", X, e)))
+    v = np.concatenate([x[7].ravel() for x in r])
+    value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
+    total, first = None, 0
+    for i, s, q, at, e, X, dX, v, dv in r:
+        k = c[first:first + v.size].reshape(v.shape)[..., None] * dv
+        first += v.size
+        a = gr.d_strains(s, q, at, np.einsum("mlc,lci->mi", k, X), linear)
+        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()})
+        total = g if total is None else total + g
+    total.value = value
+    return total
 
 
 class Eigenvalues:
@@ -352,7 +425,9 @@ class Frequencies(Eigenvalues):
     k : int
         Number of frequencies.
     rotary : bool, optional
-        Include rotary inertia, False by default.
+        Include rotary inertia. By default only in shells with transverse shear.
+    state : Static, Nonlinear or tuple, optional
+        As in ``Shell.frequencies``.
 
     Attributes
     ----------
@@ -364,29 +439,48 @@ class Frequencies(Eigenvalues):
     Raises
     ------
     ValueError
-        If the section has no mass, or displacements are prescribed.
+        If the section has no mass, displacements are prescribed without a loaded state, or the state belongs to another model or is not stable.
 
     Notes
     -----
     :math:`K \phi = \omega^2 M \phi`, and for a single eigenvalue
     :math:`2 \omega\, \omega' = \phi^T (K' - \omega^2 M') \phi`. Rigid motions of a free shell have frequencies that are zero up to rounding; they
     form one group and have no gradient.
+
+    About a loaded state, :math:`K` is the tangent stiffness there, with the load stiffness: :math:`K + K_G(d) - K_L` for the linear solution :math:`d`, and :math:`K_T(d) - \lambda K_L(d)`
+    for a step of a nonlinear path. The frequency vanishes at a buckling or limit load. The derivative contains the change of the state by its adjoint solution.
     """
 
-    def __init__(self, shell, k=5, rotary=False):
+    def __init__(self, shell, k=5, rotary=None, state=None):
         if not all(s.section.mass[0] > 0 for s in shell.shells):
             raise ValueError("a section has no mass per area")
-        self.shell, self.rotary = shell, rotary
+        self.shell, self.rotary, self._step = shell, rotary, -1
+        if isinstance(state, tuple):
+            state, self._step = state
+        if state is not None and not (isinstance(state, (Static, Nonlinear)) and state.shell is shell):
+            raise ValueError("state: a result of static() or nonlinear() of the same model is needed")
+        self.state, self._at = state, state.d[self._step] if isinstance(state, Nonlinear) else None
         Z, d0 = shell.reduction
-        if np.any(d0):
-            raise ValueError("prescribed displacements have no meaning for free vibrations")
-        K, M = sp.csr_matrix(Z.T @ shell.calc_K0() @ Z), sp.csr_matrix(Z.T @ shell.calc_M(rotary) @ Z)
+        if np.any(d0) and state is None:
+            raise ValueError("prescribed displacements have no meaning for free vibrations without a loaded state")
+        if state is None:
+            self._K = shell.calc_K0()
+        elif isinstance(state, Static):
+            self._K = state.K + shell.calc_KG(state.d) - (shell.calc_KL() if shell.follower else 0 * state.K)
+        else:
+            self._K = state._jacobian(self._step)
+        if state is not None and shell.follower and abs(self._K - self._K.T).max() > 1e-9 * abs(self._K).max():
+            raise ValueError("the loads that follow the shell are not conservative: the stiffness of the loaded state is not symmetric")
+        self._M = shell.calc_M(rotary, self._at)
+        K, M = sp.csr_matrix(Z.T @ self._K @ Z), sp.csr_matrix(Z.T @ self._M @ Z)
         m = min(k + 3, K.shape[0] - 2)                          # some more, to see the neighbours of the last one
         lam, V = _structsolve().freq(K, M, num_eigvalues=m, silent=True, symmetric=True, sort=False)
         lam, V = -np.real(lam), np.real(V)
         o = np.argsort(lam)
         lam, V = lam[o], V[:, o]
         V = V / np.sqrt(np.sum(V * (M @ V), 0))
+        if state is not None and lam[0] < -1e-9 * np.abs(lam).max():
+            raise ValueError(f"the loaded state is not stable: the square of the lowest frequency is {lam[0]:.6g}")
         self._eig = lam
         self._all = np.sqrt(np.maximum(lam, 0))
         self._zero = 1e-5 * self._all.max()
@@ -395,9 +489,22 @@ class Frequencies(Eigenvalues):
         self._k = k
 
     def _pair(self, i, j, mean=None):
-        _fixed_coefficients(self.shell)
-        a, b = self.modes[:, i], self.modes[:, j]
-        return gr.d_KT(self.shell, None, a, b) - (self._eig[i] if mean is None else mean) * gr.d_M(self.shell, a, b, self.rotary)
+        s, a, b, w2, path = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean, self.state
+        g = gr.d_KT(s, self._at, a, b) - w2 * gr.d_M(s, a, b, self.rotary, self._at)
+        if isinstance(path, Static):
+            G = gr.d_KG(s, path.d, a, b)
+            g = g + G + path._propagate(G.d)
+            if s.follower:
+                g = g - gr.d_KL(s, None, a, b)
+        elif path is not None:
+            if s.follower:
+                g = g - float(path.load_factors[self._step]) * gr.d_KL(s, self._at, a, b)
+            g = g + path.gradient(g.d, self._step)
+        r = lambda v: w2 * (self._M @ v) - self._K @ v
+        t = _tilts(s, [(r(a), b), (r(b), a)])
+        g = g if t is None else g + t
+        g.d = None
+        return g
 
     def _scale(self, i, g):
         if self._all[i] <= self._zero:
@@ -481,7 +588,6 @@ class Buckling(Eigenvalues):
         return Z @ (y / (y @ (K @ q)))
 
     def _pair(self, i, j, mean=None):
-        _fixed_coefficients(self.shell)
         s, a, b, lam = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean
         if self._left is not None:
             if i != j:
@@ -491,6 +597,9 @@ class Buckling(Eigenvalues):
         g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
         if s.follower:
             g = g - lam * gr.d_KL(s, None, a, b)
+        if any(x._tilts for x in s.shells):
+            J = self.prebuckling.K + lam * (s.calc_KG(self.prebuckling.d) - s.calc_KL())
+            g = g + _tilts(s, [(-(J.T @ a), b), (-(J @ b), a)])
         g.d = None
         return g
 
@@ -707,12 +816,12 @@ class Nonlinear:
         Raises
         ------
         ValueError
-            If the step is at a limit or bifurcation point, or a support has coefficients that depend on the geometry.
+            If the step is at a limit or bifurcation point.
         """
         s = self.shell
-        _fixed_coefficients(s)
         Z = s.reduction[0]
-        J = sp.csc_matrix(Z.T @ self._jacobian(i) @ Z)
+        l, full = np.asarray(l, float), self._jacobian(i)
+        J = sp.csc_matrix(Z.T @ full @ Z)
         K0 = sp.csc_matrix(Z.T @ s.calc_K0() @ Z)
         lu = splu(J)
         # smallest eigenvalue of J relative to the linear stiffness, by some inverse iterations
@@ -722,8 +831,10 @@ class Nonlinear:
             x /= np.sqrt(x @ (K0 @ x))
         if not abs(x @ (J @ x)) > 1e-7:
             raise ValueError(f"the tangent stiffness is singular at the load factor {self.load_factors[i]:.6g} (limit or bifurcation point): the state has no derivative at a fixed load")
-        psi = Z @ lu.solve(Z.T @ np.asarray(l, float), "T")
-        g = float(self.load_factors[i]) * gr.d_fext(s, psi, self.d[i]) - gr.d_fint(s, self.d[i], psi)
+        psi, lam = Z @ lu.solve(Z.T @ l, "T"), float(self.load_factors[i])
+        g = lam * gr.d_fext(s, psi, self.d[i]) - gr.d_fint(s, self.d[i], psi)
+        t = _tilts(s, [(lam * s.calc_fext(self.d[i]) - s.calc_fint(self.d[i]), psi), (l - full.T @ psi, self.d[i])])
+        g = g if t is None else g - t
         g.value, g.d = float(np.dot(l, self.d[i])), None
         return g
 
@@ -748,6 +859,179 @@ class Nonlinear:
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
+
+    def measure_gradient(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
+        """Value and derivative of a strain, resultant, stress or failure index at a fixed load factor.
+
+        Parameters
+        ----------
+        measure : structiga.measures.Measure
+            What is measured.
+        uv : array_like, optional
+            Points, shape (m, 2). By default all quadrature points.
+        i : int, optional
+            Number of the step, the last by default.
+        shell : int, optional
+            Number of the shell of a structure. By default all shells.
+        how, parameter : optional
+            As in :meth:`Static.measure_gradient`.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            As from :meth:`Static.measure_gradient`, for the exact strains.
+        """
+        g = _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False)
+        v, e = g.value, self.gradient(g.d, i) + g
+        e.value, e.d = v, None
+        return e
+
+    def limit_point(self, number=0):
+        """Limit point near which the path turns, found exactly.
+
+        Parameters
+        ----------
+        number : int, optional
+            0 for the first change between growing and falling load factors, 1 for the second, and so on.
+
+        Returns
+        -------
+        LimitPoint
+            Limit load, state, modes and gradient.
+
+        Raises
+        ------
+        ValueError
+            If the path does not turn that often.
+        """
+        lam = np.r_[0.0, self.load_factors]
+        turn = np.flatnonzero(np.diff(lam[1:]) * np.diff(lam[:-1]) < 0)
+        if not 0 <= number < len(turn):
+            raise ValueError(f"limit point {number}: the load factors of the path turn {len(turn)} times")
+        return LimitPoint(self.shell, self.d[turn[number]], self.load_factors[turn[number]])
+
+
+class LimitPoint:
+    r"""Limit point of a nonlinear path: the largest or smallest load factor.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model with its loads.
+    d : array_like
+        Displacements close to the limit point, shape (n,).
+    load_factor : float
+        Load factor of this state.
+
+    Attributes
+    ----------
+    load_factor : float
+        Load factor of the limit point.
+    d : numpy.ndarray
+        Displacements, shape (n,).
+    mode, left : numpy.ndarray
+        Right and left null vector of the tangent stiffness, shape (n,).
+    iterations : int
+        Number of Newton iterations.
+
+    Raises
+    ------
+    RuntimeError
+        If the iteration does not converge.
+    ValueError
+        If the point is a bifurcation, where the load factor has no gradient of this kind.
+
+    See Also
+    --------
+    Nonlinear.limit_point : Starts from a computed path.
+
+    Notes
+    -----
+    The equations :math:`R(q, \lambda) = 0` and :math:`g(q, \lambda) = 0` are solved together by Newton's method. The number :math:`g` comes from the tangent :math:`J`, bordered by
+    fixed vectors, and vanishes where :math:`J` is singular [1]_,
+
+    .. math::
+
+        \begin{bmatrix} J & b \\ b^T & 0 \end{bmatrix} \begin{Bmatrix} v \\ g \end{Bmatrix} = \begin{Bmatrix} 0 \\ 1 \end{Bmatrix}, \qquad g' = -w^T J' v,
+
+    with the solution :math:`w` of the transposed equations. The derivatives :math:`J'` are exact. At the limit point :math:`w` is the left null vector. Multiplied by it, the derivative of
+    :math:`f_{int}(d) = \lambda f_{ext}(d)` contains no change of the displacements, so with :math:`y = Z w`
+
+    .. math::
+
+        \frac{\partial \lambda}{\partial P} = \frac{y^T (\partial f_{int} / \partial P - \lambda\, \partial f_{ext} / \partial P)}{y^T (f_{ext} - J d_0)} ,
+
+    where :math:`d_0` are the prescribed displacements. No adjoint equation has to be solved.
+
+    References
+    ----------
+    .. [1] A. Griewank and G. W. Reddien, "Characterization and computation of generalized turning points", *SIAM Journal on Numerical Analysis* 21 (1984) 176-185.
+       doi:10.1137/0721012
+    """
+
+    def __init__(self, shell, d, load_factor):
+        self.shell = s = shell
+        Z, d0 = s.reduction
+        lam, d = float(load_factor), np.array(d, float).ravel()
+        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ (d - lam * d0))
+        n, b = len(q), None
+        for self.iterations in range(1, 31):
+            d = Z @ q + lam * d0
+            full, f = s.calc_KT(d), s.calc_fext(d)
+            KL = s.calc_KL(d) if s.follower else None
+            full = full if KL is None else full - lam * KL
+            J = sp.csc_matrix(Z.T @ full @ Z)
+            if b is None:                                       # the border: the mode of the smallest eigenvalue in the size of the matrix
+                lu, x = splu(J), np.random.default_rng(0).standard_normal(n)
+                for _ in range(6):
+                    x = lu.solve(x)
+                    x /= np.linalg.norm(x)
+                b = sp.csc_matrix((x * np.abs(J.diagonal()).mean())[:, None])
+            lu, one = splu(sp.csc_matrix(sp.bmat([[J, b], [b.T, None]]))), np.r_[np.zeros(n), 1.0]
+            v, w = lu.solve(one), lu.solve(one, "T")
+            g, v, w = v[-1], Z @ v[:-1], Z @ w[:-1]
+            R, Rl = Z.T @ (s.calc_fint(d) - lam * f), Z.T @ (full @ d0 - f)
+            h = gr.d_KT(s, d, w, v).d
+            gl = 0.0
+            if KL is not None:
+                h = h - lam * gr.d_KL(s, d, w, v).d
+                gl = w @ (KL @ v)
+            # Newton step by the bordered matrix, which stays regular where J is not: dq = p + a z
+            c = -np.r_[Z.T @ h, gl - h @ d0]                    # derivative of g with respect to q and lam
+            A = sp.csc_matrix(sp.bmat([[J, sp.csc_matrix(Rl[:, None])], [sp.csc_matrix(c[None, :-1]), np.array([[c[-1]]])]]))
+            scale = np.linalg.norm(c) / np.abs(J.diagonal()).mean()
+            A = sp.csc_matrix(sp.diags(np.r_[np.ones(n), 1 / scale]) @ A)
+            step = splu(A).solve(-np.r_[R, g / scale])
+            q, lam = q + step[:-1], lam + step[-1]
+            if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300):
+                break
+            if abs(step[-1]) <= 1e-10 * abs(lam) and np.linalg.norm(step[:-1]) <= 1e-7 * np.linalg.norm(q):
+                break
+        else:
+            lam = np.nan
+        if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300):
+            raise RuntimeError(f"no limit point was found from the load factor {load_factor:.6g}: start closer to it")
+        self.d, self.load_factor = Z @ q + lam * d0, lam
+        self.mode, self.left = v / np.linalg.norm(v), w / np.linalg.norm(w)
+        self._full = full
+        self._work = float(self.left @ (f - full @ d0))
+        if not abs(self._work) > 1e-7 * np.linalg.norm(f - full @ d0):
+            raise ValueError(f"the singular point at the load factor {lam:.6g} is a bifurcation, not a limit point: the loads do no work on its mode")
+
+    def gradient(self):
+        """Derivative of the limit load factor.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative with respect to the geometry and the sections.
+        """
+        s, y, d, lam = self.shell, self.left, self.d, self.load_factor
+        g = gr.d_fint(s, d, y) - lam * gr.d_fext(s, y, d)
+        t = _tilts(s, [(lam * s.calc_fext(d) - s.calc_fint(d), y), (-(self._full.T @ y), d)])
+        g = (g if t is None else g + t) * (1 / self._work)
+        g.value, g.d = lam, None
+        return g
 
 
 class _Step:

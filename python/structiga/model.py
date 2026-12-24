@@ -18,8 +18,18 @@ class Model:
     def _start(self, shells):
         self.shells = shells
         self._first = np.cumsum([0] + [s.patch.n for s in shells])
-        self.n = 3 * int(self._first[-1])
+        self.n = m = 3 * int(self._first[-1])                   # the displacements of all shells, then the shear variables of those that have them
+        self._shear = []
+        for s in shells:
+            self._shear.append(m if s.theory == "shear" else None)
+            self.n += 2 * s.patch.n * (s.theory == "shear")
+            m = self.n
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
+
+    def _places(self, i):
+        """Places of the unknowns of the shell i in the vectors of the model."""
+        a = np.arange(3 * self._first[i], 3 * self._first[i + 1])
+        return a if self._shear[i] is None else np.r_[a, self._shear[i] + np.arange(2 * self.shells[i].patch.n)]
 
     def _load_list(self):
         r = []
@@ -57,7 +67,7 @@ class Model:
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Unknowns of the model, shape (n,): the displacements of the control points and, with transverse shear, the shear variables.
 
         Returns
         -------
@@ -111,13 +121,15 @@ class Model:
         """
         return self._csr(self._k.geometric(_flat(d)))
 
-    def calc_M(self, rotary=False):
+    def calc_M(self, rotary=None, d=None):
         r"""Consistent mass matrix.
 
         Parameters
         ----------
         rotary : bool, optional
-            Include the first and second moments of the density over the thickness, False by default.
+            Include the first and second moments of the density over the thickness. By default only in shells with transverse shear.
+        d : array_like, optional
+            Displacements of the state about which the shell vibrates, shape (n,). By default the undeformed shell. They matter for rotary inertia only.
 
         Returns
         -------
@@ -127,12 +139,17 @@ class Model:
         Notes
         -----
         A point at the distance :math:`z` from the mid-surface has the velocity :math:`\dot x + z\, \dot a_3`, so the kinetic energy per area is
-        :math:`(I_0\, \dot x^2 + 2 I_1\, \dot x \cdot \dot a_3 + I_2\, \dot a_3^2)/2`, here for small vibrations about the reference.
+        :math:`(I_0\, \dot x^2 + 2 I_1\, \dot x \cdot \dot a_3 + I_2\, \dot a_3^2)/2`, here for small vibrations. With
+        transverse shear the director, with its strains, takes the place of :math:`a_3`. Without rotary inertia the shear variables have no mass, so that there are fewer frequencies than
+        unknowns.
         """
-        return self._csr(self._k.mass(self._inertia(rotary)))
+        return self._csr(self._k.mass(self._inertia(rotary), _flat(d)))
 
     def _inertia(self, rotary):
-        return np.concatenate([s.section.mass * (np.ones(3) if rotary else np.array([1.0, 0, 0])) for s in self.shells])
+        return np.concatenate([s.section.mass * f for s, f in zip(self.shells, self._moments(rotary))])
+
+    def _moments(self, rotary):
+        return [np.array([1.0, 1, 1]) if (s.theory == "shear" if rotary is None else rotary) else np.array([1.0, 0, 0]) for s in self.shells]
 
     def mass(self):
         """Mass of the model.
@@ -253,15 +270,18 @@ class Model:
         from .analyses import Buckling
         return Buckling(self, k)
 
-    def frequencies(self, k=5, rotary=False):
-        """Natural frequencies of the undeformed model.
+    def frequencies(self, k=5, rotary=None, state=None):
+        """Natural frequencies, on request about a loaded state.
 
         Parameters
         ----------
         k : int, optional
             Number of frequencies, 5 by default.
         rotary : bool, optional
-            Include rotary inertia, False by default.
+            Include rotary inertia. By default only in shells with transverse shear.
+        state : Static, Nonlinear or tuple, optional
+            Loaded state of the same model about which it vibrates: the result of :meth:`static` for small prestresses, or of :meth:`nonlinear`, there the last step or, as ``(path, i)``,
+            the step i. By default the unloaded shell.
 
         Returns
         -------
@@ -269,7 +289,7 @@ class Model:
             Angular frequencies, modes, and gradients of the frequencies.
         """
         from .analyses import Frequencies
-        return Frequencies(self, k, rotary)
+        return Frequencies(self, k, rotary, state)
 
     def nonlinear(self, method="NR", mixed=True, **options):
         """Geometrically nonlinear static analysis with structsolve.

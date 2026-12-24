@@ -71,3 +71,82 @@ def reduce(C, c, n):
     r, k, v = (np.concatenate(z) if z else np.zeros(0, int) for z in (rows, cols, vals))
     Z = sp.csr_matrix((np.r_[np.ones(len(free)), v], (np.r_[free, r], np.r_[num[free], num[k.astype(int)]])), shape=(n, len(free)))
     return Z, d0
+
+
+class Tilt:
+    r"""Condition of a clamped edge: the normal, or with transverse shear the director, keeps its direction.
+
+    Parameters
+    ----------
+    shell : Shell
+        The shell.
+    edge : str
+        Name of the edge, which must be fixed.
+
+    Attributes
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        Coefficients, one row per Greville point of the edge, scaled to the largest entry 1.
+
+    Notes
+    -----
+    The rows are :math:`c = (a_1 - A_1) \cdot A_3 - \gamma_1`, with :math:`a_1` across the edge and without :math:`\gamma_1` in thin shells. They depend on the geometry.
+    """
+
+    def __init__(self, shell, edge):
+        P = self.patch = shell.patch
+        self.k = k = "uv".index(edge[0])
+        end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
+        g = P.greville()[1 - k]
+        uv = np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1)
+        self.R, self.shear = P.functions(uv), shell.theory == "shear"
+        A, self.normal, self.J = self._surface()
+        D = self.R[1 + k].tocoo()
+        i = np.repeat(np.arange(len(g)), 3).reshape(-1, 3)[D.row]
+        C = sp.csr_matrix((((D.data[:, None] * self.normal[D.row]).ravel()), (i.ravel(), (3 * D.col[:, None] + np.arange(3)).ravel())), shape=(len(g), shell.n))
+        if self.shear:
+            N = self.R[0].tocoo()
+            C = C - sp.csr_matrix((N.data, (N.row, 3 * P.n + 2 * N.col + k)), shape=C.shape)
+        self.scale = 1 / np.abs(C).max(axis=1).toarray().ravel()
+        self.matrix = sp.csr_matrix(sp.diags(self.scale) @ C)
+
+    def _surface(self):
+        X = self.patch.P.reshape(-1, 3)
+        A = [self.R[1] @ X, self.R[2] @ X]
+        N = np.cross(*A)
+        J = np.linalg.norm(N, axis=1)
+        return A, N / J[:, None], J
+
+    def gradient(self, m, d):
+        """Derivative of ``m . matrix d`` with respect to the geometry, for ``matrix d = 0``.
+
+        Parameters
+        ----------
+        m : numpy.ndarray
+            Factors of the rows.
+        d : numpy.ndarray
+            Displacements of the shell.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Derivatives with respect to the control points, shape (nu nv, 3), and to the weights, shape (nu nv,).
+        """
+        R, k, n, X, w = self.R, 1 + self.k, self.normal, self.patch.P.reshape(-1, 3), self.patch.w.ravel()
+        m, u = m * self.scale, d[:3 * len(w)].reshape(-1, 3)
+        b = m[:, None] * (R[k] @ u)
+        b = (b - n * np.sum(n * b, 1)[:, None]) / self.J[:, None]
+        A = self._surface()[0]
+        gA = [np.cross(A[1], b), np.cross(b, A[0])]
+        gw = np.zeros(len(w))
+
+        def weights(j, c, f):                                   # d(D_j f)/dw_i = (D_j R_i f_i - D_j (R_i f)) / w_i
+            v = [R[q] @ f for q in (0, j)]
+            nonlocal gw
+            gw = gw + (np.sum((R[j].T @ c) * f, 1) - R[j].T @ np.sum(c * v[0], 1) - (R[0].T @ np.sum(c * v[1], 1) if j else 0)) / w
+        for j in (1, 2):
+            weights(j, gA[j - 1], X)
+        weights(k, m[:, None] * n, u)
+        if self.shear:
+            weights(0, -m[:, None], d[3 * len(w):].reshape(-1, 2)[:, self.k][:, None])
+        return R[1].T @ gA[0] + R[2].T @ gA[1], gw

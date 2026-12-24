@@ -1,10 +1,15 @@
-// Kirchhoff-Love shell at one point of the surface.
+// Shell at one point of the surface: Kirchhoff-Love, and with two more fields the Reissner-Mindlin shell.
 //
 // Everything is a function of the derivatives of the reference position X and of the deformed position x with respect to
 // the parameters, in the order  _1, _2, _11, _22, _12  (15 numbers each, G and g). The strains in the coordinates of the
 // surface are s = q(g) - q(G),  q = (a1.a1/2, a2.a2/2, a1.a2, -a11.a3, -a22.a3, -2 a12.a3), so that a fibre at the distance z
 // along the normal has the strain membrane + z bending. The energy per du dv is W(G, g) = s' Ch(G) s / 2, where Ch contains the
 // area ratio J and the rotation from the local orthonormal frame, in which A, B, D are given.
+//
+// With transverse shear, the unknowns y_al are the covariant components of the transverse shear strain, y_al = a_al . t, of the director
+// t = a3 + y_al a^al. The curvatures then gain the symmetric part of the covariant derivative of y, with the Christoffel symbols of the
+// reference (those of the deformed surface differ by the strain, which is small): -A11 . v, -A22 . v, -2 A12 . v with v = y_al A^al, besides the
+// partial derivatives. They are linear in y, so rotations of any size enter through g only. The energy gains J y' c' S c y / 2.
 //
 // The functions are templates of the number type: with dual numbers they give the derivatives of the matrices.
 #pragma once
@@ -14,6 +19,7 @@ namespace iga {
 
 struct Material {
   double C[6][6];                // [A B; B D] in the frame f1, f2 (the rotation by a constant angle is done before)
+  double S[2][2];                // transverse shear stiffness in the same frame
   bool vec = false;              // f1: projection of m on the surface, or along A1
   V3 m;
 };
@@ -46,22 +52,46 @@ template <class T> inline void stiffness(const T t[3][3], const T &J, const Mate
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { H[i][l] = T(0.0); for (int k = 0; k < 3; k++) H[i][l] += t[k][l] * M.C[3 * a + i][3 * b + k]; H[i][l] = H[i][l] * J; }
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { T s(0.0); for (int k = 0; k < 3; k++) s += t[k][i] * H[k][l]; Ch[3 * a + i][3 * b + l] = s; if (a != b) Ch[3 * b + l][3 * a + i] = s; } } }
 
-// first derivatives of the energy with respect to G and g, and to C (6 x 6, symmetric); SG and SC may be null
-template <class T> inline void gradient(const V<T> *G, const V<T> *g, const Material &M, V<T> *SG, V<T> *Sg, T *SC = nullptr) {
-  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6]; turn(R.c, t);
+// Shear fields at a point: y[0] = (y_1, y_2), y[1] and y[2] their derivatives _1 and _2.
+// v = y_al a^al, for the unit normal a3 and i = 1 / |a1 x a2|, and its reverse: out, yb += d(vb . v)
+template <class T> inline V<T> raise(const V<T> *g, const V<T> &a3, const T &i, const T *y) { return cross(g[1] * y[0] - g[0] * y[1], a3) * i; }
+template <class T> inline void raise_y(const V<T> *g, const V<T> &a3, const T &i, const V<T> &vb, T *yb) { const V<T> p = cross(a3, vb) * i; yb[0] += dot(p, g[1]); yb[1] += dot(p, g[0]) * -1.0; }
+template <class T> inline void raise_g(const V<T> *g, const V<T> &a3, const T &i, const T *y, const V<T> &v, const V<T> &vb, V<T> *out) {
+  const V<T> p = cross(a3, vb) * i, x = cross(vb, g[1] * y[0] - g[0] * y[1]) * i, w = ((x - a3 * dot(a3, x)) - a3 * dot(vb, v)) * i;
+  out[1] += p * y[0] + cross(w, g[0]); out[0] += p * -y[1] + cross(g[1], w); }
+
+// strains in the coordinates of the surface; v belongs to y
+template <class T> inline void strain(const V<T> *G, const T (*y)[2], const Forms<T> &F, const Forms<T> &f, T *s, V<T> &v) {
   for (int i = 0; i < 6; i++) s[i] = f.q[i] - F.q[i];
-  for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * s[3 * a] + t[i][1] * s[3 * a + 1] + t[i][2] * s[3 * a + 2];
-  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; }          // forces and moments in the frame
-  for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * F.j;
+  if (!y) return;
+  v = raise(G, F.a3, F.i, y[0]); s[3] += y[1][0] - dot(G[2], v); s[4] += y[2][1] - dot(G[3], v); s[5] += y[2][0] + y[1][1] - dot(G[4], v) * 2.0; }
+
+// first derivatives of the energy with respect to G, g, y, and to C (6 x 6, symmetric) and S (2 x 2); y, SG and SC may be null.
+// With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear)
+template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr) {
+  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6], ls[2], ns[2]; V<T> v, r; turn(R.c, t); strain(G, y, F, f, s, v);
+  const T area = given ? T(1.0) : F.j;
+  if (given) for (int i = 0; i < 6; i++) n[i] = T(given[i]);
+  else { for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * s[3 * a] + t[i][1] * s[3 * a + 1] + t[i][2] * s[3 * a + 2];
+    for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; } }          // forces and moments in the frame
+  for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * area;
   if (SC) for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) SC[6 * i + k] = l[i] * l[k] * F.j * 0.5;
+  if (y) {
+    for (int i = 0; i < 2; i++) ls[i] = R.c[i][0] * y[0][0] + R.c[i][1] * y[0][1];
+    for (int i = 0; i < 2; i++) ns[i] = given ? T(given[6 + i]) : ls[0] * M.S[i][0] + ls[1] * M.S[i][1];
+    if (SS) for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) SS[2 * i + k] = ls[i] * ls[k] * F.j * 0.5;
+    r = (G[2] * N[3] + G[3] * N[4] + G[4] * (N[5] * 2.0)) * -1.0;
+    for (int a = 0; a < 2; a++) Sy[0][a] += (R.c[0][a] * ns[0] + R.c[1][a] * ns[1]) * area;
+    raise_y(G, F.a3, F.i, r, Sy[0]); Sy[1][0] += N[3]; Sy[2][1] += N[4]; Sy[2][0] += N[5]; Sy[1][1] += N[5]; }
   forms_t(g, f, N, Sg); if (!SG) return;
-  T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; Jb += l[i] * n[i]; } forms_t(G, F, N, SG); Jb = Jb * 0.5;
-  // reverse sweep through c, the frame and J:  cb = dW/dc = 2 J (N c E + M c K),  L = c^-1,  Lb = -c' cb c'
+  if (y) { SG[2] += v * -N[3]; SG[3] += v * -N[4]; SG[4] += v * (N[5] * -2.0); raise_g(G, F.a3, F.i, y[0], v, r, SG); }
+  T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; if (!given) Jb += l[i] * n[i]; } forms_t(G, F, N, SG); if (y && !given) Jb += ls[0] * ns[0] + ls[1] * ns[1]; Jb = Jb * 0.5;
+  // reverse sweep through c, the frame and J:  cb = dW/dc = 2 J (N c E + M c K) + J q y',  L = c^-1,  Lb = -c' cb c'
   T cb[2][2], Lb[2][2];
   for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) { cb[i][k] = T(0.0);
     for (int a = 0; a < 2; a++) { const T *e = s + 3 * a, *r = n + 3 * a;
       for (int j = 0; j < 2; j++) { const T u = (k == 0 ? R.c[j][0] * e[0] + R.c[j][1] * e[2] * 0.5 : R.c[j][0] * e[2] * 0.5 + R.c[j][1] * e[1]); cb[i][k] += (i == j ? r[i] : r[2]) * u; } }
-    cb[i][k] = cb[i][k] * F.j * 2.0; }
+    cb[i][k] = cb[i][k] * area * 2.0; if (y) cb[i][k] += ns[i] * y[0][k] * area; }
   for (int a = 0; a < 2; a++) for (int i = 0; i < 2; i++) { Lb[a][i] = T(0.0); for (int k = 0; k < 2; k++) for (int b = 0; b < 2; b++) Lb[a][i] += R.c[k][a] * cb[k][b] * R.c[i][b]; Lb[a][i] = -Lb[a][i]; }
   for (int a = 0; a < 2; a++) SG[a] += R.f1 * Lb[a][0] + R.f2 * Lb[a][1];
   V<T> f1b = G[0] * Lb[0][0] + G[1] * Lb[1][0]; const V<T> f2b = G[0] * Lb[0][1] + G[1] * Lb[1][1];
@@ -69,11 +99,13 @@ template <class T> inline void gradient(const V<T> *G, const V<T> *g, const Mate
   if (M.vec) { const V<T> m(M.m); a3b = a3b - m * dot(F.a3, hb) - hb * dot(m, F.a3); } else SG[0] += hb;
   const V<T> nb = (a3b - F.a3 * dot(F.a3, a3b)) * F.i + F.a3 * Jb; SG[0] += cross(G[1], nb); SG[1] += cross(nb, G[0]); }
 
-// second derivatives of the energy with respect to g, symmetric: material part E' Ch E, and forces times second derivatives of q.
-// The forces belong to the strains f(g) - f(G), or to the strains sm if they are given (Newton with mixed integration points, see energy.cpp)
-template <class T> inline void hessian(const V<T> *G, const V<T> *g, const Material &M, T H[15][15], const T *sm = nullptr) {
-  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], E[6][15], CE[6][15]; turn(R.c, t); stiffness(t, F.j, M, Ch);
-  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : f.q[k] - F.q[k]); }
+// second derivatives of the energy with respect to g (N = 15) and y (N = 21, the last six in the order y, y_1, y_2), symmetric: material part E' Ch E,
+// and forces times second derivatives of q. The forces belong to the strains of g and y, or to the strains sm if they are given (Newton with mixed
+// integration points, see energy.cpp)
+template <int N, class T> inline void hessian(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, T H[N][N], const T *sm = nullptr) {
+  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], s[6], E[6][15], CE[6][15]; turn(R.c, t); stiffness(t, F.j, M, Ch);
+  if (!sm) { V<T> v; strain(G, N > 15 ? y : nullptr, F, f, s, v); }
+  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : s[k]); }
   // rows of E; only the entries that are not zero: membrane 0-5, bending 0-5 and the block of its own second derivative
   for (int I = 0; I < 6; I++) { T u[6]; for (int k = 0; k < 6; k++) u[k] = T(k == I ? 1.0 : 0.0); V<T> r[5]; forms_t(g, f, u, r); for (int k = 0; k < 15; k++) E[I][k] = r[k / 3][k % 3]; }
   for (int i = 0; i < 6; i++) for (int k = 0; k < 15; k++) { T s(0.0);
@@ -97,20 +129,28 @@ template <class T> inline void hessian(const V<T> *G, const V<T> *g, const Mater
     const V<T> q = ((v - a3 * va) * h + a3 * vc + c * va) * (-f.i); for (int r = 0; r < 3; r++) Q[al][r][k] = q[r]; }
   for (int al = 0; al < 2; al++) for (int be = al; be < 2; be++) for (int k = 0; k < 3; k++) for (int l = (al == be ? k : 0); l < 3; l++) { T s(0.0); for (int r = 0; r < 3; r++) s += A[al][r][k] * Q[be][r][l]; H[3 * al + k][3 * be + l] += s; }
   H[0][4] += w[2]; H[0][5] += -w[1]; H[1][3] += -w[2]; H[1][5] += w[0]; H[2][3] += w[1]; H[2][4] += -w[0];
-  for (int k = 0; k < 15; k++) for (int l = 0; l < k; l++) H[k][l] = H[l][k]; }
+  if constexpr (N > 15) {                                              // rows of the curvatures for y: linear, so there is no second derivative
+    const T e0[2] = {T(1.0), T(0.0)}, e1[2] = {T(0.0), T(1.0)}; const V<T> A[2] = {raise(G, F.a3, F.i, e0), raise(G, F.a3, F.i, e1)}; T Y[3][6], CY[6][6];
+    for (int a = 0; a < 3; a++) for (int m = 0; m < 6; m++) Y[a][m] = m < 2 ? dot(G[2 + a], A[m]) * (a < 2 ? -1.0 : -2.0) : T((a == 0 && m == 2) || (a == 1 && m == 5) || (a == 2 && (m == 3 || m == 4)) ? 1.0 : 0.0);
+    for (int i = 0; i < 6; i++) for (int m = 0; m < 6; m++) { T q(0.0); for (int l = 0; l < 3; l++) q += Ch[i][3 + l] * Y[l][m]; CY[i][m] = q; }
+    for (int k = 0; k < 15; k++) for (int m = 0; m < 6; m++) { T q(0.0); if (k < 6) for (int i = 0; i < 6; i++) q += E[i][k] * CY[i][m]; else { const int i = k / 3 + 1; q = E[i][k] * CY[i][m]; } H[k][15 + m] = q; }
+    for (int m = 0; m < 6; m++) for (int k = m; k < 6; k++) { T q(0.0); for (int l = 0; l < 3; l++) q += Y[l][m] * CY[3 + l][k]; if (k < 2) for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) q += R.c[i][m] * R.c[j][k] * F.j * M.S[i][j]; H[15 + m][15 + k] = q; } }
+  for (int k = 0; k < N; k++) for (int l = 0; l < k; l++) H[k][l] = H[l][k]; }
 
-// Kinetic energy per du dv as a bilinear form of (v, v_1, v_2): I0 mass per area, I1 first and I2 second moment of the density
-template <class T> inline void mass(const V<T> &A1, const V<T> &A2, const double *I, T M[9][9]) {
-  const V<T> n = cross(A1, A2); const T J = sqrt(dot(n, n)), i = inv(J); const V<T> a3 = n * i; T L[3][6];
-  for (int k = 0; k < 6; k++) { V<T> e; e[k % 3] = T(1.0); V<T> c = k < 3 ? cross(e, A2) : cross(A1, e); c = (c - a3 * dot(a3, c)) * i; for (int r = 0; r < 3; r++) L[r][k] = c[r]; }
-  for (int k = 0; k < 9; k++) for (int l = 0; l < 9; l++) M[k][l] = T(0.0);
-  for (int k = 0; k < 3; k++) { M[k][k] = J * I[0]; for (int l = 0; l < 6; l++) M[k][3 + l] = M[3 + l][k] = J * L[k][l] * I[1]; }
-  for (int k = 0; k < 6; k++) for (int l = 0; l < 6; l++) { T s(0.0); for (int r = 0; r < 3; r++) s += L[r][k] * L[r][l]; M[3 + k][3 + l] = s * J * I[2]; } }
+// Kinetic energy per du dv as a bilinear form of (v, v_1, v_2) and, for N = 11, of the rates of y: I0 mass per area, I1 first and I2 second moment of the
+// density. The director turns as in the surface with the base vectors a1, a2; the area is that of the reference
+template <int N, class T> inline void mass(const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, const double *I, T M[N][N]) {
+  const V<T> m = cross(A1, A2), a[2] = {a1, a2}, n = cross(a1, a2); const T J = sqrt(dot(m, m)), i = inv(sqrt(dot(n, n))); const V<T> a3 = n * i; T L[3][N - 3];
+  for (int k = 0; k < N - 3; k++) { V<T> c; if (k < 6) { V<T> e; e[k % 3] = T(1.0); c = k < 3 ? cross(e, a2) : cross(a1, e); c = (c - a3 * dot(a3, c)) * i; } else { const T e[2] = {T(k == 6 ? 1.0 : 0.0), T(k == 7 ? 1.0 : 0.0)}; c = raise(a, a3, i, e); }
+    for (int r = 0; r < 3; r++) L[r][k] = c[r]; }
+  for (int k = 0; k < N; k++) for (int l = 0; l < N; l++) M[k][l] = T(0.0);
+  for (int k = 0; k < 3; k++) { M[k][k] = J * I[0]; for (int l = 0; l < N - 3; l++) M[k][3 + l] = M[3 + l][k] = J * L[k][l] * I[1]; }
+  for (int k = 0; k < N - 3; k++) for (int l = 0; l < N - 3; l++) { T s(0.0); for (int r = 0; r < 3; r++) s += L[r][k] * L[r][l]; M[3 + k][3 + l] = s * J * I[2]; } }
 
-// Loads: virtual work per du dv (surface), per dt along an edge, or at a point:  c[0].dx + c[1].dx_1 + c[2].dx_2.
+// Loads: virtual work per du dv (surface), per dt along an edge, or at a point:  c[0].dx + c[1].dx_1 + c[2].dx_2 + cy . dy.
 enum class Load { Surface, Follower, Pressure, Edge, Moment, Point };
-template <class T> inline void load(Load k, const double *p, int along, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3]) {
-  const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); const V<T> &At = along ? A2 : A1;
+template <class T> inline void load(Load k, const double *p, int along, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3], T cy[2]) {
+  const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); cy[0] = cy[1] = T(0.0); const V<T> &At = along ? A2 : A1;
   switch (k) {
     case Load::Surface: { const V<T> n = cross(A1, A2); c[0] = F * sqrt(dot(n, n)); break; }               // force per reference area
     case Load::Follower: c[0] = cross(a1, a2) * p[0]; break;                                                 // pressure on the deformed area, along a3
@@ -118,6 +158,7 @@ template <class T> inline void load(Load k, const double *p, int along, const V<
     case Load::Edge: c[0] = F * sqrt(dot(At, At)); break;                                                    // force per reference length
     case Load::Moment: {                                                                                     // m per reference length about the tangent t: m da3 . (t x a3)
       const V<T> &at = along ? a2 : a1, n = cross(a1, a2); const T i = inv(sqrt(dot(n, n))); const V<T> a3 = n * i, nu = cross(at, a3) * inv(sqrt(dot(at, at)));
-      const V<T> w = nu * (i * sqrt(dot(At, At)) * p[0]); c[1] = cross(a2, w); c[2] = cross(w, a1); break; }
+      const V<T> w = nu * (i * sqrt(dot(At, At)) * p[0]); c[1] = cross(a2, w); c[2] = cross(w, a1);
+      const V<T> A[2] = {A1, A2}, N = cross(A1, A2); const T I = inv(sqrt(dot(N, N))); raise_y(A, N * I, I, cross(At, N * I) * p[0], cy); break; }      // the same for the part y_al A^al of the director
     case Load::Point: c[0] = F; } }
 }  // namespace iga

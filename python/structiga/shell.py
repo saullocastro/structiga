@@ -1,10 +1,15 @@
-"""Kirchhoff-Love shell on one patch: matrices, loads, supports, analyses and results at points."""
+"""Shell on one patch, thin or with transverse shear: matrices, loads, supports, analyses and results at points."""
 import numpy as np
+import scipy.linalg as la
 import scipy.sparse as sp
+from scipy.interpolate import BSpline
+from scipy.sparse.linalg import spsolve
 
 from . import _core
 from .model import Model, _flat
 from .patch import EDGES
+from .section import Laminate
+from .supports import Tilt
 
 
 def _edge(name):
@@ -13,8 +18,38 @@ def _edge(name):
     return name
 
 
+def greville_rule(U, p):
+    r"""Quadrature points at the Greville abscissae: about one per element.
+
+    Parameters
+    ----------
+    U : array_like
+        Clamped knots.
+    p : int
+        Degree.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Points and weights, one per function, that integrate all functions exactly.
+
+    Raises
+    ------
+    ValueError
+        If a weight is not positive, as can happen for very uneven knots.
+    """
+    U = np.asarray(U, float)
+    n = len(U) - p - 1
+    x = np.array([U[i + 1:i + p + 1].mean() for i in range(n)])
+    N = BSpline.design_matrix(np.clip(x, U[0], U[-1]), U, p)
+    w = spsolve(sp.csc_matrix(N.T), (U[p + 1:] - U[:n]) / (p + 1))
+    if not w.min() > 0:
+        raise ValueError(f"the Greville rule of the knots {U} has the weight {w.min():.3g}: use Gauss points")
+    return x, w
+
+
 class Shell(Model):
-    r"""Kirchhoff-Love shell in total Lagrangian form on one patch, with three displacements per control point.
+    r"""Shell in total Lagrangian form on one patch: Kirchhoff-Love with three displacements per control point, or with transverse shear.
 
     Parameters
     ----------
@@ -22,13 +57,19 @@ class Shell(Model):
         Mid-surface, of degree 2 or more and with continuous tangents in both directions.
     section : Section
         Stiffness, mass and material direction.
-    quadrature : tuple of int, optional
-        Gauss points per element along u and v. By default the degrees plus one.
+    quadrature : tuple or str, optional
+        A pair of integers: Gauss points per element along u and v, by default the degrees plus one. ``"greville"``: one point per function in each direction,
+        against membrane locking in curved thin shells and faster. A pair of arrays: any points (u, v), shape (m, 2), with weights in the (u, v) plane, shape (m,);
+        elements without points are left out.
+    theory : str, optional
+        ``"thin"``, the default: no transverse shear strains (Kirchhoff-Love). ``"shear"``: with transverse shear strains (Reissner-Mindlin) and two more unknowns per control point;
+        the section needs its shear stiffness.
 
     Raises
     ------
     ValueError
-        If the degree or the continuity of the patch is too low, the surface has no normal at a point, or the material direction is normal to the surface.
+        If the degree or the continuity of the patch is too low, the surface has no normal at a point, the material direction is normal to the surface, the theory or the
+        quadrature is unknown, or the section has no shear stiffness for ``theory="shear"``.
 
     See Also
     --------
@@ -53,13 +94,29 @@ class Shell(Model):
 
         W = \tfrac12 \int (\varepsilon^T A \varepsilon + 2 \varepsilon^T B \kappa + \kappa^T D \kappa)\, dA
 
-    gives the internal force as its gradient and the tangent as its complete second derivative. Transverse shear strains are neglected: the
-    shell must be thin. Displacements are ordered ``3 * i + k`` for the control point ``i`` and the direction ``k``.
+    gives the internal force as its gradient and the tangent as its complete second derivative. Displacements are ordered ``3 * i + k`` for the control point ``i`` and the
+    direction ``k``.
+
+    With ``theory="shear"``, the covariant transverse shear strains :math:`\gamma_\alpha = \sum_i R_i \gamma_{\alpha i}` are unknowns themselves, added to the thin shell as a hierarchic
+    term [2]_ [3]_. They define the director :math:`t = a_3 + \gamma_\alpha a^\alpha`, so that :math:`a_\alpha \cdot t = \gamma_\alpha`, and
+
+    .. math::
+
+        \kappa_{\alpha\beta} = A_{\alpha,\beta} \cdot A_3 - a_{\alpha,\beta} \cdot a_3 + \tfrac12 (\gamma_{\alpha|\beta} + \gamma_{\beta|\alpha}), \qquad
+        W_s = \tfrac12 \int \gamma^T H \gamma\, dA ,
+
+    with the covariant derivative :math:`|` of the reference surface and the shear stiffness :math:`H`. The shear strains are assumed small, as all strains; rotations are not limited. The components
+    :math:`\gamma_\alpha` turn with the surface, so rigid motions leave them unchanged and no rotation has to be parametrised. In a thin shell they tend to zero without any condition on the
+    displacements: there is no shear locking at any thickness and degree. The shear variables ``2 * i + alpha`` follow after all displacements in the vectors.
 
     References
     ----------
     .. [1] J. Kiendl, K.-U. Bletzinger, J. Linhard and R. Wuchner, "Isogeometric shell analysis with Kirchhoff-Love elements",
        *Computer Methods in Applied Mechanics and Engineering* 198 (2009) 3902-3914. doi:10.1016/j.cma.2009.08.013
+    .. [2] R. Echter, B. Oesterle and M. Bischoff, "A hierarchic family of isogeometric shell finite elements", *Computer Methods in Applied Mechanics and
+       Engineering* 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018
+    .. [3] B. Oesterle, R. Sachse, E. Ramm and M. Bischoff, "Hierarchic isogeometric large rotation shell elements including linearized transverse shear parametrization",
+       *Computer Methods in Applied Mechanics and Engineering* 321 (2017) 383-405. doi:10.1016/j.cma.2017.03.031
 
     Examples
     --------
@@ -76,16 +133,20 @@ class Shell(Model):
     0.00406
     """
 
-    def __init__(self, patch, section, quadrature=None):
+    def __init__(self, patch, section, quadrature=None, theory="thin"):
         for n, p, U in (("u", patch.p, patch.U), ("v", patch.q, patch.V)):
             if p < 2:
                 raise ValueError(f"degree {p} in {n}: the shell needs at least 2, use Patch.refine")
             x, m = np.unique(U[p + 1:-p - 1], return_counts=True)
             if len(m) and m.max() > p - 1:
                 raise ValueError(f"the surface may have a kink at {n} = {x[m.argmax()]} (knot of multiplicity {m.max()} with degree {p}): split the patch there")
-        self.patch, self.section, self.quadrature = patch, section, quadrature or (patch.p + 1, patch.q + 1)
-        if min(self.quadrature) < 2:
-            raise ValueError(f"quadrature {self.quadrature}: at least 2 points in each direction")
+        if theory not in ("thin", "shear"):
+            raise ValueError(f"theory {theory!r}: use 'thin' or 'shear'")
+        if theory == "shear" and section.shear is None:
+            raise ValueError("theory='shear' needs a section with its transverse shear stiffness: Section(..., shear=H), Laminate or isotropic")
+        self.patch, self.section, self.theory = patch, section, theory
+        self.quadrature = (patch.p + 1, patch.q + 1) if quadrature is None else quadrature
+        self._rules = self._make_rules()
         self._k = _core.Model()
         self._into(self._k)
         m = section.direction
@@ -98,16 +159,62 @@ class Shell(Model):
                 raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
         self._k.material(0, *self._material())
         self._start([self])
-        self._loads = []
+        self._loads, self._tilts = [], []
+
+    def _make_rules(self):
+        """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
+        P, q = self.patch, self.quadrature
+        if isinstance(q, str):
+            if q != "greville":
+                raise ValueError(f"quadrature {q!r}: use 'greville', two numbers of Gauss points, or points and weights")
+            return greville_rule(P.U, P.p), greville_rule(P.V, P.q), []
+        if len(q) != 2:
+            raise ValueError(f"quadrature with {len(q)} members: two numbers of Gauss points, or points and weights are needed")
+        if np.ndim(q[0]) == 0:
+            if min(q) < 2:
+                raise ValueError(f"quadrature {q}: at least 2 points in each direction")
+            return _core.gauss(P.U, P.p, int(q[0])), _core.gauss(P.V, P.q, int(q[1])), []
+        uv, w = np.array(q[0], float), np.array(q[1], float).ravel()
+        if uv.shape != (len(w), 2) or not len(w) or not np.all(np.isfinite(uv)) or not np.all(np.isfinite(w)):
+            raise ValueError(f"quadrature points of shape {uv.shape} with {len(w)} weights: finite arrays of the shapes (m, 2) and (m,) are needed")
+        lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
+        bad = np.any((uv < lo) | (uv > hi), axis=1)
+        if bad.any():
+            raise ValueError(f"quadrature point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
+        return _core.gauss(P.U, P.p, P.p + 1), _core.gauss(P.V, P.q, P.q + 1), [uv[:, 0], uv[:, 1], w]
+
+    @property
+    def points(self):
+        """Quadrature points of the surface.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Parameters (u, v), shape (m, 2), and weights in the plane of the parameters, shape (m,).
+        """
+        (x, a), (y, b), given = self._rules
+        if given:
+            return np.stack(given[:2], 1), given[2]
+        return np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
     def _into(self, kernel):
         """Add the patch to a kernel."""
         P = self.patch
-        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *self.quadrature)
+        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *self._rules)
 
     def _material(self):
         s, m = self.section, self.section.direction
-        return (s.turn.T @ s.C @ s.turn).ravel(), [] if m is None else m / np.linalg.norm(m)
+        H = (s.turn_shear.T @ s.shear @ s.turn_shear).ravel() if self.theory == "shear" else []
+        return (s.turn.T @ s.C @ s.turn).ravel(), H, [] if m is None else m / np.linalg.norm(m)
+
+    @property
+    def _turn(self):
+        """Strains in the axes of the kernel -> material axes, with the transverse shear strains if there are any."""
+        return self.section.turn if self.theory == "thin" else la.block_diag(self.section.turn, self.section.turn_shear)
+
+    @property
+    def _stiffness(self):
+        return self.section.C if self.theory == "thin" else la.block_diag(self.section.C, self.section.shear)
 
     # -- loads
     def _add(self, kind, where, par, uv=(0.0, 0.0)):
@@ -159,7 +266,7 @@ class Shell(Model):
         Notes
         -----
         The virtual work per reference length is :math:`m\, \delta a_3 \cdot (t \times a_3)` with the unit tangent :math:`t` of the deformed edge. The force
-        depends on the displacements and brings a load stiffness, which is not symmetric in general.
+        depends on the displacements and brings a load stiffness, which is not symmetric in general. With transverse shear the moment also works on the shear strain across the edge.
         """
         self._add("moment", _edge(edge), m)
 
@@ -238,7 +345,37 @@ class Shell(Model):
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 
-    def clamp(self, edge, method="row"):
+    def fix_shear(self, where, directions="uv"):
+        r"""Hold transverse shear strains, for ``theory="shear"``.
+
+        Parameters
+        ----------
+        where : str, int or array_like
+            Name of an edge, or numbers of control points.
+        directions : str, optional
+            The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default.
+
+        Raises
+        ------
+        ValueError
+            If the shell has no transverse shear, or a direction or control point does not exist.
+
+        Notes
+        -----
+        On an edge that is supported in the direction of the normal, the component *along* the edge is the rotation of the director in the plane of the edge and the normal. Holding it
+        makes the *hard* support of Navier's solutions and of the thin theory; without it the support is *soft*, and the twisting moment vanishes there.
+        """
+        if self.theory != "shear":
+            raise ValueError("a thin shell has no transverse shear strains to hold")
+        pts = self.patch.edge(where) if isinstance(where, str) else np.atleast_1d(where)
+        if set(directions) - set("uv") or not directions:
+            raise ValueError(f"directions {directions!r}: use the letters u, v")
+        if pts.min() < 0 or pts.max() >= self.patch.n:
+            raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
+        dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
+        self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
+
+    def clamp(self, edge, method=None):
         r"""Fix an edge and its tangent plane.
 
         Parameters
@@ -246,41 +383,37 @@ class Shell(Model):
         edge : str
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
         method : str, optional
-            ``"row"``, the default: fix the edge and the next row of control points. ``"exact"``: fix the edge and only the motion of the
-            next row that turns the tangent plane.
+            ``"row"``, the default of thin shells: fix the edge and the next row of control points. ``"exact"``, the default and only one with transverse shear: fix the edge
+            and only the motion of the next row that turns the tangent plane or, with transverse shear, the director.
 
         Raises
         ------
         ValueError
-            If `method` is unknown.
+            If `method` is unknown or does not suit the theory.
 
         Notes
         -----
         On a fixed edge, the derivative across the edge depends only on the second row of control points. Fixing that row also suppresses the strain
         across the edge on the edge itself, an error that vanishes with the size of the elements. The exact condition is :math:`a_1 \cdot A_3 = 0` along
-        the edge, with :math:`a_1` across the edge, imposed at the Greville points; it is linear also for large displacements of the rest. Its
-        coefficients depend on the geometry, so gradients are refused with it.
+        the edge, with :math:`a_1` across the edge, imposed at the Greville points; it is linear also for large displacements of the rest.
+
+        With transverse shear the director is held and not the normal: :math:`a_1 \cdot A_3 = \gamma_1` and :math:`\gamma_2 = 0`. The surface meets a clamp at the angle of the
+        shear strain, as a beam of Timoshenko does. The coefficients of the exact conditions depend on the geometry, which all gradients contain.
         """
+        shear = self.theory == "shear"
+        method = method or ("exact" if shear else "row")
+        if method not in ("row", "exact") or (shear and method == "row"):
+            raise ValueError(f"method {method!r}: use " + ("'exact' with transverse shear, since fixing the row would hold the normal" if shear and method == "row" else "'row' or 'exact'"))
         self.fix(edge)
-        row = self.patch.edge(edge, 1)
         if method == "row":
-            self.fix(row)
-        elif method == "exact":
-            P = self.patch
-            g = P.greville()
-            uv = np.array([(P.U[0 if edge == "u0" else -1], v) for v in g[1]] if edge[0] == "u" else [(u, P.V[0 if edge == "v0" else -1]) for u in g[0]])
-            R, X = P.functions(uv), P.P.reshape(-1, 3)
-            N = np.cross(R[1] @ X, R[2] @ X)
-            N /= np.linalg.norm(N, axis=1)[:, None]
-            c = R[1 if edge[0] == "u" else 2][:, row]
-            C = sp.lil_matrix((len(uv), self.n))
-            for k in range(3):
-                C[:, 3 * row + k] = sp.diags(N[:, k]) @ c
-            C = sp.csr_matrix(C)
-            self.constrain(sp.diags(1 / np.abs(C).max(axis=1).toarray().ravel()) @ C)
-            self._supports.append(f"clamp({edge!r}, 'exact')")
-        else:
-            raise ValueError(f"method {method!r}: use 'row' or 'exact'")
+            self.fix(self.patch.edge(edge, 1))
+            return
+        if shear:
+            self.fix_shear(edge, "v" if edge[0] == "u" else "u")
+        t = Tilt(self, edge)
+        self._tilts.append((len(self._rows), t))
+        self.constrain(t.matrix)
+        self._supports.append(f"clamp({edge!r}, 'exact')")
 
     def symmetry(self, edge):
         """Make an edge lie on a plane of symmetry.
@@ -299,7 +432,8 @@ class Shell(Model):
         -----
         The edge stays in its plane, and the second row of control points moves with the first one within the plane. Then the tangent across the
         edge stays normal to the plane for displacements of any size. This is exact if the second row lies across the plane from the first one and the weights
-        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them.
+        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them. With transverse shear the strain
+        :math:`\gamma` across the edge is held as well, so that the director stays in the plane.
         """
         a, b = self.patch.edge(edge), self.patch.edge(edge, 1)
         X, w = self.patch.P.reshape(-1, 3), self.patch.w.ravel()
@@ -315,15 +449,24 @@ class Shell(Model):
         C = sp.vstack(C).tocsr()
         C.data[np.abs(C.data) < 1e-12] = 0
         self.constrain(C)
+        if self.theory == "shear":
+            self.fix_shear(edge, edge[0])
 
     # -- results
+    def _net(self, d):
+        """Displacements of the control points in a vector of the shell."""
+        d = np.asarray(d, float).ravel()
+        if len(d) not in (self.n, 3 * self.patch.n):
+            raise ValueError(f"a vector of {len(d)} values, the shell has {self.n} unknowns")
+        return d[:3 * self.patch.n].reshape(self.patch.P.shape)
+
     def displacement(self, d, uv):
         """Displacements at points.
 
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Solution, shape (n,).
         uv : array_like
             Parameters of the points, shape (m, 2).
 
@@ -332,7 +475,7 @@ class Shell(Model):
         numpy.ndarray
             Shape (m, 3).
         """
-        return self.patch.evaluate(uv, np.reshape(d, (-1, 3)))
+        return self.patch.evaluate(uv, self._net(d).reshape(-1, 3))
 
     def strains(self, d, uv, linear=False):
         """Membrane strains and changes of curvature in the material axes.
@@ -340,7 +483,7 @@ class Shell(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Solution, shape (n,).
         uv : array_like
             Parameters of the points, shape (m, 2).
         linear : bool, optional
@@ -350,13 +493,13 @@ class Shell(Model):
         -------
         tuple of numpy.ndarray
             Strains (m, 6) in the order 11, 22, 12 for the membrane and then for the bending part, with engineering shear, and the axes (m, 3, 3): the material
-            directions 1 and 2 and the normal of the reference surface.
+            directions 1 and 2 and the normal of the reference surface. With ``theory="shear"`` the transverse shear strains 13, 23 follow, shape (m, 8).
         """
         uv = np.atleast_2d(np.asarray(uv, float))
         self.patch.functions(uv)
         e, f = self._k.strains(0, uv, _flat(d), linear)
         c, s = np.cos(np.radians(self.section.angle)), np.sin(np.radians(self.section.angle))
-        return e @ self.section.turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
+        return e @ self._turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
 
     def resultants(self, d, uv, linear=False):
         """Membrane forces and moments in the material axes.
@@ -364,7 +507,7 @@ class Shell(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Solution, shape (n,).
         uv : array_like
             Parameters of the points, shape (m, 2).
         linear : bool, optional
@@ -379,8 +522,60 @@ class Shell(Model):
         -----
         They are second Piola-Kirchhoff resultants, referred to the reference surface. A positive moment stretches the side to which the normal points.
         """
-        s = self.strains(d, uv, linear)[0] @ self.section.C
-        return s[:, :3], s[:, 3:]
+        s = self.strains(d, uv, linear)[0] @ self._stiffness
+        return s[:, :3], s[:, 3:6]
+
+    def shear_forces(self, d, uv, linear=False):
+        """Transverse shear forces in the material axes, for ``theory="shear"``.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, shape (n,).
+        uv : array_like
+            Parameters of the points, shape (m, 2).
+        linear : bool, optional
+            As in :meth:`strains`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Forces per length Q13, Q23, shape (m, 2).
+
+        Raises
+        ------
+        ValueError
+            If the shell has no transverse shear.
+        """
+        if self.theory != "shear":
+            raise ValueError("the shear forces of a thin shell are reactions without a strain: use theory='shear'")
+        return self.strains(d, uv, linear)[0][:, 6:] @ self.section.shear
+
+    def stresses(self, d, uv, linear=False):
+        """Stresses in the axes of the plies at the bottom, the middle and the top of every ply.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, shape (n,).
+        uv : array_like
+            Parameters of the points, shape (m, 2).
+        linear : bool, optional
+            As in :meth:`strains`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, number of plies, 3, 5), see ``Laminate.stresses``.
+
+        Raises
+        ------
+        ValueError
+            If the section is given by matrices only.
+        """
+        if not isinstance(self.section, Laminate):
+            raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+        return self.section.stresses(self.strains(d, uv, linear)[0])
 
     def energy(self, d):
         """Strain energy.
@@ -388,23 +583,17 @@ class Shell(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Solution, shape (n,).
 
         Returns
         -------
         float
             Energy of the exact strains, by the quadrature of the elements.
         """
-        g = []
-        x = np.polynomial.legendre.leggauss
-        for U, m in ((self.patch.U, self.quadrature[0]), (self.patch.V, self.quadrature[1])):
-            k = np.unique(U)
-            z, w = x(m)
-            g.append(((k[:-1, None] + np.diff(k)[:, None] * (z + 1) / 2).ravel(), (np.diff(k)[:, None] * w / 2).ravel()))
-        uv = np.stack(np.meshgrid(g[0][0], g[1][0], indexing="ij"), -1).reshape(-1, 2)
+        uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
         e = self.strains(d, uv)[0]
-        return float(0.5 * np.sum(np.outer(g[0][1], g[1][1]).ravel() * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1) * np.einsum("ij,jk,ik->i", e, self.section.C, e)))
+        return float(0.5 * np.sum(w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1) * np.einsum("ij,jk,ik->i", e, self._stiffness, e)))
 
     def deformed(self, d, scale=1.0):
         """Deformed mid-surface as a new patch.
@@ -412,7 +601,7 @@ class Shell(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
+            Solution, shape (n,).
         scale : float, optional
             Factor of the displacements, 1 by default.
 
@@ -425,4 +614,4 @@ class Shell(Model):
         --------
         Patch.to_structcad : Hand the surface to structCAD.
         """
-        return self.patch.moved(self.patch.P + scale * np.reshape(d, self.patch.P.shape))
+        return self.patch.moved(self.patch.P + scale * self._net(d))

@@ -43,7 +43,8 @@ class Structure(Model):
 
     Notes
     -----
-    Displacements are ordered shell after shell, :meth:`split` separates them. Along a joint of the sides a and b the energy
+    Displacements are ordered shell after shell, then the shear variables of the shells that have them; :meth:`split` separates the shells. Thin shells and shells with transverse shear can be
+    joined to each other. Along a joint of the sides a and b the energy
 
     .. math::
 
@@ -62,6 +63,9 @@ class Structure(Model):
     with :math:`\bar A = (A_{11} + A_{22}) / 2`, :math:`\bar D = (D_{11} + D_{22}) / 2` and the width :math:`h` of the elements across the joint. For equal sides of one
     isotropic material they are those of [1]_, :math:`\alpha E t / (h (1 - \nu^2))` and :math:`\alpha E t^3 / (12 h (1 - \nu^2))`. All are smooth functions of
     the geometry and the sections, so the gradients contain them.
+
+    With transverse shear the directors take the place of the normals, which may form a kink where the shear strains jump. The tilts :math:`z = \gamma_\alpha r^\alpha / |T|` of the directors along the
+    joint add :math:`k_r (z_a^2 + z_b^2 - 2 C z_a z_b)`: both sides of a smooth joint tilt alike, and at a kink each shell holds the director of the other one.
 
     The penalty lets a joint open by about :math:`1/\alpha` of the strain times the size of an element. :meth:`joint_results` gives the opening and the forces.
 
@@ -111,13 +115,17 @@ class Structure(Model):
                 self.add_joint(j)
 
     def _nodal(self):
-        return self._vector + np.concatenate([s._vector for s in self.shells])
+        f = self._vector.copy()
+        for i, s in enumerate(self.shells):
+            f[self._places(i)] += s._vector
+        return f
 
     def _constraints(self):
         rows, values = list(self._rows), list(self._values)
-        for s, a in zip(self.shells, self._first):
+        for i, s in enumerate(self.shells):
+            a = self._places(i)
             for C, c in zip(s._rows, s._values):
-                rows.append(sp.csr_matrix((C.data, C.indices + 3 * a, C.indptr), shape=(C.shape[0], self.n)))
+                rows.append(sp.csr_matrix((C.data, a[C.indices], C.indptr), shape=(C.shape[0], self.n)))
                 values.append(c)
         return rows, values
 
@@ -259,14 +267,15 @@ class Structure(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of all control points, shape (n,).
+            Solution, shape (n,).
 
         Returns
         -------
         list of numpy.ndarray
             One vector per shell, for the methods ``strains``, ``resultants`` and ``deformed`` of the shells.
         """
-        return np.split(np.asarray(d, float).ravel(), 3 * self._first[1:-1])
+        d = np.asarray(d, float).ravel()
+        return [d[self._places(i)] for i in range(len(self.shells))]
 
     def displacement(self, d, uv, shell=0):
         """Displacements at points of one shell.
@@ -274,7 +283,7 @@ class Structure(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of all control points, shape (n,).
+            Solution, shape (n,).
         uv : array_like
             Parameters of the points, shape (m, 2).
         shell : int, optional
@@ -293,7 +302,7 @@ class Structure(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of all control points, shape (n,).
+            Solution, shape (n,).
         joint : int, optional
             Number of one joint. By default all.
 
@@ -326,7 +335,7 @@ class Structure(Model):
         Parameters
         ----------
         d : array_like
-            Displacements of all control points, shape (n,).
+            Solution, shape (n,).
 
         Returns
         -------

@@ -1,0 +1,333 @@
+r"""Strains, resultants, stresses and failure indices as numbers with gradients, at points or as a smooth maximum over a shell.
+
+A measure turns the strains of a shell at a point into one or several values. The methods ``measure_gradient`` of the static and the nonlinear results give its value and its
+derivatives with respect to control points, weights and design parameters.
+"""
+import numpy as np
+
+from .section import Laminate
+
+__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises"]
+
+NAMES = ("11", "22", "12", "k11", "k22", "k12", "13", "23")
+RESULTANTS = ("N11", "N22", "N12", "M11", "M22", "M12", "Q13", "Q23")
+POSITIONS = ("bottom", "middle", "top")
+
+
+def smooth_maximum(v, how="pnorm", parameter=None):
+    r"""Smooth upper bound of the largest of many numbers.
+
+    Parameters
+    ----------
+    v : array_like
+        The numbers, any shape. For ``"pnorm"`` their absolute values are taken.
+    how : str, optional
+        ``"pnorm"``, the default, or ``"ks"`` for the function of Kreisselmeier and Steinhauser.
+    parameter : float, optional
+        Exponent p, 20 by default, or the factor :math:`\rho`, 50 by default.
+
+    Returns
+    -------
+    tuple
+        The bound and its derivatives with respect to `v`.
+
+    Raises
+    ------
+    ValueError
+        If `how` is unknown or the parameter is below 1 (p) or not positive (:math:`\rho`).
+
+    Notes
+    -----
+    For n numbers with the maximum m,
+
+    .. math::
+
+        m \le \Big(\sum_k |v_k|^p\Big)^{1/p} \le n^{1/p}\, m, \qquad m \le \frac1\rho \ln \sum_k e^{\rho v_k} \le m + \frac{\ln n}{\rho} .
+
+    The p-norm scales with the numbers; :math:`\rho` has the inverse unit of the numbers and suits indices of the order of 1.
+    """
+    v = np.asarray(v, float)
+    if how == "pnorm":
+        p = 20.0 if parameter is None else float(parameter)
+        if not p >= 1:
+            raise ValueError(f"exponent {p} of the p-norm: at least 1 is needed")
+        m = np.abs(v).max()
+        if m == 0:
+            return 0.0, np.zeros_like(v)
+        r = np.abs(v) / m
+        s = np.sum(r**p)
+        return float(m * s**(1 / p)), np.sign(v) * r**(p - 1) * s**(1 / p - 1)
+    if how == "ks":
+        rho = 50.0 if parameter is None else float(parameter)
+        if not rho > 0:
+            raise ValueError(f"factor {rho} of the KS function: it must be positive")
+        e = np.exp(rho * (v - v.max()))
+        return float(v.max() + np.log(e.sum()) / rho), e / e.sum()
+    raise ValueError(f"smooth maximum {how!r}: use 'pnorm' or 'ks'")
+
+
+class Measure:
+    """One component of the strains, resultants or stresses. Made by :func:`strain`, :func:`resultant` and :func:`stress`.
+
+    Parameters
+    ----------
+    kind : str
+        ``"strain"``, ``"resultant"`` or ``"stress"``.
+    row : int
+        Number of the component.
+    ply, position : int, optional
+        For stresses: number of the ply and 0, 1 or 2 for its bottom, middle or top.
+
+    See Also
+    --------
+    FailureIndex
+    """
+
+    def __init__(self, kind, row, ply=None, position=None):
+        self.kind, self.row, self.ply, self.position = kind, row, ply, position
+
+    def _matrix(self, shell):
+        """Matrices from the strains to the components that the measure needs, shape (places, components, strains), and their derivatives for the parameters of the section."""
+        s, n = shell.section, 6 if shell.theory == "thin" else 8
+        if self.kind != "stress" and self.row >= n:
+            raise ValueError(f"the {self.kind} {(NAMES if self.kind == 'strain' else RESULTANTS)[self.row]} needs a shell with theory='shear'")
+        if self.kind == "strain":
+            return np.eye(n)[self.row][None, None], {}
+        if self.kind == "resultant":
+            r = {}
+            for k, a in enumerate(s.names):
+                C = np.zeros((8, 8))
+                C[:6, :6], C[6:, 6:] = s.dC[k], s.dshear[k]
+                r[a] = C[self.row, :n][None, None]
+            return shell._stiffness[self.row][None, None], r
+        X, d = _plies(shell)
+        if self.row > 2 and n == 6:
+            raise ValueError(f"the stress {NAMES[self.row + 3]} needs a shell with theory='shear'")
+        if not 0 <= self.ply < len(X):
+            raise ValueError(f"ply {self.ply} does not exist: there are {len(X)}")
+        at = (self.ply, self.position, slice(self.row, self.row + 1))
+        return X[at][None], {a: x[at][None] for a, x in d.items()}
+
+    def _value(self, x):
+        return x[..., 0], np.ones_like(x)
+
+    def values(self, shell, d, uv, linear=False):
+        """Values at points of a shell.
+
+        Parameters
+        ----------
+        shell : Shell
+            The shell.
+        d : array_like
+            Solution, shape (n,).
+        uv : array_like
+            Parameters of the points, shape (m, 2).
+        linear : bool, optional
+            As in ``Shell.strains``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, places): one place for a component, all plies with three positions each for a failure index.
+        """
+        return self._value(np.einsum("lci,mi->mlc", self._matrix(shell)[0], shell.strains(d, uv, linear)[0]))[0]
+
+
+def _plies(shell):
+    if not isinstance(shell.section, Laminate):
+        raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+    n = 6 if shell.theory == "thin" else 8
+    return shell.section._r["X"][..., :n], {a: x["X"][..., :n] for a, x in zip(shell.section.names, shell.section._d)}
+
+
+class FailureIndex(Measure):
+    r"""Quadratic failure index in the plies, proportional to the load.
+
+    Parameters
+    ----------
+    strengths : dict or sequence
+        Strengths of all plies, or one entry per ply, with None for plies that are not checked. A dictionary has any of the keys ``Xt, Xc`` (tension and compression along
+        the fibres), ``Yt, Yc`` (across), ``S12``, ``S13``, ``S23`` (shear), all positive. Stresses without a strength are ignored. ``S13, S23`` alone check the shear between and in the plies.
+
+    Raises
+    ------
+    ValueError
+        If a strength is unknown or not positive, or only one of a pair is given.
+
+    See Also
+    --------
+    von_mises : For isotropic plies.
+
+    Notes
+    -----
+    With the criterion of Tsai and Wu [1]_, :math:`f \cdot \sigma + \sigma^T F \sigma = 1` at failure,
+
+    .. math::
+
+        f_1 = \frac1{X_t} - \frac1{X_c}, \quad F_{11} = \frac1{X_t X_c}, \quad F_{12} = -\tfrac12 \sqrt{F_{11} F_{22}}, \quad F_{66} = \frac1{S_{12}^2},
+
+    and the same for 2, 13 and 23. The index is the inverse of the factor by which the stresses can grow,
+
+    .. math::
+
+        I = \tfrac12 f \cdot \sigma + \sqrt{\tfrac14 (f \cdot \sigma)^2 + \sigma^T F \sigma},
+
+    so failure is at 1 and an index of 0.5 leaves a factor of 2, which the left side of the criterion does not tell.
+
+    References
+    ----------
+    .. [1] S. W. Tsai and E. M. Wu, "A general theory of strength for anisotropic materials", *Journal of Composite Materials* 5 (1971) 58-80.
+       doi:10.1177/002199837100500106
+    """
+
+    def __init__(self, strengths):
+        self.strengths = strengths
+
+    @staticmethod
+    def _form(s):
+        F, f = np.zeros((5, 5)), np.zeros(5)
+        s = dict(s or {})
+        for i, (t, c) in enumerate((("Xt", "Xc"), ("Yt", "Yc"))):
+            if (t in s) != (c in s):
+                raise ValueError(f"strengths {t} and {c} are needed together, got {s}")
+        for k, v in s.items():
+            if k not in ("Xt", "Xc", "Yt", "Yc", "S12", "S13", "S23"):
+                raise ValueError(f"unknown strength {k!r}")
+            if not v > 0:
+                raise ValueError(f"strength {k} = {v}: it must be positive")
+        for i, (t, c) in enumerate((("Xt", "Xc"), ("Yt", "Yc"))):
+            if t in s:
+                f[i], F[i, i] = 1 / s[t] - 1 / s[c], 1 / (s[t] * s[c])
+        F[0, 1] = F[1, 0] = -0.5 * np.sqrt(F[0, 0] * F[1, 1])
+        for i, k in ((2, "S12"), (3, "S13"), (4, "S23")):
+            if k in s:
+                F[i, i] = 1 / s[k]**2
+        return F, f
+
+    def _matrix(self, shell):
+        X, d = _plies(shell)
+        s = [self.strengths] * len(X) if isinstance(self.strengths, dict) else list(self.strengths)
+        if len(s) != len(X):
+            raise ValueError(f"{len(s)} entries of strengths for {len(X)} plies")
+        use = [k for k, e in enumerate(s) if e]
+        if not use:
+            raise ValueError("no ply has a strength")
+        if shell.theory == "thin" and any(k in e for e in s if e for k in ("S13", "S23")):
+            raise ValueError("strengths S13 and S23 need a shell with theory='shear'")
+        self._F, self._f = (np.repeat(a, 3, 0) for a in map(np.array, zip(*[self._form(s[k]) for k in use])))
+        flat = lambda x: x[use].reshape((-1,) + x.shape[2:])
+        return flat(X), {a: flat(x) for a, x in d.items()}
+
+    def _value(self, x):
+        g = np.einsum("lij,mlj->mli", self._F, x)
+        b = np.einsum("li,mli->ml", self._f, x) / 2
+        r = np.sqrt(b * b + np.sum(g * x, -1))
+        i = 1 / np.where(r > 0, r, np.inf)
+        return b + r, self._f / 2 + i[..., None] * (g + b[..., None] * self._f / 2)
+
+
+class _VonMises(FailureIndex):
+    def __init__(self, limit):
+        self.strengths = {"limit": float(limit)}
+
+    @staticmethod
+    def _form(s):
+        F = np.diag([1.0, 1, 3, 3, 3]) / s["limit"]**2
+        F[0, 1] = F[1, 0] = -0.5 / s["limit"]**2
+        return F, np.zeros(5)
+
+
+def von_mises(limit=1.0):
+    r"""Equivalent stress of von Mises in all plies, divided by a limit.
+
+    Parameters
+    ----------
+    limit : float, optional
+        Allowed stress, 1 by default: then the measure is the stress itself.
+
+    Returns
+    -------
+    Measure
+        :math:`\sqrt{\sigma_1^2 + \sigma_2^2 - \sigma_1 \sigma_2 + 3 (\tau_{12}^2 + \tau_{13}^2 + \tau_{23}^2)}` / `limit`.
+
+    Raises
+    ------
+    ValueError
+        If the limit is not positive.
+    """
+    if not limit > 0:
+        raise ValueError(f"limit {limit}: it must be positive")
+    return _VonMises(limit)
+
+
+def _row(name, names):
+    if name not in names:
+        raise ValueError(f"unknown component {name!r}, use one of {names}")
+    return names.index(name)
+
+
+def strain(name):
+    """Component of the strains in the material axes.
+
+    Parameters
+    ----------
+    name : str
+        ``"11"``, ``"22"``, ``"12"`` for the reference surface, ``"k11"``, ``"k22"``, ``"k12"`` for the curvatures, ``"13"``, ``"23"`` for transverse shear.
+
+    Returns
+    -------
+    Measure
+        The component.
+
+    Raises
+    ------
+    ValueError
+        If the name is unknown.
+    """
+    return Measure("strain", _row(name, NAMES))
+
+
+def resultant(name):
+    """Component of the resultants in the material axes.
+
+    Parameters
+    ----------
+    name : str
+        ``"N11"``, ``"N22"``, ``"N12"``, ``"M11"``, ``"M22"``, ``"M12"``, ``"Q13"`` or ``"Q23"``.
+
+    Returns
+    -------
+    Measure
+        The component.
+
+    Raises
+    ------
+    ValueError
+        If the name is unknown.
+    """
+    return Measure("resultant", _row(name, RESULTANTS))
+
+
+def stress(name, ply=0, position="top"):
+    """Component of the stress in the axes of a ply.
+
+    Parameters
+    ----------
+    name : str
+        ``"11"``, ``"22"``, ``"12"``, ``"13"`` or ``"23"``.
+    ply : int, optional
+        Number of the ply from the bottom, 0 by default.
+    position : str, optional
+        ``"bottom"``, ``"middle"`` or ``"top"`` of the ply; the top by default.
+
+    Returns
+    -------
+    Measure
+        The component.
+
+    Raises
+    ------
+    ValueError
+        If a name is unknown.
+    """
+    return Measure("stress", _row(name, ("11", "22", "12", "13", "23")), int(ply), _row(position, POSITIONS))

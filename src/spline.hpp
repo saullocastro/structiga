@@ -42,6 +42,12 @@ struct Rule {
       for (int g = 0; g < ng; g++) { Pt q; q.u = U[s] + 0.5 * h * (x[g] + 1); q.w = 0.5 * h * w[g]; basis(U, p, s, q.u, q.N); S.pt.push_back(q); }
       R.span.push_back(S); }
     return R; }
+  // given points and weights; a span without points stays in the list
+  static Rule given(const Knots &U, int p, int n, const std::vector<double> &x, const std::vector<double> &w) {
+    Rule R; R.p = p; std::vector<int> num(n, -1);
+    for (int s = p; s < n; s++) if (U[s + 1] > U[s]) { num[s] = (int)R.span.size(); R.span.push_back({s - p, {}}); }
+    for (size_t k = 0; k < x.size(); k++) { const int s = find_span(U, p, n, x[k]); Pt q; q.u = x[k]; q.w = w[k]; basis(U, p, s, q.u, q.N); R.span[num[s]].pt.push_back(q); }
+    return R; }
   static Rule point(const Knots &U, int p, int n, double u) {
     Rule R; R.p = p; const int s = find_span(U, p, n, u); Pt q; q.u = u; q.w = 1; basis(U, p, s, u, q.N); R.span.push_back({s - p, {q}}); return R; }
 };

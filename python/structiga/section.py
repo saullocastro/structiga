@@ -1,4 +1,4 @@
-"""Cross sections of shells: stiffness A, B, D, mass, and the material direction."""
+"""Cross sections of shells: stiffness A, B, D and that of transverse shear, mass, the material direction, and laminates with their stresses."""
 import numpy as np
 
 
@@ -17,6 +17,8 @@ class Section:
         Vector whose projection on the surface is the material direction 1. By default the direction of increasing u.
     angle : float, optional
         Further turn of the material direction about the normal (degrees), 0 by default.
+    shear : array_like, optional
+        Transverse shear stiffness, shape (2, 2) (force per length), in the order 13, 23, with the shear correction. Needed for ``theory="shear"`` only.
 
     Raises
     ------
@@ -26,6 +28,7 @@ class Section:
     See Also
     --------
     isotropic : Plates and shells of one isotropic material.
+    Laminate : Sections of several plies, with transverse shear stiffness and stresses.
     Shell : Model that uses the section.
 
     Notes
@@ -35,14 +38,14 @@ class Section:
     .. math::
 
         \begin{Bmatrix} N \\ M \end{Bmatrix} = \begin{bmatrix} A & B \\ B & D \end{bmatrix} \begin{Bmatrix} \varepsilon \\ \kappa \end{Bmatrix},
-        \qquad \varepsilon(z) = \varepsilon + z \kappa,
+        \qquad Q = H \gamma, \qquad \varepsilon(z) = \varepsilon + z \kappa,
 
     with :math:`z` along the normal :math:`X_{,u} \times X_{,v}`. Constant :math:`A, B, D` between the Green strains and the second Piola-Kirchhoff
     resultants (St. Venant-Kirchhoff) hold for small strains with rotations of any size. Matrices of classical laminate theory can be used as they are, if
     the plies are counted along the same normal.
     """
 
-    def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0):
+    def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None):
         A, D = np.array(A, float), np.array(D, float)
         B = np.zeros((3, 3)) if B is None else np.array(B, float)
         for n, M in zip("ABD", (A, B, D)):
@@ -55,6 +58,11 @@ class Section:
         e = np.linalg.eigvalsh(self.C * s[:, None] * s)[0]
         if not e > 1e-12:
             raise ValueError(f"[A B; B D] is not positive definite (smallest scaled eigenvalue {e:.3g})")
+        self.shear = None if shear is None else np.array(shear, float)
+        if shear is not None:
+            H = self.shear
+            if H.shape != (2, 2) or not np.all(np.isfinite(H)) or abs(H[0, 1] - H[1, 0]) > 1e-9 * np.abs(H).max() or not np.linalg.eigvalsh(H)[0] > 0:
+                raise ValueError(f"the transverse shear stiffness must be a symmetric positive definite 2 x 2 matrix, got {self.shear.tolist()}")
         self.mass = np.array([mass, 0.0, 0.0] if np.ndim(mass) == 0 else mass, float)
         if self.mass.shape != (3,) or self.mass[0] < 0 or self.mass[2] < 0:
             raise ValueError(f"mass {mass}: a value or (I0, I1, I2) with I0, I2 >= 0 is needed")
@@ -65,9 +73,10 @@ class Section:
         c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
         t = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])
         self.turn = np.block([[t, np.zeros((3, 3))], [np.zeros((3, 3)), t]])    # strains in the axes of the kernel -> material axes
-        self.names, self.dC, self.dmass = (), np.zeros((0, 6, 6)), np.zeros((0, 3))
+        self.turn_shear = np.array([[c, s], [-s, c]])
+        self.names, self.dC, self.dmass, self.dshear = (), np.zeros((0, 6, 6)), np.zeros((0, 3)), np.zeros((0, 2, 2))
 
-    def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0):
+    def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0, dshear=None):
         """Declare a design parameter of the section, such as a thickness or a ply angle.
 
         Parameters
@@ -78,6 +87,8 @@ class Section:
             Derivatives of the stiffness matrices with respect to it, shape (3, 3). Zero by default.
         dmass : float or tuple of float, optional
             Derivative of the mass per area, or of the three moments. Zero by default.
+        dshear : array_like, optional
+            Derivative of the transverse shear stiffness, shape (2, 2). Zero by default.
 
         Returns
         -------
@@ -98,7 +109,182 @@ class Section:
         self.names += (name,)
         self.dC = np.concatenate([self.dC, np.block([[A, B], [B, D]])[None]])
         self.dmass = np.concatenate([self.dmass, np.array([dmass, 0.0, 0.0] if np.ndim(dmass) == 0 else dmass, float).reshape(1, 3)])
+        self.dshear = np.concatenate([self.dshear, np.zeros((1, 2, 2)) if dshear is None else np.array(dshear, float).reshape(1, 2, 2)])
         return self
+
+
+class Ply:
+    """Layer of a laminate: an orthotropic material with a thickness and a direction.
+
+    Parameters
+    ----------
+    h : float
+        Thickness (length).
+    E1, E2 : float
+        Young's moduli along and across the fibres (force per area).
+    nu12 : float
+        Poisson's ratio, the contraction along 2 for a stress along 1.
+    G12, G13, G23 : float
+        Shear moduli in the plane and across the thickness.
+    angle : float, optional
+        Angle from the material direction of the section to the fibres (degrees), counterclockwise about the normal. 0 by default.
+    rho : float, optional
+        Density (mass per volume), 0 by default.
+    h_name, angle_name : str, optional
+        Names of the thickness and of the angle as design parameters. Plies with the same name change together. Derivatives with respect to angles are per degree.
+
+    Raises
+    ------
+    ValueError
+        If the thickness or a modulus is not positive, or the material is not stable.
+
+    See Also
+    --------
+    Laminate
+    """
+
+    def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None):
+        self.h, self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (h, E1, E2, nu12, G12, G13, G23))
+        self.angle, self.rho, self.h_name, self.angle_name = float(angle), float(rho), h_name, angle_name
+        if not min(self.h, self.E1, self.E2, self.G12, self.G13, self.G23) > 0 or self.rho < 0:
+            raise ValueError(f"ply with h = {h}, E1 = {E1}, E2 = {E2}, G12 = {G12}, G13 = {G13}, G23 = {G23}, rho = {rho}: the thickness and the moduli must be positive")
+        if not self.nu12**2 < self.E1 / self.E2:
+            raise ValueError(f"ply with nu12 = {nu12}, E1 = {E1}, E2 = {E2}: nu12^2 must be below E1 / E2")
+
+    def _Q(self):
+        m = 1 - self.nu12**2 * self.E2 / self.E1
+        return np.array([[self.E1, self.nu12 * self.E2, 0], [self.nu12 * self.E2, self.E2, 0], [0, 0, self.G12 * m]]) / m
+
+
+class Laminate(Section):
+    r"""Section of perfectly bonded plies, with transverse shear stiffness from the equilibrium of the plies and recovery of all stresses.
+
+    Parameters
+    ----------
+    plies : sequence of Ply
+        The plies from the bottom to the top, that is along the normal :math:`X_{,u} \times X_{,v}`. A sandwich has a thick soft ply as its core. The reference
+        surface lies in the middle of the total thickness.
+    direction, angle : optional
+        Material direction 1 of the section, as in :class:`Section`.
+
+    Attributes
+    ----------
+    plies : list of Ply
+        The plies.
+    z : numpy.ndarray
+        Heights of the interfaces, from the bottom to the top.
+
+    Raises
+    ------
+    ValueError
+        If there is no ply.
+
+    See Also
+    --------
+    Section : Sections given by their matrices.
+    structiga.measures : Stresses and failure indices with gradients.
+
+    Notes
+    -----
+    :math:`A, B, D` are those of classical laminate theory. The transverse shear stresses follow from the equilibrium of the plies,
+    :math:`\tau_{\alpha 3} = -\int \sigma_{\alpha\beta,\beta}\, dz`, where two states of cylindrical bending with :math:`M_{11,1} = Q_{13}` and :math:`M_{22,2} = Q_{23}`
+    and constant membrane forces are taken [1]_. This gives :math:`\tau(z) = f(z)\, Q`, a continuous function that is zero on both faces and quadratic in each
+    ply. The stiffness makes the shear energies equal,
+
+    .. math::
+
+        H^{-1} = \int f^T G^{-1} f\, dz .
+
+    For one homogeneous ply this is :math:`\frac56 G h`. For a sandwich it is close to the core alone, where a factor of 5/6 for all plies would be wrong by orders
+    of magnitude. Derivatives with respect to thicknesses and angles are found by complex steps through the same formulas and are exact to rounding.
+
+    The strain is linear over the thickness of all plies together. If the core is very soft and the faces are thick (thickness ratio of the panel below 10), each layer bends on its
+    own, and in-plane stresses at the inner interfaces are not captured. The normal stress :math:`\sigma_{33}` is not computed.
+
+    References
+    ----------
+    .. [1] R. Rolfes and K. Rohwer, "Improved transverse shear stresses in composite finite elements based on first order shear deformation theory",
+       *International Journal for Numerical Methods in Engineering* 40 (1997) 51-60. doi:10.1002/(SICI)1097-0207(19970115)40:1<51::AID-NME49>3.0.CO;2-3
+
+    Examples
+    --------
+    >>> import structiga as si
+    >>> face = dict(E1=70e9, E2=70e9, nu12=0.3, G12=27e9, G13=27e9, G23=27e9)
+    >>> core = dict(E1=1e6, E2=1e6, nu12=0.3, G12=20e6, G13=20e6, G23=20e6)
+    >>> s = si.Laminate([si.Ply(0.001, **face), si.Ply(0.02, **core), si.Ply(0.001, **face)])
+    >>> print(round(s.shear[0, 0] / (20e6 * 0.02), 2))       # (h_core + h_face)^2 / h_core^2
+    1.1
+    """
+
+    def __init__(self, plies, direction=None, angle=0.0):
+        self.plies = list(plies)
+        if not self.plies or not all(isinstance(p, Ply) for p in self.plies):
+            raise ValueError("a laminate needs a list of Ply")
+        self._base = np.array([p.h for p in self.plies]), np.array([p.angle for p in self.plies])
+        r = self._r = self._compute(*self._base)
+        super().__init__(r["C"][:3, :3], r["C"][:3, 3:], r["C"][3:, 3:], r["I"], direction, angle, r["H"])
+        self.z, self._d = r["z"], []
+        for n in dict.fromkeys(n for p in self.plies for n in (p.h_name, p.angle_name) if n):
+            step = [np.array([1e-30j * (getattr(p, k) == n) for p in self.plies]) for k in ("h_name", "angle_name")]
+            d = self._compute(self._base[0] + step[0], self._base[1] + step[1])
+            d = {k: np.imag(v) / 1e-30 for k, v in d.items()}
+            self._d.append(d)
+            self.vary(n, d["C"][:3, :3], d["C"][:3, 3:], d["C"][3:, 3:], d["I"], d["H"])
+
+    def _compute(self, h, angle):
+        """Everything that depends on thicknesses and angles, in arrays that may be complex."""
+        z = np.concatenate([[0], np.cumsum(h)]) - np.sum(h) / 2
+        a = angle * (np.pi / 180)
+        c, s, o = np.cos(a), np.sin(a), np.zeros(len(h))
+        T = np.moveaxis(np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]]), 2, 0)      # strains: axes of the section -> ply
+        R = np.moveaxis(np.array([[c, s], [-s, c]]), 2, 0)
+        S = np.array([p._Q() for p in self.plies]) @ T                    # stresses in the ply axes
+        Q = np.swapaxes(T, 1, 2) @ S
+        G = np.swapaxes(R, 1, 2) @ (np.array([[p.G13, p.G23] for p in self.plies])[:, :, None] * R)
+        m = [np.tensordot(z[1:]**k - z[:-1]**k, Q, 1) / k for k in (1, 2, 3)]
+        C = np.block([[m[0], m[1]], [m[1], m[2]]])
+        rho = np.array([p.rho for p in self.plies])
+        I = np.array([np.sum(rho * (z[1:]**k - z[:-1]**k)) / k for k in (1, 2, 3)])
+        # tau(z) = f0 + f1 (z - z_k) + f2 (z^2 - z_k^2) / 2 per unit of Q in the ply k
+        e = np.linalg.inv(C)[:, 3:5]                                      # derivatives of the strains along 1 for M11,1 = 1 and along 2 for M22,2 = 1
+        f1, f2 = (-np.stack([Q[:, [0, 2]] @ e[k:k + 3, 0], Q[:, [2, 1]] @ e[k:k + 3, 1]], 2) for k in (0, 3))
+        step = f1 * (z[1:] - z[:-1])[:, None, None] + f2 * (z[1:]**2 - z[:-1]**2)[:, None, None] / 2
+        f0 = np.concatenate([np.zeros((1, 2, 2)), np.cumsum(step, 0)[:-1]])
+        Hi = np.zeros((2, 2), z.dtype)
+        for x, w in zip(*np.polynomial.legendre.leggauss(3)):             # exact for the fourth degree
+            y = z[:-1] + (z[1:] - z[:-1]) * (1 + x) / 2
+            f = f0 + f1 * (y - z[:-1])[:, None, None] + f2 * (y**2 - z[:-1]**2)[:, None, None] / 2
+            Hi = Hi + np.sum((w / 2 * (z[1:] - z[:-1]))[:, None, None] * (np.swapaxes(f, 1, 2) @ np.linalg.inv(G) @ f), 0)
+        H = np.linalg.inv(Hi)
+        # stresses in the ply axes at the bottom, the middle and the top of every ply, for the strains (6) and the transverse shear strains (2)
+        X = []
+        for t in (0.0, 0.5, 1.0):
+            y = z[:-1] + (z[1:] - z[:-1]) * t
+            f = f0 + f1 * (y - z[:-1])[:, None, None] + f2 * (y**2 - z[:-1]**2)[:, None, None] / 2
+            x = np.zeros((len(h), 5, 8), z.dtype)
+            x[:, :3, :3], x[:, :3, 3:6], x[:, 3:, 6:] = S, S * y[:, None, None], R @ f @ H
+            X.append(x)
+        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1))
+
+    def stresses(self, strains):
+        """Stresses in the axes of the plies.
+
+        Parameters
+        ----------
+        strains : array_like
+            Strains and curvatures in the material axes of the section, shape (m, 6), or with the transverse shear strains (m, 8), as from ``Shell.strains``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, number of plies, 3, 5): at the bottom, the middle and the top of every ply the stresses 11, 22, 12, 13, 23. Without transverse shear strains the last two are
+            not a number.
+        """
+        e = np.atleast_2d(np.asarray(strains, float))
+        r = np.einsum("ktij,mj->mkti", self._r["X"][..., :e.shape[1]], e)
+        if e.shape[1] == 6:
+            r[..., 3:] = np.nan
+        return r
 
 
 def isotropic(E, nu, h, rho=0.0, name=None):
@@ -119,8 +305,9 @@ def isotropic(E, nu, h, rho=0.0, name=None):
 
     Returns
     -------
-    Section
-        Section with :math:`A = h\,Q`, :math:`B = 0`, :math:`D = h^3 Q / 12` and the mass :math:`(\rho h, 0, \rho h^3 / 12)`.
+    Laminate
+        Laminate of one ply with :math:`A = h\,Q`, :math:`B = 0`, :math:`D = h^3 Q / 12`, the transverse shear stiffness :math:`\frac56 G h` and the mass
+        :math:`(\rho h, 0, \rho h^3 / 12)`.
 
     Raises
     ------
@@ -129,6 +316,5 @@ def isotropic(E, nu, h, rho=0.0, name=None):
     """
     if not (E > 0 and h > 0 and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
-    Q = E / (1 - nu * nu) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
-    s = Section(h * Q, None, h**3 / 12 * Q, (rho * h, 0.0, rho * h**3 / 12))
-    return s if name is None else s.vary(name, Q, None, h**2 / 4 * Q, (rho, 0.0, rho * h**2 / 4))
+    G = E / 2 / (1 + nu)
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name)])
