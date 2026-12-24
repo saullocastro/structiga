@@ -154,6 +154,8 @@ def test_pinched_hemisphere():
 def test_hinged_roof(h, limit, at, low):
     """Shallow roof with hinged sides and a force in the middle: snap-through, for the thin roof with snap-back.
 
+    Sze et al. [3]_ give the limits 0.7421 and 0.1729 (h = 12.7), 0.1953 and -0.1288 (h = 6.35) of the load 3000 with 16 x 16 and 24 x 24 S4R elements; the
+    Tria3DSG elements of structfea reach 0.7425 and 0.1706 for the thick roof. Here they are 0.7415, 0.1703, 0.1948 and -0.1284.
     The limit load of the thick roof is 2208.5 at 10.5 [1]_, that of the thin one about 600 at 14.4 [2]_; the values in the test are those of refined
     meshes of this theory. Load control of the thick roof stops at the limit point and says so.
 
@@ -161,6 +163,8 @@ def test_hinged_roof(h, limit, at, low):
     ----------
     .. [1] Altair Radioss documentation, example RD-E 0201, "Snap-thru roof".
     .. [2] Abaqus Benchmarks Manual 6.6, section 1.1.6, "Snap-through of a shallow, cylindrical roof under a point load".
+    .. [3] K. Y. Sze, X. H. Liu and S. H. Lo, *Finite Elements in Analysis and Design* 40 (2004) 1551-1569, Tables 9a and 9d, as recorded in
+       tests/test_nonlinear_benchmarks_sze2004.py of structfea. doi:10.1016/j.finel.2003.11.001
     """
     s = si.Shell(quarter_roof(2540, .1, 254, 4, 5, 5), si.isotropic(3102.75, .3, h))
     s.symmetry("u0")
@@ -173,6 +177,7 @@ def test_hinged_roof(h, limit, at, low):
     c = np.polyfit(w[k - 1:k + 2], P[k - 1:k + 2], 2)
     assert np.isclose(np.polyval(c, -c[1] / 2 / c[0]), limit, rtol=6e-3) and np.isclose(-c[1] / 2 / c[0], at, rtol=4e-2)
     assert np.isclose(P[k:].min(), low, rtol=2e-2) and abs(P[-1] - 3000) < 1e-6
+    assert np.allclose([P[:k + 2].max() / 3000, P[k:].min() / 3000], [.7421, .1729] if h > 10 else [.1953, -.1288], rtol=2e-2)
     assert (np.diff(w) < 0).any() == (h < 10)                                     # snap-back
     if h > 10:                                                                     # Newton may also jump to the other side, as it does for the thin roof
         with pytest.raises(RuntimeError, match="limit point"):

@@ -1,7 +1,7 @@
 """Linear analyses: properties of the element, closed solutions, and the shell obstacle course."""
 import numpy as np
 import pytest
-from shapes import hemisphere, quarter_roof, rect, roof, si
+from shapes import hemisphere, net, quarter_roof, rect, roof, si
 from test_patch import curved
 
 E, NU, H, RHO = 70e9, 0.3, 0.01, 2700.0
@@ -200,6 +200,29 @@ def test_cylinder_under_pressure():
         N, M = s.resultants(d, [(.2, .3), (.7, .9)], linear=True)
         assert np.allclose(N, [[2e4, 0, 0]] * 2, atol=2e-1)
     assert np.allclose(u[0], u[1], rtol=1e-12) and np.isclose(np.linalg.norm(u[0]), 1e4 * 4 / E / H, rtol=1e-4)
+
+
+def test_cylinder_frequencies():
+    """Cylinder between shear diaphragms, R/h = 20, length 4 R: Omega = 0.121249 (n = 2) and 0.129881 (n = 3) from the three-dimensional theory [1]_.
+
+    structfea records 0.121323 and 0.130267 with 96 x 61 of its Quad4 elements in tests/test_quad4_natural_freq_cylinder.py. The thin shell theory is not
+    exact at R/h = 20: the converged values here are 0.12111 (-0.11 percent) and 0.12998 (+0.08 percent).
+
+    References
+    ----------
+    .. [1] A. W. Leissa, *Vibration of Shells*, NASA SP-288, 1973, Table 2.8.
+    """
+    R, w = .25, 1 / 3
+    half = net(3, 1, [[(x, y, v * z, v) for z in (0, 4 * R)] for x, y, v in ((R, 0, 1), (R * w, 2 * R * w, w), (-R * w, 2 * R * w, w), (-R, 0, 1))])
+    s = si.Shell(half.refine((5, 5), (16, 10)), si.isotropic(E, NU, R / 20, RHO))
+    for e in ("u0", "u1"):
+        s.symmetry(e)
+    for e in ("v0", "v1"):
+        s.fix(e, "xy")
+    f = s.frequencies(3)
+    omega = f.values[f.values > 1.0][:2] * R * np.sqrt(RHO * (1 - NU**2) / E)
+    assert np.allclose(omega, [.121249, .129881], rtol=6e-3)
+    assert np.allclose(omega, [.121323, .130267], rtol=3e-3)
 
 
 def test_refusals():

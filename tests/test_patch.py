@@ -57,7 +57,7 @@ def test_areas():
 def test_refusals():
     P = np.zeros((3, 3, 3))
     for args, text in (((2, 2, [0, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1], P), "5 knots in u"), ((2, 2, [0, 0, 0, 1, 1, 1], [0, 0, .5, 1, 1, 1], P), "clamped"),
-                       ((2, 2, [0, 0, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], P, -np.ones((3, 3))), "smallest is -1"), ((1, 2, [0, 0, .5, .5, 1], [0, 0, 0, 1, 1, 1], P), "")):
+                       ((2, 2, [0, 0, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], P, -np.ones((3, 3))), "smallest is -1"), ((1, 2, [0, 0, .5, .5, 1, 1], [0, 0, 0, 1, 1, 1], np.zeros((4, 3, 3))), "torn at u = 0.5")):
         with pytest.raises(ValueError, match=text):
             si.Patch(*args)
     s = curved()

@@ -20,14 +20,16 @@ py::tuple geometric(const Shell &s, const In &d_) {
 // derivative of the tangent (geom: of the geometric matrix) in the direction (dP, dw, dd)
 py::tuple dmatrix(const Shell &s, bool geom, const In &d_, const In &dP_, const In &dw_, const In &dd_) {
   const double *d = ptr(d_, 3 * s.nn, "d", true), *dP = ptr(dP_, 3 * s.nn, "dP"), *dw = ptr(dw_, s.nn, "dw"), *dd = ptr(dd_, 3 * s.nn, "dd", true); static thread_local double dR[6][MAXN];
-  return s.assemble(s.ru, s.rv, 5, 1, false, [&](const Point &x, double *H, double *dH) {
+  bool fixed = true; for (int i = 0; i < s.nn; i++) fixed = fixed && dw[i] == 0;      // constant functions: only R' dH R is left, a third of the work
+  return s.assemble(s.ru, s.rv, 5, 1, fixed, [&](const Point &x, double *H, double *dH) {
     s.dbasis(x, dw, dR); V3 X[5], X1[5], u[5], u1[5]; x.all(s.P.data(), X, 1, 5); x.all(dP, X1, 1, 5); x.all(d, u, 1, 5); x.all(dd, u1, 1, 5); reg(X, x);
     for (int k = 0; k < 5; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) { X1[k][a] += dR[k + 1][i] * s.P[3 * x.id[i] + a]; if (d) u1[k][a] += dR[k + 1][i] * d[3 * x.id[i] + a]; }
     if (!geom) { V<D1> G[5], g[5]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(X[k][a], X1[k][a]); g[k][a] = D1(X[k][a] + u[k][a], X1[k][a] + u1[k][a]); }
       D1 h[15][15]; hessian<D1>(G, g, s.mat, h); for (int k = 0; k < 225; k++) { H[k] = h[k / 15][k % 15].v; dH[k] = h[k / 15][k % 15].e; } }
     else { V<D2> G[5], g[5]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D2(D1(X[k][a], X1[k][a]), D1(0.0)); g[k][a] = D2(D1(X[k][a], X1[k][a]), D1(u[k][a], u1[k][a])); }
       D2 h[15][15]; hessian<D2>(G, g, s.mat, h); for (int k = 0; k < 225; k++) { H[k] = h[k / 15][k % 15].e.v; dH[k] = h[k / 15][k % 15].e.e; } }
-  }, dw); }
+    if (fixed) std::copy(dH, dH + 225, H);
+  }, fixed ? nullptr : dw); }
 
 // kind 0: a . fint(d);  1: a' KT(d) b;  2: a' KG(d) b
 py::tuple adjoint(const Shell &s, int kind, const In &d_, const In &a_, const In &b_) {
