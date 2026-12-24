@@ -47,3 +47,12 @@ py::tuple adjoint(const Shell &s, int kind, const In &d_, const In &a_, const In
   }, [](auto &) {});
   return A.get(); }
 
+
+In dfint(const Shell &s, const In &d_, const In &dP_, const In &dw_) {
+  const double *d = ptr(d_, 3 * s.nn, "d"), *dP = ptr(dP_, 3 * s.nn, "dP"), *dw = ptr(dw_, s.nn, "dw"); In f(3 * s.nn, 0.0); static thread_local double dR[6][MAXN];
+  s.loop(s.ru, s.rv, [&](const Point &x) { s.dbasis(x, dw, dR); V3 X[5], u[5], X1[5], u1[5], c[5], c1[5]; x.all(s.P.data(), X, 1, 5); x.all(d, u, 1, 5); x.all(dP, X1, 1, 5); reg(X, x); V<D1> G[5], g[5], S[5];
+    for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { for (int i = 0; i < x.nen; i++) { X1[k][a] += dR[k + 1][i] * s.P[3 * x.id[i] + a]; u1[k][a] += dR[k + 1][i] * d[3 * x.id[i] + a]; }
+      G[k][a] = D1(X[k][a], X1[k][a]); g[k][a] = D1(X[k][a] + u[k][a], X1[k][a] + u1[k][a]); }
+    gradient<D1>(G, g, s.mat, nullptr, S); for (int k = 0; k < 15; k++) { c[k / 3][k % 3] = S[k / 3][k % 3].v; c1[k / 3][k % 3] = S[k / 3][k % 3].e; }
+    x.add(c1, f.data(), 1, 5); for (int k = 0; k < 5; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) f[3 * x.id[i] + a] += x.w * dR[k + 1][i] * c[k][a]; }, [](auto &) {});
+  return f; }

@@ -51,7 +51,8 @@ struct Shell {
     Point q0; q0.nen = (p + 1) * (q + 1); std::vector<int> id(q0.nen); q0.id = id.data(); for (int k = 0; k < 6; k++) q0.r[k] = q0.R[k];
     for (auto &a : A.span) for (auto &b : B.span) {
       for (int i = 0, k = 0; i <= p; i++) for (int j = 0; j <= q; j++) id[k++] = (a.first + i) * nv + b.first + j;
-      for (auto &x : a.pt) for (auto &y : b.pt) { basis2(x, y, id, q0); point(q0); }
+      for (auto &x : a.pt)
+        for (auto &y : b.pt) { basis2(x, y, id, q0); point(q0); }
       element(id); } }
   void basis2(const Rule::Pt &x, const Rule::Pt &y, const std::vector<int> &id, Point &o) const {
     static const int ku[6] = {0, 1, 0, 2, 0, 1}, kv[6] = {0, 0, 1, 0, 2, 1}; double S[6] = {0, 0, 0, 0, 0, 0}; const int n = o.nen; o.w = x.w * y.w; o.u = x.u; o.v = y.u;
@@ -121,6 +122,7 @@ struct Adj { double v = 0; In P, w, d; Adj(const Shell &s) : P(3 * s.nn, 0.0), w
 
 // energy.cpp
 In fint(const Shell &s, const In &d);
+In dfint(const Shell &s, const In &d, const In &dP, const In &dw);
 py::tuple tangent(const Shell &s, const In &d);
 py::tuple geometric(const Shell &s, const In &d);
 py::tuple dmatrix(const Shell &s, bool geom, const In &d, const In &dP, const In &dw, const In &dd);

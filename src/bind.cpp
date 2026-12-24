@@ -32,6 +32,15 @@ static In load_vector(const Shell &s, const std::string &kind, const std::string
   const double *d = ptr(d_, 3 * s.nn, "d", true); const LoadRules L = rules(s, kind, where, u, v); In f(3 * s.nn, 0.0);
   s.loop(L.a, L.b, [&](const Point &x) { const V3 A1 = x.at(1, s.P.data()), A2 = x.at(2, s.P.data()); V3 c[3]; load<double>(L.kind, par.data(), L.along, A1, A2, A1 + x.at(1, d), A2 + x.at(2, d), c); x.add(c, f.data(), 0, 3); }, [](auto &) {});
   return f; }
+static In dload(const Shell &s, const std::string &kind, const std::string &where, const In &par, double u, double v, const In &d_, const In &dP_, const In &dw_) {
+  const double *d = ptr(d_, 3 * s.nn, "d", true), *dP = ptr(dP_, 3 * s.nn, "dP"), *dw = ptr(dw_, s.nn, "dw"); const LoadRules L = rules(s, kind, where, u, v); In f(3 * s.nn, 0.0); static thread_local double dR[6][MAXN];
+  s.loop(L.a, L.b, [&](const Point &x) { s.dbasis(x, dw, dR); V<D1> A[4], c[3]; V3 c1[3];
+    for (int k = 0; k < 4; k++) { const int j = 1 + k % 2; V3 X = x.at(j, s.P.data()), Y = x.at(j, dP); if (k > 1) X += x.at(j, d);
+      for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) Y[a] += dR[j][i] * (s.P[3 * x.id[i] + a] + (k > 1 && d ? d[3 * x.id[i] + a] : 0));
+      for (int a = 0; a < 3; a++) A[k][a] = D1(X[a], Y[a]); }
+    load<D1>(L.kind, par.data(), L.along, A[0], A[1], A[2], A[3], c); for (int k = 0; k < 9; k++) c1[k / 3][k % 3] = c[k / 3][k % 3].e;
+    x.add(c1, f.data(), 0, 3); for (int k = 0; k < 3; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) f[3 * x.id[i] + a] += x.w * dR[k][i] * c[k][a].v; }, [](auto &) {});
+  return f; }
 static py::tuple load_tangent(const Shell &s, const std::string &kind, const std::string &where, const In &par, double u, double v, const In &d_) {
   const double *d = ptr(d_, 3 * s.nn, "d", true); const LoadRules L = rules(s, kind, where, u, v); using T = Gr<6>;
   return s.assemble(L.a, L.b, 3, 0, false, [&](const Point &x, double *H, double *) { const V3 A[2] = {x.at(1, s.P.data()), x.at(2, s.P.data())}; V<T> a[2], c[3];
@@ -65,9 +74,10 @@ static py::tuple strains(const Shell &s, const Arr &uv, const In &d_, bool linea
 PYBIND11_MODULE(_core, m) {
   m.doc() = "Kernel of structiga: assembly over the elements of one patch.";
   py::class_<Shell>(m, "Shell").def(py::init<int, int, Knots, Knots, In, In, int, int>()).def("material", &Shell::material)
-    .def("fint", [](const Shell &s, const In &d) { return out(fint(s, d)); }).def("tangent", &tangent).def("geometric", &geometric).def("dmatrix", &dmatrix).def("adjoint", &adjoint)
+    .def("fint", [](const Shell &s, const In &d) { return out(fint(s, d)); }).def("dfint", [](const Shell &s, const In &d, const In &P, const In &w) { return out(dfint(s, d, P, w)); }).def("tangent", &tangent).def("geometric", &geometric).def("dmatrix", &dmatrix).def("adjoint", &adjoint)
     .def("mass", &massm).def("dmass", &dmass).def("adjoint_mass", &adjoint_mass)
     .def("load", [](const Shell &s, const std::string &k, const std::string &w, const In &p, double u, double v, const In &d) { return out(load_vector(s, k, w, p, u, v, d)); })
+    .def("dload", [](const Shell &s, const std::string &k, const std::string &w, const In &p, double u, double v, const In &d, const In &dP, const In &dw) { return out(dload(s, k, w, p, u, v, d, dP, dw)); })
     .def("load_tangent", &load_tangent).def("load_adjoint", &load_adjoint).def("functions", &functions).def("strains", &strains);
   m.def("refine", [](const Knots &U, int p, const Knots &Uf, int q) { const Triplets t = refine(U, p, (int)U.size() - p - 1, Uf, q, (int)Uf.size() - q - 1); return py::make_tuple(py::array_t<int>(t.i.size(), t.i.data()), py::array_t<int>(t.j.size(), t.j.data()), Arr(t.v.size(), t.v.data())); });
 }
