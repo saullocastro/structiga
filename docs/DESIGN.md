@@ -43,4 +43,17 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Faces of structCAD** give corner points and edge middles as expressions; the net is an analytic function of them and is differentiated by complex steps. For spline
   faces the derivatives of the control points are missing in structCAD, except through the recipe of `Model.nurbs_face`.
 - **Supports** are eliminated constraints with constant coefficients, so they need no derivative; the exact clamp turns with the geometry and refuses gradients.
-- **Newton in thin shells** needs many iterations for large steps (see `doc/source/analyses.md`). A mixed treatment of the membrane forces at the quadrature points is a candidate for step 4.
+- **Newton in thin shells** needs many iterations for large steps (see `doc/source/analyses.md`); step 2 added the mixed iteration.
+
+## How the second step is built (`iga_coupling`)
+- **One kernel model for all**: `Model` in C++ holds patches and joints, one sparsity and one numbering; a `Shell` is a model with one patch. Analyses and gradients are written
+  once, in the Python class `Model`, so a structure has everything that a shell has.
+- **Joints** (`src/joint.hpp`): the energy of a point depends on the first derivatives of both sides. As for the shell, its gradient and Hessian are templates, and the derivatives of all
+  matrices come from nested dual numbers. The penalty factors are functions of the geometry and the sections and are differentiated too.
+- **Interface**: a joint is points (u, v) on each patch, tangents and weights (`structiga.joints.Joint`). Whoever finds a curve, the finder here or the CAD kernel, fills these arrays. For trimmed
+  patches nothing in the coupling changes.
+- **Penalty, no Nitsche**: measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor.
+- **Fixed joint points**: (u, v) do not change with the design. A blade that slides over a skin needs d(u, v)/dp from the geometry; the term to add is the derivative of the joint energy with
+  respect to (u, v), which needs one more derivative of the functions.
+- **Threads**: strips of elements in two colours. The strips depend on the mesh only, so the results do not depend on the number of threads.
+- **Mixed Newton**: the forces in the geometric stiffness come from the strains linearised at the last iterate. Only the tangent changes. Treating the membrane part alone was tried and left out.

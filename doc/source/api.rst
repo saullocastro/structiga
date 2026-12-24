@@ -14,6 +14,23 @@ Model
 
 .. autoclass:: structiga.Shell
    :members:
+   :inherited-members:
+
+.. autoclass:: structiga.Structure
+   :members:
+   :inherited-members:
+
+.. autofunction:: structiga.threads
+
+Joints
+------
+
+.. automodule:: structiga.joints
+
+.. autoclass:: structiga.joints.Joint
+
+.. autofunction:: structiga.joints.find_joint
+.. autofunction:: structiga.joints.find_joints
 
 Results of the analyses
 -----------------------
@@ -41,6 +58,9 @@ Derivatives
 .. autoclass:: structiga.gradients.ShapeGradient
    :members:
 
+.. autoclass:: structiga.gradients.StructureGradient
+   :members:
+
 .. autoexception:: structiga.RepeatedEigenvalueError
 
 .. autofunction:: structiga.gradients.d_fint
@@ -48,6 +68,7 @@ Derivatives
 .. autofunction:: structiga.gradients.d_KG
 .. autofunction:: structiga.gradients.d_M
 .. autofunction:: structiga.gradients.d_fext
+.. autofunction:: structiga.gradients.d_KL
 .. autofunction:: structiga.gradients.d_mass
 .. autofunction:: structiga.gradients.dK_dp
 .. autofunction:: structiga.gradients.dKG_dp

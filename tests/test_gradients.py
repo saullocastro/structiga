@@ -273,7 +273,5 @@ def test_refusals():
     s.add_pressure(1.0, follower=True)
     with pytest.raises(ValueError, match="clamp"):
         s.static().compliance_gradient()
-    t = supported(roof(2, .5, 1.5, 3, 3, 3))
-    t.add_pressure(-1.0, follower=True)
     with pytest.raises(ValueError, match="unknown parameter 'q'"):
         gr.dK_dp(s, "q")

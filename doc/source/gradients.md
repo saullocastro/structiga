@@ -13,6 +13,12 @@ g.base             # those of the patch before the refinement
 g.parameters       # {name: derivative} for the parameters of structCAD
 ```
 
+## Sections
+
+The same objects hold the derivatives with respect to the stiffness and mass of the section: `g.A`, `g.B`, `g.D` and `g.mass`. A thickness becomes a design parameter by its
+name, `si.isotropic(..., name="h")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
+derivatives, for example with respect to a ply angle. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.
+
 ## Two forms
 
 For many design variables and one result, the adjoint form is right: {math}`a^T (\partial K / \partial P)\, b` for all control points together costs less than one assembly
@@ -38,4 +44,4 @@ all branches along a given direction. Optimised shells often have such eigenvalu
 *Supports.* The supports are held as linear conditions with constant coefficients. For fixed points, clamped rows and planes of symmetry that stay where they are, this is the full
 derivative. The exact clamp has coefficients that turn with the surface, so gradients are refused with it.
 
-*Loads that follow the shell* are allowed for static and nonlinear results. For buckling loads the derivative of their load stiffness is missing, and the gradient is refused.
+*Joints* whose sides would move apart: see [Structures](structures.md).

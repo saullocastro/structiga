@@ -542,7 +542,13 @@ class Nonlinear:
     The residual is :math:`R(q, \lambda) = Z^T (f_{int}(d) - \lambda f_{ext}(d))` with :math:`d = Z q + \lambda d_0`, and its Jacobian
     :math:`Z^T (K_T - \lambda K_L) Z` is exact, so that Newton's method converges quadratically near the solution. In very thin shells it needs many
     iterations before that, because a correction along a tangent stretches a rotating surface; ``too_slow_TOL=-1e9`` with a large ``maxNumIter`` lets it
-    go on. The default of ``relTOL`` is 1e-7 here, above the rounding error of the membrane forces of thin shells, and 1e-11 with prescribed displacements. For a function :math:`J = l \cdot d` at a fixed load factor,
+    go on. The default of ``relTOL`` is 1e-7 here, above the rounding error of the membrane forces of thin shells, and 1e-11 with prescribed displacements.
+
+    With ``mixed`` the geometric part of the tangent uses the resultants of the linearised strains :math:`e(d_{k-1}) + e'(d_{k-1}) (d_k - d_{k-1})`
+    in place of :math:`e(d_k)`. These are the stresses that a Newton step gives if the stresses at the integration points are unknowns too, which are then eliminated
+    point by point [1]_. Both tangents agree in the limit, and :math:`R` is the same.
+
+    For a function :math:`J = l \cdot d` at a fixed load factor,
 
     .. math::
 
@@ -550,6 +556,12 @@ class Nonlinear:
         Z^T (K_T - \lambda K_L)^T Z\, \mu = Z^T l, \quad \psi = Z \mu .
 
     At a limit point the Jacobian is singular and the state has no derivative at a fixed load.
+
+    References
+    ----------
+    .. [1] D. Magisano, L. Leonetti and G. Garcea, "How to improve efficiency and robustness of the Newton method in geometrically non-linear structural problem
+       discretized via displacement-based finite elements", *Computer Methods in Applied Mechanics and Engineering* 313 (2017) 986-1005.
+       doi:10.1016/j.cma.2016.10.023
     """
 
     def __init__(self, shell, method="NR", options=None, mixed=True):

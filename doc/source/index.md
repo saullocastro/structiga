@@ -5,7 +5,7 @@ control points are the unknowns: there is no mesh between the geometry and the a
 shape is the derivative with respect to numbers that the CAD model already has.
 
 A model has three parts: a {class}`~structiga.Patch` (geometry), a {class}`~structiga.Section` (stiffness and mass) and a
-{class}`~structiga.Shell` (supports, loads, analyses, results).
+{class}`~structiga.Shell` (supports, loads, analyses, results). Several shells form a {class}`~structiga.Structure`.
 
 ```{toctree}
 :maxdepth: 2
@@ -13,6 +13,7 @@ A model has three parts: a {class}`~structiga.Patch` (geometry), a {class}`~stru
 installation
 geometry
 shell
+structures
 analyses
 gradients
 verification

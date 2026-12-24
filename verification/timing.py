@@ -1,4 +1,4 @@
-"""Times of the assembly and of the gradients: python verification/timing.py [elements per side] [degree]."""
+"""Times of the assembly and of the gradients: python verification/timing.py [elements per side] [degree] [threads]."""
 import os
 import sys
 import time
@@ -13,7 +13,8 @@ n, p = (int(sys.argv[1]) if len(sys.argv) > 1 else 100), (int(sys.argv[2]) if le
 s = si.Shell(roof(25, .7, 50, p, n, n), si.isotropic(4.32e8, 0, .25, 1.0))
 s.add_pressure(1.0, follower=True)
 d = 1e-3 * np.random.default_rng(0).standard_normal(s.n)
-print(f"degree {p}, {n} x {n} elements, {s.n} unknowns")
+si.threads(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+print(f"degree {p}, {n} x {n} elements, {s.n} unknowns, {si.threads()} threads")
 for name, f in (("fint", lambda: s.calc_fint(d)), ("K0", s.calc_K0), ("KT", lambda: s.calc_KT(d)), ("KG", lambda: s.calc_KG(d)), ("M", s.calc_M), ("load stiffness", lambda: s.calc_KL(d)),
                 ("a'(dfint/dP), all P", lambda: gr.d_fint(s, d, d)), ("a'(dK/dP)b, all P", lambda: gr.d_KT(s, d, d, d)), ("a'(dKG/dP)b, all P", lambda: gr.d_KG(s, d, d, d)),
                 ("a'(dM/dP)b, all P", lambda: gr.d_M(s, d, d)), ("dK/dp, one p", lambda: gr.dK_dp(s, (s.patch.P, None))), ("dKG/dp, one p", lambda: gr.dKG_dp(s, (s.patch.P, None), d))):

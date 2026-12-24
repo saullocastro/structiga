@@ -47,7 +47,8 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
     s.loop(J, [&](const Point &x) {
       V3 X[6], u[6], al[6], be[6], cX[5], cx[5], ca[5], cb[5], sum[5]; x.all(s.P.data(), X); x.all(d, u); x.all(a, al); x.all(b, be); reg(X + 1, x);
       auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[5], g[5], SG[5], Sg[5]; T SC[36];
-        for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) { G[k][i] = T(X[k + 1][i]); g[k][i] = make(k + 1, i); } gradient<T>(G, g, s.mat, SG, Sg, SC);
+        for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) { G[k][i] = T(X[k + 1][i]); g[k][i] = make(k + 1, i); }
+        gradient<T>(G, g, s.mat, SG, Sg, SC);
         for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) take(k, i, SG[k][i], Sg[k][i]);
         for (int k = 0; k < 36; k++) part.C[k] += x.w * top(SC[k]);
       };
@@ -57,7 +58,8 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
                          [&](int k, int i, const D3 &G, const D3 &g) { cX[k][i] = G.e.e.e + g.e.e.e; cx[k][i] = g.v.e.e; ca[k][i] = g.e.e.v; cb[k][i] = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
       for (int k = 0; k < 5; k++) { sum[k] = kind == 2 ? cX[k] : cX[k] + cx[k]; part.v += x.w * dot(al[k + 1], ca[k]); }
       x.add(sum, gP, 1, 5); x.add(cx, gd, 1, 5);
-      s.weights(x, sum, 1, 5, s.P.data(), X, gw); s.weights(x, cx, 1, 5, d, u, gw); s.weights(x, ca, 1, 5, a, al, gw); if (b) s.weights(x, cb, 1, 5, b, be, gw);
+      s.weights(x, sum, 1, 5, s.P.data(), X, gw); s.weights(x, cx, 1, 5, d, u, gw); s.weights(x, ca, 1, 5, a, al, gw);
+      if (b) s.weights(x, cb, 1, 5, b, be, gw);
     }, [](auto &) {}); });
   joint_adjoint(m, kind, Dd, Da, Db, A); return A.get(); }
 

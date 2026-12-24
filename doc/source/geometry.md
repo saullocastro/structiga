@@ -21,10 +21,9 @@ model, and the patch carries their derivatives `dP` and `dw` through every refin
 arc changes.
 
 What cannot be represented exactly is refused with the reason: trimmed faces, holes, faces with poles or with fewer than four edges, and
-spline faces whose derivatives structCAD does not give. A complete cylinder has two faces in structCAD, and each is one patch. Coupling several patches is not
-available yet.
+spline faces whose derivatives structCAD does not give. A complete cylinder has two faces in structCAD, and each is one patch; [joints](structures.md) connect them.
 
 ## Continuity
 
 The shell element needs continuous tangent planes. Inside a patch this means knots of multiplicity {math}`p - 1` at most, and
-{class}`~structiga.Shell` refuses others. Between patches it is the task of a coupling, which is the next step of the plan.
+{class}`~structiga.Shell` refuses others. Between patches, [joints](structures.md) keep the angle.

@@ -7,6 +7,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - linear static, linear buckling, natural frequency and geometrically nonlinear static analyses, with large displacements and rotations
 - exact gradients of the stiffness, mass and geometric stiffness matrices, of the internal forces and of the results, with respect to
   control points and to the design parameters of the CAD model
+- structures of several patches with different meshes: folded plates, boxes, stiffened panels
 
 ## Example
 
@@ -26,7 +27,7 @@ g = shell.frequencies(3).gradient(0)               # g.P: all control points; g.
 
 ## State
 
-Working for single untrimmed patches: Kirchhoff-Love shells with laminates, all analyses above with gradients. Not yet: coupling of patches, trimmed patches, shells with
+Working for untrimmed patches: Kirchhoff-Love shells with laminates, joints of any angle between two or more patches, all analyses above with gradients. Not yet: trimmed patches, shells with
 transverse shear. The plan is in `docs/DESIGN.md`, the theory, the verification and the worked examples are in `doc/`.
 
 ## Build and test

@@ -59,8 +59,8 @@ def test_lee_frame():
 
     References
     ----------
-    .. [1] S. Lee, F. S. Manuel and E. C. Rossow, "Large deflections and stability of elastic frames", *Journal of the Engineering Mechanics Division* 94
-       (1968) 521-548. Data as in arXiv:2005.10192, section 3.3: E = 720, A = 6, I = 2, L = 120.
+    .. [1] S. Lee, F. S. Manuel and E. C. Rossow, "Large deflections and stability of elastic frame", *Journal of the Engineering Mechanics Division* 94
+       (1968) 521-548, doi:10.1061/jmcea3.0000966. Data as in arXiv:2005.10192, section 3.3: E = 720, A = 6, I = 2, L = 120.
     """
     L, c, b, sec = 120.0, 24.0, 3.0, si.isotropic(720.0, 0, 2.0)
     P = [flat((0, 0, 0), (0, 0, L), (0, b, 0), 4, 8, 1), flat((0, 0, L), (c, 0, 0), (0, b, 0), 4, 3, 1), flat((c, 0, L), (L - c, 0, 0), (0, b, 0), 4, 7, 1)]
@@ -90,7 +90,7 @@ def test_slit_ring_divided():
 
 
 def test_stiffened_panel_postbuckling():
-    """Shortening 0.9 mm, 1.7 times that of buckling, with two opposite forces of 40 as imperfection: end force and deflections of 40 x 36 Quad4 elements of structfea."""
+    """Shortening 0.9 mm, twice that of buckling, with two opposite forces of 40 as imperfection: end force and deflections of 40 x 36 Quad4 elements of structfea."""
     t = panel(end=-9e-4)
     t.shells[0].add_point_force((.5, 1 / 3), (0, 0, 40.0))
     t.shells[0].add_point_force((.5, 2 / 3), (0, 0, -40.0))
