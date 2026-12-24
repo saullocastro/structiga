@@ -46,13 +46,14 @@ template <class T> inline void stiffness(const T t[3][3], const T &J, const Mate
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { H[i][l] = T(0.0); for (int k = 0; k < 3; k++) H[i][l] += t[k][l] * M.C[3 * a + i][3 * b + k]; H[i][l] = H[i][l] * J; }
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { T s(0.0); for (int k = 0; k < 3; k++) s += t[k][i] * H[k][l]; Ch[3 * a + i][3 * b + l] = s; if (a != b) Ch[3 * b + l][3 * a + i] = s; } } }
 
-// first derivatives of the energy with respect to G and g; SG may be null
-template <class T> inline void gradient(const V<T> *G, const V<T> *g, const Material &M, V<T> *SG, V<T> *Sg) {
+// first derivatives of the energy with respect to G and g, and to C (6 x 6, symmetric); SG and SC may be null
+template <class T> inline void gradient(const V<T> *G, const V<T> *g, const Material &M, V<T> *SG, V<T> *Sg, T *SC = nullptr) {
   const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6]; turn(R.c, t);
   for (int i = 0; i < 6; i++) s[i] = f.q[i] - F.q[i];
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * s[3 * a] + t[i][1] * s[3 * a + 1] + t[i][2] * s[3 * a + 2];
   for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; }          // forces and moments in the frame
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * F.j;
+  if (SC) for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) SC[6 * i + k] = l[i] * l[k] * F.j * 0.5;
   forms_t(g, f, N, Sg); if (!SG) return;
   T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; Jb += l[i] * n[i]; } forms_t(G, F, N, SG); Jb = Jb * 0.5;
   // reverse sweep through c, the frame and J:  cb = dW/dc = 2 J (N c E + M c K),  L = c^-1,  Lb = -c' cb c'
@@ -68,10 +69,11 @@ template <class T> inline void gradient(const V<T> *G, const V<T> *g, const Mate
   if (M.vec) { const V<T> m(M.m); a3b = a3b - m * dot(F.a3, hb) - hb * dot(m, F.a3); } else SG[0] += hb;
   const V<T> nb = (a3b - F.a3 * dot(F.a3, a3b)) * F.i + F.a3 * Jb; SG[0] += cross(G[1], nb); SG[1] += cross(nb, G[0]); }
 
-// second derivatives of the energy with respect to g, symmetric: material part E' Ch E, and forces times second derivatives of q
-template <class T> inline void hessian(const V<T> *G, const V<T> *g, const Material &M, T H[15][15]) {
+// second derivatives of the energy with respect to g, symmetric: material part E' Ch E, and forces times second derivatives of q.
+// The forces belong to the strains f(g) - f(G), or to the strains sm if they are given (Newton with mixed integration points, see energy.cpp)
+template <class T> inline void hessian(const V<T> *G, const V<T> *g, const Material &M, T H[15][15], const T *sm = nullptr) {
   const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], E[6][15], CE[6][15]; turn(R.c, t); stiffness(t, F.j, M, Ch);
-  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (f.q[k] - F.q[k]); }
+  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : f.q[k] - F.q[k]); }
   // rows of E; only the entries that are not zero: membrane 0-5, bending 0-5 and the block of its own second derivative
   for (int I = 0; I < 6; I++) { T u[6]; for (int k = 0; k < 6; k++) u[k] = T(k == I ? 1.0 : 0.0); V<T> r[5]; forms_t(g, f, u, r); for (int k = 0; k < 15; k++) E[I][k] = r[k / 3][k % 3]; }
   for (int i = 0; i < 6; i++) for (int k = 0; k < 15; k++) { T s(0.0);

@@ -1,7 +1,7 @@
 r"""Exact derivatives of matrices, forces and results with respect to the geometry.
 
-Two forms exist. The *adjoint* form gives the derivative of one number, such as :math:`a^T K b`, with respect to all control points
-and weights at once (:func:`d_fint`, :func:`d_KT`, :func:`d_KG`, :func:`d_M`, :func:`d_fext`, :func:`d_mass`). The *direct* form gives the derivative of a
+Two forms exist. The *adjoint* form gives the derivative of one number, such as :math:`a^T K b`, with respect to all control points,
+weights and sections at once (:func:`d_fint`, :func:`d_KT`, :func:`d_KG`, :func:`d_M`, :func:`d_fext`, :func:`d_KL`, :func:`d_mass`). The *direct* form gives the derivative of a
 whole matrix or vector for one design parameter (:func:`dK_dp`, :func:`dKG_dp`, :func:`dM_dp`, :func:`dfint_dp`, :func:`dfext_dp`).
 
 Notes
@@ -14,9 +14,9 @@ derivative of :math:`a^T K b` with respect to all inputs in one evaluation. The 
 """
 import numpy as np
 
-from .shell import _flat
+from .model import _flat
 
-__all__ = ["ShapeGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KG", "d_M", "d_fext", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
+__all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KG", "d_M", "d_fext", "d_KL", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
 
 
 class RepeatedEigenvalueError(ValueError):
@@ -24,37 +24,55 @@ class RepeatedEigenvalueError(ValueError):
 
 
 class ShapeGradient:
-    """Derivatives of one number with respect to the control points and weights of a patch.
+    r"""Derivatives of one number with respect to the control points, the weights and the section of a shell.
 
     Parameters
     ----------
-    patch : Patch
-        Patch of the shell.
+    shell : Shell
+        Shell with the patch and the section.
     value : float
         The number itself.
     P, w : numpy.ndarray
         Derivatives with respect to the control points, shape (nu, nv, 3), and the weights, shape (nu, nv).
     d : numpy.ndarray, optional
         Partial derivatives with respect to the displacements, shape (n,), where they apply.
+    C, I : numpy.ndarray, optional
+        Derivatives with respect to the stiffness of the section in the axes of the kernel, shape (6, 6), and to the moments of its mass, shape (3,).
+
+    Attributes
+    ----------
+    A, B, D : numpy.ndarray
+        Derivatives with respect to the matrices of the section, shape (3, 3): a change gives ``sum(g.A * dA)`` over all nine entries.
+    mass : numpy.ndarray
+        Derivatives with respect to the mass per area and its first and second moments, shape (3,).
 
     See Also
     --------
     Patch.pull_back, Patch.chain
+    StructureGradient : The same for several shells.
 
     Notes
     -----
-    Gradients can be added and multiplied by numbers; the values follow.
+    Gradients can be added and multiplied by numbers; the values follow. The energy is linear in the stiffness :math:`C`,
+    :math:`W = \frac12 \int e^T C e\, dA`, so its derivative is :math:`\frac12 \int e e^T dA`, and those of the matrices follow by the same
+    directional derivatives as for the geometry.
     """
 
-    def __init__(self, patch, value, P, w, d=None):
-        self.patch, self.value, self.P, self.w = patch, float(value), np.reshape(P, patch.P.shape), np.reshape(w, patch.w.shape)
-        self.d = d
+    def __init__(self, shell, value, P, w, d=None, C=None, I=None):
+        self.shell, self.patch, self.value, self.d = shell, shell.patch, float(value), d
+        self.P, self.w = np.reshape(P, self.patch.P.shape), np.reshape(w, self.patch.w.shape)
+        self._C = np.zeros((6, 6)) if C is None else np.reshape(C, (6, 6))
+        self.mass = np.zeros(3) if I is None else np.reshape(I, 3)
+        t = shell.section.turn
+        G = t @ self._C @ t.T
+        G = (G + G.T) / 2
+        self.A, self.B, self.D = G[:3, :3], G[:3, 3:] + G[3:, :3], G[3:, 3:]
 
     def __add__(self, o):
-        return ShapeGradient(self.patch, self.value + o.value, self.P + o.P, self.w + o.w, None if self.d is None or o.d is None else self.d + o.d)
+        return ShapeGradient(self.shell, self.value + o.value, self.P + o.P, self.w + o.w, None if self.d is None or o.d is None else self.d + o.d, self._C + o._C, self.mass + o.mass)
 
     def __mul__(self, s):
-        return ShapeGradient(self.patch, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s)
+        return ShapeGradient(self.shell, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s, self._C * s, self.mass * s)
 
     __rmul__ = __mul__
 
@@ -63,14 +81,17 @@ class ShapeGradient:
 
     @property
     def parameters(self):
-        """Derivatives with respect to the design parameters of the patch.
+        """Derivatives with respect to the design parameters of the patch and of the section.
 
         Returns
         -------
         dict
-            ``{name: derivative}``.
+            ``{name: derivative}``. A name that both have is one parameter, and its two parts are added.
         """
-        return dict(zip(self.patch.names, self.patch.chain(self.P, self.w).tolist()))
+        r = dict(zip(self.patch.names, self.patch.chain(self.P, self.w).tolist()))
+        for n, dC, dm in zip(self.shell.section.names, self.shell.section.dC, self.shell.section.dmass):
+            r[n] = r.get(n, 0.0) + float(np.sum(self.A * dC[:3, :3]) + np.sum(self.B * dC[:3, 3:]) + np.sum(self.D * dC[3:, 3:]) + self.mass @ dm)
+        return r
 
     @property
     def base(self):
@@ -84,8 +105,106 @@ class ShapeGradient:
         return self.patch.pull_back(self.P, self.w)
 
 
-def _get(shell, t):
-    return ShapeGradient(shell.patch, *t)
+class StructureGradient:
+    r"""Derivatives of one number with respect to all shells of a structure.
+
+    Parameters
+    ----------
+    structure : Structure
+        The structure.
+    value : float
+        The number itself.
+    shells : list of ShapeGradient
+        Derivatives with respect to the control points, weights and section of every shell, with the share of the joints.
+    d : numpy.ndarray, optional
+        Partial derivatives with respect to the displacements, shape (n,), where they apply.
+
+    Notes
+    -----
+    The points of a joint keep their parameters (u, v) on every patch when the geometry changes. This is the full derivative if the patches stay together
+    at these points, for example if a skin is divided at the stiffener, or if its control points move with the stiffener. A design parameter
+    that would tear a joint apart is refused by :attr:`parameters`.
+    """
+
+    def __init__(self, structure, value, shells, d=None):
+        self.structure, self._value, self.shells, self.d = structure, float(value), shells, d
+
+    @property
+    def value(self):
+        """The number itself.
+
+        Returns
+        -------
+        float
+            Its value.
+        """
+        return self._value
+
+    @value.setter
+    def value(self, v):
+        self._value = float(v)
+
+    def __add__(self, o):
+        return StructureGradient(self.structure, self.value + o.value, [a + b for a, b in zip(self.shells, o.shells)], None if self.d is None or o.d is None else self.d + o.d)
+
+    def __mul__(self, s):
+        return StructureGradient(self.structure, self.value * s, [a * s for a in self.shells], None if self.d is None else self.d * s)
+
+    __rmul__ = __mul__
+
+    def __sub__(self, o):
+        return self + o * -1.0
+
+    @property
+    def P(self):
+        """Derivatives with respect to all control points.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (n / 3, 3), shell after shell.
+        """
+        return np.concatenate([g.P.reshape(-1, 3) for g in self.shells])
+
+    @property
+    def w(self):
+        """Derivatives with respect to all weights.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (n / 3,), shell after shell.
+        """
+        return np.concatenate([g.w.ravel() for g in self.shells])
+
+    @property
+    def parameters(self):
+        """Derivatives with respect to the design parameters of all patches and sections.
+
+        Returns
+        -------
+        dict
+            ``{name: derivative}``. Equal names in several shells are one parameter.
+
+        Raises
+        ------
+        ValueError
+            If a parameter moves the patches of a joint apart.
+        """
+        self.structure._check_parameters()
+        r = {}
+        for g in self.shells:
+            for n, v in g.parameters.items():
+                r[n] = r.get(n, 0.0) + v
+        return r
+
+
+def _get(model, t):
+    v, P, w, d, C, I = t
+    if model.shells[0] is model:
+        return ShapeGradient(model, v, P, w, d, C, I)
+    a = model._first
+    return StructureGradient(model, v, [ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3]) for i, s in enumerate(model.shells)], d)
 
 
 def d_fint(shell, d, a):
@@ -93,14 +212,14 @@ def d_fint(shell, d, a):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     d, a : array_like
         Displacements and a fixed vector, shape (n,).
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Its member `d` is ``KT(d) a``.
     """
     return _get(shell, shell._k.adjoint(0, _flat(d), _flat(a), []))
@@ -111,7 +230,7 @@ def d_KT(shell, d, a, b):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     d : array_like or None
         Displacements; None for the linear stiffness.
@@ -120,7 +239,7 @@ def d_KT(shell, d, a, b):
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
     return _get(shell, shell._k.adjoint(1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b)))
@@ -131,7 +250,7 @@ def d_KG(shell, d, a, b):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     d : array_like
         Prebuckling displacements, shape (n,).
@@ -140,7 +259,7 @@ def d_KG(shell, d, a, b):
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the prebuckling displacements, needed for the derivative of the prestress.
     """
     return _get(shell, shell._k.adjoint(2, _flat(d), _flat(a), _flat(b)))
@@ -151,7 +270,7 @@ def d_M(shell, a, b, rotary=False):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     a, b : array_like
         Fixed vectors, shape (n,).
@@ -160,7 +279,7 @@ def d_M(shell, a, b, rotary=False):
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Derivatives with respect to control points and weights.
     """
     return _get(shell, shell._k.adjoint_mass(shell._inertia(rotary), _flat(a), _flat(b)))
@@ -171,7 +290,7 @@ def d_fext(shell, a, d=None):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     a : array_like
         Fixed vector, shape (n,).
@@ -180,13 +299,36 @@ def d_fext(shell, a, d=None):
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Loads per length, area and mass change with the size of the shell; forces at points move with the point.
     """
-    g = ShapeGradient(shell.patch, shell._vector @ _flat(a), np.zeros(shell.n), np.zeros(shell.patch.n), np.zeros(shell.n))
-    for l in shell._loads:
-        g = g + _get(shell, shell._k.load_adjoint(*l, _flat(d), _flat(a)))
+    g = _get(shell, shell._k.load_adjoint(shell._load_list(), _flat(d), _flat(a), []))
+    g.value += shell._nodal() @ _flat(a)
+    for i, s in enumerate(shell.shells):                        # a weight is proportional to the mass per area
+        for kind, where, par, u, v in s._loads:
+            if kind == "gravity":
+                (g if shell is s else g.shells[i]).mass[0] += shell._k.load_adjoint([(i, "surface", where, par, u, v)], [], _flat(a), [])[0]
     return g
+
+
+def d_KL(shell, d, a, b):
+    """Derivative of ``a' KL(d) b``, with the stiffness of the loads that follow the shell.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    d : array_like or None
+        Displacements; None for zero.
+    a, b : array_like
+        Fixed vectors, shape (n,).
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        Its member `d` is the derivative with respect to the displacements.
+    """
+    return _get(shell, shell._k.load_adjoint(shell._load_list(), _flat(d), _flat(a), _flat(b)))
 
 
 def d_mass(shell):
@@ -194,25 +336,34 @@ def d_mass(shell):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
 
     Returns
     -------
-    ShapeGradient
+    ShapeGradient or StructureGradient
         Its value is the mass.
     """
-    return _get(shell, shell._k.load_adjoint("surface", "surface", [shell.section.mass[0], 0.0, 0.0], 0.0, 0.0, [], np.ones(shell.n)))
+    unit = [(i, "surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) for i in range(len(shell.shells))]
+    g = _get(shell, shell._k.load_adjoint([(i, k, w, [s.section.mass[0], 0.0, 0.0], u, v) for s, (i, k, w, _, u, v) in zip(shell.shells, unit)], [], np.ones(shell.n), []))
+    for i, l in enumerate(unit):
+        (g if shell.shells[i] is shell else g.shells[i]).mass[0] = np.sum(shell._k.load([l], []))
+    return g
 
 
-def _direction(shell, p):
-    s = shell.patch
+def _direction(model, p):
+    n = model.n // 3
     if isinstance(p, tuple):
-        return np.asarray(p[0], float).ravel(), np.zeros(s.n) if p[1] is None else np.asarray(p[1], float).ravel()
-    i = s.names.index(p) if p in s.names else None
-    if i is None:
-        raise ValueError(f"unknown parameter {p!r}, the patch has {s.names}")
-    return s.dP[i].ravel(), s.dw[i].ravel()
+        return np.asarray(p[0], float).ravel(), np.zeros(n) if p[1] is None else np.asarray(p[1], float).ravel()
+    for s in model.shells:
+        if p in s.section.names:
+            raise ValueError(f"{p!r} is a parameter of a section: the direct form is for the geometry only, use the adjoint form")
+    if not any(p in s.patch.names for s in model.shells):
+        raise ValueError(f"unknown parameter {p!r}, the patches have {sorted({k for s in model.shells for k in s.patch.names})}")
+    if model.shells[0] is not model:
+        model._check_parameters([p])
+    pick = lambda s, D, k: D[s.patch.names.index(p)].ravel() if p in s.patch.names else np.zeros(k * s.patch.n)
+    return np.concatenate([pick(s, s.patch.dP, 3) for s in model.shells]), np.concatenate([pick(s, s.patch.dw, 1) for s in model.shells])
 
 
 def dK_dp(shell, p, d=None, dd=None):
@@ -220,10 +371,10 @@ def dK_dp(shell, p, d=None, dd=None):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     p : str or tuple
-        Name of a parameter of the patch, or a direction ``(dP, dw)`` of the control points and weights, where dw may be None.
+        Name of a parameter of the geometry, or a direction ``(dP, dw)`` of all control points and weights, where dw may be None.
     d : array_like, optional
         Displacements of the tangent stiffness. By default zero: the linear stiffness.
     dd : array_like, optional
@@ -248,7 +399,7 @@ def dKG_dp(shell, p, d, dd=None):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     p : str or tuple
         As in :func:`dK_dp`.
@@ -270,7 +421,7 @@ def dM_dp(shell, p, rotary=False):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     p : str or tuple
         As in :func:`dK_dp`.
@@ -290,7 +441,7 @@ def dfint_dp(shell, p, d):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     p : str or tuple
         As in :func:`dK_dp`.
@@ -310,7 +461,7 @@ def dfext_dp(shell, p, d=None):
 
     Parameters
     ----------
-    shell : Shell
+    shell : Shell or Structure
         Model.
     p : str or tuple
         As in :func:`dK_dp`.
@@ -322,7 +473,4 @@ def dfext_dp(shell, p, d=None):
     numpy.ndarray
         Shape (n,).
     """
-    f = np.zeros(shell.n)
-    for l in shell._loads:
-        f += shell._k.dload(*l, _flat(d), *_direction(shell, p))
-    return f
+    return shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p))

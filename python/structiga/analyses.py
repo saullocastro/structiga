@@ -17,19 +17,47 @@ def _structsolve():
     return structsolve
 
 
-def _supported(shell):
-    """Refuse models that can still move as a rigid body."""
-    X = shell.patch.P.reshape(-1, 3)
-    X = (X - X.mean(0)) / np.ptp(X, 0).max()
-    R = np.zeros((shell.n, 6))
-    for k in range(3):
-        R[k::3, k] = 1
-        R[(k + 1) % 3::3, 3 + k], R[(k + 2) % 3::3, 3 + k] = -X[:, (k + 2) % 3], X[:, (k + 1) % 3]
-    C = sp.vstack(shell._rows) if shell._rows else sp.csr_matrix((1, shell.n))
-    s = np.linalg.svd(C @ R, compute_uv=False) if C.shape[0] >= 6 else np.r_[np.linalg.svd(C @ R, compute_uv=False), np.zeros(6 - C.shape[0])]
-    free = int(np.sum(s < 1e-9 * max(s[0], 1e-300)))
+def _supported(model):
+    """Refuse models of which a part can still move as a rigid body.
+
+    Every shell has six rigid motions, in units of its own size. Supports and joints give conditions on them, which must have the full rank."""
+    m = len(model.shells)
+    cols, X0, L = [], [], []
+    for s in model.shells:
+        X = s.patch.P.reshape(-1, 3)
+        X0.append(X.mean(0))
+        L.append(np.ptp(X, 0).max())
+        X = (X - X0[-1]) / L[-1]
+        R = np.zeros((s.n, 6))
+        for k in range(3):
+            R[k::3, k] = 1
+            R[(k + 1) % 3::3, 3 + k], R[(k + 2) % 3::3, 3 + k] = -X[:, (k + 2) % 3], X[:, (k + 1) % 3]
+        cols.append(R)
+    rows = model._constraints()[0]
+    G = np.zeros((6 * m, 6 * m))
+    if rows:
+        C = sp.csr_matrix(sp.vstack(rows) @ sp.block_diag([sp.csr_matrix(c) for c in cols], format="csr"))
+        G += (C.T @ C).toarray()
+    for j, side, X, displacement, rotation in getattr(model, "_pairs", ()):
+        joint = model.joints[j]
+        a, b = joint.patches[0], joint.patches[side]
+        c = np.zeros((4 * len(X), 6 * m))
+        P, r = model.shells[a].patch, joint.tangents[0]
+        F = P.functions(joint.uv[0])
+        t = r[:, :1] * (F[1] @ P.P.reshape(-1, 3)) + r[:, 1:] * (F[2] @ P.P.reshape(-1, 3))
+        t = t / np.linalg.norm(t, axis=1)[:, None]
+        for p, sign in ((a, 1.0), (b, -1.0)):
+            x = (X - X0[p]) / L[p]
+            for k in range(3):
+                c[k::4, 6 * p + k] += displacement * sign
+                c[(k + 1) % 3::4, 6 * p + 3 + k] += -displacement * sign * x[:, (k + 2) % 3]
+                c[(k + 2) % 3::4, 6 * p + 3 + k] += displacement * sign * x[:, (k + 1) % 3]
+                c[3::4, 6 * p + 3 + k] += rotation * sign * t[:, k] * min(L[a], L[b]) / L[p]
+        G += c.T @ c
+    e = np.linalg.eigvalsh(G)
+    free = int(np.sum(e < 1e-13 * max(e[-1], 1e-300)))
     if free:
-        raise ValueError(f"the supports leave {free} rigid motions free")
+        raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motions free")
 
 
 def _fixed_coefficients(shell):
@@ -159,7 +187,7 @@ class Static:
         g.value = float(np.dot(l, self.d))
         return g
 
-    def displacement_gradient(self, uv, direction):
+    def displacement_gradient(self, uv, direction, shell=0):
         """Derivative of the displacement of a point.
 
         Parameters
@@ -168,13 +196,15 @@ class Static:
             Parameters of the point.
         direction : array_like
             Direction of the displacement, shape (3,).
+        shell : int, optional
+            Number of the shell of a structure, the first by default.
 
         Returns
         -------
         structiga.gradients.ShapeGradient
             Derivative of ``direction . u(uv)``.
         """
-        return _point_gradient(self, uv, direction, self.d)
+        return _point_gradient(self, uv, direction, self.d, shell)
 
     def compliance_gradient(self):
         """Derivative of the compliance.
@@ -189,14 +219,16 @@ class Static:
         return g
 
 
-def _point_gradient(result, uv, direction, d):
+def _point_gradient(result, uv, direction, d, shell):
     s = result.shell
+    if not 0 <= shell < len(s.shells):
+        raise ValueError(f"shell {shell} does not exist: there are {len(s.shells)}")
     e = np.reshape(np.asarray(direction, float), 3)
-    s.patch.functions(uv)
-    l = ("point", "point", e, float(uv[0]), float(uv[1]))
-    g = result.gradient(s._k.load(*l, []))
+    s.shells[shell].patch.functions(uv)
+    l = (shell, "point", "point", e, float(uv[0]), float(uv[1]))
+    g = result.gradient(s._k.load([l], []))
     v = g.value
-    g = g + gr.ShapeGradient(s.patch, *s._k.load_adjoint(*l, [], d))       # the functions at the point depend on the weights
+    g = g + gr._get(s, s._k.load_adjoint([l], [], d, []))       # the functions at the point depend on the weights
     g.value = v
     return g
 
@@ -338,8 +370,8 @@ class Frequencies(Eigenvalues):
     """
 
     def __init__(self, shell, k=5, rotary=False):
-        if not shell.section.mass[0] > 0:
-            raise ValueError("the section has no mass per area")
+        if not all(s.section.mass[0] > 0 for s in shell.shells):
+            raise ValueError("a section has no mass per area")
         self.shell, self.rotary = shell, rotary
         Z, d0 = shell.reduction
         if np.any(d0):
@@ -402,7 +434,10 @@ class Buckling(Eigenvalues):
 
     .. math::
 
-        \lambda' = \lambda \left[ \phi^T (K' + \lambda K_G') \phi + \lambda\, \psi^T (f' - K' d) \right], \qquad \phi^T K \phi = 1 .
+        \lambda' = \lambda \left[ \phi^T (K' + \lambda (K_G' - K_L')) \phi + \lambda\, \psi^T (f' - K' d) \right], \qquad \phi^T K \phi = 1 .
+
+    If the loads that follow the shell are not conservative, :math:`K_L` is not symmetric, and the left factor :math:`\phi` is replaced by the
+    left mode :math:`y`, with :math:`y^T K \phi = 1`.
     """
 
     def __init__(self, shell, k=5):
@@ -415,6 +450,8 @@ class Buckling(Eigenvalues):
         if shell.follower:
             KG = KG - shell.calc_KL()
         KG = sp.csr_matrix(Z.T @ KG @ Z)
+        # the load stiffness is not symmetric if the load is not conservative: then the derivatives need the left modes as well
+        self._left = KG if shell.follower and abs(KG - KG.T).max() > 1e-9 * abs(KG).max() else None
         m = min(k + 3, K.shape[0] - 2)
         lam, V = _structsolve().lb(K, KG, num_eigvalues=m, silent=True)
         if np.iscomplexobj(lam):
@@ -428,14 +465,28 @@ class Buckling(Eigenvalues):
         self.modes = _modes(shell, V / np.sqrt(np.abs(np.sum(V * (K @ V), 0))))
         self.values = self._all[:k]
 
+    def _left_mode(self, i):
+        """Solution of ``(K + lam KG)' y = 0`` by inverse iteration, scaled to ``y' K phi = 1``."""
+        K, Z = self.prebuckling._Kr, self.shell.reduction[0]
+        lu = splu(sp.csc_matrix((K + self._eig[i] * (1 + 1e-7) * self._left).T))
+        y = np.ones(K.shape[0])
+        for _ in range(4):
+            y = lu.solve(K @ y)
+            y /= np.linalg.norm(y)
+        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self.modes[:, i])
+        return Z @ (y / (y @ (K @ q)))
+
     def _pair(self, i, j, mean=None):
         _fixed_coefficients(self.shell)
-        if self.shell.follower:
-            raise ValueError("gradients of buckling loads are not available for loads that follow the shell: the derivative of their load stiffness is missing. "
-                             "Use add_pressure(p, follower=False) if this is meant")
         s, a, b, lam = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean
+        if self._left is not None:
+            if i != j:
+                raise ValueError("the loads that follow the shell are not conservative: gradients of groups of equal load factors are not available")
+            a = self._left_mode(i)
         G = gr.d_KG(s, self.prebuckling.d, a, b)
         g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
+        if s.follower:
+            g = g - lam * gr.d_KL(s, None, a, b)
         g.d = None
         return g
 
@@ -456,6 +507,8 @@ class Nonlinear:
         ``NL_method`` of ``structsolve.Analysis``.
     options : dict
         Attributes of ``structsolve.Analysis``.
+    mixed : bool, optional
+        As in ``Shell.nonlinear``. True by default.
 
     Attributes
     ----------
@@ -463,6 +516,8 @@ class Nonlinear:
         Load factors of the converged steps.
     d : numpy.ndarray
         Displacements of the control points of the converged steps, shape (n_steps, n).
+    tangents : int
+        Number of tangent matrices that were assembled.
     analysis : structsolve.Analysis
         The object that ran the analysis.
 
@@ -493,7 +548,7 @@ class Nonlinear:
     At a limit point the Jacobian is singular and the state has no derivative at a fixed load.
     """
 
-    def __init__(self, shell, method="NR", options=None):
+    def __init__(self, shell, method="NR", options=None, mixed=True):
         _supported(shell)
         self.shell = shell
         Z, d0 = shell.reduction
@@ -501,6 +556,7 @@ class Nonlinear:
         full = lambda c, lbd: Z @ c + lbd * d0
         zero = sp.csr_matrix((Z.shape[1],) * 2)
         last = {}
+        self.tangents = 0
 
         def calc_fint(c, silent=False, inc=1.0):
             d = full(c, inc)
@@ -513,7 +569,11 @@ class Nonlinear:
             if not NLgeom or c is None:
                 return sp.csr_matrix(Z.T @ shell.calc_K0() @ Z)
             d = full(c, inc)
-            K = shell.calc_KT(d)
+            # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
+            start = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1]))
+            self.tangents += 1
+            K = shell._csr(shell._k.tangent(d, [] if start or not mixed or "d" not in last else last["d"]))
+            last["d"] = d
             if shell.follower:
                 K = K - inc * shell.calc_KL(d)
             last.update(c=np.array(c), inc=inc, K=K)
@@ -621,7 +681,7 @@ class Nonlinear:
         g.value, g.d = float(np.dot(l, self.d[i])), None
         return g
 
-    def displacement_gradient(self, uv, direction, i=-1):
+    def displacement_gradient(self, uv, direction, i=-1, shell=0):
         """Derivative of the displacement of a point at a fixed load factor.
 
         Parameters
@@ -632,6 +692,8 @@ class Nonlinear:
             Direction of the displacement, shape (3,).
         i : int, optional
             Number of the step, the last by default.
+        shell : int, optional
+            Number of the shell of a structure, the first by default.
 
         Returns
         -------
@@ -639,7 +701,7 @@ class Nonlinear:
             Derivative of ``direction . u(uv)``.
         """
         step = _Step(self, i)
-        return _point_gradient(step, uv, direction, self.d[i])
+        return _point_gradient(step, uv, direction, self.d[i], shell)
 
 
 class _Step:

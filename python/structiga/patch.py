@@ -119,8 +119,10 @@ class Patch:
         return self.w.size
 
     # -- geometry
-    def _kernel(self, gu=None, gv=None):
-        return _core.Shell(self.p, self.q, self.U, self.V, self.w.ravel(), self.P.ravel(), gu or self.p + 1, gv or self.q + 1)
+    def _kernel(self):
+        k = _core.Model()
+        k.add(self.p, self.q, self.U, self.V, self.w.ravel(), self.P.ravel(), self.p + 1, self.q + 1)
+        return k
 
     def functions(self, uv):
         """Rational functions and their derivatives at points.
@@ -145,7 +147,7 @@ class Patch:
         bad = np.any(~((uv >= lo) & (uv <= hi)), axis=1)
         if bad.any():
             raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
-        ids, R = self._kernel(1, 1).functions(uv)
+        ids, R = self._kernel().functions(0, uv)
         ptr = np.arange(0, ids.size + 1, ids.shape[1])
         return [sp.csr_matrix((R[:, k].ravel(), ids.ravel(), ptr), shape=(len(uv), self.n)) for k in range(6)]
 
@@ -174,7 +176,7 @@ class Patch:
         float
             Area (length squared), with ``p + 1`` by ``q + 1`` Gauss points in each element.
         """
-        return float(np.sum(self._kernel().load("surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0, [])))
+        return float(np.sum(self._kernel().load([(0, "surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0)], [])))
 
     def greville(self):
         """Greville abscissae, the means of ``p`` consecutive knots: one natural point per control point.

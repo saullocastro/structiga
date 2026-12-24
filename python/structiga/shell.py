@@ -2,12 +2,9 @@
 import numpy as np
 import scipy.sparse as sp
 
+from . import _core
+from .model import Model, _flat
 from .patch import EDGES
-from .supports import reduce
-
-
-def _flat(d):
-    return [] if d is None else np.asarray(d, float).ravel()
 
 
 def _edge(name):
@@ -16,7 +13,7 @@ def _edge(name):
     return name
 
 
-class Shell:
+class Shell(Model):
     r"""Kirchhoff-Love shell in total Lagrangian form on one patch, with three displacements per control point.
 
     Parameters
@@ -36,6 +33,7 @@ class Shell:
     See Also
     --------
     Patch.refine : Raises the degree and divides the elements.
+    Structure : Several shells with joints.
     structiga.gradients : Derivatives with respect to the geometry.
 
     Notes
@@ -88,7 +86,8 @@ class Shell:
         self.patch, self.section, self.quadrature = patch, section, quadrature or (patch.p + 1, patch.q + 1)
         if min(self.quadrature) < 2:
             raise ValueError(f"quadrature {self.quadrature}: at least 2 points in each direction")
-        self._k = patch._kernel(*self.quadrature)
+        self._k = _core.Model()
+        self._into(self._k)
         m = section.direction
         if m is not None:
             g = np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
@@ -97,107 +96,18 @@ class Shell:
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
                 raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
-        self._k.material((section.turn.T @ section.C @ section.turn).ravel(), [] if m is None else m / np.linalg.norm(m))
-        self.n = 3 * patch.n
-        self._rows, self._values, self._loads, self._vector, self._red = [], [], [], np.zeros(self.n), None
-        self.geometric_supports = []
+        self._k.material(0, *self._material())
+        self._start([self])
+        self._loads = []
 
-    # -- matrices
-    def _csr(self, t):
-        return sp.csr_matrix(t, shape=(self.n, self.n))
+    def _into(self, kernel):
+        """Add the patch to a kernel."""
+        P = self.patch
+        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *self.quadrature)
 
-    def calc_fint(self, d):
-        """Internal force, the gradient of the strain energy.
-
-        Parameters
-        ----------
-        d : array_like
-            Displacements of the control points, shape (n,) or (n / 3, 3).
-
-        Returns
-        -------
-        numpy.ndarray
-            Shape (n,).
-        """
-        return self._k.fint(_flat(d))
-
-    def calc_KT(self, d):
-        """Tangent stiffness, the complete second derivative of the strain energy.
-
-        Parameters
-        ----------
-        d : array_like
-            Displacements, shape (n,).
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            Symmetric matrix, shape (n, n), without supports.
-        """
-        return self._csr(self._k.tangent(_flat(d)))
-
-    def calc_K0(self):
-        """Linear stiffness, the tangent of the undeformed shell.
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            Symmetric matrix, shape (n, n), without supports.
-        """
-        return self._csr(self._k.tangent([]))
-
-    def calc_KG(self, d):
-        r"""Geometric stiffness for the linear prebuckling displacements `d`.
-
-        Parameters
-        ----------
-        d : array_like
-            Displacements of the linear solution, shape (n,).
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            Symmetric matrix, linear in `d`.
-
-        Notes
-        -----
-        :math:`K_G(d) = \frac{d}{dt} K_T(t d)` at :math:`t = 0`. It contains the effect of the stresses and that of the prebuckling displacements, which is
-        left out in many codes. For plates loaded in their plane the difference is of the order of the prebuckling strain.
-        """
-        return self._csr(self._k.geometric(_flat(d)))
-
-    def calc_M(self, rotary=False):
-        r"""Consistent mass matrix.
-
-        Parameters
-        ----------
-        rotary : bool, optional
-            Include the first and second moments of the density over the thickness, False by default.
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            Symmetric matrix, shape (n, n).
-
-        Notes
-        -----
-        A point at the distance :math:`z` from the mid-surface has the velocity :math:`\dot x + z\, \dot a_3`, so the kinetic energy per area is
-        :math:`(I_0\, \dot x^2 + 2 I_1\, \dot x \cdot \dot a_3 + I_2\, \dot a_3^2)/2`, here for small vibrations about the reference.
-        """
-        return self._csr(self._k.mass(self._inertia(rotary)))
-
-    def _inertia(self, rotary):
-        return self.section.mass * (np.ones(3) if rotary else np.array([1.0, 0, 0]))
-
-    def mass(self):
-        """Mass of the shell.
-
-        Returns
-        -------
-        float
-            Mass per area of the section times the area.
-        """
-        return float(self.section.mass[0] * np.sum(self._k.load("surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0, [])))
+    def _material(self):
+        s, m = self.section, self.section.direction
+        return (s.turn.T @ s.C @ s.turn).ravel(), [] if m is None else m / np.linalg.norm(m)
 
     # -- loads
     def _add(self, kind, where, par, uv=(0.0, 0.0)):
@@ -278,7 +188,7 @@ class Shell:
         """
         if not self.section.mass[0] > 0:
             raise ValueError("the section has no mass per area")
-        self._add("surface", "surface", self.section.mass[0] * np.reshape(np.asarray(g, float), 3))
+        self._add("gravity", "surface", np.reshape(np.asarray(g, float), 3))
 
     def add_pressure(self, p, follower=False):
         r"""Pressure, positive along the normal :math:`X_{,u} \times X_{,v}`.
@@ -301,54 +211,6 @@ class Shell:
             Shape (n,).
         """
         self._vector = self._vector + np.reshape(np.asarray(f, float), self.n)
-
-    @property
-    def follower(self):
-        """Whether loads depend on the displacements.
-
-        Returns
-        -------
-        bool
-            True with a follower pressure or an edge moment.
-        """
-        return any(k in ("follower", "moment") for k, *_ in self._loads)
-
-    def calc_fext(self, d=None):
-        """External force of all loads.
-
-        Parameters
-        ----------
-        d : array_like, optional
-            Displacements, for loads that follow the shell. Zero by default.
-
-        Returns
-        -------
-        numpy.ndarray
-            Shape (n,).
-        """
-        f = self._vector.copy()
-        for l in self._loads:
-            f += self._k.load(*l, _flat(d))
-        return f
-
-    def calc_KL(self, d=None):
-        """Load stiffness, the derivative of :meth:`calc_fext` with respect to the displacements.
-
-        Parameters
-        ----------
-        d : array_like, optional
-            Displacements. Zero by default.
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            Shape (n, n), not symmetric in general; to be subtracted from the tangent stiffness.
-        """
-        K = sp.csr_matrix((self.n, self.n))
-        for l in self._loads:
-            if l[0] in ("follower", "moment"):
-                K = K + self._csr(self._k.load_tangent(*l, _flat(d)))
-        return K
 
     # -- supports
     def fix(self, where, directions="xyz", value=0.0):
@@ -416,7 +278,7 @@ class Shell:
                 C[:, 3 * row + k] = sp.diags(N[:, k]) @ c
             C = sp.csr_matrix(C)
             self.constrain(sp.diags(1 / np.abs(C).max(axis=1).toarray().ravel()) @ C)
-            self.geometric_supports.append(f"clamp({edge!r}, 'exact')")
+            self._supports.append(f"clamp({edge!r}, 'exact')")
         else:
             raise ValueError(f"method {method!r}: use 'row' or 'exact'")
 
@@ -453,107 +315,6 @@ class Shell:
         C = sp.vstack(C).tocsr()
         C.data[np.abs(C.data) < 1e-12] = 0
         self.constrain(C)
-
-    def constrain(self, C, values=None):
-        r"""Impose linear constraints :math:`C d = \lambda c`.
-
-        Parameters
-        ----------
-        C : array_like or scipy.sparse.spmatrix
-            Coefficients, shape (m, n).
-        values : array_like, optional
-            Right-hand sides at the load factor 1, shape (m,). Zero by default.
-
-        Raises
-        ------
-        ValueError
-            If the shapes do not fit.
-        """
-        C = sp.csr_matrix(C)
-        v = np.zeros(C.shape[0]) if values is None else np.asarray(values, float).ravel()
-        if C.shape[1] != self.n or len(v) != C.shape[0]:
-            raise ValueError(f"constraints of shape {C.shape} with {len(v)} values: {self.n} columns and one value per row are needed")
-        self._rows.append(C)
-        self._values.append(v)
-        self._red = None
-
-    @property
-    def reduction(self):
-        r"""Free displacements: :math:`d = Z q + \lambda d_0`.
-
-        Returns
-        -------
-        tuple
-            Sparse matrix `Z` and vector `d0`.
-        """
-        if self._red is None:
-            self._red = reduce(sp.vstack(self._rows), np.concatenate(self._values), self.n) if self._rows else (sp.identity(self.n, format="csr"), np.zeros(self.n))
-        return self._red
-
-    # -- analyses
-    def static(self):
-        """Linear static analysis.
-
-        Returns
-        -------
-        structiga.analyses.Static
-            Displacements, reactions, and gradients of functions of them.
-        """
-        from .analyses import Static
-        return Static(self)
-
-    def buckling(self, k=5):
-        """Linear buckling analysis for the loads and prescribed displacements of the model.
-
-        Parameters
-        ----------
-        k : int, optional
-            Number of load factors, 5 by default.
-
-        Returns
-        -------
-        structiga.analyses.Buckling
-            Load factors, modes, and gradients of the load factors.
-        """
-        from .analyses import Buckling
-        return Buckling(self, k)
-
-    def frequencies(self, k=5, rotary=False):
-        """Natural frequencies of the undeformed shell.
-
-        Parameters
-        ----------
-        k : int, optional
-            Number of frequencies, 5 by default.
-        rotary : bool, optional
-            Include rotary inertia, False by default.
-
-        Returns
-        -------
-        structiga.analyses.Frequencies
-            Angular frequencies, modes, and gradients of the frequencies.
-        """
-        from .analyses import Frequencies
-        return Frequencies(self, k, rotary)
-
-    def nonlinear(self, method="NR", **options):
-        """Geometrically nonlinear static analysis with structsolve.
-
-        Parameters
-        ----------
-        method : str, optional
-            ``NL_method`` of ``structsolve.Analysis``: ``"NR"`` for load control, the default, ``"arc_length_riks"``,
-            ``"arc_length_crisfield"``, ``"displacement_control"`` and others.
-        **options
-            Other attributes of ``structsolve.Analysis``, e.g. ``initialInc``, ``maxInc``, ``final_load_factor`` or ``stop_criterion``.
-
-        Returns
-        -------
-        structiga.analyses.Nonlinear
-            Load factors and displacements of the converged steps, and gradients at them.
-        """
-        from .analyses import Nonlinear
-        return Nonlinear(self, method, options)
 
     # -- results
     def displacement(self, d, uv):
@@ -593,7 +354,7 @@ class Shell:
         """
         uv = np.atleast_2d(np.asarray(uv, float))
         self.patch.functions(uv)
-        e, f = self._k.strains(uv, _flat(d), linear)
+        e, f = self._k.strains(0, uv, _flat(d), linear)
         c, s = np.cos(np.radians(self.section.angle)), np.sin(np.radians(self.section.angle))
         return e @ self.section.turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
 

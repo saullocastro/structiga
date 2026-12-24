@@ -65,9 +65,43 @@ class Section:
         c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
         t = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])
         self.turn = np.block([[t, np.zeros((3, 3))], [np.zeros((3, 3)), t]])    # strains in the axes of the kernel -> material axes
+        self.names, self.dC, self.dmass = (), np.zeros((0, 6, 6)), np.zeros((0, 3))
+
+    def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0):
+        """Declare a design parameter of the section, such as a thickness or a ply angle.
+
+        Parameters
+        ----------
+        name : str
+            Name of the parameter. Parameters of patches and of other sections with the same name count as the same parameter.
+        dA, dB, dD : array_like, optional
+            Derivatives of the stiffness matrices with respect to it, shape (3, 3). Zero by default.
+        dmass : float or tuple of float, optional
+            Derivative of the mass per area, or of the three moments. Zero by default.
+
+        Returns
+        -------
+        Section
+            The section itself.
+
+        Raises
+        ------
+        ValueError
+            If the name is taken or a matrix is not symmetric.
+        """
+        A, B, D = (np.zeros((3, 3)) if M is None else np.array(M, float).reshape(3, 3) for M in (dA, dB, dD))
+        if name in self.names:
+            raise ValueError(f"the section has a parameter {name!r} already")
+        for n, M in zip(("dA", "dB", "dD"), (A, B, D)):
+            if np.abs(M - M.T).max() > 1e-9 * max(np.abs(M).max(), 1e-300):
+                raise ValueError(f"{n} is not symmetric:\n{M}")
+        self.names += (name,)
+        self.dC = np.concatenate([self.dC, np.block([[A, B], [B, D]])[None]])
+        self.dmass = np.concatenate([self.dmass, np.array([dmass, 0.0, 0.0] if np.ndim(dmass) == 0 else dmass, float).reshape(1, 3)])
+        return self
 
 
-def isotropic(E, nu, h, rho=0.0):
+def isotropic(E, nu, h, rho=0.0, name=None):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -80,6 +114,8 @@ def isotropic(E, nu, h, rho=0.0):
         Thickness (length).
     rho : float, optional
         Density (mass per volume), 0 by default.
+    name : str, optional
+        Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.
 
     Returns
     -------
@@ -94,4 +130,5 @@ def isotropic(E, nu, h, rho=0.0):
     if not (E > 0 and h > 0 and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     Q = E / (1 - nu * nu) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
-    return Section(h * Q, None, h**3 / 12 * Q, (rho * h, 0.0, rho * h**3 / 12))
+    s = Section(h * Q, None, h**3 / 12 * Q, (rho * h, 0.0, rho * h**3 / 12))
+    return s if name is None else s.vary(name, Q, None, h**2 / 4 * Q, (rho, 0.0, rho * h**2 / 4))

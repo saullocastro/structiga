@@ -179,9 +179,9 @@ def test_hinged_roof(h, limit, at, low):
     assert np.isclose(P[k:].min(), low, rtol=2e-2) and abs(P[-1] - 3000) < 1e-6
     assert np.allclose([P[:k + 2].max() / 3000, P[k:].min() / 3000], [.7421, .1729] if h > 10 else [.1953, -.1288], rtol=2e-2)
     assert (np.diff(w) < 0).any() == (h < 10)                                     # snap-back
-    if h > 10:                                                                     # Newton may also jump to the other side, as it does for the thin roof
+    if h > 10:                                                                     # Newton may also jump to the other side, as the mixed one does here and the plain one for the thin roof
         with pytest.raises(RuntimeError, match="limit point"):
-            s.nonlinear(initialInc=.1, final_load_factor=limit / 3000 + .02)
+            s.nonlinear(mixed=False, initialInc=.1, final_load_factor=limit / 3000 + .02)
 
 
 def test_prescribed_displacement_equals_force():

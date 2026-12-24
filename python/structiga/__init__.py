@@ -1,13 +1,44 @@
 """structiga: isogeometric shell analysis with exact shape gradients for structural design.
 
 The control points of a NURBS surface are the unknowns. A model is made of a :class:`Patch` (geometry), a
-:class:`Section` (stiffness and mass) and a :class:`Shell` (supports, loads, analyses, results).
+:class:`Section` (stiffness and mass) and a :class:`Shell` (supports, loads, analyses, results). A
+:class:`Structure` joins several shells.
 """
-from . import gradients
+from . import _core, gradients, joints
 from .gradients import RepeatedEigenvalueError
 from .patch import Patch
 from .section import Section, isotropic
 from .shell import Shell
+from .structure import Structure
+
+
+def threads(n=None):
+    """Number of threads for the assembly of vectors, matrices and gradients.
+
+    Parameters
+    ----------
+    n : int, optional
+        New number for the whole process. By default it is not changed.
+
+    Returns
+    -------
+    int
+        The number in use, 1 at the start.
+
+    Raises
+    ------
+    ValueError
+        If `n` is not positive.
+
+    Notes
+    -----
+    The mesh is divided into strips that do not depend on the number of threads, and neighbours are never computed at the same time. All sums are therefore
+    made in the same order, and the results are equal to the last bit for any number of threads.
+    """
+    if n is not None and not int(n) >= 1:
+        raise ValueError(f"{n} threads: at least 1 is needed")
+    return _core.threads(0 if n is None else int(n))
+
 
 __version__ = "0.1.0.dev0"
-__all__ = ["Patch", "Section", "Shell", "RepeatedEigenvalueError", "gradients", "isotropic"]
+__all__ = ["Patch", "Section", "Shell", "Structure", "RepeatedEigenvalueError", "gradients", "isotropic", "joints", "threads"]
