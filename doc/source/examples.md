@@ -7,4 +7,5 @@ notebooks/linear_analyses
 notebooks/large_rotations
 notebooks/shape_gradients
 notebooks/stiffened_panel
+notebooks/sandwich_panel
 ```

@@ -42,7 +42,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Weights**: their derivatives are included, because the opening angle of an arc changes them: `df/dw_i = R_i (f_i - f) / w_i` for every field f.
 - **Faces of structCAD** give corner points and edge middles as expressions; the net is an analytic function of them and is differentiated by complex steps. For spline
   faces the derivatives of the control points are missing in structCAD, except through the recipe of `Model.nurbs_face`.
-- **Supports** are eliminated constraints with constant coefficients, so they need no derivative; the exact clamp turns with the geometry and refuses gradients.
+- **Supports** are eliminated constraints with constant coefficients, so they need no derivative. The exact clamp turns with the geometry; step 4 added its part.
 - **Newton in thin shells** needs many iterations for large steps (see `doc/source/analyses.md`); step 2 added the mixed iteration.
 
 ## How the second step is built (`iga_coupling`)
@@ -57,3 +57,17 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   respect to (u, v), which needs one more derivative of the functions.
 - **Threads**: strips of elements in two colours. The strips depend on the mesh only, so the results do not depend on the number of threads.
 - **Mixed Newton**: the forces in the geometric stiffness come from the strains linearised at the last iterate. Only the tangent changes. Treating the membrane part alone was tried and left out.
+
+## How the fourth step is built (`iga_shear`)
+- **Formulation**: hierarchic. The covariant transverse shear strains are unknowns with the functions of the patch, on top of the displacements of the thin shell. A rotated director would need a
+  parametrisation of rotations and lock in thin shells; here the thin limit puts no condition on the displacements. The reasons are in `doc/source/shell.md`.
+- **Unit director**: `t = y_al a^al + (1 - y.y)^(1/2) a3`. The version linear in y was built first and left out: its error y^2 / 2 times the moment loads the surface at a clamp, where only the
+  shear stiffness holds it, and Newton stopped earlier on finer meshes. With the unit vector the row of a clamp, `a_1 . A3 = y_1`, is linear and exact.
+- **Kernel**: the same two point functions with six more inputs (y and its first derivatives); all matrices and derivatives follow from them as before. The unknowns y follow after all
+  displacements, so results and loads of the displacements keep their places, and thin and shear shells mix in one model.
+- **Joints** compare directors in the place of normals.
+- **Quadrature** is an input of a patch: rules per direction, or a list of points and weights, which the kernel sorts into elements. Elements without points are skipped. Step 3 needs only to make this list.
+- **Locking of the membrane**: Greville points for degrees 2 and 3, else a higher degree. Gauss rules with p points help only for p = 2; Gauss-Greville rules had no clear gain and some negative weights.
+- **Measures** (`measures.py`) are linear maps of the strains, then a function of them; so one kernel function (derivative of a weighted sum of strains) serves all stress gradients.
+- **Limit points**: Newton for the equilibrium together with a bordered singular tangent; the derivative of the tangent along two vectors existed already for the eigenvalues.
+- **Left out**: terms of the order h/R in the stiffness of thick curved shells, stretch across the thickness, gradients of `interlaminar`, the shear angle in the rotary inertia of a loaded state.

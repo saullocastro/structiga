@@ -47,6 +47,7 @@ def test_matrices_and_vectors():
     d, a, b, dd = .05 * R.standard_normal(s.n), R.standard_normal(s.n), R.standard_normal(s.n), R.standard_normal(s.n)
     make = lambda h: coupled(s.patch.P + h * dP, s.patch.w + h * dw)
     along = lambda g, u: np.sum(g.P * dP) + np.sum(g.w * dw) + g.d @ u
+    assert abs(gr.dK_dp(s, (dP, None), d) - gr.dK_dp(s, (dP, 0 * dw), d)).max() == 0
     for g, f, direct in ((gr.d_fint(s, d, a), lambda q, u: a @ q.calc_fint(u), a @ gr.dfint_dp(s, (dP, dw), d) + a @ (s.calc_KT(d) @ dd)),
                          (gr.d_KT(s, d, a, b), lambda q, u: a @ (q.calc_KT(u) @ b), a @ (gr.dK_dp(s, (dP, dw), d, dd) @ b)),
                          (gr.d_KG(s, d, a, b), lambda q, u: a @ (q.calc_KG(u) @ b), a @ (gr.dKG_dp(s, (dP, dw), d, dd) @ b)),

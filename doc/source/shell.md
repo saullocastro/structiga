@@ -1,5 +1,7 @@
 # The shell
 
+Two theories share one class: the thin shell, described first, and the shell with [transverse shear](#transverse-shear), which adds to it.
+
 ## Why no rotations
 
 In a thin shell, straight normals stay straight and normal to the deformed surface (Kirchhoff and Love). The position of the
@@ -26,9 +28,79 @@ Control points on an edge are the only ones that move it, so {meth}`~structiga.S
 second row of control points: {meth}`~structiga.Shell.clamp` and {meth}`~structiga.Shell.symmetry` explain how and what is exact. All supports are linear
 constraints that are eliminated, not penalised, so they do not harm the conditioning, and {meth}`~structiga.Shell.constrain` accepts any other.
 
+## Transverse shear
+
+`Shell(patch, section, theory="shear")` adds the transverse shear strains. Use it for sandwiches at any usual thickness, for laminates that are soft in shear, and for thick shells. All analyses,
+gradients and joints are the same, and a {class}`~structiga.Structure` may mix both theories.
+
+The two covariant shear strains {math}`\gamma_\alpha` are the new unknowns, as in the hierarchic shells of the group of Bischoff (references in {class}`~structiga.Shell`), and not a rotation.
+Three reasons:
+
+- *No shear locking.* A thin shell has {math}`\gamma \to 0`, and this puts no condition on the displacements. With a rotation as unknown, {math}`\gamma` is the difference between a rotation
+  and a slope, and different functions must cancel. Here a plate or a hinged curved shell with {math}`h/a = 10^{-4}` differs from the thin shell by less than
+  1e-6 on any mesh. At a clamped or free edge of a curved shell the difference is larger while the mesh does not resolve the edge zone of width {math}`\sqrt{Rh}`, but more than a hundred times
+  smaller than the error of the mesh, and it vanishes with it.
+- *Rotations stay contained in the base vectors.* The shear strains are measured against the deformed surface, so they need no parametrisation of finite rotations and no update formula.
+- *Symmetry.* Forces and tangent are derivatives of one energy, so the tangent is symmetric for all states.
+
+The director is a unit vector made of the shear strains and the normal. This matters in sandwiches: the slope of the surface against the director is held by the shear stiffness alone. With a
+director that is linear in {math}`\gamma`, a cantilever with a shear angle of 0.1 became unstable at the clamp, on finer meshes earlier. With the unit vector it follows
+the exact beam to ten digits at a shear angle of 0.2.
+
+The price is two more unknowns per control point: the stiffness matrix has 2.8 times as many entries and takes 2.3 times as long.
+
+Supports hold the director instead of the normal. {meth}`~structiga.Shell.fix_shear` holds single components: on an edge that is supported along the normal, the component *along* the edge (hard
+support), as in the solutions of Navier. Left free, it is a soft support, with a boundary layer as wide as the thickness. {meth}`~structiga.Shell.clamp` and
+{meth}`~structiga.Shell.symmetry` do what is needed for both theories.
+
+## Laminates and sandwiches
+
+{class}`~structiga.Laminate` takes the plies and computes {math}`A, B, D`, the mass and the transverse shear stiffness. The shear stiffness follows from the equilibrium of the layers, not
+from a factor of 5/6: this factor holds for one homogeneous layer, for which the same formula returns it. Shear stresses come in two ways:
+
+- {meth}`~structiga.Shell.stresses` distributes the shear forces over the plies. It has gradients and enters the failure indices. For plates bent in both directions, the smaller of the two
+  components can be a quarter too large, because each force is assumed to come from bending in its own direction.
+- {meth}`~structiga.Shell.interlaminar` integrates the equilibrium with the computed change of the strains. It converges to the three-dimensional solution of thin laminates, also with
+  `theory="thin"`, but needs degree 3 and has no gradient.
+
+Error of the first-order theory against three-dimensional elasticity, simply supported square plates under a sinusoidal pressure, materials of Pagano:
+
+| a / h | deflection, 0/90/0 | sandwich | frequency, 0/90/0 | the same, thin theory |
+|---|---|---|---|---|
+| 4 | +10 % | +3 % | | |
+| 5 | | | -2.8 % | +91 % |
+| 10 | +1.4 % | +0.5 % | -0.6 % | +33 % |
+| 20 | +0.2 % | +0.1 % | -0.07 % | +10 % |
+| 100 | < 0.01 % | < 0.01 % | | |
+
+## Membrane locking
+
+A thin curved shell bends almost without stretching. Splines of low degree cannot do this on a coarse mesh, and are far too stiff. This has nothing to do with transverse shear, and both theories
+behave alike. Error of the compliance for {math}`R/h = 1000` (`verification/convergence.py locking`):
+
+| Problem | Degree | full, 4 x 4 | 8 x 8 | 16 x 16 | Greville, 4 x 4 | 8 x 8 | 16 x 16 |
+|---|---|---|---|---|---|---|---|
+| pinched hemisphere | 2 | -100 % | -98 % | -72 % | -98 % | -46 % | -3.5 % |
+| | 3 | -95 % | -25 % | -1.1 % | -37 % | -1.9 % | -0.6 % |
+| | 4 | -23 % | -1.4 % | -0.1 % | -2.6 % | -0.8 % | -0.04 % |
+| | 5 | -3.5 % | -0.6 % | -0.03 % | -2.3 % | -0.4 % | -0.04 % |
+| Scordelis-Lo roof, thinner | 2 | -72 % | -40 % | -7.1 % | -15 % | -0.5 % | -0.1 % |
+| | 3 | -28 % | -2.7 % | -0.04 % | -11 % | -0.9 % | -0.07 % |
+| | 4 | -5.3 % | -0.1 % | < 0.01 % | -2.0 % | -0.08 % | 0.08 % |
+| | 5 | -0.8 % | < 0.01 % | < 0.01 % | -0.5 % | 0.02 % | 0.09 % |
+
+The first remedy is a higher degree. For degrees 2 and 3, `quadrature="greville"` takes one point per function instead of {math}`(p+1)^2` per element. It removes most of the locking, keeps
+the rank of the stiffness (six rigid motions and no other mode without energy), and the assembly is about eight times faster. Because the integrals are no longer exact, an error of 0.1 to 0.4 % remains at free edges, so with fine meshes or degrees 4 and 5 full integration is better.
+
+`quadrature` also takes any list of points and weights. This is the interface for trimmed patches.
+
 ## Limits
 
-- thin shells: no transverse shear strains. For a plate, the error of a frequency is of the order of {math}`(h/L)^2`, with {math}`L` the half wave length, and larger
+- `theory="thin"`: no transverse shear strains. For a plate, the error of a frequency is of the order of {math}`(h/L)^2`, with {math}`L` the half wave length, and larger
   for laminates that are soft in shear;
-- small strains with arbitrary rotations, because {math}`A, B, D` are constant between Green strains and second Piola-Kirchhoff resultants;
-- full integration with {math}`p + 1` points per direction: no spurious modes, but membrane locking for low degrees and coarse meshes.
+- small strains with arbitrary rotations, because {math}`A, B, D` are constant between Green strains and second Piola-Kirchhoff resultants. A shear angle ends the model at 90 degrees, and this is
+  refused;
+- thick curved shells: terms of the order {math}`h/R` in the stiffness are neglected. The frequencies of a cylinder with three waves around are 0.6 % low at {math}`R/h = 10` and 2.1 % at 5;
+- very soft cores, with {math}`D / (H L^2)` above 1: the solution is almost pure shear, and coarse meshes are too stiff. At 10 the error with 8 x 8 elements is 1.2 % for degree 3 and 0.05 % for
+  degree 4;
+- one director for all layers: a very soft core between thick faces, wrinkling of the faces and stresses across the thickness need another model.

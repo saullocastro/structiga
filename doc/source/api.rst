@@ -10,6 +10,11 @@ Model
 .. autoclass:: structiga.Section
    :members:
 
+.. autoclass:: structiga.Ply
+
+.. autoclass:: structiga.Laminate
+   :members:
+
 .. autofunction:: structiga.isotropic
 
 .. autoclass:: structiga.Shell
@@ -21,6 +26,24 @@ Model
    :inherited-members:
 
 .. autofunction:: structiga.threads
+
+.. autofunction:: structiga.shell.greville_rule
+
+Stresses and strength
+---------------------
+
+.. automodule:: structiga.measures
+
+.. autofunction:: structiga.measures.strain
+.. autofunction:: structiga.measures.resultant
+.. autofunction:: structiga.measures.stress
+.. autofunction:: structiga.measures.von_mises
+.. autofunction:: structiga.measures.smooth_maximum
+
+.. autoclass:: structiga.measures.FailureIndex
+
+.. autoclass:: structiga.measures.Measure
+   :members:
 
 Joints
 ------
@@ -50,6 +73,9 @@ Results of the analyses
 .. autoclass:: structiga.analyses.Nonlinear
    :members:
 
+.. autoclass:: structiga.analyses.LimitPoint
+   :members:
+
 Derivatives
 -----------
 
@@ -70,6 +96,7 @@ Derivatives
 .. autofunction:: structiga.gradients.d_fext
 .. autofunction:: structiga.gradients.d_KL
 .. autofunction:: structiga.gradients.d_mass
+.. autofunction:: structiga.gradients.d_strains
 .. autofunction:: structiga.gradients.dK_dp
 .. autofunction:: structiga.gradients.dKG_dp
 .. autofunction:: structiga.gradients.dM_dp
@@ -80,3 +107,6 @@ Supports
 --------
 
 .. autofunction:: structiga.supports.reduce
+
+.. autoclass:: structiga.supports.Tilt
+   :members:

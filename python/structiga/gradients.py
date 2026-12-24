@@ -173,7 +173,7 @@ class StructureGradient:
         Returns
         -------
         numpy.ndarray
-            Shape (n / 3, 3), shell after shell.
+            Shape (number of control points, 3), shell after shell.
         """
         return np.concatenate([g.P.reshape(-1, 3) for g in self.shells])
 
@@ -184,7 +184,7 @@ class StructureGradient:
         Returns
         -------
         numpy.ndarray
-            Shape (n / 3,), shell after shell.
+            Shape (number of control points,), shell after shell.
         """
         return np.concatenate([g.w.ravel() for g in self.shells])
 
@@ -408,9 +408,8 @@ def d_mass(shell):
 
 
 def _direction(model, p):
-    n = model.n // 3
     if isinstance(p, tuple):
-        return np.asarray(p[0], float).ravel(), np.zeros(n) if p[1] is None else np.asarray(p[1], float).ravel()
+        return np.asarray(p[0], float).ravel(), np.zeros(sum(s.patch.n for s in model.shells)) if p[1] is None else np.asarray(p[1], float).ravel()
     for s in model.shells:
         if p in s.section.names:
             raise ValueError(f"{p!r} is a parameter of a section: the direct form is for the geometry only, use the adjoint form")

@@ -18,6 +18,9 @@ joints that turn by any amount. Where three or more shells meet, the first one i
 
 The knots of the sides need not match. The points of a joint are Gauss points between all places where the curve crosses a knot line of either side.
 
+With [transverse shear](shell.md) the directors are kept together and not the normals: the surface may form a small kink where the shear force jumps. Thin shells and shells with transverse shear can
+be joined to each other.
+
 ## Penalty factor, and why there is no Nitsche term
 
 The factor {math}`\alpha` has no unit, because stiffness, thickness and element size are already in the formula. Error of the deflection of the Scordelis-Lo roof,

@@ -26,6 +26,18 @@ path = shell.nonlinear("arc_length_crisfield", initialInc=0.02, maxInc=0.1, maxA
 Near a limit point, load control may also jump to a distant state. That state is in equilibrium, but it is not on the path. The mixed iteration below converges from farther
 away, so it jumps where the plain one stops: it passes the limit point of the hinged roof. Use an arc length method when the load can have a limit.
 
+### Limit loads
+
+{meth}`~structiga.analyses.Nonlinear.limit_point` finds the limit points of a path exactly, not only to the size of a step:
+
+```python
+limit = path.limit_point(0)          # the first change between growing and falling load
+limit.load_factor, limit.gradient().parameters
+```
+
+The equilibrium and the condition that the tangent is singular are solved together, in 3 or 4 iterations. A bifurcation is refused: there the load does no work on the mode, and the load factor
+has no gradient of this kind.
+
 ### Iterations in thin shells
 
 A correction moves the control points along straight lines, while the surface rotates. It therefore stretches the surface, and the stiff membrane answers with large forces that the
@@ -48,6 +60,13 @@ the results. Tangent matrices until the final load (`verification/convergence.py
 
 The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try `mixed=False`.
 structsolve also takes a residual that goes up and down for a failure; `too_slow_TOL=-1e9` together with `maxNumIter=80` lets the iterations go on, as in this table.
+
+## Vibration of a loaded shell
+
+`shell.frequencies(k, state=path)` gives the frequencies about the last state of a nonlinear path, `state=(path, i)` about step i, and `state=shell.static()` about a linear state, for loads far below
+buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
+
+With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.
 
 ## Loads that follow the shell
 

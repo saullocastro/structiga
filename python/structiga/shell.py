@@ -37,6 +37,16 @@ def greville_rule(U, p):
     ------
     ValueError
         If a weight is not positive, as can happen for very uneven knots.
+
+    Notes
+    -----
+    Zou et al. [1]_ use such rules against the locking of thin isogeometric shells. The products of functions in the energy are not integrated exactly. The stiffness keeps its rank, but at free
+    edges an error of 0.1 to 0.4 % remains that falls slowly with the mesh.
+
+    References
+    ----------
+    .. [1] Z. Zou, T. J. R. Hughes, M. A. Scott, R. A. Sauer and E. J. Savitha, "Galerkin formulations of isogeometric shell analysis: Alleviating locking with Greville
+       quadratures and higher-order elements", *Computer Methods in Applied Mechanics and Engineering* 380 (2021) 113757. doi:10.1016/j.cma.2021.113757
     """
     U = np.asarray(U, float)
     n = len(U) - p - 1

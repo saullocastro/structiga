@@ -89,6 +89,27 @@ def test_thin_limit():
         assert np.all(r[2] < 1e-6) and np.allclose(r[0] / r[1], 100, rtol=.05)
 
 
+def test_thin_limit_of_a_curved_shell():
+    """Hinged roof: equal to 1e-6. With clamped edges the zone near them must be resolved first: the difference is far below the error of the mesh and falls with it."""
+    def compliance(theory, n, h, clamp):
+        s = si.Shell(roof(2, .5, 2, 3, n, n), si.isotropic(1e6, .3, h), None, theory)
+        for e, x, y in (("v0", "xz", "u"), ("v1", "xz", "u"), ("u0", "xz", "v"), ("u1", "xz", "v")):
+            if clamp:
+                s.clamp(e, "exact")
+            else:
+                s.fix(e, x)
+                if theory == "shear":
+                    s.fix_shear(e, y)
+        if not clamp:
+            s.fix(0, "y")
+        s.add_pressure(h)
+        return s.static().compliance
+    assert abs(compliance("shear", 8, 3e-4, False) / compliance("thin", 8, 3e-4, False) - 1) < 1e-6
+    a, b = ([compliance(t, n, 1e-3, True) for n in (8, 16)] for t in ("thin", "shear"))
+    gap = np.abs(np.divide(b, a) - 1)
+    assert gap[1] < .2 * gap[0] and gap[0] < .02 * abs(a[0] / a[1] - 1)
+
+
 def test_shear_stiffness():
     """5/6 G h for one material however it is divided; a sandwich near G d^2 / hc of the thin faces; turning the laminate turns the stiffness."""
     k = dict(E1=10.0, E2=10.0, nu12=.3, G12=10 / 2.6, G13=10 / 2.6, G23=10 / 2.6)
@@ -142,6 +163,8 @@ def test_thick_plate_frequency():
 @pytest.mark.parametrize("ratio,tol", [(10, .007), (5, .022)])
 def test_thick_cylinder(ratio, tol):
     """Cylinder between diaphragms, L = 2 R, three waves around, against three-dimensional elasticity."""
+    if ratio == 10:                                                               # the reference itself against Leissa, NASA SP-288, Table 2.8, see test_linear.py
+        assert np.allclose([cylinder_frequency(1, .05, 4, .3, 1, n, w) * np.sqrt(1 - .3**2) for n, w in ((2, .127), (3, .136))], [.121249, .129881], rtol=1e-5)
     n, h = 3, 1 / ratio
     s = si.Shell(cylinder(1, 0, np.pi / n, 0, 1, 4, 8, 5), si.isotropic(1, .3, h, 1.0), None, "shear")
     for e in ("u0", "u1", "v1"):

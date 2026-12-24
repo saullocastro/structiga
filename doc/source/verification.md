@@ -33,6 +33,23 @@ Structures of several patches, with different meshes on the two sides of each jo
 
 The values of Quad4 come from `verification/structfea_reference.py`.
 
+Shells with transverse shear, laminates and sandwiches (`tests/test_shear.py`, closed solutions in `tests/exact.py`):
+
+| Problem | structiga | Reference |
+|---|---|---|
+| Square plates, four sections, a / h = 4 to 1000, deflection and frequency | within 1e-4 for all | Navier solution with shear |
+| The same, 0/90/0 and sandwich, a / h = 4 and 10 | within 2e-4 | Quad4 (structfea), extrapolated |
+| Thin plate, a / h = 1e4, against the thin theory | 5e-8, falls with h^2 | 0 |
+| Cylindrical roof, R / h = 2e4, hinged; clamped, 32 x 32 elements of degree 5 | 2e-11; 1.2e-6 | 0 |
+| Isotropic plate, a / h = 5, frequency | -0.4 %; thin theory +13 % | three-dimensional elasticity |
+| Cylinder between diaphragms, L = 2 R, three waves, R / h = 10 and 5 | -0.6 %, -2.1 % | three-dimensional elasticity |
+| Interlaminar stresses of 0/90/0 and sandwich, a / h = 100 | within 0.05 %; from the thin theory within 1 % | three-dimensional elasticity |
+| Sandwich cantilever bent by a third of its length, shear angle 0.2 | within 1e-10 | beam with the same strains, integrated numerically |
+| Sandwich column, buckling | within 1e-7 | {math}`N_E / (1 + N_E / H)` |
+| Hinged roof, h = 12.7, limits / 3000 with shear | 0.7405, 0.1687 | 0.7421, 0.1729 (S4R, Sze et al.) |
+
+The three-dimensional solutions transfer the state through the layers, as Pagano (1970) and Srinivas, Joga Rao and Rao (1970) did for plates. The one for the cylinder returns the values of Leissa above to six digits.
+
 Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
 by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the axis shortens by {math}`(h k)^2/12`, and the end stays
 0.0055 away from the clamp for {math}`L = 12`, {math}`h = 0.1`. The test compares with this closed solution, not with the ideal circle.
@@ -40,3 +57,6 @@ by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the 
 Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from `verification/timing.py`: {math}`f_{int}` 0.07 s, {math}`K` 0.74 s,
 {math}`K_G` 0.95 s, {math}`M` 0.38 s, {math}`a^T (\partial K/\partial P)\, b` for all control points 0.45 s, the same for {math}`K_G` 0.75 s, {math}`\partial K/\partial p` for one parameter 1.0 s. With three threads
 all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
+
+The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, {math}`K` 1.9 s, {math}`K_G` 2.6 s, {math}`M` 0.70 s, {math}`a^T (\partial K/\partial P)\, b` 0.64 s, the same for
+{math}`K_G` 1.1 s, {math}`\partial K/\partial p` 2.6 s. With the Greville points {math}`K` takes 0.22 s.

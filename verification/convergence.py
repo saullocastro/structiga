@@ -1,7 +1,8 @@
-"""Measurements behind two choices: python verification/convergence.py penalty | newton
+"""Measurements behind three choices: python verification/convergence.py penalty | newton | locking [thin | shear]
 
 penalty: error of the divided Scordelis-Lo roof against the penalty factor, for a joint of the same shells with four different meshes.
-newton: tangent matrices until the final load, for the plain and the mixed Newton method and several load increments."""
+newton: tangent matrices until the final load, for the plain and the mixed Newton method and several load increments.
+locking: error of the compliance of curved thin shells against degree, mesh and quadrature."""
 import os
 import sys
 import time
@@ -9,7 +10,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests"))
-from shapes import annulus, cylinder, hemisphere, rect, si  # noqa: E402
+from shapes import annulus, cylinder, hemisphere, quarter_roof, rect, si  # noqa: E402
 
 
 def penalty():
@@ -68,5 +69,32 @@ def newton():
                 print(f"{f.__name__:10s} increment {inc:4.2f} {'mixed' if mixed else 'plain'}: {len(r.d):3d} steps, {r.tangents:4d} tangents, {time.perf_counter() - t:5.1f} s, u =", s.displacement(r.d[-1], uv)[0].round(4), flush=True)
 
 
+def locking(theory="thin"):
+    def pinched(p, n, q):
+        s = si.Shell(hemisphere(10, np.radians(72), p, n, n), si.isotropic(6.825e7, .3, .01), q, theory)
+        s.symmetry("u0")
+        s.symmetry("u1")
+        s.fix(0, "z")
+        s.add_point_force((0, 0), (1, 0, 0))
+        s.add_point_force((1, 0), (0, -1, 0))
+        return s.static().compliance
+
+    def lo(p, n, q):
+        s = si.Shell(quarter_roof(25, np.radians(40), 25, p, n, n), si.isotropic(4.32e8, 0, .025), q, theory)
+        s.symmetry("u0")
+        s.symmetry("v0")
+        s.fix("v1", "xz")
+        if theory == "shear":
+            s.fix_shear("v1", "u")
+        s.add_surface_force((0, 0, -1))
+        return s.static().compliance
+    for name, f in (("hemisphere, R / h = 1000", pinched), ("Scordelis-Lo roof, R / h = 1000", lo)):
+        ref = f(6, 20, None)
+        for p in (2, 3, 4, 5):
+            print(f"{theory}, {name}, degree {p}, 4 x 4, 8 x 8 and 16 x 16 elements:", "; ".join(f"{q or 'full':8s}" + " ".join(f"{f(p, n, q) / ref - 1:9.1e}" for n in (4, 8, 16)) for q in (None, "greville")), flush=True)
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "locking":
+        sys.exit(locking(*sys.argv[2:]))
     dict(penalty=penalty, newton=newton)[sys.argv[1]]()
