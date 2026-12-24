@@ -1,5 +1,5 @@
 """Reference values of flat shell elements (Quad4 of structfea) for the folded plates and the stiffened panel of tests/test_structure_linear.py and
-tests/test_structure_nonlinear.py: python verification/structfea_reference.py fold | buckling [n] | post
+tests/test_structure_nonlinear.py, and for the thick plates of tests/test_shear.py: python verification/structfea_reference.py fold | buckling [n] | post | plate
 
 structfea must be importable, e.g. by PYTHONPATH. The meshes have 24 x 24 elements (fold), 20 n x 18 n (buckling, n = 2, 3 or 4) and 40 x 36 (post) for the skin."""
 import sys
@@ -8,13 +8,13 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import eigsh, splu
 from structfea import DOF, DOUBLE, INT, Quad4, Quad4Data, Quad4Probe
-from structfea.shellprop_utils import isotropic_plate
+from structfea.shellprop_utils import isotropic_plate, laminated_plate
 
 E, NU, RHO = 70e9, .3, 2700.
 
 
 class FE:
-    """Flat strips (corner, side a, side b, elements along a, elements along b, thickness) that share the nodes where they meet; six unknowns per node."""
+    """Flat strips (corner, side a, side b, elements along a, elements along b, thickness or section) that share the nodes where they meet; six unknowns per node."""
 
     def __init__(self, strips):
         X, el, n = [], [], 0
@@ -32,7 +32,7 @@ class FE:
         size = {k: getattr(data, k + "_SPARSE_SIZE") for k in ("KC0", "M", "KG", "KCNL")}
         self.r = {k: (np.zeros(s * len(el), INT), np.zeros(s * len(el), INT), np.zeros(s * len(el), DOUBLE)) for k, s in size.items()}
         for m, (q, t, h) in enumerate(el):
-            e, p = Quad4(self.probe), props.setdefault(h, isotropic_plate(thickness=h, E=E, nu=NU, rho=RHO))
+            e, p = Quad4(self.probe), props.setdefault(h, isotropic_plate(thickness=h, E=E, nu=NU, rho=RHO)) if isinstance(h, float) else h
             for k in range(4):
                 setattr(e, f"n{k + 1}", int(same[q[k]]))
                 setattr(e, f"c{k + 1}", DOF * int(same[q[k]]))
@@ -113,5 +113,24 @@ def post():
         print(f"post, shortening {t:.1f} x 0.9 mm: end force {g[edge].sum():.0f}, deflection {1e3 * u[DOF * mid[0] + 2]:.4f} mm")
 
 
+def plate():
+    """Square plates 1 x 1 on hard simple supports under sin(pi x) sin(pi y): deflection of the middle and lowest frequency."""
+    face, core = (25.0, 1.0, .25, .5, .5, .2), (.04, .04, .25, .016, .06, .06)
+    for name, h, plies in (("0/90/0", .25, ((0, 1 / 3, face), (90, 1 / 3, face), (0, 1 / 3, face))), ("0/90/0", .1, ((0, 1 / 3, face), (90, 1 / 3, face), (0, 1 / 3, face))),
+                           ("sandwich", .25, ((0, .1, face), (0, .8, core), (0, .1, face))), ("sandwich", .1, ((0, .1, face), (0, .8, core), (0, .1, face)))):
+        for n in (16, 32):
+            p = laminated_plate(stack=[x[0] for x in plies], plyts=[x[1] * h for x in plies], laminaprops=[x[2] for x in plies], rhos=[1.0 if x[2] is face else .1 for x in plies])
+            m = FE([((0, 0, 0), (1, 0, 0), (0, 1, 0), n, n, p)])
+            x, y, _ = m.X.T
+            ex, ey = (x < 1e-9) | (x > 1 - 1e-9), (y < 1e-9) | (y > 1 - 1e-9)
+            held = [DOF * np.flatnonzero(ex | ey) + 2, DOF * np.flatnonzero(ex) + 1, DOF * np.flatnonzero(ey), DOF * np.flatnonzero(ex) + 3, DOF * np.flatnonzero(ey) + 4, DOF * np.arange(len(x)) + 5]
+            free, f = np.setdiff1d(np.arange(m.n), np.concatenate(held)), np.zeros(m.n)
+            f[2::DOF] = np.sin(np.pi * x) * np.sin(np.pi * y) / n**2
+            u = np.zeros(m.n)
+            u[free] = splu(m.K[free][:, free]).solve(f[free])
+            print(f"plate {name}, h = {h}, {n} x {n}: A44, A55 = {p.A44:.5g}, {p.A55:.5g},"
+                  f" w = {u[2::DOF].max():.5g}, omega = {np.sqrt(eigsh(m.K[free][:, free], 1, m.M[free][:, free], sigma=0.)[0][0]):.5g}")
+
+
 if __name__ == "__main__":
-    dict(fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))
+    dict(plate=plate, fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))

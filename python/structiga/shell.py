@@ -98,14 +98,17 @@ class Shell(Model):
     direction ``k``.
 
     With ``theory="shear"``, the covariant transverse shear strains :math:`\gamma_\alpha = \sum_i R_i \gamma_{\alpha i}` are unknowns themselves, added to the thin shell as a hierarchic
-    term [2]_ [3]_. They define the director :math:`t = a_3 + \gamma_\alpha a^\alpha`, so that :math:`a_\alpha \cdot t = \gamma_\alpha`, and
+    term [2]_ [3]_. The unit director is the vector with :math:`a_\alpha \cdot t = \gamma_\alpha`, and it takes the place of the normal in the curvatures:
 
     .. math::
 
-        \kappa_{\alpha\beta} = A_{\alpha,\beta} \cdot A_3 - a_{\alpha,\beta} \cdot a_3 + \tfrac12 (\gamma_{\alpha|\beta} + \gamma_{\beta|\alpha}), \qquad
-        W_s = \tfrac12 \int \gamma^T H \gamma\, dA ,
+        t = \gamma_\alpha a^\alpha + \sqrt{1 - \gamma_\alpha \gamma_\beta\, a^\alpha \cdot a^\beta}\; a_3, \qquad
+        \kappa_{\alpha\beta} = \tfrac12 (a_\alpha \cdot t_{,\beta} + a_\beta \cdot t_{,\alpha}) + A_{\alpha,\beta} \cdot A_3
+        = A_{\alpha,\beta} \cdot A_3 - a_{\alpha,\beta} \cdot t + \tfrac12 (\gamma_{\alpha,\beta} + \gamma_{\beta,\alpha}), \qquad
+        W_s = \tfrac12 \int \gamma^T H \gamma\, dA .
 
-    with the covariant derivative :math:`|` of the reference surface and the shear stiffness :math:`H`. The shear strains are assumed small, as all strains; rotations are not limited. The components
+    This is exact for rotations of any size and shear angles below 90 degrees. The shear part in [3]_ is linear in the shear variables; here the director keeps its length, because
+    in panels soft in shear the error of the linear form, of the order of the squared shear angle times the moment, loads the surface at a clamp and makes it unstable there. The components
     :math:`\gamma_\alpha` turn with the surface, so rigid motions leave them unchanged and no rotation has to be parametrised. In a thin shell they tend to zero without any condition on the
     displacements: there is no shear locking at any thickness and degree. The shear variables ``2 * i + alpha`` follow after all displacements in the vectors.
 
@@ -494,10 +497,18 @@ class Shell(Model):
         tuple of numpy.ndarray
             Strains (m, 6) in the order 11, 22, 12 for the membrane and then for the bending part, with engineering shear, and the axes (m, 3, 3): the material
             directions 1 and 2 and the normal of the reference surface. With ``theory="shear"`` the transverse shear strains 13, 23 follow, shape (m, 8).
+
+        Raises
+        ------
+        ValueError
+            If the shear angle reaches 90 degrees at a point, where the shell has no director.
         """
         uv = np.atleast_2d(np.asarray(uv, float))
         self.patch.functions(uv)
         e, f = self._k.strains(0, uv, _flat(d), linear)
+        if self.theory == "shear" and np.isnan(e).any() and np.isfinite(d).all():
+            k = int(np.flatnonzero(np.isnan(e).any(axis=1))[0])
+            raise ValueError(f"the shear strains {e[k, 6:].round(3)} at the point {uv[k]} turn the director into the surface: the model ends at a shear angle of 90 degrees")
         c, s = np.cos(np.radians(self.section.angle)), np.sin(np.radians(self.section.angle))
         return e @ self._turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
 
@@ -645,7 +656,7 @@ class Shell(Model):
         Returns
         -------
         float
-            Energy of the exact strains, by the quadrature of the elements.
+            Energy of the exact strains, by the quadrature of the elements. Fails like :meth:`strains`.
         """
         uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
