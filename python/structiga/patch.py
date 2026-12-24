@@ -356,6 +356,23 @@ class Patch:
         return model.nurbs_face(self.P.tolist(), self.p, self.q, self.U.tolist(), self.V.tolist(), self.w.tolist())
 
     @classmethod
+    def from_spline(cls, spline):
+        """Patch of the whole spline surface below a face of structCAD, with its derivatives.
+
+        Parameters
+        ----------
+        spline : structcad.splines.SplineFace
+            What ``face.spline()`` returns. A trimmed face needs the quadrature of its part in addition, see ``Structure.from_shape``.
+
+        Returns
+        -------
+        Patch
+            Patch with the same knots; `dP` and `dw` belong to the parameters of the model.
+        """
+        s = spline
+        return cls(*s.degrees, *s.knots, s.points, s.weights, np.moveaxis(s.d_points, 3, 0), np.moveaxis(s.d_weights, 2, 0), s.names)
+
+    @classmethod
     def from_face(cls, face, shape=None):
         r"""Read a face of structCAD, with the exact derivatives of its control points.
 

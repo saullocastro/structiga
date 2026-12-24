@@ -2,7 +2,8 @@
 import numpy as np
 import scipy.sparse as sp
 
-from .supports import reduce
+from . import _core
+from .supports import Extension, condition, reduce
 
 
 def _flat(d):
@@ -25,6 +26,18 @@ class Model:
             self.n += 2 * s.patch.n * (s.theory == "shear")
             m = self.n
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
+        self._curves, self._links, self._K0, self._ext = [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
+        self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
+
+    def _start_outline(self):
+        """Kernel with the points of the moving outlines, for the terms of the gradients that belong to them."""
+        self._ko = None
+        if any(s.outline is not None and len(s.outline[0]) for s in self.shells):
+            self._ko = _core.Model()
+            self._ko.keep = True
+            for i, s in enumerate(self.shells):
+                s._into(self._ko, True)
+                self._ko.material(i, *s._material())
 
     def _places(self, i):
         """Places of the unknowns of the shell i in the vectors of the model."""
@@ -36,15 +49,39 @@ class Model:
         for i, s in enumerate(self.shells):
             for kind, where, par, u, v in s._loads:
                 r.append((i, "surface", where, s.section.mass[0] * par, u, v) if kind == "gravity" else (i, kind, where, par, u, v))
-        return r
+        return r + [(c.patch, kind, "curve", par, float(n), 0.0) for c, n, kind, par in self._curves]
 
     def _nodal(self):
         """Forces given at the control points."""
         return self._vector
 
     def _constraints(self):
-        """Rows and values of all constraints."""
-        return self._rows, self._values
+        """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
+        rows, values, first = list(self._rows), list(self._values), []
+        for i, s in enumerate(self.shells):
+            if s is not self:
+                a = self._places(i)
+                for C, c in zip(s._rows, s._values):
+                    rows.append(sp.csr_matrix((C.data, a[C.indices], C.indptr), shape=(C.shape[0], self.n)))
+                    values.append(c)
+        for i, e in self._extensions(rows):
+            a, C = self._places(i), e.matrix
+            rows.append(sp.csr_matrix((C.data, a[C.indices], C.indptr), shape=(C.shape[0], self.n)))
+            values.append(np.zeros(C.shape[0]))
+        return rows, values
+
+    def _extensions(self, rows=None):
+        """Extensions of the inner functions of trimmed shells: pairs (shell, Extension)."""
+        if not any(s.trimmed for s in self.shells):
+            return []
+        key = len(self._links), len(self._rows) + sum(len(s._rows) for s in self.shells if s is not self)
+        if self._ext is None or self._ext[0] != key:
+            held, reached = np.zeros(self.n, bool), self.calc_K0().diagonal() > 0
+            for C in rows if rows is not None else self._constraints()[0]:
+                held[C.indices] = True
+            r = [(i, Extension(s, reached[self._places(i)], held[self._places(i)])) for i, s in enumerate(self.shells) if s.trimmed]
+            self._ext = key, [(i, e) for i, e in r if e.matrix.shape[0]]
+        return self._ext[1]
 
     @property
     def geometric_supports(self):
@@ -99,7 +136,11 @@ class Model:
         scipy.sparse.csr_matrix
             Symmetric matrix, shape (n, n), without supports.
         """
-        return self._csr(self._k.tangent([], []))
+        if not any(s.trimmed for s in self.shells):
+            return self._csr(self._k.tangent([], []))
+        if self._K0 is None or self._K0[0] != len(self._links):         # the scales of the unknowns need it as well
+            self._K0 = len(self._links), self._csr(self._k.tangent([], []))
+        return self._K0[1].copy()
 
     def calc_KG(self, d):
         r"""Geometric stiffness for the linear prebuckling displacements `d`.
@@ -171,7 +212,7 @@ class Model:
         bool
             True with a follower pressure or an edge moment.
         """
-        return any(l[0] in ("follower", "moment") for s in self.shells for l in s._loads)
+        return any(l[1] in ("follower", "moment") for l in self._load_list())
 
     def calc_fext(self, d=None):
         """External force of all loads.
@@ -186,7 +227,8 @@ class Model:
         numpy.ndarray
             Shape (n,).
         """
-        return self._nodal() + self._k.load(self._load_list(), _flat(d))
+        f = self._nodal() + self._k.load(self._load_list(), _flat(d))
+        return f + self._k.prescribed() if any(np.any(l["value"]) for l in self._links) else f
 
     def calc_KL(self, d=None):
         """Load stiffness, the derivative of :meth:`calc_fext` with respect to the displacements.
@@ -235,11 +277,19 @@ class Model:
         -------
         tuple
             Sparse matrix `Z` and vector `d0`.
+
+        Notes
+        -----
+        In a trimmed patch the functions that do not reach the shell are taken out, and the others are scaled, see :func:`structiga.supports.condition`. The scaling changes the
+        numbers `q` but not the displacements that they can describe.
         """
         rows, values = self._constraints()
-        if self._red is None or self._red[0] != len(rows):
+        key = len(rows), len(self._links)
+        if self._red is None or self._red[0] != key:
             r = reduce(sp.vstack(rows), np.concatenate(values), self.n) if rows else (sp.identity(self.n, format="csr"), np.zeros(self.n))
-            self._red = (len(rows),) + r
+            if any(s.trimmed for s in self.shells):
+                r = (condition(self.calc_K0(), r[0]), r[1])
+            self._red = (key,) + r
         return self._red[1:]
 
     # -- analyses

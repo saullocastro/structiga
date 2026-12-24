@@ -48,8 +48,9 @@ struct Rule {
     for (int s = p; s < n; s++) if (U[s + 1] > U[s]) { num[s] = (int)R.span.size(); R.span.push_back({s - p, {}}); }
     for (size_t k = 0; k < x.size(); k++) { const int s = find_span(U, p, n, x[k]); Pt q; q.u = x[k]; q.w = w[k]; basis(U, p, s, q.u, q.N); R.span[num[s]].pt.push_back(q); }
     return R; }
-  static Rule point(const Knots &U, int p, int n, double u) {
-    Rule R; R.p = p; const int s = find_span(U, p, n, u); Pt q; q.u = u; q.w = 1; basis(U, p, s, u, q.N); R.span.push_back({s - p, {q}}); return R; }
+  // one point; s: the span from which the functions are taken, for a point on a knot line
+  static Rule point(const Knots &U, int p, int n, double u, int s = -1) {
+    Rule R; R.p = p; if (s < 0) s = find_span(U, p, n, u); Pt q; q.u = u; q.w = 1; basis(U, p, s, u, q.N); R.span.push_back({s - p, {q}}); return R; }
 };
 
 // Coefficients of the coarse functions in the refined basis. The coefficient j of a function in a basis of degree q on the knots Uf is its

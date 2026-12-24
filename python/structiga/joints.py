@@ -6,11 +6,32 @@ from .patch import EDGES
 STATIONS = 33                                                   # points of a curve that are looked for on another patch
 
 
+def _motion(what, names, n, **parts):
+    """Derivatives of the places with respect to parameters, as arrays with the parameters on the last axis; zero where they are not given."""
+    names = tuple(names)
+    r = []
+    for k, (d, shape) in parts.items():
+        d = np.zeros(shape + (len(names),)) if d is None else np.array(d, float)
+        if d.shape != shape + (len(names),) or not np.all(np.isfinite(d)):
+            raise ValueError(f"{what}: {k} of shape {d.shape}, but {shape + (len(names),)} is needed, with finite values")
+        r.append(d)
+    return (names, *r)
+
+
+def _places(what, el, shape):
+    if el is None:
+        return None
+    el = np.array(el, np.int32)
+    if el.shape != shape or el.min() < 0:
+        raise ValueError(f"{what}: elements of shape {el.shape}, but {shape} is needed, with numbers from 0")
+    return el
+
+
 class Joint:
     r"""Points of a curve that several patches share, as plain arrays.
 
-    This is the interface between the geometry and the coupling: :func:`find_joint` fills it for untrimmed patches, and any other
-    program can fill it as well, for example for intersections or trimmed edges.
+    This is the interface between the geometry and the coupling: :func:`find_joint` fills it for untrimmed patches, ``Structure.from_shape`` for all edges of
+    a CAD shape, and any other program can fill it as well.
 
     Parameters
     ----------
@@ -22,6 +43,15 @@ class Joint:
         Derivatives of `uv` with respect to a parameter t of the curve that is common to all patches, the same shape.
     weights : array_like
         Weights of the quadrature in t, shape (m,). The length of the curve is ``sum(weights * |dX/dt|)``.
+    elements : array_like, optional
+        Numbers (i, j) of the elements between the knot lines in which the points lie, shape (len(patches), m, 2). They tell the side of points on a knot line. By default
+        they are found from `uv`.
+    arms : array_like, optional
+        Lengths of rigid arms along the normals of the patches, shape (len(patches),), zero by default: the points :math:`X + e\, A_3` of all patches coincide.
+    names : sequence of str, optional
+        Design parameters that move the points on the patches.
+    d_uv, d_tangents, d_weights, d_arms : array_like, optional
+        Total derivatives of `uv`, `tangents`, `weights` and `arms` with respect to them, with the parameters on the last axis. Zero by default.
 
     Raises
     ------
@@ -31,25 +61,90 @@ class Joint:
     See Also
     --------
     Structure.add_joint : Join the patches at these points.
+    Curve : Points on one patch, for loads and supports.
 
     Notes
     -----
     The points should be Gauss points between the places where the curve crosses a knot line of any of the patches, because the functions are smooth
     only between them, and points of the same elements should follow each other. The parameter t may be any; its scale cancels between tangents and weights.
+
+    With the derivatives the gradients of a structure contain the sliding of a joint over its patches, for example of a stiffener over a skin.
     """
 
-    def __init__(self, patches, uv, tangents, weights):
+    def __init__(self, patches, uv, tangents, weights, elements=None, arms=None, names=(), d_uv=None, d_tangents=None, d_weights=None, d_arms=None):
         self.patches = tuple(int(p) for p in patches)
         self.uv, self.tangents, self.weights = np.array(uv, float), np.array(tangents, float), np.array(weights, float).ravel()
-        shape = (len(self.patches), len(self.weights), 2)
+        what, shape = f"joint of the patches {self.patches}", (len(self.patches), len(self.weights), 2)
         if len(self.patches) < 2 or self.uv.shape != shape or self.tangents.shape != shape or shape[1] == 0:
-            raise ValueError(f"joint of the patches {self.patches}: points {self.uv.shape}, tangents {self.tangents.shape} and {len(self.weights)} weights; "
+            raise ValueError(f"{what}: points {self.uv.shape}, tangents {self.tangents.shape} and {len(self.weights)} weights; "
                              "(patches, points, 2) is needed for the first two, with at least two patches")
-        if not all(np.all(np.isfinite(a)) for a in (self.uv, self.tangents, self.weights)) or not np.all(self.weights > 0):
-            raise ValueError(f"joint of the patches {self.patches}: values that are not finite, or weights that are not positive")
+        self.arms = np.zeros(shape[0]) if arms is None else np.array(arms, float)
+        if self.arms.shape != shape[:1]:
+            raise ValueError(f"{what}: {self.arms.size} arms, one per patch is needed")
+        if not all(np.all(np.isfinite(a)) for a in (self.uv, self.tangents, self.weights, self.arms)) or not np.all(self.weights > 0):
+            raise ValueError(f"{what}: values that are not finite, or weights that are not positive")
+        self.elements = _places(what, elements, shape)
+        self.names, self.d_uv, self.d_tangents, self.d_weights, self.d_arms = _motion(what, names, shape[1], d_uv=(d_uv, shape), d_tangents=(d_tangents, shape), d_weights=(d_weights, shape[1:2]), d_arms=(d_arms, shape[:1]))
 
     def __repr__(self):
         return f"Joint(patches {self.patches}, {len(self.weights)} points)"
+
+    def _pair(self, k):
+        """Derivatives of the numbers that the kernel knows of a point: (u, v) and tangents of the first and of the side k, the weight and the arms; shape (m, 11, n_params)."""
+        m, n = len(self.weights), len(self.names)
+        s = [0, k]
+        return np.concatenate([np.moveaxis(self.d_uv[s], 0, 1).reshape(m, 4, n), np.moveaxis(self.d_tangents[s], 0, 1).reshape(m, 4, n), self.d_weights[:, None], np.broadcast_to(self.d_arms[s], (m, 2, n))], 1)
+
+
+class Curve:
+    r"""Points along a curve on one patch, or single points, as plain arrays: the place of a load or a support.
+
+    Parameters
+    ----------
+    patch : int
+        Number of the patch.
+    uv : array_like
+        Parameters of the points, shape (m, 2).
+    tangents : array_like, optional
+        Derivatives of `uv` with respect to a parameter t of the curve, shape (m, 2). Without them the points are single points and not a curve.
+    weights : array_like, optional
+        Weights of the quadrature in t, shape (m,), needed for a curve.
+    elements, names, d_uv, d_tangents, d_weights : optional
+        As in :class:`Joint`, without the axis of the patches.
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not fit together, or a value is not finite.
+
+    See Also
+    --------
+    Structure.add_support, Structure.add_curve_force
+    """
+
+    def __init__(self, patch, uv, tangents=None, weights=None, elements=None, names=(), d_uv=None, d_tangents=None, d_weights=None):
+        self.patch, self.uv, self.single = int(patch), np.atleast_2d(np.array(uv, float)), tangents is None
+        m = len(self.uv)
+        what, shape = f"curve on the patch {self.patch}", (m, 2)
+        self.tangents = np.tile([1.0, 0.0], (m, 1)) if self.single else np.array(tangents, float)
+        self.weights = np.ones(m) if weights is None else np.array(weights, float).ravel()
+        if self.uv.shape != shape or self.tangents.shape != shape or self.weights.shape != (m,) or m == 0 or (self.single != (weights is None)):
+            raise ValueError(f"{what}: points {self.uv.shape}, tangents {self.tangents.shape} and {len(self.weights)} weights; (m, 2), (m, 2) and (m,) are needed, or points alone")
+        if not all(np.all(np.isfinite(a)) for a in (self.uv, self.tangents, self.weights)) or not np.all(self.weights > 0):
+            raise ValueError(f"{what}: values that are not finite, or weights that are not positive")
+        self.elements = _places(what, elements, shape)
+        self.names, self.d_uv, self.d_tangents, self.d_weights = _motion(what, names, m, d_uv=(d_uv, shape), d_tangents=(d_tangents, shape), d_weights=(d_weights, (m,)))
+
+    def __repr__(self):
+        return f"Curve(patch {self.patch}, {len(self.weights)} {'single ' if self.single else ''}points)"
+
+    def _load(self):
+        """Derivatives of (u, v), the tangent and the weight, shape (m, 5, n_params)."""
+        return np.concatenate([self.d_uv, self.d_tangents, self.d_weights[:, None]], 1)
+
+    def _support(self):
+        """The same in the order of a joint with the ground, which lies at the same place."""
+        return np.concatenate([self.d_uv, self.d_uv, self.d_tangents, self.d_tangents, self.d_weights[:, None], np.zeros((len(self.weights), 2, len(self.names)))], 1)
 
 
 class _Line:
@@ -145,12 +240,29 @@ class _Surface:
         return uv, np.linalg.norm(self.patch.functions(uv)[0] @ P - X, axis=1)
 
 
+def _normals(patch, uv):
+    R, P = patch.functions(uv), patch.P.reshape(-1, 3)
+    n = np.cross(R[1] @ P, R[2] @ P)
+    return n / np.linalg.norm(n, axis=1)[:, None]
+
+
+def _project(other, X, arm):
+    """Closest points of a surface or a curve that is moved by an arm along the normals: parameters and distances."""
+    uv, d = other.project(X)
+    for _ in range(30 if arm else 0):                           # the point of the patch itself is closest to X less the arm
+        last = uv
+        uv, d = other.project(X - arm * _normals(other.patch, uv))
+        if np.abs(uv - last).max() < 1e-13:
+            break
+    return uv, d
+
+
 def _size(patches):
     P = np.concatenate([p.P.reshape(-1, 3) for p in patches])
     return np.linalg.norm(np.ptp(P, 0))
 
 
-def _crossings(line, other, t, uv, knots, near):
+def _crossings(points, line, project, t, uv, knots, near):
     """Parameters t at which the curve crosses the knot lines of the other patch, by the secant method in brackets."""
     r = []
     for k in (0, 1):
@@ -164,7 +276,7 @@ def _crossings(line, other, t, uv, knots, near):
         a, b, fa, fb = t[i], t[i + 1], f[i] - K[j], f[i + 1] - K[j]
         for _ in range(60):
             c = np.where(np.abs(fb - fa) > 0, b - fb * (b - a) / np.where(fb == fa, 1, fb - fa), (a + b) / 2)
-            fc = other.project(line.points(c)[0])[0][:, k] - K[j]
+            fc = project(points(c))[:, k] - K[j]
             same = fc * fb > 0
             a, fa = np.where(same, a, b), np.where(same, fa / 2, fb)
             b, fb = c, fc
@@ -174,7 +286,7 @@ def _crossings(line, other, t, uv, knots, near):
     return np.concatenate(r)
 
 
-def find_joint(patches, a, b, tol=None):
+def find_joint(patches, a, b, tol=None, arms=(0.0, 0.0)):
     r"""Find the common points of a curve on one patch with another patch.
 
     Parameters
@@ -189,6 +301,8 @@ def find_joint(patches, a, b, tol=None):
         for example if two edges of the same patch are joined.
     tol : float, optional
         Largest distance between the patches. By default 1e-6 of the size of the two patches.
+    arms : tuple of float, optional
+        Lengths of rigid arms along the normals of the first and of the second patch, zero by default. The curve is moved by its arm and looked for on the other patch, moved by its own.
 
     Returns
     -------
@@ -218,11 +332,13 @@ def find_joint(patches, a, b, tol=None):
     if i == j and there is None:
         raise ValueError(f"both sides are on the patch {i}: name the second curve as well")
     line, q = _Line(patches[i], where), patches[j]
+    ea, eb = (float(e) for e in arms)
+    points = lambda t: line.points(t)[0] + (ea * _normals(line.patch, line.uv(t)) if ea else 0.0)
     other = _Surface(q) if there is None else _Line(q, there)
     L = _size([patches[i], q])
     tol = 1e-6 * L if tol is None else tol
     t = np.unique(np.concatenate([line.knots, np.linspace(line.a, line.b, STATIONS)]))
-    uv, dist = other.project(line.points(t)[0])
+    uv, dist = _project(other, points(t), eb)
     near = dist <= tol
     ends = np.flatnonzero(near[1:] != near[:-1])
     if len(ends):                                               # bisection for the ends of the common part, with a sharper tolerance than for the gaps
@@ -230,10 +346,10 @@ def find_joint(patches, a, b, tol=None):
         a_, b_ = t[ends + np.where(near[ends], 0, 1)], t[ends + np.where(near[ends], 1, 0)]
         for _ in range(45):
             c = (a_ + b_) / 2
-            ok = other.project(line.points(c)[0])[1] <= sharp
+            ok = _project(other, points(c), eb)[1] <= sharp
             a_, b_ = np.where(ok, c, a_), np.where(ok, b_, c)
         ends = a_
-    cuts = np.concatenate([line.knots, ends, _crossings(line, other, t, uv, [np.unique(q.U), np.unique(q.V)], near)])
+    cuts = np.concatenate([line.knots, ends, _crossings(points, line, lambda X: _project(other, X, eb)[0], t, uv, [np.unique(q.U), np.unique(q.V)], near)])
     if there is not None:                                       # the ends of a shorter curve on the other patch
         e, d = line.project(other.points(np.array([other.a, other.b]))[0])
         cuts = np.r_[cuts, e[d <= tol, 1 - line.fixed]]
@@ -242,7 +358,7 @@ def find_joint(patches, a, b, tol=None):
     x, w = np.polynomial.legendre.leggauss(max(patches[i].p, patches[i].q, q.p, q.q) + 1)
     h = np.diff(cuts)[:, None]
     s, w = (cuts[:-1, None] + h * (x + 1) / 2), h * w / 2
-    uvb, dist = other.project(line.points(s.ravel())[0])
+    uvb, dist = _project(other, points(s.ravel()), eb)
     keep = np.all(dist.reshape(s.shape) <= tol, 1)
     if not keep.any():
         raise ValueError(f"no part of the curve {where!r} of patch {i} lies on patch {j}: the smallest distance is {dist.min():.3g}, the tolerance {tol:.3g}")
@@ -251,13 +367,17 @@ def find_joint(patches, a, b, tol=None):
     ta = np.zeros((len(s), 2))
     ta[:, 1 - line.fixed] = 1.0
     T, R, P = line.points(s, 1)[1], q.functions(uvb), q.P.reshape(-1, 3)
+    if ea or eb:                                                # the curves are apart: the tangent on the other patch from the points
+        h = 1e-6 * (line.b - line.a)
+        lo, hi = np.maximum(s - h, line.a), np.minimum(s + h, line.b)
+        T = (q.evaluate(_project(other, points(hi), eb)[0]) - q.evaluate(_project(other, points(lo), eb)[0])) / (hi - lo)[:, None]
     A, B = R[1] @ P, R[2] @ P
     aa, ab, bb, at, bt = (np.sum(x * y, 1) for x, y in ((A, A), (A, B), (B, B), (A, T), (B, T)))
     det = aa * bb - ab * ab
     tb = np.stack([(bb * at - ab * bt) / det, (aa * bt - ab * at) / det], 1)
     if np.linalg.norm(tb[:, :1] * A + tb[:, 1:] * B - T, axis=1).max() > 1e-3 * np.linalg.norm(T, axis=1).max():
         raise ValueError(f"the curve {where!r} of patch {i} touches patch {j} but does not lie on it")
-    return Joint((i, j), [line.uv(s), uvb], [ta, tb], w)
+    return Joint((i, j), [line.uv(s), uvb], [ta, tb], w, arms=(ea, eb))
 
 
 def find_joints(patches, tol=None):

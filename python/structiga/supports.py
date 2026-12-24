@@ -2,6 +2,7 @@
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
+from scipy.interpolate import BSpline
 from scipy.sparse.csgraph import connected_components
 
 
@@ -150,3 +151,142 @@ class Tilt:
         if self.shear:
             weights(0, -m[:, None], d[3 * len(w):].reshape(-1, 2)[:, self.k][:, None])
         return R[1].T @ gA[0] + R[2].T @ gA[1], gw
+
+
+def _polar(U, p, e, x):
+    """Values of the polar forms of the p + 1 functions of the element [U[e], U[e + 1]] at the arguments x: the coefficient that continues their polynomials to a function with the inner knots x."""
+    d = np.eye(p + 1)
+    for r in range(1, p + 1):
+        for j in range(p, r - 1, -1):
+            k = e - p + j
+            a = (x[r - 1] - U[k]) / (U[k + p - r + 1] - U[k])
+            d[j] = (1 - a) * d[j - 1] + a * d[j]
+    return d[p]
+
+
+class Extension:
+    r"""Extension of the inner functions of a trimmed patch to the functions that hardly reach the shell.
+
+    Parameters
+    ----------
+    shell : Shell
+        Shell on a trimmed patch.
+    reached : numpy.ndarray of bool
+        Unknowns with some stiffness, shape (n,).
+    held : numpy.ndarray of bool
+        Unknowns in given constraints, which are left as they are, shape (n,).
+    share : float, optional
+        Functions are extended if their share of the shell, as a length relative to the elements, is smaller.
+
+    Attributes
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        One row per extended unknown.
+    functions : numpy.ndarray
+        Numbers of the extended functions.
+
+    Notes
+    -----
+    See :func:`condition`. The rows depend on the weights of the patch.
+    """
+
+    def __init__(self, shell, reached, held, share=0.02):
+        P = self.patch = shell.patch
+        n, E, inner, small, size, spans, base = P.shape, [], [], [], [], [], []
+        uv, w = shell.points
+        N, full = [], []
+        for k, (U, p, b) in enumerate(((P.U, P.p, P.base.U), (P.V, P.q, P.base.V))):
+            N.append(BSpline.design_matrix(uv[:, k], U, p).power(2).tocsr())
+            x, a = np.polynomial.legendre.leggauss(p + 1)
+            K = np.unique(U)
+            x, a = ((K[:-1, None] + K[1:, None] + np.diff(K)[:, None] * x) / 2).ravel(), (np.diff(K)[:, None] * a / 2).ravel()
+            full.append(BSpline.design_matrix(x, U, p).power(2).T @ a)
+            e = np.flatnonzero(np.diff(U) > 0)                  # places of the elements in the knots
+            spans.append(e)
+            base.append(np.searchsorted(np.unique(b), U[e], "right") - 1)
+        part = (N[0].T @ sp.diags(w) @ N[1]).toarray() / np.outer(*full)
+        size = np.maximum(part, 0)**(1 / (2 * max(P.p, P.q) + 1))
+        self.functions, rows, use = np.zeros(0, int), [], []
+        good = size >= share
+        num = np.arange(P.n).reshape(n)
+        reach = reached[:3 * P.n].reshape(-1, 3).any(1).reshape(n)
+        small = np.argwhere(~good & reach)
+        c = np.cumsum(np.cumsum(np.pad(~good, ((1, 0), (1, 0))), 0), 1)
+        (a, b), p, q = spans, P.p, P.q
+        bad = c[np.ix_(a + 1, b + 1)] - c[np.ix_(a - p, b + 1)] - c[np.ix_(a + 1, b - q)] + c[np.ix_(a - p, b - q)]
+        source = np.argwhere(bad == 0)                          # elements without small functions
+        if len(small) and len(source):
+            far = np.zeros((len(small), len(source)))
+            for k, (e, U, r) in enumerate(((a, P.U, p), (b, P.V, q))):
+                s, i, B = e[source[:, k]], small[:, k:k + 1], base[k]
+                lo, hi = np.searchsorted(e, i), np.minimum(np.searchsorted(e, i + r, "right") - 1, len(e) - 1)      # the elements of the function
+                t = source[:, k]
+                far += np.maximum(np.maximum(lo - t, t - hi), 0)
+                far[(B[t] < B[lo]) | (B[t] > B[hi])] = np.inf    # the surface is another polynomial there
+            j = far.argmin(1)
+            ok = far[np.arange(len(small)), j] <= 2
+            line = [{}, {}]
+            for (i1, i2), (e1, e2) in zip(small[ok], source[j[ok]]):
+                f = []
+                for k, (i, e, U, r) in enumerate(((i1, a[e1], P.U, p), (i2, b[e2], P.V, q))):
+                    if (i, e) not in line[k]:
+                        line[k][i, e] = _polar(U, r, e, U[i + 1:i + r + 1])
+                    f.append(line[k][i, e])
+                f = np.outer(*f)
+                keep = np.abs(f) > 1e-14
+                use.append(num[i1, i2]), rows.append((num[a[e1] - p:a[e1] + 1, b[e2] - q:b[e2] + 1][keep], f[keep]))
+        self.functions = np.array(use, int)
+        E = sp.csr_matrix((np.concatenate([r[1] for r in rows]), np.concatenate([r[0] for r in rows]), np.cumsum([0] + [len(r[0]) for r in rows])), shape=(len(use), P.n)) if use else sp.csr_matrix((0, P.n))
+        E = sp.csr_matrix((np.ones(len(use)), (np.arange(len(use)), self.functions)), shape=E.shape) - E
+        m = 3 * P.n
+        blocks = [(k, 3, 0) for k in range(3)] + [(k, 2, m) for k in range(2 * (shell.theory == "shear"))]
+        self._parts, C = [], []
+        for k, step, first in blocks:                           # the rows of one component: w_i d_i - sum e_ij w_j d_j = 0, divided by w_i
+            at = first + step * np.arange(P.n) + k
+            r = np.flatnonzero(~held[at[self.functions]])
+            e, i = E[r], self.functions[r]
+            self._parts.append((at, e, i))
+            c = sp.coo_matrix(sp.diags(1 / P.w.ravel()[i]) @ e @ sp.diags(P.w.ravel()))
+            C.append(sp.csr_matrix((c.data, (c.row, at[c.col])), shape=(len(r), shell.n)))
+        self.matrix = sp.vstack(C).tocsr()
+
+    def gradient(self, m, d):
+        """Derivative of ``m . matrix d`` with respect to the geometry, for ``matrix d = 0``.
+
+        Parameters
+        ----------
+        m : numpy.ndarray
+            Factors of the rows.
+        d : numpy.ndarray
+            Displacements of the shell.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Derivatives with respect to the control points, zero, and to the weights, shape (nu nv,).
+        """
+        g, k = np.zeros(self.patch.n), 0
+        for at, e, i in self._parts:
+            g += (e.T @ (m[k:k + len(i)] / self.patch.w.ravel()[i])) * d[at]
+            k += len(i)
+        return np.zeros((self.patch.n, 3)), g
+
+
+def condition(K, Z):
+    r"""Basis of the free displacements of a trimmed model that keeps the equations well conditioned.
+
+    Parameters
+    ----------
+    K : scipy.sparse.spmatrix
+        Linear stiffness, shape (n, n), positive semidefinite.
+    Z : scipy.sparse.csr_matrix
+        Basis of the free displacements from :func:`reduce`.
+
+    Returns
+    -------
+    scipy.sparse.csr_matrix
+        Scaled basis.
+    """
+    d = (Z.T @ K @ Z).diagonal()
+    keep = np.flatnonzero(d > 0)
+    return sp.csr_matrix(Z[:, keep] @ sp.diags(1 / np.sqrt(d[keep])))

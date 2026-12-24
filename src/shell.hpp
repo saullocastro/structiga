@@ -162,15 +162,16 @@ template <int N, class T> inline void mass(const V<T> &A1, const V<T> &A2, const
 
 // Loads: virtual work per du dv (surface), per dt along an edge, or at a point:  c[0].dx + c[1].dx_1 + c[2].dx_2 + cy . dy.
 enum class Load { Surface, Follower, Pressure, Edge, Moment, Point };
-template <class T> inline void load(Load k, const double *p, int along, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3], T cy[2]) {
-  const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); cy[0] = cy[1] = T(0.0); const V<T> &At = along ? A2 : A1;
+// r: derivatives of (u, v) with respect to t along the curve on which the load acts
+template <class T> inline void load(Load k, const double *p, const T *r, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3], T cy[2]) {
+  const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); cy[0] = cy[1] = T(0.0); const V<T> At = A1 * r[0] + A2 * r[1];
   switch (k) {
     case Load::Surface: { const V<T> n = cross(A1, A2); c[0] = F * sqrt(dot(n, n)); break; }               // force per reference area
     case Load::Follower: c[0] = cross(a1, a2) * p[0]; break;                                                 // pressure on the deformed area, along a3
     case Load::Pressure: c[0] = cross(A1, A2) * p[0]; break;                                                 // the same with the normal and area of the reference
     case Load::Edge: c[0] = F * sqrt(dot(At, At)); break;                                                    // force per reference length
     case Load::Moment: {                                                                                     // m per reference length about the tangent t: m da3 . (t x a3)
-      const V<T> &at = along ? a2 : a1, n = cross(a1, a2); const T i = inv(sqrt(dot(n, n))); const V<T> a3 = n * i, nu = cross(at, a3) * inv(sqrt(dot(at, at)));
+      const V<T> at = a1 * r[0] + a2 * r[1], n = cross(a1, a2); const T i = inv(sqrt(dot(n, n))); const V<T> a3 = n * i, nu = cross(at, a3) * inv(sqrt(dot(at, at)));
       const V<T> w = nu * (i * sqrt(dot(At, At)) * p[0]); c[1] = cross(a2, w); c[2] = cross(w, a1);
       const V<T> A[2] = {A1, A2}, N = cross(A1, A2); const T I = inv(sqrt(dot(N, N))); raise_y(A, N * I, I, V<T>(), cross(At, N * I) * p[0], cy); break; }      // and the turn of the director against the surface, of the first order in y
     case Load::Point: c[0] = F; } }

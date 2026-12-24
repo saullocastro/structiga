@@ -4,10 +4,11 @@ The control points of a NURBS surface are the unknowns. A model is made of a :cl
 :class:`Section` (stiffness and mass) and a :class:`Shell` (supports, loads, analyses, results). A
 :class:`Structure` joins several shells.
 """
-from . import _core, gradients, joints, measures
+from . import _core, cad, gradients, joints, measures
 from .gradients import RepeatedEigenvalueError
 from .patch import Patch
-from .section import Laminate, Ply, Section, isotropic
+from .joints import Curve, Joint
+from .section import Laminate, Ply, Section, Value, isotropic
 from .shell import Shell
 from .structure import Structure
 
@@ -41,4 +42,4 @@ def threads(n=None):
 
 
 __version__ = "0.1.0.dev0"
-__all__ = ["Laminate", "Patch", "Ply", "Section", "Shell", "Structure", "RepeatedEigenvalueError", "gradients", "isotropic", "joints", "measures", "threads"]
+__all__ = ["Curve", "Joint", "Laminate", "Patch", "Ply", "Section", "Shell", "Structure", "RepeatedEigenvalueError", "Value", "cad", "gradients", "isotropic", "joints", "measures", "threads"]

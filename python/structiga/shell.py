@@ -70,10 +70,13 @@ class Shell(Model):
     quadrature : tuple or str, optional
         A pair of integers: Gauss points per element along u and v, by default the degrees plus one. ``"greville"``: one point per function in each direction,
         for the degrees 2 and 3 on coarse meshes of thin curved shells, which lock with full integration. A pair of arrays: any points (u, v), shape (m, 2), with weights in the (u, v) plane, shape (m,);
-        elements without points are left out.
+        elements without points are left out: this is how a trimmed patch is given.
     theory : str, optional
         ``"thin"``, the default: no transverse shear strains (Kirchhoff-Love). ``"shear"``: with transverse shear strains (Reissner-Mindlin) and two more unknowns per control point;
         the section needs its shear stiffness.
+    outline : tuple, optional
+        For a trimmed patch whose outline moves with the design parameters of the patch: points (u, v) on the outline, shape (k, 2), and the area in the (u, v) plane that the shell gains there per unit of every
+        parameter, shape (k, n_params). The gradients need them.
 
     Raises
     ------
@@ -146,12 +149,14 @@ class Shell(Model):
     0.00406
     """
 
-    def __init__(self, patch, section, quadrature=None, theory="thin"):
+    _kinks = False                                              # parts of a CAD shape hold the angle at such knots by a joint
+
+    def __init__(self, patch, section, quadrature=None, theory="thin", outline=None):
         for n, p, U in (("u", patch.p, patch.U), ("v", patch.q, patch.V)):
             if p < 2:
                 raise ValueError(f"degree {p} in {n}: the shell needs at least 2, use Patch.refine")
             x, m = np.unique(U[p + 1:-p - 1], return_counts=True)
-            if len(m) and m.max() > p - 1:
+            if len(m) and m.max() > p - 1 and not self._kinks:
                 raise ValueError(f"the surface may have a kink at {n} = {x[m.argmax()]} (knot of multiplicity {m.max()} with degree {p}): split the patch there")
         if theory not in ("thin", "shear"):
             raise ValueError(f"theory {theory!r}: use 'thin' or 'shear'")
@@ -160,6 +165,8 @@ class Shell(Model):
         self.patch, self.section, self.theory = patch, section, theory
         self.quadrature = (patch.p + 1, patch.q + 1) if quadrature is None else quadrature
         self._rules = self._make_rules()
+        self.trimmed = bool(self._rules[2])
+        self.outline = None if outline is None else self._check_outline(*outline)
         self._k = _core.Model()
         self._into(self._k)
         m = section.direction
@@ -172,6 +179,7 @@ class Shell(Model):
                 raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
         self._k.material(0, *self._material())
         self._start([self])
+        self._start_outline()
         self._loads, self._tilts = [], []
 
     def _make_rules(self):
@@ -196,6 +204,17 @@ class Shell(Model):
             raise ValueError(f"quadrature point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
         return _core.gauss(P.U, P.p, P.p + 1), _core.gauss(P.V, P.q, P.q + 1), [uv[:, 0], uv[:, 1], w]
 
+    def _check_outline(self, uv, rates):
+        P, uv, rates = self.patch, np.array(uv, float).reshape(-1, 2), np.array(rates, float)
+        if not self.trimmed:
+            raise ValueError("an outline belongs to a trimmed patch: give the points and weights as quadrature")
+        if rates.shape != (len(uv), len(P.names)) or not np.all(np.isfinite(rates)):
+            raise ValueError(f"outline with {len(uv)} points and rates of shape {rates.shape}: one finite rate per point and parameter of the patch ({len(P.names)}) is needed")
+        lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
+        if np.any(uv < lo - 1e-9 * (hi - lo)) or np.any(uv > hi + 1e-9 * (hi - lo)):
+            raise ValueError("points of the outline outside the patch")
+        return np.clip(uv, lo, hi), rates
+
     @property
     def points(self):
         """Quadrature points of the surface.
@@ -210,10 +229,13 @@ class Shell(Model):
             return np.stack(given[:2], 1), given[2]
         return np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
-    def _into(self, kernel):
-        """Add the patch to a kernel."""
-        P = self.patch
-        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *self._rules)
+    def _into(self, kernel, outline=False):
+        """Add the patch to a kernel, on request with the points of the outline in the place of those of the surface."""
+        P, r = self.patch, self._rules
+        if outline:
+            uv = np.zeros((0, 2)) if self.outline is None else self.outline[0]
+            r = (*r[:2], [uv[:, 0], uv[:, 1], np.ones(len(uv))])
+        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *r)
 
     def _material(self):
         s, m = self.section, self.section.direction
@@ -254,6 +276,11 @@ class Shell(Model):
         self.patch.functions(uv)
         self._add("point", "point", np.reshape(F, 3), uv)
 
+    def _load_edge(self, edge):
+        if self.trimmed and self.outline is not None:
+            raise ValueError(f"the edge {_edge(edge)!r} of a trimmed patch: a load along the outline is given by a Curve, or by a tag in Structure.from_shape")
+        return _edge(edge)
+
     def add_edge_force(self, edge, f):
         """Force of constant direction along an edge.
 
@@ -264,7 +291,7 @@ class Shell(Model):
         f : array_like
             Force per reference length, shape (3,).
         """
-        self._add("edge", _edge(edge), np.reshape(f, 3))
+        self._add("edge", self._load_edge(edge), np.reshape(f, 3))
 
     def add_edge_moment(self, edge, m):
         r"""Moment about an edge that turns with the shell.
@@ -281,7 +308,7 @@ class Shell(Model):
         The virtual work per reference length is :math:`m\, \delta a_3 \cdot (t \times a_3)` with the unit tangent :math:`t` of the deformed edge. The force
         depends on the displacements and brings a load stiffness, which is not symmetric in general. With transverse shear the moment also works on the shear strain across the edge.
         """
-        self._add("moment", _edge(edge), m)
+        self._add("moment", self._load_edge(edge), m)
 
     def add_surface_force(self, f):
         """Force of constant direction on the whole surface.

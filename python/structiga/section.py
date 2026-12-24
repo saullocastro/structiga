@@ -2,6 +2,41 @@
 import numpy as np
 
 
+class Value(float):
+    """Number with its derivatives with respect to named design parameters, for thicknesses, angles and offsets.
+
+    Parameters
+    ----------
+    value : float
+        The number.
+    d : dict, optional
+        ``{name: derivative}``, empty by default.
+
+    See Also
+    --------
+    structiga.cad.value : Makes one from an expression of structCAD.
+
+    Examples
+    --------
+    >>> import structiga as si
+    >>> h = si.Value(0.003, {"skin": 1.0, "foot": 1.0})           # the sum of two thicknesses
+    >>> si.isotropic(70e9, 0.3, h).names
+    ('skin', 'foot')
+    """
+
+    def __new__(cls, value, d=None):
+        r = super().__new__(cls, value)
+        r.d = {k: float(v) for k, v in (d or {}).items()}
+        return r
+
+
+def _rates(x, name=None):
+    r = dict(getattr(x, "d", {}))
+    if name:
+        r[name] = r.get(name, 0.0) + 1.0
+    return r
+
+
 class Section:
     r"""Stiffness and mass of a shell per unit of area.
 
@@ -118,7 +153,7 @@ class Ply:
 
     Parameters
     ----------
-    h : float
+    h : float or Value
         Thickness (length).
     E1, E2 : float
         Young's moduli along and across the fibres (force per area).
@@ -126,7 +161,7 @@ class Ply:
         Poisson's ratio, the contraction along 2 for a stress along 1.
     G12, G13, G23 : float
         Shear moduli in the plane and across the thickness.
-    angle : float, optional
+    angle : float or Value, optional
         Angle from the material direction of the section to the fibres (degrees), counterclockwise about the normal. 0 by default.
     rho : float, optional
         Density (mass per volume), 0 by default.
@@ -146,6 +181,7 @@ class Ply:
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None):
         self.h, self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (h, E1, E2, nu12, G12, G13, G23))
         self.angle, self.rho, self.h_name, self.angle_name = float(angle), float(rho), h_name, angle_name
+        self._dh, self._dangle = _rates(h, h_name), _rates(angle, angle_name)
         if not min(self.h, self.E1, self.E2, self.G12, self.G13, self.G23) > 0 or self.rho < 0:
             raise ValueError(f"ply with h = {h}, E1 = {E1}, E2 = {E2}, G12 = {G12}, G13 = {G13}, G23 = {G23}, rho = {rho}: the thickness and the moduli must be positive")
         if not self.nu12**2 < self.E1 / self.E2:
@@ -163,9 +199,11 @@ class Laminate(Section):
     ----------
     plies : sequence of Ply
         The plies from the bottom to the top, that is along the normal :math:`X_{,u} \times X_{,v}`. A sandwich has a thick soft ply as its core. The reference
-        surface lies in the middle of the total thickness.
+        surface lies in the middle of the total thickness, unless there is an offset.
     direction, angle : optional
         Material direction 1 of the section, as in :class:`Section`.
+    offset : float or Value, optional
+        Distance from the reference surface to the middle of the total thickness, along the normal; 0 by default. With half the thickness, the plies lie on the surface.
 
     Attributes
     ----------
@@ -201,6 +239,9 @@ class Laminate(Section):
     The recovered stresses are those of these two states: under loads that bend the plate in both directions the smaller of the two shear stresses can be off by a quarter, also in thin plates.
     ``Shell.interlaminar`` integrates the equilibrium with the computed strains instead.
 
+    An offset e acts as a rigid arm between the surface and the laminate: the strain at the distance z from the surface is :math:`\varepsilon + z \kappa` for any rotation, so
+    :math:`B = B_0 + e A` and :math:`D = D_0 + 2 e B_0 + e^2 A`.
+
     The strain is linear over the thickness of all plies together. If the core is very soft and the faces are thick (thickness ratio of the panel below 10), each layer bends on its
     own, and in-plane stresses at the inner interfaces are not captured. The normal stress :math:`\sigma_{33}` is not computed.
 
@@ -219,24 +260,25 @@ class Laminate(Section):
     1.1
     """
 
-    def __init__(self, plies, direction=None, angle=0.0):
+    def __init__(self, plies, direction=None, angle=0.0, offset=0.0):
         self.plies = list(plies)
         if not self.plies or not all(isinstance(p, Ply) for p in self.plies):
             raise ValueError("a laminate needs a list of Ply")
         self._base = np.array([p.h for p in self.plies]), np.array([p.angle for p in self.plies])
-        r = self._r = self._compute(*self._base)
+        self.offset = float(offset)
+        r = self._r = self._compute(*self._base, self.offset)
         super().__init__(r["C"][:3, :3], r["C"][:3, 3:], r["C"][3:, 3:], r["I"], direction, angle, r["H"])
         self.z, self._d = r["z"], []
-        for n in dict.fromkeys(n for p in self.plies for n in (p.h_name, p.angle_name) if n):
-            step = [np.array([1e-30j * (getattr(p, k) == n) for p in self.plies]) for k in ("h_name", "angle_name")]
-            d = self._compute(self._base[0] + step[0], self._base[1] + step[1])
+        for n in dict.fromkeys(n for p in self.plies + [None] for x in ((p._dh, p._dangle) if p else (_rates(offset),)) for n in x):
+            step = [np.array([1e-30j * x.get(n, 0.0) for x in y]) for y in ([p._dh for p in self.plies], [p._dangle for p in self.plies])]
+            d = self._compute(self._base[0] + step[0], self._base[1] + step[1], self.offset + 1e-30j * _rates(offset).get(n, 0.0))
             d = {k: np.imag(v) / 1e-30 for k, v in d.items()}
             self._d.append(d)
             self.vary(n, d["C"][:3, :3], d["C"][:3, 3:], d["C"][3:, 3:], d["I"], d["H"])
 
-    def _compute(self, h, angle):
+    def _compute(self, h, angle, offset):
         """Everything that depends on thicknesses and angles, in arrays that may be complex."""
-        z = np.concatenate([[0], np.cumsum(h)]) - np.sum(h) / 2
+        z = np.concatenate([[0], np.cumsum(h)]) - np.sum(h) / 2 + offset
         a = angle * (np.pi / 180)
         c, s, o = np.cos(a), np.sin(a), np.zeros(len(h))
         T = np.moveaxis(np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]]), 2, 0)      # strains: axes of the section -> ply
@@ -290,7 +332,7 @@ class Laminate(Section):
         return r
 
 
-def isotropic(E, nu, h, rho=0.0, name=None):
+def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -299,12 +341,14 @@ def isotropic(E, nu, h, rho=0.0, name=None):
         Young's modulus (force per area).
     nu : float
         Poisson's ratio.
-    h : float
+    h : float or Value
         Thickness (length).
     rho : float, optional
         Density (mass per volume), 0 by default.
     name : str, optional
         Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.
+    offset : float or Value, optional
+        Distance from the reference surface to the middle of the thickness, as in :class:`Laminate`; 0 by default.
 
     Returns
     -------
@@ -320,4 +364,4 @@ def isotropic(E, nu, h, rho=0.0, name=None):
     if not (E > 0 and h > 0 and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     G = E / 2 / (1 + nu)
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name)])
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name)], offset=offset)

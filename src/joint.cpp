@@ -1,34 +1,44 @@
 // Joints between patches: contributions to all vectors, matrices and derivatives. They are lines, so their cost is small and one thread is enough.
 #include "assemble.hpp"
 
-void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar) {
-  const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb};
+void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v) {
+  const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb}; const IArr *el[2] = {&ela, &elb};
+  j.ground = ground; j.single = single; for (int s = 0; s < 2; s++) { j.arm[s] = arm.at(s); if (el[s]->size() && (el[s]->ndim() != 2 || el[s]->shape(0) != n || el[s]->shape(1) != 2)) throw std::invalid_argument("joint: elements of the wrong shape"); }
+  for (int k = 0; k < 9; k++) j.Q[k / 3][k % 3] = Q.empty() ? (k % 4 == 0) : Q.at(k);
+  if (!v.empty()) j.v = V3(v.at(0), v.at(1), v.at(2));
   for (int s = 0; s < 2; s++) { if (j.patch[s] < 0 || j.patch[s] >= (int)sh.size()) throw std::invalid_argument("joint with patch " + std::to_string(j.patch[s]) + " of " + std::to_string(sh.size()));
     if (uv[s]->ndim() != 2 || r[s]->ndim() != 2 || uv[s]->shape(0) != n || r[s]->shape(0) != n || uv[s]->shape(1) != 2 || r[s]->shape(1) != 2) throw std::invalid_argument("joint: arrays of points, tangents and weights do not fit"); }
   int last[4] = {-1, -1, -1, -1};
   for (int k = 0; k < n; k++) { Joint::Pt p; int f[4]; p.w = w[k];
     for (int s = 0; s < 2; s++) { const Shell &S = sh[j.patch[s]]; const double u = uv[s]->at(k, 0), v = uv[s]->at(k, 1);
-      const Rule A = Rule::point(S.U, S.p, S.nu, u), B = Rule::point(S.W, S.q, S.nv, v); p.u[s] = A.span[0].pt[0]; p.v[s] = B.span[0].pt[0]; const int a0 = f[2 * s] = A.span[0].first, b0 = f[2 * s + 1] = B.span[0].first;
+      const Rule A = Rule::point(S.U, S.p, S.nu, u, span(S.ru, *el[s], k, 0)), B = Rule::point(S.W, S.q, S.nv, v, span(S.rv, *el[s], k, 1)); p.u[s] = A.span[0].pt[0]; p.v[s] = B.span[0].pt[0]; const int a0 = f[2 * s] = A.span[0].first, b0 = f[2 * s + 1] = B.span[0].first;
       for (int c = 0; c < 2; c++) p.g.r[s][c] = r[s]->at(k, c);
-      p.g.q[s] = std::fabs(p.g.r[s][1]) * (S.U[a0 + S.p + 1] - S.U[a0 + S.p]) + std::fabs(p.g.r[s][0]) * (S.W[b0 + S.q + 1] - S.W[b0 + S.q]); }
+      p.g.s[s][0] = S.U[a0 + S.p + 1] - S.U[a0 + S.p]; p.g.s[s][1] = S.W[b0 + S.q + 1] - S.W[b0 + S.q]; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
     if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) sh[j.patch[s]].ids(f[2 * s], f[2 * s + 1], j.group.back().id[s]); std::copy(f, f + 4, last); }
     j.group.back().pt.push_back(p); }
   joint.push_back(std::move(j)); ready = false; }
+int Model::curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el) {
+  const Shell &S = sh.at(patch); Curve c; c.patch = patch; int last[2] = {-1, -1};
+  for (int k = 0; k < (int)w.size(); k++) { CurvePt p; const Rule A = Rule::point(S.U, S.p, S.nu, uv.at(k, 0), span(S.ru, el, k, 0)), B = Rule::point(S.W, S.q, S.nv, uv.at(k, 1), span(S.rv, el, k, 1)); p.w = w[k]; p.t[0] = r.at(k, 0); p.t[1] = r.at(k, 1); p.u = A.span[0].pt[0]; p.v = B.span[0].pt[0];
+    if (A.span[0].first != last[0] || B.span[0].first != last[1]) { c.group.emplace_back(); S.ids(last[0] = A.span[0].first, last[1] = B.span[0].first, c.group.back().id); }
+    c.group.back().pt.push_back(p); }
+  curves.push_back(std::move(c)); return (int)curves.size() - 1; }
 
 // ---- fields at a point ---- values of both sides: base vectors (_1, _2) in the order a, a, b, b, and the jump of the value
 static void base(const Model &m, const Joint &j, const Point *x, V3 *G) {
   for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), G + 2 * s, 1, 2); reg(G + 2 * s, x[s]); } }
 static V3 field(const Model &m, const Joint &j, const Point *x, const double *f, V3 *g) {
-  V3 v[2]; for (int s = 0; s < 2; s++) { const double *q = m.sh[j.patch[s]].loc(f); v[s] = x[s].at(0, q); x[s].all(q, g + 2 * s, 1, 2); } return v[0] - v[1]; }
+  V3 v[2]; for (int s = 0; s < 2; s++) { const double *q = s && j.ground ? nullptr : m.sh[j.patch[s]].loc(f); v[s] = x[s].at(0, q); x[s].all(q, g + 2 * s, 1, 2); } return v[0] - v[1]; }
 // shear strains of both sides, zero in a thin shell; the energy sees them (null otherwise) only if one side has them
 static bool thick(const Model &m, const Joint &j) { return m.sh[j.patch[0]].thick || m.sh[j.patch[1]].thick; }
-static void shear(const Model &m, const Joint &j, const Point *x, const double *f, double (*y)[2]) { for (int s = 0; s < 2; s++) x[s].shear(m.sh[j.patch[s]].shear(f), y + s, 1); }
+static void shear(const Model &m, const Joint &j, const Point *x, const double *f, double (*y)[2]) { for (int s = 0; s < 2; s++) x[s].shear(s && j.ground ? nullptr : m.sh[j.patch[s]].shear(f), y + s, 1); }
 template <class T> static const T (*opt(bool on, const T (*y)[2]))[2] { return on ? y : nullptr; }
 static void add(const Model &m, const Joint &j, const Point *x, const V3 *c, const V3 &cj, const double (*cy)[2], double *f) {
-  for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const V3 q[3] = {cj * (s ? -1.0 : 1.0), c[2 * s], c[2 * s + 1]}; x[s].add(q, S.loc(f), 0, 3); if (S.thick) x[s].add_shear(cy + s, S.shear(f), 1); } }
+  for (int s = 0; s < (j.ground ? 1 : 2); s++) { const Shell &S = m.sh[j.patch[s]]; const V3 q[3] = {cj * (s ? -1.0 : 1.0), c[2 * s], c[2 * s + 1]}; x[s].add(q, S.loc(f), 0, 3); if (S.thick) x[s].add_shear(cy + s, S.shear(f), 1); } }
 
-void joint_fint(const Model &m, const double *d, double *f) {
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { V3 G[4], g[4], c[4], cj; double y[2][2], cy[2][2] = {}; base(m, j, x, G); const V3 u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
+// prescribed: the forces for zero displacements of the shell and the displacement -v of the ground, only in supports with such a displacement
+void joint_fint(const Model &m, const double *d, double *f, bool prescribed) {
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { if (prescribed && dot(j.v, j.v) == 0) return; V3 G[4], g[4], c[4], cj; double y[2][2], cy[2][2] = {}; base(m, j, x, G); V3 u = field(m, j, x, d, g); if (prescribed) u = j.v; for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
     joint_gradient<double>(G, g, u, opt<double>(thick(m, j), y), p, k, nullptr, c, cj, cy, nullptr); add(m, j, x, c, cj, cy, f); }, [](auto &, auto &) {}); }
 
 // ---- matrices ---- both sides as one element with nen_a + nen_b functions and six derivatives: value, _1, _2 of a, then of b; shear variables: the values of both sides
@@ -49,45 +59,46 @@ static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const
 template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill) {      // fill(..., H, dH) as in Model::assemble
   if (m.joint.empty()) return;
   Mats K; auto B = std::make_unique<Both>(), dB = std::make_unique<Both>(); static thread_local double dR[2][6][MAXN];
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n);
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     fill(j, k, p, x, H, dH); for (double &h : H) h *= x[0].w;
     if (!dw) { K.add(H, *B, *B, th); return; }
     for (double &h : dH) h *= x[0].w;
-    const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen);
+    const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen); if (j.ground) for (auto &R : dB->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     K.add(dH, *B, *B, th); K.add(H, *dB, *B, th); K.add(H, *B, *dB, th);
   }, [&](const Joint &j, const Joint::Group &g) { scatter(m, j, g, K, dat); K.on = false; }); }
 
 void joint_tangent(const Model &m, const double *d, const double *prev, double *dat) {
-  matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y); const bool th = thick(m, j);
-    double e[2]; if (prev) { V3 q[4]; V<D1> h[4]; double z[2][2]; D1 w[2][2]; field(m, j, x, prev, q); shear(m, j, x, prev, z); for (int i = 0; i < 12; i++) { const double a = G[i / 3][i % 3] + q[i / 3][i % 3]; h[i / 3][i % 3] = D1(a, g[i / 3][i % 3] - a); }
+  matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); const V3 u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y); const bool th = thick(m, j);
+    double e[5]; if (prev) { V3 q[4]; V<D1> h[4]; double z[2][2]; D1 w[2][2]; field(m, j, x, prev, q); shear(m, j, x, prev, z); for (int i = 0; i < 12; i++) { const double a = G[i / 3][i % 3] + q[i / 3][i % 3]; h[i / 3][i % 3] = D1(a, g[i / 3][i % 3] - a); }
       for (int i = 0; i < 4; i++) { const double a = z[i / 2][i % 2]; w[i / 2][i % 2] = D1(a, y[i / 2][i % 2] - a); }
-      const auto F = angle<double>(G, nullptr, p); const auto f = angle(h, opt<D1>(th, w), p); e[0] = f.c.v + f.c.e - F.c; e[1] = f.s.v + f.s.e - F.s; }
-    joint_hessian<double>(G, g, opt<double>(th, y), p, k, *reinterpret_cast<double(*)[22][22]>(H), prev ? e : nullptr); }); }
+      const auto F = angle<double>(G, nullptr, p); const auto f = angle(h, opt<D1>(th, w), p); e[0] = f.c.v + f.c.e - F.c; e[1] = f.s.v + f.s.e - F.s;
+      for (int a = 0; a < 3; a++) e[2 + a] = u[a] + k.arm[0] * (f.m[0][a].v + f.m[0][a].e - F.m[0][a]) - k.arm[1] * (f.m[1][a].v + f.m[1][a].e - F.m[1][a]); }
+    joint_hessian<double>(G, g, u, opt<double>(th, y), p, k, *reinterpret_cast<double(*)[22][22]>(H), prev ? e : nullptr); }); }
 
 void joint_geometric(const Model &m, const double *d, double *dat) {
-  matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 X[4], u[4]; double z[2][2]; base(m, j, x, X); field(m, j, x, d, u); shear(m, j, x, d, z); V<D1> G[4], g[4]; D1 h[22][22], y[2][2];
+  matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 X[4], u[4]; double z[2][2]; base(m, j, x, X); const V3 uj = field(m, j, x, d, u); shear(m, j, x, d, z); V<D1> G[4], g[4], J; for (int a = 0; a < 3; a++) J[a] = D1(0.0, uj[a]); D1 h[22][22], y[2][2];
     for (int i = 0; i < 12; i++) { G[i / 3][i % 3] = D1(X[i / 3][i % 3]); g[i / 3][i % 3] = D1(X[i / 3][i % 3], u[i / 3][i % 3]); } for (int i = 0; i < 4; i++) y[i / 2][i % 2] = D1(0.0, z[i / 2][i % 2]);
-    joint_hessian<D1>(G, g, opt<D1>(thick(m, j), y), p, k, h); for (int i = 0; i < 484; i++) H[i] = h[i / 22][i % 22].e; }); }
+    joint_hessian<D1>(G, g, J, opt<D1>(thick(m, j), y), p, k, h); for (int i = 0; i < 484; i++) H[i] = h[i / 22][i % 22].e; }); }
 
 // change of a field along (df, dw), the functions change with the weights
 static V3 change(const Model &m, const Joint &j, const Point *x, const double *f_, const double *df, const double *dw, V3 *g) {
   static thread_local double dR[6][MAXN]; V3 v[2], r[3];
-  for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR); S.change(x[s], dR, 3, f_ ? S.loc(f_) : S.P.data(), S.loc(df), 0, 3, r[0].x); v[s] = r[0]; g[2 * s] = r[1]; g[2 * s + 1] = r[2]; }
+  for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; if (s && j.ground && f_) { g[2] = g[3] = V3(); continue; } S.dbasis(x[s], S.loc(dw, 1), dR); S.change(x[s], dR, 3, f_ ? S.loc(f_) : S.P.data(), S.loc(df), 0, 3, r[0].x); v[s] = r[0]; g[2 * s] = r[1]; g[2 * s + 1] = r[2]; }
   return v[0] - v[1]; }
 static void change_shear(const Model &m, const Joint &j, const Point *x, const double *d, const double *dd, const double *dw, double (*y)[2]) {
-  static thread_local double dR[6][MAXN]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR); S.change(x[s], dR, 2, S.shear(d), S.shear(dd), 0, 1, y[s]); } }
+  static thread_local double dR[6][MAXN]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; if (s && j.ground) { y[1][0] = y[1][1] = 0; continue; } S.dbasis(x[s], S.loc(dw, 1), dR); S.change(x[s], dR, 2, S.shear(d), S.shear(dd), 0, 1, y[s]); } }
 struct Changes { V3 X[4], X1[4], u[4], u1[4], w, w1; double y[2][2], y1[2][2]; };
 static void changes(const Model &m, const Joint &j, const Point *x, const double *d, const double *dP, const double *dw, const double *dd, Changes &c) {      // d null: zero
   base(m, j, x, c.X); change(m, j, x, nullptr, dP, dw, c.X1); shear(m, j, x, d, c.y); c.w = field(m, j, x, d, c.u); change_shear(m, j, x, d, dd, dw, c.y1); if (d) c.w1 = change(m, j, x, d, dd, dw, c.u1); else c.w1 = field(m, j, x, dd, c.u1); }
 
 void joint_dmatrix(const Model &m, bool geom, const double *d, const double *dP, const double *dw, const double *dd, double *dat) {
   matrix(m, dat, dw, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *dH) { Changes c; changes(m, j, x, d, dP, dw, dd, c); const bool th = thick(m, j);
-    if (!geom) { V<D1> G[4], g[4]; D1 h[22][22], y[2][2]; for (int i = 0; i < 12; i++) { const int a = i / 3, b = i % 3; G[a][b] = D1(c.X[a][b], c.X1[a][b]); g[a][b] = D1(c.X[a][b] + c.u[a][b], c.X1[a][b] + c.u1[a][b]); }
+    if (!geom) { V<D1> G[4], g[4], J; D1 h[22][22], y[2][2]; for (int a = 0; a < 3; a++) J[a] = D1(c.w[a], c.w1[a]); for (int i = 0; i < 12; i++) { const int a = i / 3, b = i % 3; G[a][b] = D1(c.X[a][b], c.X1[a][b]); g[a][b] = D1(c.X[a][b] + c.u[a][b], c.X1[a][b] + c.u1[a][b]); }
       for (int i = 0; i < 4; i++) y[i / 2][i % 2] = D1(c.y[i / 2][i % 2], c.y1[i / 2][i % 2]);
-      joint_hessian<D1>(G, g, opt<D1>(th, y), p, k, h); for (int i = 0; i < 484; i++) { H[i] = h[i / 22][i % 22].v; dH[i] = h[i / 22][i % 22].e; } }
-    else { V<D2> G[4], g[4]; D2 h[22][22], y[2][2]; for (int i = 0; i < 12; i++) { const int a = i / 3, b = i % 3; G[a][b] = D2(D1(c.X[a][b], c.X1[a][b]), D1(0.0)); g[a][b] = D2(D1(c.X[a][b], c.X1[a][b]), D1(c.u[a][b], c.u1[a][b])); }
+      joint_hessian<D1>(G, g, J, opt<D1>(th, y), p, k, h); for (int i = 0; i < 484; i++) { H[i] = h[i / 22][i % 22].v; dH[i] = h[i / 22][i % 22].e; } }
+    else { V<D2> G[4], g[4], J; D2 h[22][22], y[2][2]; for (int a = 0; a < 3; a++) J[a] = D2(D1(0.0), D1(c.w[a], c.w1[a])); for (int i = 0; i < 12; i++) { const int a = i / 3, b = i % 3; G[a][b] = D2(D1(c.X[a][b], c.X1[a][b]), D1(0.0)); g[a][b] = D2(D1(c.X[a][b], c.X1[a][b]), D1(c.u[a][b], c.u1[a][b])); }
       for (int i = 0; i < 4; i++) y[i / 2][i % 2] = D2(D1(0.0), D1(c.y[i / 2][i % 2], c.y1[i / 2][i % 2]));
-      joint_hessian<D2>(G, g, opt<D2>(th, y), p, k, h); for (int i = 0; i < 484; i++) { H[i] = h[i / 22][i % 22].e.v; dH[i] = h[i / 22][i % 22].e.e; } } }); }
+      joint_hessian<D2>(G, g, J, opt<D2>(th, y), p, k, h); for (int i = 0; i < 484; i++) { H[i] = h[i / 22][i % 22].e.v; dH[i] = h[i / 22][i % 22].e.e; } } }); }
 
 void joint_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f) {
   static thread_local double dR[6][MAXN];
@@ -97,44 +108,55 @@ void joint_dfint(const Model &m, const double *d, const double *dP, const double
     joint_gradient<D1>(G, g, w, opt<D1>(th, y), p, k, nullptr, c, cj, cy, nullptr); V3 v[4], e[4], vj, ej; double ey[2][2]; for (int i = 0; i < 12; i++) { v[i / 3][i % 3] = c[i / 3][i % 3].v; e[i / 3][i % 3] = c[i / 3][i % 3].e; } for (int a = 0; a < 3; a++) { vj[a] = cj[a].v; ej[a] = cj[a].e; }
     for (int i = 0; i < 4; i++) ey[i / 2][i % 2] = cy[i / 2][i % 2].e;
     add(m, j, x, e, ej, ey, f);
-    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR); double *fl = S.loc(f), *fy = S.shear(f); const V3 t[3] = {vj * (s ? -1.0 : 1.0), v[2 * s], v[2 * s + 1]};
+    for (int s = 0; s < (j.ground ? 1 : 2); s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR); double *fl = S.loc(f), *fy = S.shear(f); const V3 t[3] = {vj * (s ? -1.0 : 1.0), v[2 * s], v[2 * s + 1]};
       for (int i = 0; i < x[s].nen; i++) { for (int r = 0; r < 3; r++) for (int a = 0; a < 3; a++) fl[3 * x[s].id[i] + a] += x[s].w * dR[r][i] * t[r][a]; if (fy) for (int a = 0; a < 2; a++) fy[2 * x[s].id[i] + a] += x[s].w * dR[0][i] * cy[s][a].v; } } }, [](auto &, auto &) {}); }
 
-void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_, const double *b_, Adj &A) {
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { const bool th = thick(m, j);
-    V3 X[2][6], u[2][6], al[2][6], be[2][6]; V3 cX[4], cx[4], ca[4], cb[4], jx, ja, jb; double K[4], y[2][2], ay[2][2], by[2][2], yx[2][2], ya[2][2], yb[2][2];
-    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), X[s]); reg(X[s] + 1, x[s]); x[s].all(S.loc(d_), u[s]); x[s].all(S.loc(a_), al[s]); x[s].all(S.loc(b_), be[s]); }
+void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_, const double *b_, Adj &A, bool prescribed) {
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { const bool th = thick(m, j); if (prescribed && dot(j.v, j.v) == 0) { A.points.insert(A.points.end(), 11, 0.0); return; }
+    V3 X[2][6], u[2][6], al[2][6], be[2][6]; V3 cX[4], cx[4], ca[4], cb[4], jx, ja, jb; double K[4], sr[2][2], se[2], y[2][2], ay[2][2], by[2][2], yx[2][2], ya[2][2], yb[2][2];
+    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), X[s]); reg(X[s] + 1, x[s]); const bool g = s && j.ground; x[s].all(g ? nullptr : S.loc(d_), u[s]); x[s].all(g ? nullptr : S.loc(a_), al[s]); x[s].all(g ? nullptr : S.loc(b_), be[s]); }
+    if (prescribed) be[1][0] = j.v * -1.0;      // the jump along b is v
     shear(m, j, x, d_, y); shear(m, j, x, a_, ay); shear(m, j, x, b_, by);
     // make(reference, displacement, a, b) seeds a number, take(...) reads the derivatives with respect to P, d, a, b
-    auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[4], g[4], SG[4], Sg[4], q, Sj; T SK[4], z[2][2], Sz[2][2]; auto J = [&](const V3 (*f)[6], int a) { return f[0][0][a] - f[1][0][a]; };
+    auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[4], g[4], SG[4], Sg[4], q, Sj; T SK[4], z[2][2], Sz[2][2], Sr[2][2], Se[2]; auto J = [&](const V3 (*f)[6], int a) { return f[0][0][a] - f[1][0][a]; };
       for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; G[i / 3][a] = T(X[s][r][a]); g[i / 3][a] = make(X[s][r][a], u[s][r][a], al[s][r][a], be[s][r][a]); } for (int a = 0; a < 3; a++) q[a] = make(0.0, J(u, a), J(al, a), J(be, a));
       for (int i = 0; i < 4; i++) z[i / 2][i % 2] = make(0.0, y[i / 2][i % 2], ay[i / 2][i % 2], by[i / 2][i % 2]);
-      joint_gradient<T>(G, g, q, opt<T>(th, z), p, k, SG, Sg, Sj, Sz, SK); for (int i = 0; i < 12; i++) take(cX[i / 3][i % 3], cx[i / 3][i % 3], ca[i / 3][i % 3], cb[i / 3][i % 3], SG[i / 3][i % 3], Sg[i / 3][i % 3]);
+      joint_gradient<T>(G, g, q, opt<T>(th, z), p, k, SG, Sg, Sj, Sz, SK, Sr, Se); for (int i = 0; i < 12; i++) take(cX[i / 3][i % 3], cx[i / 3][i % 3], ca[i / 3][i % 3], cb[i / 3][i % 3], SG[i / 3][i % 3], Sg[i / 3][i % 3]);
       double skip; for (int a = 0; a < 3; a++) take(skip, jx[a], ja[a], jb[a], T(0.0), Sj[a]);
       for (int i = 0; i < 4; i++) take(skip, yx[i / 2][i % 2], ya[i / 2][i % 2], yb[i / 2][i % 2], T(0.0), Sz[i / 2][i % 2]);
-      for (int i = 0; i < 4; i++) K[i] = top(SK[i]); };
+      for (int i = 0; i < 4; i++) { K[i] = top(SK[i]); sr[i / 2][i % 2] = top(Sr[i / 2][i % 2]); } for (int s = 0; s < 2; s++) se[s] = top(Se[s]); };
     if (kind == 0) go(D1(), [](double X, double u, double a, double) { return D1(X + u, a); }, [](double &cX, double &cx, double &ca, double &, const D1 &G, const D1 &g) { cX = G.e + g.e; cx = g.e; ca = g.v; }, [](const D1 &c) { return c.e; });
     if (kind == 1) go(D2(), [](double X, double u, double a, double b) { return D2(D1(X + u, a), D1(b)); },
                       [](double &cX, double &cx, double &ca, double &cb, const D2 &G, const D2 &g) { cX = G.e.e + g.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
     if (kind == 2) go(D3(), [](double X, double u, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
                       [](double &cX, double &cx, double &ca, double &cb, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const double sg = s ? -1 : 1, *P = S.P.data(), *d = S.loc(d_), *a = S.loc(a_), *b = S.loc(b_); double *gw = S.loc(A.w.data(), 1);
+    double at[11] = {};                                                 // derivatives with respect to (u, v) of a and of b, to the chart tangents of a and of b, the weight and the arms
+    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1, *P = S.P.data(), *d = gr ? nullptr : S.loc(d_), *a = gr ? nullptr : S.loc(a_), *b = gr ? nullptr : S.loc(b_); double *gw = S.loc(A.w.data(), 1);
       const V3 qx[3] = {jx * sg, cx[2 * s], cx[2 * s + 1]}, qa[3] = {ja * sg, ca[2 * s], ca[2 * s + 1]}, qb[3] = {jb * sg, cb[2 * s], cb[2 * s + 1]};
-      for (int r = 0; r < 3; r++) A.v += x[s].w * dot(al[s][r], qa[r]);
-      x[s].add(cX + 2 * s, S.loc(A.P.data()), 1, 2); x[s].add(qx, S.loc(A.d.data()), 0, 3);
+      for (int r = 0; r < 3; r++) at[8] += dot(al[s][r], qa[r]);
+      if (S.thick && !gr) for (int i = 0; i < 2; i++) at[8] += ay[s][i] * ya[s][i];
+      double *mv = at + 2 * s; moved(3, cX[2 * s].x, 1, 2, X[s]->x, mv); moved(3, qx->x, 0, 3, u[s]->x, mv); moved(3, qa->x, 0, 3, al[s]->x, mv); if (b_ && !gr) moved(3, qb->x, 0, 3, be[s]->x, mv);
+      if (S.thick && !gr) { const std::pair<const double *, const double *> F[3] = {{d_, yx[s]}, {a_, ya[s]}, {b_, yb[s]}}; for (auto &f : F) if (f.first) { double z[3][2]; x[s].shear(S.shear(f.first), z); moved(2, f.second, 0, 1, z[0], mv); } }
+      x[s].add(cX + 2 * s, S.loc(A.P.data()), 1, 2); if (!gr) x[s].add(qx, S.loc(A.d.data()), 0, 3);
       S.weights(x[s], cX + 2 * s, 1, 2, P, X[s], gw); S.weights(x[s], qx, 0, 3, d, u[s], gw); S.weights(x[s], qa, 0, 3, a, al[s], gw); S.weights(x[s], qb, 0, 3, b, be[s], gw);
-      if (S.thick) { for (int i = 0; i < 2; i++) A.v += x[s].w * ay[s][i] * ya[s][i]; x[s].add_shear(yx + s, S.shear(A.d.data()), 1);
+      if (S.thick && !gr) { x[s].add_shear(yx + s, S.shear(A.d.data()), 1);
         auto wy = [&](const double (*c)[2], const double *f, const double (*v)[2]) { const double e[3][2] = {{v[s][0], v[s][1]}}; S.weights(x[s], c + s, S.shear(f), e, gw, 1); }; wy(yx, d_, y); wy(ya, a_, ay); wy(yb, b_, by); }
       double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * x[s].w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * x[s].w * K[2 + s]; }      // A = (C11 + C22) / 2, D = (C44 + C55) / 2
+    const double w = x[0].w; A.v += w * at[8]; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * sr[i / 2][i % 2]; } for (int i = 0; i < 2; i++) at[9 + i] = w * se[i]; A.points.insert(A.points.end(), at, at + 11);
   }, [](auto &, auto &) {}); }
 
 // at the points of a joint: position, jump of the displacements, change of the angle, force and moment per length, energy per length, length
-py::tuple joint_state(const Model &m, int jn, const In &d_) {
+// forces and their derivatives for displacements prescribed at supports
+In prescribed(const Model &m) { In f(m.nd, 0.0); joint_fint(m, nullptr, f.data(), true); return f; }
+py::tuple prescribed_adjoint(const Model &m, const In &a) { Adj A(m, {}); joint_adjoint(m, 1, nullptr, ptr(a, m.nd, "a"), nullptr, A, true); return A.get(); }
+
+py::tuple joint_state(const Model &m, int jn, const In &d_, double factor) {
   if (jn < 0 || jn >= (int)m.joint.size()) throw std::invalid_argument("joint " + std::to_string(jn) + " of " + std::to_string(m.joint.size()));
   const double *d = ptr(d_, m.nd, "d"); std::vector<In> r(7);
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { if (&j != &m.joint[jn]) return; V3 G[4], g[4]; double y[2][2], z[2]; base(m, j, x, G); const V3 X = x[0].at(0, m.sh[j.patch[0]].P.data()), u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
-    const auto M = metric(G, p, k); const auto F = angle<double>(G, nullptr, p), f = angle(g, opt<double>(thick(m, j), y), p); const double kd = 2 * k.a[0] / M.xd, kr = 2 * k.a[1] / M.xr, dc = f.c - F.c, ds = f.s - F.s, sn = f.s * F.c - f.c * F.s;
-    for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) / M.L;
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { if (&j != &m.joint[jn]) return; V3 G[4], g[4]; double y[2][2], z[2]; base(m, j, x, G); const V3 X = x[0].at(0, m.sh[j.patch[0]].P.data()); V3 u = field(m, j, x, d, g) - j.v * factor; for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
+    const auto F = angle<double>(G, nullptr, p), f = angle(g, opt<double>(thick(m, j), y), p); u = project(k, u + (f.m[0] - F.m[0]) * k.arm[0] - (f.m[1] - F.m[1]) * k.arm[1]); double kd, kr = 0, L = 1;
+    if (k.single) kd = 2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1]); else { const auto M = metric(G, p, k); kd = 2 * k.a[0] / M.xd; kr = 2 * k.a[1] / M.xr; L = M.L; }
+    const double dc = f.c - F.c, ds = f.s - F.s, sn = f.s * F.c - f.c * F.s; for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) / L;
     for (int a = 0; a < 3; a++) { r[0].push_back(X[a]); r[1].push_back(u[a]); r[3].push_back(kd * u[a]); } r[2].push_back(std::atan2(sn, f.c * F.c + f.s * F.s)); r[4].push_back(kr * sn);
-    r[5].push_back(0.5 * (kd * dot(u, u) + kr * (dc * dc + ds * ds + z[0] * z[0] + z[1] * z[1] - 2 * F.c * z[0] * z[1]))); r[6].push_back(x[0].w * M.L); }, [](auto &, auto &) {});
+    r[5].push_back(0.5 * (kd * dot(u, u) + kr * (dc * dc + ds * ds + z[0] * z[0] + z[1] * z[1] - 2 * F.c * z[0] * z[1]))); r[6].push_back(x[0].w * L); }, [](auto &, auto &) {});
   py::list l; for (auto &v : r) l.append(out(v)); return py::tuple(l); }

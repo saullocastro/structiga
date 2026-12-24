@@ -1,0 +1,696 @@
+"""Structures from shapes of structCAD: every face is a patch, trimmed or not, and every common edge is a joint."""
+import numpy as np
+import scipy.sparse as sp
+
+from .joints import Curve, Joint, _Surface
+from .patch import EDGES, Patch
+from .section import Section, Value, isotropic
+from .shell import Shell
+from .structure import Structure
+
+
+class _Part(Shell):
+    _kinks = True
+
+
+def value(model, expr):
+    """Number of an expression of structCAD with its derivatives, for the thickness, the angle or the offset of a section.
+
+    Parameters
+    ----------
+    model : structcad.Model
+        Model of the expression.
+    expr : structcad.Expr or float
+        The expression.
+
+    Returns
+    -------
+    Value
+        Its value, and the derivatives with respect to the parameters on which it depends.
+
+    Examples
+    --------
+    >>> import structcad as sc, structiga as si
+    >>> m = sc.Model(t=0.002)
+    >>> si.isotropic(70e9, 0.3, si.cad.value(m, 1.5 * m["t"])).names
+    ('t',)
+    """
+    from structcad._core import expr_gradient
+    v, d = expr_gradient(model._m, [expr])
+    return Value(float(v[0]), {n: x for n, x in zip(model.names, np.asarray(d).reshape(-1)) if x})
+
+
+def panel_sections(model, panel, E, nu, rho=0.0):
+    """Sections for the shell model of ``structcad.structural.stiffened_panel``.
+
+    Parameters
+    ----------
+    model : structcad.Model
+        Model of the panel.
+    panel : dict
+        What ``stiffened_panel(..., idealisation="shell")`` returns: thicknesses and offsets by tag.
+    E, nu, rho : float
+        Isotropic material, as in :func:`structiga.isotropic`.
+
+    Returns
+    -------
+    dict
+        For every tag a function of the face that makes its section. The offsets of the panel are along z; the function turns them to the normal of the face.
+
+    See Also
+    --------
+    structiga.Structure.from_shape
+    """
+    def make(tag):
+        t, e = value(model, panel["thickness"][tag]), value(model, panel["offset"][tag])
+
+        def section(face):
+            s = 1.0 if not e else float(np.sign(face.normal[2]))
+            return isotropic(E, nu, t, rho, offset=Value(s * e, {k: s * x for k, x in e.d.items()}))
+        return section
+    return {tag: make(tag) for tag in panel["thickness"]}
+
+
+def _grid(spline, size):
+    """Knot lines with elements of at most the given size."""
+    k = [np.unique(x) for x in spline.knots]
+    r = []
+    for i in (0, 1):
+        a, b = k[i], k[1 - i]
+        s = (a[:-1, None] + np.diff(a)[:, None] * np.array([0.1, 0.5, 0.9])).ravel()
+        t = np.linspace(b[0], b[-1], 9)
+        uv = np.stack(np.meshgrid(s, t, indexing="ij"), -1).reshape(-1, 2)[:, ::1 if i == 0 else -1]
+        L = np.linalg.norm(spline.evaluate(uv)[:, 1 + i], axis=1).reshape(-1, 3 * 9).max(1) * np.diff(a)
+        n = np.maximum(np.ceil(L / size - 1e-9), 1).astype(int)
+        r.append(np.append(np.concatenate([x + d * np.arange(m) / m for x, d, m in zip(a, np.diff(a), n)]), a[-1]))
+    return tuple(r)
+
+
+def _rule(spline, grid, p, q):
+    """Points and weights of a trimmed face, with Gauss points of the degrees in whole elements, and its outline."""
+    degree = min(4 * max(p, q) - 2, 30)
+    r = spline.trimmed_quadrature(degree, *grid)
+    s, n = r.status.ravel(), np.diff(r.start)
+    cut = np.repeat(s == 2, n)
+    (x, a), (y, b) = (np.polynomial.legendre.leggauss(k + 1) for k in (p, q))
+    i, j = np.nonzero(r.status == 1)
+    hu, hv = np.diff(r.u), np.diff(r.v)
+    u = r.u[i][:, None, None] + hu[i][:, None, None] * (x[:, None] + 1) / 2 + 0 * y
+    v = r.v[j][:, None, None] + hv[j][:, None, None] * (y + 1) / 2 + 0 * x[:, None]
+    w = (hu[i] * hv[j])[:, None, None] * np.outer(a, b) / 4
+    at = np.r_[np.repeat(np.arange(len(s)), n)[cut], np.repeat(i * r.status.shape[1] + j, x.size * y.size)]
+    o = np.argsort(at, kind="stable")
+    if not len(o):
+        raise ValueError(f"face {spline.face.index} has no area")
+    uv = np.concatenate([r.points[cut], np.stack([u.ravel(), v.ravel()], 1)])[o]
+    return (uv, np.r_[r.weights[cut], w.ravel()][o]), (r.outline_points, r.outline_rates), r.status
+
+
+def _tangent(spline, uv, d_uv, t, d_t):
+    r"""Components r of a vector t of the tangent plane, :math:`t = r^u S_u + r^v S_v`, with total derivatives."""
+    X, dX = spline.evaluate(uv, 2, True)
+    A, H = X[:, 1:3], X[:, [[3, 4], [4, 5]]]
+    dA = dX[:, 1:3] + np.einsum("mabk,mbp->makp", H, d_uv)
+    G = np.linalg.inv(np.einsum("mak,mbk->mab", A, A))
+    r = np.einsum("mab,mbk,mk->ma", G, A, t)
+    T = np.einsum("ma,makp->mkp", r, dA)                                                     # G dr = A (dt - dA' r) + dA (t - A' r), and the last bracket is zero
+    return r, np.einsum("mab,mbk,mkp->map", G, A, d_t - T)
+
+
+class _Side:
+    """Points of an edge on one face: arrays for a Joint or a Curve."""
+
+    def __init__(self, n, spline, side, q):
+        lo, hi = np.array([(k[0], k[-1]) for k in spline.knots]).T
+        self.n, self.spline, self.curve, self.lo, self.hi = n, spline, side.curve, lo, hi
+        self.uv, self.d_uv, self.el = np.clip(side.uv, lo, hi), side.d_uv, side.element
+        self.r, self.d_r = _tangent(spline, self.uv, self.d_uv, q.tangents, q.d_tangents)
+
+
+def _inside(loops, uv):
+    """Whether places are inside an outline given by closed polygons."""
+    r = np.zeros(len(uv), bool)
+    for P in loops:
+        a, b = P, np.roll(P, -1, 0)
+        up = (a[:, 1] > uv[:, 1:2]) != (b[:, 1] > uv[:, 1:2])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x = a[:, 0] + (uv[:, 1:2] - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
+        r ^= np.sum(up & (uv[:, :1] < x), 1) % 2 == 1
+    return r
+
+
+def _polygons(spline):
+    """The outline as closed polygons, one per loop, and its curves with their points."""
+    f, loops = np.linspace(0, 1, 201), {}
+    for o in spline.outline:
+        if not o.slit:
+            X = o.at(f)[0]
+            loops.setdefault(o.loop, []).append((o, X, X[-2::-1] if o.reversed else X[1:]))
+    r = []
+    for rest in loops.values():
+        rest = list(rest)
+        l = [rest.pop(0)]
+        while rest:                                             # end to start
+            i = min(range(len(rest)), key=lambda i: np.linalg.norm((rest[i][1][-1] if rest[i][0].reversed else rest[i][1][0]) - l[-1][2][-1]))
+            l.append(rest.pop(i))
+        r.append(np.concatenate([q[2] for q in l]))
+    return r, [q[:2] for l in loops.values() for q in l]
+
+
+def _near(polygons, uv, size):
+    """Whether places are inside an outline or on it."""
+    return np.any([_inside(polygons[0], uv + 1e-6 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))], 0)
+
+
+def _changes(test, f, now):
+    """Fractions at which the result of a test changes, by bisection between samples."""
+    r = []
+    for i in np.flatnonzero(now[1:] != now[:-1]):
+        a, b = f[i], f[i + 1]
+        for _ in range(45):
+            h = (a + b) / 2
+            a, b = (h, b) if test(np.array([h]))[0] == now[i] else (a, h)
+        r.append(b)
+    return r
+
+
+def _foot(spline, surface, X, d_X):
+    """Closest points of a face and the distances along its normal, with derivatives for points that move."""
+    uv = surface.project(X)[0]
+    Y, dY = spline.evaluate(uv, 2, True)
+    A, H, r, dr = Y[:, 1:3], Y[:, [[3, 4], [4, 5]]], Y[:, 0] - X, dY[:, 0] - d_X
+    h = np.einsum("mak,mbk->mab", A, A) + np.einsum("mabk,mk->mab", H, r)
+    n = np.cross(A[:, 0], A[:, 1])
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    return uv, -np.sum(r * n, 1), -np.linalg.solve(h, np.einsum("mkp,mak->map", dr, A) + np.einsum("mk,makp->map", r, dY[:, 1:3])), -np.einsum("mkp,mk->mp", dr, n)
+
+
+def _creases(spline, patch, grid, n):
+    """Joints of a patch with itself along the knot lines where the functions have no continuous slope. They hold the angle and end at the outline, with which the ends move."""
+    joints, loops, names = [], None, spline.names
+    for k, (U, p) in enumerate(((patch.U, patch.p), (patch.V, patch.q))):
+        x, m = np.unique(U[p + 1:-p - 1], return_counts=True)
+        for c in x[m >= p]:
+            K = grid[1 - k]
+            ends = [(a, np.zeros(len(names))) for a in K]
+            if not spline.whole:
+                loops = loops or _polygons(spline)
+                f = np.linspace(0, 1, 201)
+                for o, X in loops[1]:
+                    g = X[:, k] - c
+                    if np.abs(g).max() < 1e-9 * np.ptp(U):
+                        continue                            # the outline runs along the line
+                    for i in np.flatnonzero((g[:-1] < 0) != (g[1:] < 0)):
+                        a, b, ga = f[i], f[i + 1], g[i]
+                        for _ in range(60):
+                            h = (a + b) / 2
+                            gh = o.at([h])[0][0, k] - c
+                            a, b, ga = (h, b, gh) if (gh < 0) == (ga < 0) else (a, h, ga)
+                        X0, T, V = (z[0] for z in o.at([(a + b) / 2]))
+                        ends.append((X0[1 - k], V[1 - k] - T[1 - k] * V[k] / T[k] if abs(T[k]) > 1e-9 * np.ptp(U) else np.zeros(len(names))))
+            ends.sort(key=lambda e: e[0])
+            t = np.array([e[0] for e in ends])
+            d = np.array([e[1] for e in ends]).reshape(len(t), -1)
+            use = np.diff(t) > 1e-9 * np.ptp(K)
+            mid = (t[1:] + t[:-1]) / 2
+            if not spline.whole:
+                e = 1e-4 * np.ptp(U)
+                for s in (-e, e):
+                    P = np.full((len(mid), 2), c + s)
+                    P[:, 1 - k] = mid
+                    use &= _inside(loops[0], P)
+            i = np.flatnonzero(use)
+            if not len(i):
+                continue
+            y, w = np.polynomial.legendre.leggauss(max(patch.p, patch.q) + 1)
+            y, w, z = np.tile((y + 1) / 2, len(i)), np.tile(w / 2, len(i)), np.repeat(i, len(y))
+            uv, duv, r, el = np.full((len(y), 2), c), np.zeros((len(y), 2, len(names))), np.zeros((len(y), 2)), np.zeros((2, len(y), 2), int)
+            uv[:, 1 - k], r[:, 1 - k] = t[z] + (t[z + 1] - t[z]) * y, 1.0
+            duv[:, 1 - k] = d[z] * (1 - y)[:, None] + d[z + 1] * y[:, None]
+            el[:, :, 1 - k] = np.clip(np.searchsorted(K, mid[z]) - 1, 0, len(K) - 2)
+            el[1, :, k] = np.abs(grid[k] - c).argmin()
+            el[0, :, k] = el[1, :, k] - 1
+            joints.append(Joint((n, n), [uv, uv], [r, r], w * (t[z + 1] - t[z]), el, None, names, [duv, duv], None, w[:, None] * (d[z + 1] - d[z])))
+    return joints
+
+
+class CadStructure(Structure):
+    r"""Structure whose shells are the faces of a structCAD shape. Made by :meth:`structiga.Structure.from_shape`.
+
+    Parameters
+    ----------
+    shape : structcad.Shape
+        Sheets that share their edges, see ``Shape.fragment``, or the faces of a solid.
+    sections : Section or dict or callable
+        One section for all faces; or ``{tag: section}``, where the first tag of the dict that a face has counts; or a function ``rule(face)`` that returns the section. The values of the dict may be such
+        functions as well.
+    elements : int or tuple or dict or list, optional
+        Number of elements in every span between the knots of a face: one number, or one for u and one for v; or a dict of these by tag; or the knot lines of all faces, as in the attribute
+        `elements` of another structure. 8 by default.
+    size : float, optional
+        Largest side of the elements, instead of `elements`.
+    degree : int, optional
+        Degree of the functions, 3 by default. A face that is given with a higher degree keeps it.
+    theory : str, optional
+        ``"thin"`` or ``"shear"``, see :class:`structiga.Shell`.
+    penalty : float, optional
+        Factor of the joints and supports, see :class:`structiga.Structure`.
+    hinges : optional
+        Edges at which the faces are joined without holding the angle, given as in :meth:`edges_at`.
+
+    Attributes
+    ----------
+    shape : structcad.Shape
+        The shape.
+    faces : list
+        Its faces; the shell with the same number belongs to each.
+    splines : list of structcad.splines.SplineFace
+        The faces as spline surfaces.
+    elements : list of tuple of numpy.ndarray
+        Knot lines (u, v) of all faces.
+    status : list
+        For every face the elements that are outside (0), inside (1) or cut (2); None for whole faces.
+
+    Raises
+    ------
+    ValueError
+        If a face has no section, an option does not fit, or a face has a pole and the theory is ``"shear"``.
+
+    See Also
+    --------
+    structiga.Structure : Joints, analyses and results.
+    structiga.supports.condition : How cut elements are treated.
+
+    Notes
+    -----
+    The quadrature of the trimmed faces and along the edges, with all derivatives, comes from structCAD. The points of whole elements are those of Gauss for the degree; elements cut by the outline have a rule
+    of the total degree 4p - 2 inside the face. All faces at an edge are joined to the first one, so T-joints, crosses and kinks need no attention, and lines in the middle of a patch
+    are the same as edges. Where a spline face has a knot of so high multiplicity that the slope may jump, a joint of the face with itself holds the angle.
+
+    The gradients contain the motion of the outlines in the (u, v) plane and of the joints, supports and loads over the faces. They belong to the parameters of the model of the shape.
+
+    A pole, where a side of the patch is one point, has one displacement.
+    """
+
+    def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
+        from structcad.splines import edge_quadrature, splines
+        self.shape, self.faces, self.splines = shape, list(shape.faces), splines(shape)
+        if not self.faces:
+            raise ValueError("the shape has no faces")
+        if elements is not None and size is not None:
+            raise ValueError("give the number of elements or their size, not both")
+        if size is not None and not size > 0:
+            raise ValueError(f"size {size} of the elements: it must be positive")
+        if isinstance(elements, list) and len(elements) != len(self.faces):
+            raise ValueError(f"knot lines for {len(elements)} faces, the shape has {len(self.faces)}")
+        self.elements, self.status, shells, creases = [], [], [], []
+        for i, (f, s) in enumerate(zip(self.faces, self.splines)):
+            p, q = (max(int(degree), k) for k in s.degrees)
+            if size is not None:
+                g = _grid(s, size)
+            elif isinstance(elements, list):
+                g = tuple(np.asarray(x, float) for x in elements[i])
+            else:
+                g = s.grid(self._pick(elements, f, "number of elements") if isinstance(elements, dict) else 8 if elements is None else elements)
+            new = [x[np.abs(x[:, None] - np.unique(k)).min(1) > 1e-10 * np.ptp(k)] for x, k in zip(g, s.knots)]
+            patch = Patch.from_spline(s).refine((p, q), knots=new)
+            g = np.unique(patch.U), np.unique(patch.V)
+            rule, outline, status = (None, None, None) if s.whole and not s.leaving else _rule(s, g, p, q)
+            section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
+            section = section if isinstance(section, Section) else section(f)
+            shells.append(_Part(patch, section, rule, theory, outline))
+            self.elements.append(g)
+            self.status.append(status)
+            creases += _creases(s, patch, g, i)
+            if s.poles and theory == "shear":
+                raise ValueError(f"face {f.index} has a pole at {s.poles[0]}, where the shear strains have no direction: use the thin theory, or split the face around the pole")
+        super().__init__(shells, "none", penalty)
+        for i, s in enumerate(self.splines):
+            for e in s.poles:
+                k = shells[i].patch.edge(e)
+                m = 3 * (len(k) - 1)
+                a, b = (3 * k[1:, None] + np.arange(3)).ravel(), np.tile(3 * k[0] + np.arange(3), len(k) - 1)
+                shells[i].constrain(sp.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.tile(np.arange(m), 2), np.r_[a, b])), shape=(m, shells[i].n)))
+        n = 3 * max(max(s.patch.p, s.patch.q) for s in shells)      # with 2p + 1, results had a kink where the end of an edge met a knot line
+        number = {f.index: i for i, f in enumerate(self.faces)}
+        self._edges = {}
+        for q in edge_quadrature(self.splines, n, self.elements):
+            sides = []
+            for c in q.sides:
+                i = number[c.curve.spline.face.index]
+                if not any(o.n == i and np.abs(o.uv - c.uv).max() < 1e-9 for o in sides):    # a face on both sides of the edge is one piece
+                    sides.append(_Side(i, self.splines[i], c, q))
+            self._edges[q.edge.index] = q, sides
+        free = {e.index for e in self.edges_at(hinges)} if hinges or callable(hinges) else set()
+        for i, (q, sides) in self._edges.items():
+            if len(sides) > 1:
+                self.add_joint(Joint([s.n for s in sides], [s.uv for s in sides], [s.r for s in sides], q.weights, [s.el for s in sides], None, self.splines[0].names,
+                                     [s.d_uv for s in sides], [s.d_r for s in sides], q.d_weights), rotation=i not in free)
+        for j in creases:
+            self.add_joint(j, displacement=False)
+
+    @staticmethod
+    def _pick(table, face, what):
+        for t, v in table.items():
+            if t in face.tags:
+                return v
+        raise ValueError(f"face {face.index} with the tags {sorted(face.tags)} has no {what}: the dict has {list(table)}")
+
+    # -- selection
+    def shells_at(self, where):
+        """Numbers of the shells of some faces.
+
+        Parameters
+        ----------
+        where : str, callable, structcad.api.Face or list
+            Tag, or a function ``rule(face) -> bool``, or a face, or a list of these.
+
+        Returns
+        -------
+        list of int
+            Numbers in increasing order.
+
+        Raises
+        ------
+        ValueError
+            If there is no such face.
+        """
+        if isinstance(where, (list, set)):
+            return sorted({i for w in where for i in self.shells_at(w)})
+        r = [i for i, f in enumerate(self.faces) if (where in f.tags if isinstance(where, str) else where(f) if callable(where) else f == where)]
+        if not r:
+            raise ValueError(f"no face for {where!r}: the faces have the tags {sorted({t for f in self.faces for t in f.tags})}")
+        return r
+
+    def edges_at(self, where):
+        """Edges of the shape.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, structcad.api.Edge or list
+            Tag of edges; or a tuple of tags: the edges at which faces or edges with all of these tags meet; or a function ``rule(edge) -> bool``; or an edge; or a list of these.
+
+        Returns
+        -------
+        list of structcad.api.Edge
+            In the order of their numbers.
+
+        Raises
+        ------
+        ValueError
+            If there is no such edge.
+        """
+        if isinstance(where, (list, set)):
+            r = {e.index: e for w in where for e in self.edges_at(w)}
+            return [r[i] for i in sorted(r)]
+        r = []
+        for q, sides in self._edges.values():
+            e = q.edge
+            if isinstance(where, tuple):
+                ok = all(t in e.tags or any(t in self.faces[s.n].tags for s in sides) for t in where)
+            else:
+                ok = where in e.tags if isinstance(where, str) else where(e) if callable(where) else e == where
+            if ok:
+                r.append(e)
+        if not r:
+            raise ValueError(f"no edge for {where!r}: the edges have the tags {sorted({t for q, _ in self._edges.values() for t in q.edge.tags})}. A tuple of tags of faces means their common edges")
+        return r
+
+    def _vertex(self, where):
+        """Places of a vertex: a Curve of one point on the first face there."""
+        x = np.array([float(getattr(c, "value", c)) for c in (where.point if hasattr(where, "point") else where)])
+        best = np.inf
+        for i, s in enumerate(self.splines):
+            for o in s.outline:
+                uv, _, d = o.at([0.0, 1.0])
+                X = np.linalg.norm(self.shells[i].patch.evaluate(np.clip(uv, *np.array([(k[0], k[-1]) for k in s.knots]).T)) - x, axis=1)
+                k = X.argmin()
+                if X[k] < 1e-9 * (np.linalg.norm(x) + 1):
+                    return Curve(i, uv[[k]], names=s.names, d_uv=d[[k]])
+                best = min(best, X[k])
+        raise ValueError(f"no vertex at {tuple(x.tolist())}: the nearest one is {best:.3g} away. Imprint the point on the shape with Shape.fragment")
+
+    @staticmethod
+    def _is_vertex(where):
+        return type(where).__name__ == "Vertex" or (isinstance(where, tuple) and len(where) == 3 and not any(isinstance(w, str) for w in where))
+
+    def _curves_at(self, where, all_sides):
+        for e in self.edges_at(where):
+            q, sides = self._edges[e.index]
+            for s in sides if all_sides else sides[:1]:
+                yield Curve(s.n, s.uv, s.r, q.weights, s.el, s.spline.names, s.d_uv, s.d_r, q.d_weights)
+
+    def _whole_sides(self, edges):
+        """Sides of patches that are covered by the edges and keep their corners for all parameters: (shell, side)."""
+        r, use = [], {e.index for e in edges}
+        for i, s in enumerate(self.splines):
+            for n in EDGES:
+                k = 1 - "uv".index(n[0])
+                on = [c for c in s.outline if c.side == n and c.edge.index in use]
+                if on:
+                    at = [c.at([0.0, 1.0]) for c in on]
+                    L = sum(np.ptp(a[0][:, k]) for a in at)
+                    ends = np.concatenate([a[0][:, k] for a in at])
+                    d = np.concatenate([a[2][:, k] for a in at])[(ends == ends.min()) | (ends == ends.max())]
+                    if L > (1 - 1e-9) * np.ptp(s.knots[k]) and not np.any(np.abs(d) > 1e-12 * np.ptp(s.knots[k])):
+                        r.append((i, n))
+        return r
+
+    # -- supports
+    def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True):
+        """Fix or prescribe displacements of edges, faces or a vertex.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or entity of structCAD
+            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex, or its position (x, y, z).
+        directions : str or array_like, optional
+            Any of the letters x, y, z; all by default. Or a vector: only the displacement along it.
+        value : float, optional
+            Displacement in these directions, reached at the load factor 1. Zero by default.
+        rotation : bool, optional
+            Hold the rotation about the edge as well, False by default.
+        exact : bool, optional
+            Hold the control points where the edges cover a whole side of a patch, True by default. Everywhere else, and with False, the edges are held by a penalty.
+
+        Raises
+        ------
+        ValueError
+            If nothing is found, or an option does not fit.
+
+        See Also
+        --------
+        clamp, symmetry
+        structiga.Structure.add_support : The penalty.
+        """
+        letters = isinstance(directions, str)
+        if self._is_vertex(where):
+            self.add_support(self._vertex(where), directions, rotation, value)
+            return
+        try:
+            edges = self.edges_at(where)
+        except ValueError:
+            try:
+                faces = self.shells_at(where)
+            except (ValueError, TypeError, AttributeError):
+                faces = []
+            if not faces:
+                raise
+            if not letters:
+                raise ValueError("faces are fixed along x, y, z: use letters") from None
+            for i in faces:
+                self.shells[i].fix(np.arange(self.shells[i].patch.n), directions, value)
+            return
+        held = self._whole_sides(edges) if exact and letters and directions else []
+        for i, n in held:
+            self.shells[i].fix(n, directions, value)
+        done = {(i, c.edge.index) for i, n in held for c in self.splines[i].outline if c.side == n}
+        for e in edges:
+            for c in self._curves_at(e, True):
+                hold = (c.patch, e.index) not in done and len(directions) > 0
+                if hold or rotation:
+                    self.add_support(c, directions if hold else "", rotation, value if hold else 0.0)
+
+    def clamp(self, where, exact=True):
+        """Hold the displacements of edges and the rotation about them.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`.
+        exact : bool, optional
+            As in :meth:`fix`. The rotation is always held by a penalty.
+        """
+        self.fix(where, rotation=True, exact=exact)
+
+    def symmetry(self, where, normal):
+        """Edges on a plane of symmetry.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`, at which the surface meets the plane at a right angle.
+        normal : str or array_like
+            Normal of the plane: ``"x"``, ``"y"``, ``"z"`` or a vector.
+
+        Notes
+        -----
+        The displacement along the normal and the rotation about the edge are held.
+        """
+        self.fix(where, normal, rotation=True)
+
+    # -- loads
+    def add_edge_force(self, where, f):
+        """Force of constant direction along edges.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`.
+        f : array_like
+            Force per reference length, shape (3,).
+        """
+        for c in self._curves_at(where, False):
+            self.add_curve_force(c, f)
+
+    def add_edge_moment(self, where, m):
+        """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`.
+        m : float
+            Moment per reference length, right-handed about the direction of the edge in structCAD.
+        """
+        for c in self._curves_at(where, False):
+            self.add_curve_moment(c, m)
+
+    def add_point_force(self, where, F):
+        """Force of constant direction at a vertex.
+
+        Parameters
+        ----------
+        where : structcad.api.Vertex or tuple
+            Vertex, or its position (x, y, z).
+        F : array_like
+            Force, shape (3,).
+
+        Raises
+        ------
+        ValueError
+            If there is no vertex.
+        """
+        self.add_curve_force(self._vertex(where), F)
+
+    def add_surface_force(self, where, f):
+        """Force of constant direction on faces.
+
+        Parameters
+        ----------
+        where : str, callable, structcad.api.Face or list
+            Faces as in :meth:`shells_at`.
+        f : array_like
+            Force per reference area, shape (3,).
+        """
+        for i in self.shells_at(where):
+            self.shells[i].add_surface_force(f)
+
+    def add_pressure(self, where, p, follower=False):
+        """Pressure on faces, positive along the normal of the face.
+
+        Parameters
+        ----------
+        where : str, callable, structcad.api.Face or list
+            Faces as in :meth:`shells_at`.
+        p : float
+            Pressure.
+        follower : bool, optional
+            Whether it acts on the deformed surface. False by default.
+        """
+        for i in self.shells_at(where):
+            self.shells[i].add_pressure(p, follower)
+
+    def add_gravity(self, g):
+        """Weight of all faces.
+
+        Parameters
+        ----------
+        g : array_like
+            Acceleration, shape (3,).
+        """
+        for s in self.shells:
+            s.add_gravity(g)
+
+    # -- joints at a distance
+    def tie(self, where, faces, rotation=True, penalty=None):
+        r"""Join edges to faces that they do not touch, by rigid arms along the normals of the faces.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`, for example the lower edge of a blade that ends at the face of a skin.
+        faces : str, callable, structcad.api.Face or list
+            Faces as in :meth:`shells_at`, for example the skin, modelled at its middle.
+        rotation : bool, optional
+            Keep the angle between the shells, True by default.
+        penalty : float, optional
+            Factor of this joint. By default that of the structure.
+
+        Raises
+        ------
+        ValueError
+            If a part of an edge has no point of the faces below it, or the distance is not constant.
+
+        Notes
+        -----
+        The arm belongs to the skin: :math:`x_b = x_a + e\, a_3` with the length e measured in the CAD, with its derivatives. An edge may lie over several faces.
+        """
+        from structcad.splines import edge_quadrature
+        S, Q = {i: _Surface(self.shells[i].patch) for i in self.shells_at(faces)}, {}
+        for e in self.edges_at(where):
+            b = self._edges[e.index][1][0]
+            space = self.shells[b.n].patch
+            at = lambda f: b.curve.at(f)[0]
+            foot = {i: (lambda f, s=s: s.project(space.evaluate(np.clip(at(f), b.lo, b.hi)))[0]) for i, s in S.items()}
+            for i in S:
+                Q.setdefault(i, _polygons(self.splines[i]))
+            under = lambda i, uv: _near(Q[i], uv, S[i].hi - S[i].lo)
+            f, cuts = np.linspace(0, 1, 65), [0.0, 1.0]
+            for lines, place in [(self.elements[b.n], at)] + [(self.elements[i], foot[i]) for i in S]:
+                uv = place(f)
+                for k, g in enumerate(lines):
+                    z = 1e-9 * np.ptp(g)
+                    for c in g[(g > uv[:, k].min() + z) & (g < uv[:, k].max() - z)]:
+                        cuts += _changes(lambda h: place(h)[:, k] > c, f, uv[:, k] > c)
+            for i in S:
+                cuts += _changes(lambda h: under(i, foot[i](h)), f, under(i, foot[i](f)))
+            cuts = np.unique(cuts)
+            cuts = cuts[np.r_[True, np.diff(cuts) > 1e-9]]
+            mid, owner = (cuts[1:] + cuts[:-1]) / 2, np.full(len(cuts) - 1, -1)
+            for i in S:
+                owner[(owner < 0) & under(i, foot[i](mid))] = i
+            if owner.min() < 0:
+                raise ValueError(f"the edge {e.index} at {tuple(np.round(e.at(float(mid[owner.argmin()])), 6).tolist())} has no point of the faces {faces!r} below it")
+            uv = at(cuts)                                       # further knot lines at the cuts make structCAD divide the edge there
+            k = int(np.ptp(uv[:, 1]) > np.ptp(uv[:, 0]))
+            g = list(self.elements[b.n])
+            g[k] = np.r_[g[k], uv[1:-1, k]]
+            g[k] = np.sort(g[k])[np.r_[True, np.diff(np.sort(g[k])) > 1e-9 * np.ptp(g[k])]]
+            q = next(q for q in edge_quadrature([b.spline], 3 * max(max(self.shells[i].patch.p, self.shells[i].patch.q) for i in (b.n, *S)), [g]) if q.edge.index == e.index)
+            side = _Side(b.n, b.spline, q.sides[0], q)
+            part = owner[np.clip(np.searchsorted(cuts, q.f) - 1, 0, len(owner) - 1)]
+            for i in np.unique(part):
+                m = part == i
+                uv, arm, d_uv, d_arm = _foot(self.splines[i], S[i], q.points[m], q.d_points[m])
+                L = np.ptp(q.points, 0).max()
+                if np.ptp(arm) > 1e-7 * L or np.any(np.ptp(d_arm, 0) > 1e-6 * (1 + np.abs(d_arm).max())):
+                    raise ValueError(f"the edge {e.index} is {arm.min():.6g} to {arm.max():.6g} away from the face {self.faces[i].index}, now or for other values of the parameters: an arm has one length")
+                r, d_r = _tangent(self.splines[i], uv, d_uv, q.tangents[m], q.d_tangents[m])
+                el = [np.zeros((m.sum(), 2), int) for _ in range(2)]
+                for j in np.unique(q.interval[m]):              # the points of one interval lie in one element
+                    z = q.interval[m] == j
+                    for x, n, y in zip(el, (b.n, i), (side.uv[m], uv)):
+                        x[z] = [np.clip(np.searchsorted(g, c) - 1, 0, len(g) - 2) for g, c in zip(self.elements[n], y[z].mean(0))]
+                self.add_joint(Joint((b.n, i), [side.uv[m], uv], [side.r[m], r], q.weights[m], el, (0.0, arm.mean()), b.spline.names, [side.d_uv[m], d_uv], [side.d_r[m], d_r], q.d_weights[m],
+                                     [0 * d_arm[0], d_arm.mean(0)]), rotation=rotation, penalty=penalty)

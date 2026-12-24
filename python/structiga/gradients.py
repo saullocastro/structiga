@@ -11,6 +11,10 @@ function of the derivatives of the reference and deformed positions at the quadr
 template of the number type; evaluated with nested dual numbers along the directions of the vectors :math:`a` and :math:`b`, it gives the
 derivative of :math:`a^T K b` with respect to all inputs in one evaluation. The weights enter through the rational functions,
 :math:`\partial f / \partial w_i = R_i (f_i - f) / w_i` for every field :math:`f = \sum_i R_i f_i`.
+
+Three more things move with a CAD parameter. The outline of a trimmed patch sweeps over the (u, v) plane; an integral of :math:`F` changes by :math:`\oint F (\dot u\, dv - \dot v\, du)` (transport theorem), and
+the quadrature points inside stay where they are. The points of a joint, a support or a load slide over a patch; there the derivatives of the functions with respect to (u, v) enter, up to the second order. These
+terms belong to parameters, not to control points: they are in ``parameters`` and in the member `moved`, not in `P`.
 """
 import numpy as np
 
@@ -21,6 +25,10 @@ __all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_f
 
 class RepeatedEigenvalueError(ValueError):
     """The derivative of a single eigenvalue was asked for, but the eigenvalue is repeated or nearly so."""
+
+
+def _add(a, b):
+    return {k: a.get(k, 0.0) + b.get(k, 0.0) for k in {**a, **b}}
 
 
 class ShapeGradient:
@@ -41,6 +49,8 @@ class ShapeGradient:
         the axes of the kernel, shape (2, 2).
     own : dict, optional
         Derivatives with respect to parameters of the section that do not act through its matrices, as those of a stress at a height that moves with the thickness.
+    moved : dict, optional
+        Derivatives with respect to parameters by the motion of the outline over the patch.
 
     Attributes
     ----------
@@ -63,7 +73,8 @@ class ShapeGradient:
     directional derivatives as for the geometry.
     """
 
-    def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None):
+    def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None, moved=None):
+        self.moved = dict(moved or {})
         self.shell, self.patch, self.value, self.d = shell, shell.patch, float(value), d
         self.P, self.w = np.reshape(P, self.patch.P.shape), np.reshape(w, self.patch.w.shape)
         self._C = np.zeros((6, 6)) if C is None else np.reshape(C, (6, 6))
@@ -79,10 +90,10 @@ class ShapeGradient:
 
     def __add__(self, o):
         return ShapeGradient(self.shell, self.value + o.value, self.P + o.P, self.w + o.w, None if self.d is None or o.d is None else self.d + o.d, self._C + o._C, self.mass + o.mass,
-                             self._S + o._S, {k: self._own.get(k, 0.0) + o._own.get(k, 0.0) for k in {**self._own, **o._own}})
+                             self._S + o._S, _add(self._own, o._own), _add(self.moved, o.moved))
 
     def __mul__(self, s):
-        return ShapeGradient(self.shell, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s, self._C * s, self.mass * s, self._S * s, {k: v * s for k, v in self._own.items()})
+        return ShapeGradient(self.shell, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s, self._C * s, self.mass * s, self._S * s, {k: v * s for k, v in self._own.items()}, {k: v * s for k, v in self.moved.items()})
 
     __rmul__ = __mul__
 
@@ -98,7 +109,7 @@ class ShapeGradient:
         dict
             ``{name: derivative}``. A name that both have is one parameter, and its two parts are added.
         """
-        r = dict(zip(self.patch.names, self.patch.chain(self.P, self.w).tolist()))
+        r = _add(dict(zip(self.patch.names, self.patch.chain(self.P, self.w).tolist())), self.moved)
         s = self.shell.section
         for n, dC, dm, dH in zip(s.names, s.dC, s.dmass, s.dshear):
             r[n] = r.get(n, 0.0) + float(np.sum(self.A * dC[:3, :3]) + np.sum(self.B * dC[:3, 3:]) + np.sum(self.D * dC[3:, 3:]) + self.mass @ dm + np.sum(self.shear * dH)) + self._own.get(n, 0.0)
@@ -129,16 +140,18 @@ class StructureGradient:
         Derivatives with respect to the control points, weights and section of every shell, with the share of the joints.
     d : numpy.ndarray, optional
         Partial derivatives with respect to the displacements, shape (n,), where they apply.
+    moved : dict, optional
+        Derivatives with respect to parameters by the motion of outlines, joints, supports and loads over the patches.
 
     Notes
     -----
-    The points of a joint keep their parameters (u, v) on every patch when the geometry changes. This is the full derivative if the patches stay together
-    at these points, for example if a skin is divided at the stiffener, or if its control points move with the stiffener. A design parameter
-    that would tear a joint apart is refused by :attr:`parameters`.
+    The derivatives with respect to the control points hold for joints that keep their parameters (u, v) on every patch. This is the full derivative if the patches stay together
+    at these points, for example if a skin is divided at the stiffener, or if its control points move with the stiffener. If the points slide, a joint needs their derivatives, as those made by
+    ``Structure.from_shape`` have them. A design parameter that would tear a joint apart is refused by :attr:`parameters`.
     """
 
-    def __init__(self, structure, value, shells, d=None):
-        self.structure, self._value, self.shells, self.d = structure, float(value), shells, d
+    def __init__(self, structure, value, shells, d=None, moved=None):
+        self.structure, self._value, self.shells, self.d, self.moved = structure, float(value), shells, d, dict(moved or {})
 
     @property
     def value(self):
@@ -156,10 +169,10 @@ class StructureGradient:
         self._value = float(v)
 
     def __add__(self, o):
-        return StructureGradient(self.structure, self.value + o.value, [a + b for a, b in zip(self.shells, o.shells)], None if self.d is None or o.d is None else self.d + o.d)
+        return StructureGradient(self.structure, self.value + o.value, [a + b for a, b in zip(self.shells, o.shells)], None if self.d is None or o.d is None else self.d + o.d, _add(self.moved, o.moved))
 
     def __mul__(self, s):
-        return StructureGradient(self.structure, self.value * s, [a * s for a in self.shells], None if self.d is None else self.d * s)
+        return StructureGradient(self.structure, self.value * s, [a * s for a in self.shells], None if self.d is None else self.d * s, {k: v * s for k, v in self.moved.items()})
 
     __rmul__ = __mul__
 
@@ -203,32 +216,63 @@ class StructureGradient:
             If a parameter moves the patches of a joint apart.
         """
         self.structure._check_parameters()
-        r = {}
+        r = dict(self.moved)
         for g in self.shells:
             for n, v in g.parameters.items():
                 r[n] = r.get(n, 0.0) + v
         return r
 
 
-def _get(model, t):
-    v, P, w, d, C, I, S = t
+def _swept(model, density):
+    """Derivatives by the motion of the outlines, from the integrand at their points."""
+    r = {}
+    for s, f in zip(model.shells, density):
+        if s.outline is not None:
+            r = _add(r, dict(zip(s.patch.names, (np.asarray(f) @ s.outline[1]).tolist())))
+    return r
+
+
+def _get(model, t, outline=None, places=()):
+    """Gradient from the arrays of the kernel. outline: the same from the kernel of the outlines; places: (names, derivatives) of the points of the joints or curves, in the order of the kernel."""
+    v, P, w, d, C, I, S, points = t[:8]
+    moved, points = {} if outline is None else _swept(model, outline[8]), np.asarray(points)
+    k = 0
+    for names, D in places:
+        m = D.shape[0] * D.shape[1]
+        if len(names):
+            moved = _add(moved, dict(zip(names, np.tensordot(points[k:k + m].reshape(D.shape[:2]), D, 2).tolist())))
+        k += m
     if model.shells[0] is model:
-        return ShapeGradient(model, v, P, w, d, C, I, S)
+        return ShapeGradient(model, v, P, w, d, C, I, S, moved=moved)
     a = model._first
-    return StructureGradient(model, v, [ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4]) for i, s in enumerate(model.shells)], d)
+    return StructureGradient(model, v, [ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4]) for i, s in enumerate(model.shells)], d, moved)
 
 
-def _embed(model, i, value, P, w, d=None, own=None):
+def _joints(model):
+    return [(l["names"], l["D"]) for l in model._links]
+
+
+def _energy(model, name, *args):
+    return _get(model, getattr(model._k, name)(*args), getattr(model._ko, name)(*args) if model._ko else None, _joints(model))
+
+
+def _loads(model, loads, *args):
+    inner = [l for l in loads if l[2] == "surface"]
+    curves = [model._curves[int(l[4])][0] for l in loads if l[2] == "curve"]
+    return _get(model, model._k.load_adjoint(loads, *args), model._ko.load_adjoint(inner, *args) if model._ko and inner else None, [(c.names, c._load()) for c in curves])
+
+
+def _embed(model, i, value, P, w, d=None, own=None, moved=None):
     """Gradient of a model from the one of its shell i."""
     s = model.shells[i]
     if s is model:
-        return ShapeGradient(s, value, P, w, d, own=own)
+        return ShapeGradient(s, value, P, w, d, own=own, moved=moved)
     e = None
     if d is not None:
         e = np.zeros(model.n)
         e[model._places(i)] = d
     zero = lambda x: ShapeGradient(x, 0.0, np.zeros_like(x.patch.P), np.zeros_like(x.patch.w))
-    return StructureGradient(model, value, [ShapeGradient(s, 0.0, P, w, own=own) if k == i else zero(x) for k, x in enumerate(model.shells)], e)
+    return StructureGradient(model, value, [ShapeGradient(s, 0.0, P, w, own=own) if k == i else zero(x) for k, x in enumerate(model.shells)], e, moved)
 
 
 def d_fint(shell, d, a):
@@ -246,7 +290,7 @@ def d_fint(shell, d, a):
     ShapeGradient or StructureGradient
         Its member `d` is ``KT(d) a``.
     """
-    return _get(shell, shell._k.adjoint(0, _flat(d), _flat(a), []))
+    return _energy(shell, "adjoint", 0, _flat(d), _flat(a), [])
 
 
 def d_KT(shell, d, a, b):
@@ -266,7 +310,7 @@ def d_KT(shell, d, a, b):
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
-    return _get(shell, shell._k.adjoint(1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b)))
+    return _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b))
 
 
 def d_KG(shell, d, a, b):
@@ -286,7 +330,7 @@ def d_KG(shell, d, a, b):
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the prebuckling displacements, needed for the derivative of the prestress.
     """
-    return _get(shell, shell._k.adjoint(2, _flat(d), _flat(a), _flat(b)))
+    return _energy(shell, "adjoint", 2, _flat(d), _flat(a), _flat(b))
 
 
 def d_M(shell, a, b, rotary=None, d=None):
@@ -308,9 +352,10 @@ def d_M(shell, a, b, rotary=None, d=None):
     ShapeGradient or StructureGradient
         Derivatives with respect to control points and weights.
     """
-    t = list(shell._k.adjoint_mass(shell._inertia(rotary), _flat(d), _flat(a), _flat(b)))
+    args = shell._inertia(rotary), _flat(d), _flat(a), _flat(b)
+    t = list(shell._k.adjoint_mass(*args))
     t[5] = np.asarray(t[5]) * np.concatenate(shell._moments(rotary))          # moments that are left out of M have no effect
-    return _get(shell, t)
+    return _get(shell, t, shell._ko.adjoint_mass(*args) if shell._ko else None)
 
 
 def d_fext(shell, a, d=None):
@@ -330,7 +375,9 @@ def d_fext(shell, a, d=None):
     ShapeGradient or StructureGradient
         Loads per length, area and mass change with the size of the shell; forces at points move with the point.
     """
-    g = _get(shell, shell._k.load_adjoint(shell._load_list(), _flat(d), _flat(a), []))
+    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [])
+    if any(np.any(l["value"]) for l in shell._links):
+        g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
     g.value += shell._nodal() @ _flat(a)
     for i, s in enumerate(shell.shells):                        # a weight is proportional to the mass per area
         for kind, where, par, u, v in s._loads:
@@ -356,7 +403,7 @@ def d_KL(shell, d, a, b):
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
-    return _get(shell, shell._k.load_adjoint(shell._load_list(), _flat(d), _flat(a), _flat(b)))
+    return _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b))
 
 
 def d_strains(shell, d, uv, c, linear=False):
@@ -401,7 +448,7 @@ def d_mass(shell):
         Its value is the mass.
     """
     unit = [(i, "surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) for i in range(len(shell.shells))]
-    g = _get(shell, shell._k.load_adjoint([(i, k, w, [s.section.mass[0], 0.0, 0.0], u, v) for s, (i, k, w, _, u, v) in zip(shell.shells, unit)], [], np.ones(shell.n), []))
+    g = _loads(shell, [(i, k, w, [s.section.mass[0], 0.0, 0.0], u, v) for s, (i, k, w, _, u, v) in zip(shell.shells, unit)], [], np.ones(shell.n), [])
     for i, l in enumerate(unit):
         (g if shell.shells[i] is shell else g.shells[i]).mass[0] = np.sum(shell._k.load([l], []))
     return g
@@ -415,6 +462,10 @@ def _direction(model, p):
             raise ValueError(f"{p!r} is a parameter of a section: the direct form is for the geometry only, use the adjoint form")
     if not any(p in s.patch.names for s in model.shells):
         raise ValueError(f"unknown parameter {p!r}, the patches have {sorted({k for s in model.shells for k in s.patch.names})}")
+    moves = [f"the outline of shell {i}" for i, s in enumerate(model.shells) if s.outline is not None and p in s.patch.names and np.any(s.outline[1][:, s.patch.names.index(p)])]
+    moves += ["the points of a joint, a support or a load" for names, D in _joints(model) + [(c[0].names, c[0]._load()) for c in model._curves] if p in names and np.any(D[..., names.index(p)])]
+    if moves:
+        raise ValueError(f"the parameter {p!r} moves {moves[0]} over the patch: the direct form does not contain this, use the adjoint form")
     if model.shells[0] is not model:
         model._check_parameters([p])
     pick = lambda s, D, k: D[s.patch.names.index(p)].ravel() if p in s.patch.names else np.zeros(k * s.patch.n)

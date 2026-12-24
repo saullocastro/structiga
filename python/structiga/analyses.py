@@ -39,21 +39,22 @@ def _supported(model):
     if rows:
         C = sp.csr_matrix(sp.csc_matrix(sp.vstack(rows))[:, :3 * model._first[-1]] @ sp.block_diag([sp.csr_matrix(c) for c in cols], format="csr"))
         G += (C.T @ C).toarray()
-    for j, side, X, displacement, rotation in getattr(model, "_pairs", ()):
-        joint = model.joints[j]
-        a, b = joint.patches[0], joint.patches[side]
+    for l in model._links:
+        X, a, r = l["X"], l["a"], l["tangents"]
         c = np.zeros((4 * len(X), 6 * m))
-        P, r = model.shells[a].patch, joint.tangents[0]
-        F = P.functions(joint.uv[0])
+        P = model.shells[a].patch
+        F = P.functions(l["uv"][0])
         t = r[:, :1] * (F[1] @ P.P.reshape(-1, 3)) + r[:, 1:] * (F[2] @ P.P.reshape(-1, 3))
         t = t / np.linalg.norm(t, axis=1)[:, None]
-        for p, sign in ((a, 1.0), (b, -1.0)):
-            x = (X - X0[p]) / L[p]
+        for p, sign in ((a, 1.0),) if l["b"] is None else ((a, 1.0), (l["b"], -1.0)):
+            x, q = (X - X0[p]) / L[p], np.zeros((len(X), 3, 6))
             for k in range(3):
-                c[k::4, 6 * p + k] += displacement * sign
-                c[(k + 1) % 3::4, 6 * p + 3 + k] += -displacement * sign * x[:, (k + 2) % 3]
-                c[(k + 2) % 3::4, 6 * p + 3 + k] += displacement * sign * x[:, (k + 1) % 3]
-                c[3::4, 6 * p + 3 + k] += rotation * sign * t[:, k] * min(L[a], L[b]) / L[p]
+                q[:, k, k] = 1
+                q[:, (k + 1) % 3, 3 + k], q[:, (k + 2) % 3, 3 + k] = -x[:, (k + 2) % 3], x[:, (k + 1) % 3]
+                c[3::4, 6 * p + 3 + k] += l["rotation"] * sign * t[:, k] * min(L[a], L[p] if l["b"] is None else L[l["b"]]) / L[p]
+            q = np.einsum("ij,mjk->mik", l["Q"], q)
+            for k in range(3):
+                c[k::4, 6 * p:6 * p + 6] += sign * q[:, k]
         G += c.T @ c
     e = np.linalg.eigvalsh(G)
     free = int(np.sum(e < 1e-13 * max(e[-1], 1e-300)))
@@ -63,7 +64,8 @@ def _supported(model):
 
 def _tilts(model, pairs):
     """Sum over the pairs (r, v) of the derivative of mu . (C v), with the reactions C' mu = r of the supports: the terms of supports whose coefficients depend on the geometry."""
-    if not any(s._tilts for s in model.shells):
+    ext = model._extensions()
+    if not ext and not any(s._tilts for s in model.shells):
         return None
     C = sp.csc_matrix(sp.vstack(model._constraints()[0]))
     solve = splu(sp.csc_matrix(C @ C.T + 1e-9 * abs(C).max()**2 * sp.identity(C.shape[0]))).solve      # rows may be redundant
@@ -79,6 +81,10 @@ def _tilts(model, pairs):
             for k, t in s._tilts:
                 g = gr._embed(model, i, 0.0, *t.gradient(mu[start[k]:start[k + 1]], v[model._places(i)]))
                 total = g if total is None else total + g
+        for i, t in ext:
+            g = gr._embed(model, i, 0.0, *t.gradient(mu[row:row + t.matrix.shape[0]], v[model._places(i)]))
+            row += t.matrix.shape[0]
+            total = g if total is None else total + g
     return total
 
 
@@ -227,7 +233,7 @@ class Static:
         return _point_gradient(self, uv, direction, self.d, shell)
 
     def measure_gradient(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
-        """Value and derivative of a strain, resultant, stress or failure index, at a point or as a smooth maximum.
+        r"""Value and derivative of a strain, resultant, stress or failure index, at a point or as a smooth maximum.
 
         Parameters
         ----------
@@ -238,7 +244,9 @@ class Static:
         shell : int, optional
             Number of the shell of a structure. By default all shells.
         how, parameter : optional
-            Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value.
+            Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value. ``"integral"``: the mean of order p over the area,
+            :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 20 by default, from below close to the largest value. It hardly depends on the mesh, and it is the only one for trimmed shells with a moving
+            outline.
 
         Returns
         -------
@@ -283,6 +291,54 @@ def _point_gradient(result, uv, direction, d, shell):
     return g
 
 
+def _area(shell, uv, c):
+    """Area ratios J of the surface at points, and the derivatives of sum(c J) with respect to control points and weights."""
+    R, X, w = shell.patch.functions(uv), shell.patch.P.reshape(-1, 3), shell.patch.w.ravel()
+    A = [R[1] @ X, R[2] @ X]
+    n = np.cross(*A)
+    J = np.linalg.norm(n, axis=1)
+    n = n * (np.asarray(c) / J)[:, None]
+    g, x = [np.cross(A[1], n), np.cross(n, A[0])], R[0] @ X
+    gw = sum(np.sum((R[j].T @ q) * X, 1) - R[j].T @ np.sum(q * x, 1) - R[0].T @ np.sum(q * a, 1) for j, q, a in zip((1, 2), g, A)) / w
+    return J, R[1].T @ g[0] + R[2].T @ g[1], gw
+
+
+def _integral(model, measure, d, use, p, linear):
+    """Mean of order p of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
+    r, I, A = [], 0.0, 0.0
+    peak = 0.0
+    for i in use:
+        s, q, (at, w) = model.shells[i], d[model._places(i)], model.shells[i].points
+        e = s.strains(q, at, linear)[0]
+        X, dX = measure._matrix(s)
+        v, dv = measure._value(np.einsum("lci,mi->mlc", X, e))
+        peak = max(peak, np.abs(v).max())
+        r.append((i, s, q, at, w, e, X, dX, v, dv))
+    if peak == 0:
+        raise ValueError("the measure is zero everywhere: its mean has no derivative")
+    total = None
+    for i, s, q, at, w, e, X, dX, v, dv in r:
+        J = _area(s, at, w)[0]
+        f = np.sum((np.abs(v) / peak)**p, 1)                    # all places over the thickness count
+        I, A = I + np.sum(w * J * f), A + np.sum(w * J)
+    value = float(peak * (I / A)**(1 / p))
+    for i, s, q, at, w, e, X, dX, v, dv in r:                   # d value = value / p (dI / I - dA / A)
+        f = np.sum((np.abs(v) / peak)**p, 1)
+        c = value / p * w * (f / I - 1 / A)
+        J, gP, gw = _area(s, at, c)
+        k = (value / I / peak * (w * J)[:, None] * (np.abs(v) / peak)**(p - 1) * np.sign(v))[..., None] * dv
+        a = gr.d_strains(s, q, at, np.einsum("mlc,lci->mi", k, X), linear)
+        moved = {}
+        if s.outline is not None and len(s.outline[0]):
+            uv, rates = s.outline
+            v = measure._value(np.einsum("lci,mi->mlc", X, s.strains(q, uv, linear)[0]))[0]
+            moved = dict(zip(s.patch.names, ((value / p * _area(s, uv, np.ones(len(uv)))[0] * (np.sum((np.abs(v) / peak)**p, 1) / I - 1 / A)) @ rates).tolist()))
+        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}, moved)
+        total = g if total is None else total + g
+    total.value = value
+    return total
+
+
 def _measure(model, measure, d, uv, shell, how, parameter, linear):
     """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements."""
     if shell is not None and not 0 <= shell < len(model.shells):
@@ -290,6 +346,15 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear):
     use = range(len(model.shells)) if shell is None else [shell]
     if uv is not None and len(use) > 1:
         raise ValueError("points (u, v) belong to one shell: give its number")
+    if how == "integral":
+        if uv is not None:
+            raise ValueError("how='integral' is a mean over the whole shell: points (u, v) have no meaning for it")
+        p = 20.0 if parameter is None else float(parameter)
+        if not p >= 1:
+            raise ValueError(f"exponent {p} of the mean: at least 1 is needed")
+        return _integral(model, measure, d, use, p, linear)
+    if uv is None and any(model.shells[i].outline is not None for i in use):
+        raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area")
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
@@ -385,7 +450,7 @@ class Eigenvalues:
         -------
         tuple
             The gradient of the mean of the group, and a function ``split(dP, dw=None)`` that returns the derivatives of the single eigenvalues
-            along a direction of the control points and weights, in increasing order.
+            along a direction of the control points and weights, in increasing order. A dictionary ``{name: change}`` in the place of `dP` is a direction of the design parameters.
 
         Notes
         -----
@@ -410,6 +475,10 @@ class Eigenvalues:
         def split(dP, dw=None):
             A = np.zeros((m, m))
             for (a, b), g in G.items():
+                if isinstance(dP, dict):
+                    p = g.parameters
+                    A[a, b] = A[b, a] = sum(p[n] * x for n, x in dP.items())
+                    continue
                 A[a, b] = A[b, a] = np.sum(g.P * np.reshape(dP, g.P.shape)) + (0 if dw is None else np.sum(g.w * np.reshape(dw, g.w.shape)))
             return np.linalg.eigvalsh(A)
         return mean, split
@@ -597,7 +666,7 @@ class Buckling(Eigenvalues):
         g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
         if s.follower:
             g = g - lam * gr.d_KL(s, None, a, b)
-        if any(x._tilts for x in s.shells):
+        if s._extensions() or any(x._tilts for x in s.shells):
             J = self.prebuckling.K + lam * (s.calc_KG(self.prebuckling.d) - s.calc_KL())
             g = g + _tilts(s, [(-(J.T @ a), b), (-(J @ b), a)])
         g.d = None
@@ -739,7 +808,7 @@ class Nonlinear:
             setattr(an, k, v)
         an.static(NLgeom=True, silent=True)
         self.analysis = an
-        self.load_factors = np.array(an.increments, float)
+        self.load_factors, self._free = np.array(an.increments, float), [np.array(c) for c in an.cs]
         if len(self.load_factors) == 0:
             raise RuntimeError("no step converged: try a smaller initialInc")
         self.d = np.array([full(c, l) for c, l in zip(an.cs, self.load_factors)])
@@ -765,14 +834,14 @@ class Nonlinear:
         Z, d0 = self.shell.reduction
         lam = np.r_[0.0, self.load_factors]
         d = np.vstack([np.zeros(len(d0)), self.d])
-        q = np.array([Z.T @ (x - l * d0) for x, l in zip(d, lam)])          # equal to the free displacements up to the constant matrix Z'Z
+        q = np.array([np.zeros(Z.shape[1]), *self._free])
         v = [np.linalg.norm(q[i + 1] - q[i]) / abs(lam[i + 1] - lam[i]) for i in range(len(self.d))]
         r = []
         for i, w in enumerate(v):                                           # tangents only at suspicious steps
             if (i and w < 1.2 * v[i - 1]) or (i + 1 < len(v) and w < 1.2 * v[i + 1]):
                 continue
             c = (q[i + 1] - q[i]) / (lam[i + 1] - lam[i])
-            if c @ c > 2 * max(abs(c @ (Z.T @ (Z @ self._rate(d[k], lam[k])))) for k in (i, i + 1)):
+            if c @ c > 2 * max(abs(c @ self._rate(d[k], lam[k])) for k in (i, i + 1)):
                 r.append(i)
         return r
 
@@ -795,8 +864,11 @@ class Nonlinear:
             Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force.
         """
         Z = self.shell.reduction[0]
-        a, b = self.shell.calc_fint(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i])
-        return float(np.linalg.norm(Z.T @ (a - b)) / max(np.linalg.norm(a), np.linalg.norm(b), 1e-300))
+        a, b, s = self.shell.calc_fint(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i]), 1.0
+        if any(x.trimmed for x in self.shell.shells):           # the unknowns of a trimmed model are scaled, and so are the forces
+            k = self.shell.calc_K0().diagonal()
+            s = np.where(k > 0, 1 / np.sqrt(np.where(k > 0, k, 1)), 0)
+        return float(np.linalg.norm(Z.T @ (a - b)) / max(np.linalg.norm(s * a), np.linalg.norm(s * b), 1e-300))
 
     def gradient(self, l, i=-1):
         """Derivative of a linear function of the displacements at a fixed load factor.

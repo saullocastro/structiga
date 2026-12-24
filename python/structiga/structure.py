@@ -3,10 +3,23 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .joints import Joint, _Line, _size, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _size, find_joint, find_joints
 from .model import Model
 from .patch import EDGES
 from .shell import Shell
+
+
+def _projector(directions):
+    """Projector on the directions x, y, z given by letters, or on a vector."""
+    if isinstance(directions, str):
+        if set(directions) - set("xyz"):
+            raise ValueError(f"directions {directions!r}: use the letters x, y, z or a vector")
+        return np.diag([float(c in directions) for c in "xyz"])
+    n = np.array(directions, float).reshape(3)
+    if not np.linalg.norm(n) > 0:
+        raise ValueError("the direction is zero")
+    n = n / np.linalg.norm(n)
+    return np.outer(n, n)
 
 
 class Structure(Model):
@@ -44,7 +57,7 @@ class Structure(Model):
     Notes
     -----
     Displacements are ordered shell after shell, then the shear variables of the shells that have them; :meth:`split` separates the shells. Thin shells and shells with transverse shear can be
-    joined to each other. Along a joint of the sides a and b the energy
+    joined to each other. Trimmed shells take part in the same way. Along a joint of the sides a and b the energy
 
     .. math::
 
@@ -66,6 +79,9 @@ class Structure(Model):
 
     With transverse shear the directors take the place of the normals, which may form a kink where the shear strains jump. The tilts :math:`z = \gamma_\alpha r^\alpha / |T|` of the directors along the
     joint add :math:`k_r (z_a^2 + z_b^2 - 2 C z_a z_b)`: both sides of a smooth joint tilt alike, and at a kink each shell holds the director of the other one.
+
+    Rigid arms of the lengths :math:`e` along the directors connect shells whose surfaces do not meet: the jump is then that of their ends, :math:`u + e\, (a_3 - A_3)` on each side, which is exact for
+    rotations of any size.
 
     The penalty lets a joint open by about :math:`1/\alpha` of the strain times the size of an element. :meth:`joint_results` gives the opening and the forces.
 
@@ -109,25 +125,52 @@ class Structure(Model):
             s._into(self._k)
             self._k.material(i, *s._material())
         self._start(shells)
-        self.joints, self.penalty, self.tol, self._pairs = [], float(penalty), tol, []
+        self._start_outline()
+        self.joints, self.penalty, self.tol = [], float(penalty), tol
         if joints == "auto":
             for j in find_joints([s.patch for s in shells], tol):
                 self.add_joint(j)
+
+    @classmethod
+    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
+        """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
+
+        Parameters
+        ----------
+        shape : structcad.Shape
+            Sheets that share their edges, or the faces of a solid.
+        sections : Section or dict or callable
+            One section, or one per tag of the faces, or a function of the face.
+        elements, size, degree, theory, penalty, hinges : optional
+            See :class:`structiga.cad.CadStructure`.
+
+        Returns
+        -------
+        structiga.cad.CadStructure
+            Structure with supports and loads by tags of the shape, and with gradients for the parameters of its model.
+
+        Examples
+        --------
+        A square plate with a hole, pulled at one side:
+
+        >>> import structcad as sc, structiga as si
+        >>> m = sc.Model(r=0.1)
+        >>> plate = m.rect(1, 1) - m.disk((0.5, 0.5, 0), m["r"])
+        >>> s = si.Structure.from_shape(plate, si.isotropic(70e9, 0.3, 0.01), elements=8)
+        >>> s.clamp(lambda e: e.midpoint[0] == 0)
+        >>> s.add_edge_force(lambda e: e.midpoint[0] == 1, (1e5, 0, 0))
+        >>> g = s.static().compliance_gradient()
+        >>> bool(g.parameters["r"] > 0)                               # a larger hole makes the plate softer
+        True
+        """
+        from .cad import CadStructure
+        return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges)
 
     def _nodal(self):
         f = self._vector.copy()
         for i, s in enumerate(self.shells):
             f[self._places(i)] += s._vector
         return f
-
-    def _constraints(self):
-        rows, values = list(self._rows), list(self._values)
-        for i, s in enumerate(self.shells):
-            a = self._places(i)
-            for C, c in zip(s._rows, s._values):
-                rows.append(sp.csr_matrix((C.data, a[C.indices], C.indptr), shape=(C.shape[0], self.n)))
-                values.append(c)
-        return rows, values
 
     @property
     def geometric_supports(self):
@@ -141,7 +184,7 @@ class Structure(Model):
         return [f"{n} of shell {i}" for i, s in enumerate(self.shells) for n in s._supports]
 
     # -- joints
-    def join(self, a, *others, displacement="penalty", rotation=True, penalty=None):
+    def join(self, a, *others, displacement="penalty", rotation=True, penalty=None, arms=(0.0, 0.0)):
         """Join shells along a curve.
 
         Parameters
@@ -158,6 +201,8 @@ class Structure(Model):
             Keep the angle between the shells, True by default. False makes a hinge.
         penalty : float, optional
             Factor of this joint. By default that of the structure.
+        arms : tuple of float, optional
+            Lengths of rigid arms along the normals of the first shell and of the others, zero by default. A blade that ends at the face of a skin needs an arm of half the thickness of the skin.
 
         Raises
         ------
@@ -173,7 +218,9 @@ class Structure(Model):
         if displacement not in ("penalty", "shared", "none"):
             raise ValueError(f"displacement {displacement!r}: use 'penalty', 'shared' or 'none'")
         P = [s.patch for s in self.shells]
-        found = [find_joint(P, a, b, self.tol) for b in others]
+        if displacement == "shared" and np.any(arms):
+            raise ValueError("displacement='shared' does not fit rigid arms")
+        found = [find_joint(P, a, b, self.tol, arms) for b in others]
         if displacement == "shared":
             for b, j in zip(others, found):
                 self._share(a, b, j)
@@ -204,15 +251,129 @@ class Structure(Model):
             raise ValueError(f"penalty {f}: it must be positive")
         if min(joint.patches) < 0 or max(joint.patches) >= len(self.shells):
             raise ValueError(f"{joint!r}: the structure has {len(self.shells)} shells")
-        X = [self.shells[p].patch.evaluate(uv) for p, uv in zip(joint.patches, joint.uv)]
+        X = [self._at(p, uv, e) for p, uv, e in zip(joint.patches, joint.uv, joint.arms)]
         tol = 1e-6 * _size([self.shells[p].patch for p in joint.patches]) if self.tol is None else self.tol
         gap = np.max([np.linalg.norm(x - X[0], axis=1).max() for x in X])
         if gap > tol:
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
         for k in range(1, len(joint.patches)):
-            self._k.join(joint.patches[0], joint.patches[k], joint.uv[0], joint.uv[k], joint.tangents[0], joint.tangents[k], joint.weights, f * displacement, f * rotation)
-            self._pairs.append((len(self.joints), k, X[0], bool(displacement), bool(rotation)))
+            el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else [joint.elements[0], joint.elements[k]]
+            self._k.join(joint.patches[0], joint.patches[k], joint.uv[0], joint.uv[k], joint.tangents[0], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[[0, k]], [], False, False, [])
+            self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[0], b=joint.patches[k], uv=joint.uv[[0, k]], tangents=joint.tangents[0], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[[0, k]],
+                       names=joint.names, D=joint._pair(k), value=np.zeros(3))
         self.joints.append(joint)
+
+    def _at(self, p, uv, arm=0.0):
+        """Points of a patch, at the ends of rigid arms along its normals."""
+        P = self.shells[p].patch
+        return P.evaluate(uv) + (arm * _normals(P, uv) if arm else 0.0)
+
+    def _link(self, **link):
+        self._links.append(link)
+        self._names = tuple(dict.fromkeys(self._names + link["names"]))
+
+    # -- supports and loads along curves
+    def add_support(self, curve, directions="xyz", rotation=False, value=0.0, penalty=None):
+        r"""Hold a shell along a curve or at single points, by a penalty.
+
+        Parameters
+        ----------
+        curve : structiga.joints.Curve
+            Points on the patch of a shell, inside it or on its edges.
+        directions : str or array_like, optional
+            Any of the letters x, y, z, all by default; or a vector: only the displacement along it is held. An empty string holds none.
+        rotation : bool, optional
+            Hold the rotation of the normal, with transverse shear of the director, about the curve as well. False by default. Not possible at single points.
+        value : float or array_like, optional
+            Prescribed displacement at the load factor 1: a vector, or a number for all given directions. Zero by default.
+        penalty : float, optional
+            Factor :math:`\alpha`. By default that of the structure.
+
+        Raises
+        ------
+        ValueError
+            If an option or the shell does not fit.
+
+        See Also
+        --------
+        Shell.fix : Holds control points, exactly. This suits whole edges of a patch.
+
+        Notes
+        -----
+        The energy is that of a joint to a rigid copy of the shell at its place in the reference, see :class:`Structure`,
+
+        .. math::
+
+            \Pi = \frac12 \int \left\{ \frac{\alpha \bar A}{h}\, |Q (u - \lambda u_0)|^2 + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL,
+
+        with the projector :math:`Q` on the directions that are held. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
+        """
+        if not isinstance(curve, Curve):
+            raise ValueError("add_support needs a structiga.joints.Curve")
+        if not 0 <= curve.patch < len(self.shells):
+            raise ValueError(f"{curve!r}: the structure has {len(self.shells)} shells")
+        Q, f = _projector(directions), self.penalty if penalty is None else float(penalty)
+        if curve.single and rotation:
+            raise ValueError("a single point has no direction about which a rotation could be held: use a curve")
+        if not f > 0 or not (np.any(Q) or rotation):
+            raise ValueError(f"a support with the penalty {f} that holds {directions!r}, rotation {rotation}: nothing is held")
+        v = np.full(3, float(value)) if np.ndim(value) == 0 else np.array(value, float).reshape(3)
+        if np.ndim(directions) and np.ndim(value) == 0:
+            v = float(value) * np.array(directions, float) / np.linalg.norm(directions)
+        v = Q @ v
+        el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
+        self._k.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v)
+        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v)
+
+    def _load_curve(self, curve, kind, par):
+        if not isinstance(curve, Curve):
+            raise ValueError("a structiga.joints.Curve is needed")
+        if not 0 <= curve.patch < len(self.shells):
+            raise ValueError(f"{curve!r}: the structure has {len(self.shells)} shells")
+        if curve.single != (kind == "point"):
+            raise ValueError(f"{curve!r}: a force per length and a moment need a curve, forces at points need single points")
+        par = np.r_[np.array(par, float).ravel(), 0, 0][:3]
+        if not np.all(np.isfinite(par)):
+            raise ValueError(f"load {par} is not finite")
+        n = self._k.curve(curve.patch, curve.uv, curve.tangents, curve.weights, np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements)
+        self._curves.append((curve, n, kind, par))
+        self._names = tuple(dict.fromkeys(self._names + curve.names))
+
+    def add_curve_force(self, curve, f):
+        """Force of constant direction along a curve, or at single points.
+
+        Parameters
+        ----------
+        curve : structiga.joints.Curve
+            Points on the patch of a shell.
+        f : array_like
+            Force per reference length, or at every single point the force, shape (3,).
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist.
+        """
+        if isinstance(curve, Curve) and curve.single and not np.all(curve.weights == 1):
+            raise ValueError("single points have the weight 1")
+        self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
+
+    def add_curve_moment(self, curve, m):
+        """Moment about a curve that turns with the shell, see ``Shell.add_edge_moment``.
+
+        Parameters
+        ----------
+        curve : structiga.joints.Curve
+            Points on the patch of a shell.
+        m : float
+            Moment per reference length, right-handed about the direction of the tangents.
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist.
+        """
+        self._load_curve(curve, "moment", float(m))
 
     def _share(self, a, b, joint):
         """Constraints that make the control points of two equal edges move together."""
@@ -243,22 +404,32 @@ class Structure(Model):
 
     def _check_parameters(self, names=None):
         """Refuse design parameters that move the two sides of a joint apart: the points on the patches are held in the gradients."""
-        for j in self.joints:
-            P = [self.shells[p].patch for p in j.patches]
-            for n in sorted({n for p in P for n in p.names if names is None or n in names}):
+        for l in self._links:
+            if l["b"] is None or np.any(l["arms"]) or not np.any(l["Q"]):
+                continue
+            P = [self.shells[p].patch for p in (l["a"], l["b"])]
+            slide = l["D"][:, :4].reshape(len(l["X"]), 2, 2, len(l["names"]))
+            use = sorted({n for p in P for n in p.names} | set(l["names"]))
+            F = None
+            for n in use:
+                if names is not None and n not in names:
+                    continue
+                F = F or [p.functions(uv) for p, uv in zip(P, l["uv"])]
                 v = []
-                for p, uv in zip(P, j.uv):
-                    if n not in p.names:
-                        v.append(np.zeros((len(uv), 3)))
-                        continue
-                    k, R = p.names.index(n), p.functions(uv)[0]
-                    r = p.dw[k].ravel() / p.w.ravel()
-                    v.append(R @ (p.dP[k].reshape(-1, 3) + r[:, None] * p.P.reshape(-1, 3)) - (R @ r)[:, None] * (R @ p.P.reshape(-1, 3)))
-                for p, x in zip(j.patches[1:], v[1:]):
-                    off = np.linalg.norm(x - v[0], axis=1).max()
-                    if off > 1e-6 * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(x, axis=1).max(), 1e-300):
-                        raise ValueError(f"the parameter {n!r} moves the shells {j.patches[0]} and {p} apart at their joint ({off:.3g} per unit): the points of a joint keep their parameters on both patches. "
-                                         "Divide the shell at the joint, or let its control points move with it")
+                for s, (p, R) in enumerate(zip(P, F)):
+                    X, x = p.P.reshape(-1, 3), np.zeros((len(l["X"]), 3))
+                    if n in p.names:
+                        k = p.names.index(n)
+                        r = p.dw[k].ravel() / p.w.ravel()
+                        x = R[0] @ (p.dP[k].reshape(-1, 3) + r[:, None] * X) - (R[0] @ r)[:, None] * (R[0] @ X)
+                    if n in l["names"]:
+                        q = slide[:, s, :, l["names"].index(n)]
+                        x = x + q[:, :1] * (R[1] @ X) + q[:, 1:] * (R[2] @ X)
+                    v.append(x)
+                off = np.linalg.norm(v[1] - v[0], axis=1).max()
+                if off > 1e-6 * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(v[1], axis=1).max(), 1e-300):
+                    raise ValueError(f"the parameter {n!r} moves the shells {l['a']} and {l['b']} apart at their joint ({off:.3g} per unit), and the joint does not say how its points slide on the patches. "
+                                     "Divide the shell at the joint, let its control points move with it, or give the derivatives of the points")
 
     # -- results
     def split(self, d):
@@ -321,16 +492,40 @@ class Structure(Model):
         if joint is not None and not 0 <= joint < len(self.joints):
             raise ValueError(f"joint {joint} does not exist: there are {len(self.joints)}")
         r = {k: [] for k in ("joint", "side", "x", "jump", "angle", "force", "moment", "energy", "length")}
-        for i, (n, side, X, *_) in enumerate(self._pairs):
-            if joint is not None and n != joint:
+        for i, l in enumerate(self._links):
+            n, side = l["joint"], l["side"]
+            if n is None or (joint is not None and n != joint):
                 continue
-            x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel())
+            x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), 0.0)
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)
         return {k: np.concatenate(v) if v else np.zeros(0) for k, v in r.items()}
 
+    def support_results(self, d, load_factor=1.0):
+        """Forces of the supports made by :meth:`add_support`.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, shape (n,).
+        load_factor : float, optional
+            Factor of the prescribed displacements, 1 by default.
+
+        Returns
+        -------
+        list of dict
+            For every support: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
+            ``moment``, ``energy`` (per length) and ``length``, one row per point.
+        """
+        r = []
+        for i, l in enumerate(self._links):
+            if l["b"] is None:
+                x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), float(load_factor))
+                r.append(dict(x=x.reshape(-1, 3), slip=jump.reshape(-1, 3), angle=angle, force=-force.reshape(-1, 3), moment=-moment, energy=energy, length=length))
+        return r
+
     def energy(self, d):
-        """Strain energy of the shells and the energy of the joints.
+        """Strain energy of the shells and the energy of the joints and supports.
 
         Parameters
         ----------
@@ -342,5 +537,5 @@ class Structure(Model):
         float
             Energy. The share of the joints, ``sum(r["energy"] * r["length"])`` of :meth:`joint_results`, should be small.
         """
-        r = self.joint_results(d)
-        return sum(s.energy(e) for s, e in zip(self.shells, self.split(d))) + float(np.sum(r["energy"] * r["length"]))
+        r = [self.joint_results(d), *self.support_results(d)]
+        return sum(s.energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)

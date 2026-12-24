@@ -15,6 +15,7 @@
 namespace py = pybind11;
 using namespace iga;
 using Arr = py::array_t<double, py::array::c_style | py::array::forcecast>;
+using IArr = py::array_t<int, py::array::c_style | py::array::forcecast>;
 using In = std::vector<double>;
 using D1 = D<double>; using D2 = D<D1>; using D3 = D<D2>;
 
@@ -36,7 +37,7 @@ FAST static void add_btHb(int nen, int na, int ca, int nb, int cb, const double 
       for (int a = 0; a < ca; a++) for (int b = 0; b < cb; b++) { const double h = HB[ca * k + a][b]; double *q = K + (cb * a + b) * nen; for (int i = 0; i < ni; i++) q[i] += R[i] * h; } } } }
 
 struct Point {                                                         // a quadrature point: functions and their derivatives 1, _1, _2, _11, _22, _12
-  int nen, job = 0; const int *id; double w, R[6][MAXN]; double u, v; const double *r[6];
+  int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6];
   V3 at(int k, const double *f) const { V3 s; if (f) for (int i = 0; i < nen; i++) { const double *q = f + 3 * id[i]; s += V3(q[0], q[1], q[2]) * R[k][i]; } return s; }
   void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { for (int k = 0; k < n; k++) g[k] = at(k0 + k, f); }
   void add(const V3 *c, double *f, int k0, int n) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += w * R[k0 + k][i] * c[k][a]; }
@@ -47,8 +48,9 @@ struct Point {                                                         // a quad
 
 // ---- threads ---- A job is a strip of elements. Strips are wider than a function, so those of one colour share no unknown and need no locks. The division
 // depends on the mesh only, never on the number of threads: every sum is made in the same order, and the results are equal to the last bit.
-struct List { std::vector<int> start; std::vector<double> u, v, w; };  // any points, sorted by elements: those of the element (s, t) are start[s nb + t] to start[s nb + t + 1] - 1
-struct Job { int patch, colour, index; const Rule *A, *B; int a0, a1, b0, b1; const List *L = nullptr; };
+struct List { std::vector<int> start, k; std::vector<double> u, v, w; };  // any points, sorted by elements: those of the element (s, t) are start[s nb + t] to start[s nb + t + 1] - 1; k: their places in the input
+struct CurvePt { double w, t[2]; Rule::Pt u, v; }; struct Curve { int patch; struct Group { std::vector<int> id; std::vector<CurvePt> pt; }; std::vector<Group> group; };   // points along a curve on a patch, or single points; t: chart tangent
+struct Job { int patch, colour, index; const Rule *A, *B; int a0, a1, b0, b1; const List *L = nullptr; const Curve *C = nullptr; };
 int &threads();                                                        // bind.cpp
 inline void make_jobs(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L = nullptr) {
   const int na = (int)A.span.size(), nb = (int)B.span.size(), n = std::max(na, nb), d = na >= nb ? A.p : B.p, width = na * nb < 32 ? n : std::max(d + 1, (n + 31) / 32);
@@ -76,8 +78,8 @@ struct Shell {
     for (int i = 0; i < nb; i++) b[rv.span[i].first + q] = i;
     for (int k = 0; k < m; k++) { el[k] = a[find_span(U, p, nu, u[k])] * nb + b[find_span(W, q, nv, v[k])]; list.start[el[k] + 1]++; }
     for (size_t k = 1; k < list.start.size(); k++) list.start[k] += list.start[k - 1];
-    std::vector<int> at(list.start.begin(), list.start.end() - 1); list.u.resize(m); list.v.resize(m); list.w.resize(m);
-    for (int k = 0; k < m; k++) { const int i = at[el[k]]++; list.u[i] = u[k]; list.v[i] = v[k]; list.w[i] = g[k]; } }
+    std::vector<int> at(list.start.begin(), list.start.end() - 1); list.k.resize(m); list.u.resize(m); list.v.resize(m); list.w.resize(m);
+    for (int k = 0; k < m; k++) { const int i = at[el[k]]++; list.k[i] = k; list.u[i] = u[k]; list.v[i] = v[k]; list.w[i] = g[k]; } }
   void material(const In &C, const In &S, const In &m) { std::copy(C.begin(), C.end(), &mat.C[0][0]); thick = !S.empty(); if (thick) std::copy(S.begin(), S.end(), &mat.S[0][0]); mat.vec = !m.empty(); if (mat.vec) mat.m = V3(m[0], m[1], m[2]); }
   template <class T> T *loc(T *f, int k = 3) const { return f ? f + k * off : nullptr; }                       // the part of this patch in a vector of the model
   template <class T> T *shear(T *f) const { return f && thick ? f + soff : nullptr; }                          // its shear variables
@@ -86,9 +88,10 @@ struct Shell {
   // point(Point), then element(ids) after the points of an element
   template <class F, class G> void loop(const Job &J, F point, G element) const {
     Point q0; q0.nen = (p + 1) * (q + 1); q0.job = J.index; std::vector<int> id(q0.nen); q0.id = id.data(); for (int k = 0; k < 6; k++) q0.r[k] = q0.R[k];
+    if (J.C) { for (auto &g : J.C->group) { id = g.id; q0.id = id.data(); for (auto &p : g.pt) { basis2(p.u, p.v, q0); q0.w = p.w; q0.t[0] = p.t[0]; q0.t[1] = p.t[1]; point(q0); q0.k++; } element(id); } return; }
     for (int s = J.a0; s < J.a1; s++) for (int t = J.b0; t < J.b1; t++) { const auto &a = J.A->span[s], &b = J.B->span[t]; ids(a.first, b.first, id);
       if (J.L) { const int e = s * (int)J.B->span.size() + t; if (J.L->start[e] == J.L->start[e + 1]) continue;              // an element outside a trimmed patch
-        for (int k = J.L->start[e]; k < J.L->start[e + 1]; k++) { Rule::Pt x, y; x.u = J.L->u[k]; y.u = J.L->v[k]; x.w = J.L->w[k]; y.w = 1; basis(U, p, a.first + p, x.u, x.N); basis(W, q, b.first + q, y.u, y.N); basis2(x, y, q0); point(q0); } }
+        for (int k = J.L->start[e]; k < J.L->start[e + 1]; k++) { Rule::Pt x, y; x.u = J.L->u[k]; y.u = J.L->v[k]; x.w = J.L->w[k]; y.w = 1; basis(U, p, a.first + p, x.u, x.N); basis(W, q, b.first + q, y.u, y.N); basis2(x, y, q0); q0.k = J.L->k[k]; point(q0); } }
       else { if (a.pt.empty() || b.pt.empty()) continue; for (auto &x : a.pt) for (auto &y : b.pt) { basis2(x, y, q0); point(q0); } }
       element(id); } }
   void basis2(const Rule::Pt &x, const Rule::Pt &y, Point &o) const {
@@ -121,7 +124,9 @@ struct Shell {
 };
 
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
-struct Joint { int patch[2]; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; };
+// ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
+// arm: lengths of the rigid arms along the directors; v: displacement prescribed at a support
+struct Joint { int patch[2]; bool ground, single; double Q[3][3], arm[2]; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; };
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -134,13 +139,16 @@ struct Layout {
   int find(int I, int J) const { return int(std::lower_bound(col.begin() + ptr[I], col.begin() + ptr[I + 1], J) - (col.begin() + ptr[I])); } };
 
 struct Model {
-  std::vector<Shell> sh; std::vector<Joint> joint; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
+  std::vector<Shell> sh; std::vector<Joint> joint; std::vector<Curve> curves; bool keep = false; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
   mutable Layout lay; mutable bool ready = false;
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
-  void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar);      // joint.cpp
-  JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const auto &C = sh[j.patch[i]].mat.C; k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); } return k; }
+  // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
+  void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v);      // joint.cpp
+  int curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el);
+  static int span(const Rule &R, const IArr &el, int k, int c) { if (el.size() == 0) return -1; const int i = el.at(k, c); if (i < 0 || i >= (int)R.span.size()) throw std::invalid_argument("element " + std::to_string(i) + " of " + std::to_string(R.span.size())); return R.span[i].first + R.p; }
+  JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const auto &C = sh[j.patch[i]].mat.C; k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]); return k; }
   std::vector<Job> surface() const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) make_jobs(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F, class G> void joints(F point, G end) const {
@@ -210,9 +218,15 @@ inline void reg(const V3 *G, const Point &x) {
 // value and derivatives with respect to P, w, d, and for every patch to C (6 x 6), the moments of the mass (3) and the shear stiffness (2 x 2)
 struct Adj {
   struct Part { double v = 0, C[36] = {}, I[3] = {}, S[4] = {}; }; std::vector<Part> part; std::vector<int> patch; int np; In P, w, d, C, I, S; double v = 0;
-  Adj(const Model &m, const std::vector<Job> &J) : part(J.size()), np((int)m.sh.size()), P(3 * m.nn, 0.0), w(m.nn, 0.0), d(m.nd, 0.0), C(36 * np, 0.0), I(3 * np, 0.0), S(4 * np, 0.0) { for (auto &j : J) patch.push_back(j.patch); }
+  std::vector<In> dens; In points;      // on request (Model::keep) the integrand at every point given for the surfaces; at the points of joints and curves the derivatives with respect to their place
+  Adj(const Model &m, const std::vector<Job> &J) : part(J.size()), np((int)m.sh.size()), P(3 * m.nn, 0.0), w(m.nn, 0.0), d(m.nd, 0.0), C(36 * np, 0.0), I(3 * np, 0.0), S(4 * np, 0.0) { for (auto &j : J) patch.push_back(j.patch); if (m.keep) for (auto &s : m.sh) dens.emplace_back(s.list.u.size(), 0.0); }
+  void at(int patch, const Point &x, double f) { if (!dens.empty() && x.k < (int)dens[patch].size()) dens[patch][x.k] += f; }
   py::tuple get() { for (size_t k = 0; k < part.size(); k++) { v += part[k].v; for (int i = 0; i < 36; i++) C[36 * patch[k] + i] += part[k].C[i]; for (int i = 0; i < 3; i++) I[3 * patch[k] + i] += part[k].I[i]; for (int i = 0; i < 4; i++) S[4 * patch[k] + i] += part[k].S[i]; }
-    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S)); } };
+    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S), out(points), [&] { py::list l; for (auto &x : dens) l.append(out(x)); return l; }()); } };
+// change of sum_k c[k] . f_k, k = 0, 1, 2 for the value, _1 and _2 of a field with nc components, when the point moves along u and along v; f: value, _1, _2, _11, _22, _12
+inline void moved(int nc, const double *c, int n0, int n, const double *f, double *r) {
+  static const int to[2][3] = {{1, 3, 5}, {2, 5, 4}};
+  for (int d = 0; d < 2; d++) for (int k = 0; k < n; k++) for (int a = 0; a < nc; a++) r[d] += c[nc * k + a] * f[nc * to[d][n0 + k] + a]; }
 
 // energy.cpp
 In fint(const Model &m, const In &d);
@@ -224,10 +238,12 @@ py::tuple adjoint(const Model &m, int kind, const In &d, const In &a, const In &
 py::tuple strains(const Model &m, int patch, const Arr &uv, const In &d, bool linear);
 py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c, const In &d, bool linear);
 // joint.cpp: the same for the joints, added to the results of the patches
-void joint_fint(const Model &m, const double *d, double *f);
+void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 void joint_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
 void joint_tangent(const Model &m, const double *d, const double *previous, double *dat);
 void joint_geometric(const Model &m, const double *d, double *dat);
 void joint_dmatrix(const Model &m, bool geom, const double *d, const double *dP, const double *dw, const double *dd, double *dat);
-void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A);
-py::tuple joint_state(const Model &m, int j, const In &d);
+void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A, bool prescribed = false);
+py::tuple joint_state(const Model &m, int j, const In &d, double factor);
+In prescribed(const Model &m);
+py::tuple prescribed_adjoint(const Model &m, const In &a);

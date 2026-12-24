@@ -77,12 +77,13 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
       if (kind == 1) go(D2(), [](double X, double u, double a, double b) { return D2(D1(X + u, a), D1(b)); }, [](const D2 &G, const D2 &g, double &cX, double &cx, double &ca, double &cb) { cX = G.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
       if (kind == 2) go(D3(), [](double X, double u, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
                          [](const D3 &G, const D3 &g, double &cX, double &cx, double &ca, double &cb) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-      for (int k = 0; k < 5; k++) { sum[k] = kind == 2 ? cX[k] : cX[k] + cx[k]; part.v += x.w * dot(al[k + 1], ca[k]); }
+      double dens = 0; for (int k = 0; k < 5; k++) { sum[k] = kind == 2 ? cX[k] : cX[k] + cx[k]; dens += dot(al[k + 1], ca[k]); }
+      if (s.thick) for (int k = 0; k < 6; k++) dens += ay[k / 2][k % 2] * ka[k / 2][k % 2];
+      part.v += x.w * dens; A.at(J.patch, x, dens);
       x.add(sum, gP, 1, 5); x.add(cx, gd, 1, 5);
       s.weights(x, sum, 1, 5, s.P.data(), X, gw); s.weights(x, cx, 1, 5, d, u, gw); s.weights(x, ca, 1, 5, a, al, gw);
       if (b) s.weights(x, cb, 1, 5, b, be, gw);
       if (!s.thick) return;
-      for (int k = 0; k < 6; k++) part.v += x.w * ay[k / 2][k % 2] * ka[k / 2][k % 2];
       x.add_shear(ky, s.shear(A.d.data())); s.weights(x, ky, s.shear(Dd), y, gw); s.weights(x, ka, s.shear(Da), ay, gw); if (b) s.weights(x, kb, s.shear(Db), by, gw);
     }, [](auto &) {}); });
   joint_adjoint(m, kind, Dd, Da, Db, A); return A.get(); }
