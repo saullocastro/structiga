@@ -142,13 +142,15 @@ class Model:
             self._K0 = len(self._links), self._csr(self._k.tangent([], []))
         return self._K0[1].copy()
 
-    def calc_KG(self, d):
+    def calc_KG(self, d, displacements=True):
         r"""Geometric stiffness for the linear prebuckling displacements `d`.
 
         Parameters
         ----------
         d : array_like
             Displacements of the linear solution, shape (n,).
+        displacements : bool, optional
+            Include the effect of the displacements themselves, True by default. False: only that of the stresses.
 
         Returns
         -------
@@ -157,10 +159,12 @@ class Model:
 
         Notes
         -----
-        :math:`K_G(d) = \frac{d}{dt} K_T(t d)` at :math:`t = 0`. It contains the effect of the stresses and that of the prebuckling displacements, which is
-        left out in many codes. For plates loaded in their plane the difference is of the order of the prebuckling strain.
+        :math:`K_G(d) = \frac{d}{dt} K_T(t d)` at :math:`t = 0`. It contains the effect of the stresses, :math:`\sum \sigma(d)\, e''`, and that of the prebuckling displacements,
+        :math:`\sum E(d)' C e' + e'^T C E(d)` with the change :math:`E` of the first derivatives :math:`e'` of the strains. The second
+        is only the linear part of an effect whose quadratic part is as large where the shell bends before it buckles, see :class:`structiga.analyses.Buckling`. For plates loaded in their plane it is of the order of the
+        prebuckling strain.
         """
-        return self._csr(self._k.geometric(_flat(d)))
+        return self._csr(self._k.geometric(_flat(d), not displacements))
 
     def calc_M(self, rotary=None, d=None):
         r"""Consistent mass matrix.
@@ -304,13 +308,16 @@ class Model:
         from .analyses import Static
         return Static(self)
 
-    def buckling(self, k=5):
+    def buckling(self, k=5, displacements=False):
         """Linear buckling analysis for the loads and prescribed displacements of the model.
 
         Parameters
         ----------
         k : int, optional
             Number of load factors, 5 by default.
+        displacements : bool, optional
+            Include the linear effect of the prebuckling displacements. False by default, as it is wrong where the shell bends before it buckles, see
+            :class:`structiga.analyses.Buckling`.
 
         Returns
         -------
@@ -318,7 +325,7 @@ class Model:
             Load factors, modes, and gradients of the load factors.
         """
         from .analyses import Buckling
-        return Buckling(self, k)
+        return Buckling(self, k, displacements)
 
     def frequencies(self, k=5, rotary=None, state=None):
         """Natural frequencies, on request about a loaded state.

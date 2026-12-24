@@ -232,8 +232,8 @@ inline void moved(int nc, const double *c, int n0, int n, const double *f, doubl
 In fint(const Model &m, const In &d);
 In dfint(const Model &m, const In &d, const In &dP, const In &dw);
 py::tuple tangent(const Model &m, const In &d, const In &previous);
-py::tuple geometric(const Model &m, const In &d);
-py::tuple dmatrix(const Model &m, bool geom, const In &d, const In &dP, const In &dw, const In &dd);
+py::tuple geometric(const Model &m, const In &d, bool stress);
+py::tuple dmatrix(const Model &m, int kind, const In &d, const In &dP, const In &dw, const In &dd);
 py::tuple adjoint(const Model &m, int kind, const In &d, const In &a, const In &b);
 py::tuple strains(const Model &m, int patch, const Arr &uv, const In &d, bool linear);
 py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c, const In &d, bool linear);
@@ -241,8 +241,8 @@ py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c
 void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 void joint_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
 void joint_tangent(const Model &m, const double *d, const double *previous, double *dat);
-void joint_geometric(const Model &m, const double *d, double *dat);
-void joint_dmatrix(const Model &m, bool geom, const double *d, const double *dP, const double *dw, const double *dd, double *dat);
+void joint_geometric(const Model &m, const double *d, bool stress, double *dat);
+void joint_dmatrix(const Model &m, int kind, const double *d, const double *dP, const double *dw, const double *dd, double *dat);
 void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A, bool prescribed = false);
 py::tuple joint_state(const Model &m, int j, const In &d, double factor);
 In prescribed(const Model &m);

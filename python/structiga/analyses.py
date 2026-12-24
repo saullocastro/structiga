@@ -592,6 +592,8 @@ class Buckling(Eigenvalues):
         Model with loads or prescribed displacements.
     k : int
         Number of load factors.
+    displacements : bool, optional
+        Include the linear effect of the prebuckling displacements, see the Notes. False by default.
 
     Attributes
     ----------
@@ -609,7 +611,13 @@ class Buckling(Eigenvalues):
 
     Notes
     -----
-    :math:`(K + \lambda (K_G(d) - K_L)) \phi = 0` with the linear solution :math:`d` and the load stiffness :math:`K_L`. The derivative contains that of the
+    :math:`(K + \lambda (K_G(d) - K_L)) \phi = 0` with the linear solution :math:`d` and the load stiffness :math:`K_L`. :math:`K_G` contains the stresses only: this is the classical
+    linear buckling analysis, which takes the shell as undeformed until it buckles. With ``displacements=True`` it is the whole derivative of the tangent stiffness along :math:`d`. A rotation :math:`\theta`
+    before the buckling then adds terms :math:`\lambda \theta A` that couple the deflection and the membrane strain, but not the term :math:`\lambda^2 \theta^2 A` that
+    belongs to them and keeps the stiffness positive. Where the load bends the shell, as in a panel with eccentric stiffeners or a wing, the load factors are then far too low. In plates loaded in their plane both agree.
+    If the rotations matter, follow the path with :meth:`structiga.Shell.nonlinear`.
+
+    The derivative contains that of the
     prestress: with :math:`s_i = \phi^T \partial K_G / \partial d_i\, \phi` and the adjoint solution :math:`Z^T K \psi = Z^T s`,
 
     .. math::
@@ -620,13 +628,13 @@ class Buckling(Eigenvalues):
     left mode :math:`y`, with :math:`y^T K \phi = 1`.
     """
 
-    def __init__(self, shell, k=5):
-        self.shell, self.prebuckling = shell, shell.static()
+    def __init__(self, shell, k=5, displacements=False):
+        self.shell, self.prebuckling, self._with = shell, shell.static(), bool(displacements)
         Z = shell.reduction[0]
         d = self.prebuckling.d
         if not np.any(d):
             raise ValueError("the loads cause no displacements, so there is nothing to buckle")
-        K, KG = self.prebuckling._Kr, shell.calc_KG(d)
+        K, KG = self.prebuckling._Kr, shell.calc_KG(d, self._with)
         if shell.follower:
             KG = KG - shell.calc_KL()
         KG = sp.csr_matrix(Z.T @ KG @ Z)
@@ -662,12 +670,12 @@ class Buckling(Eigenvalues):
             if i != j:
                 raise ValueError("the loads that follow the shell are not conservative: gradients of groups of equal load factors are not available")
             a = self._left_mode(i)
-        G = gr.d_KG(s, self.prebuckling.d, a, b)
+        G = gr.d_KG(s, self.prebuckling.d, a, b, self._with)
         g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
         if s.follower:
             g = g - lam * gr.d_KL(s, None, a, b)
         if s._extensions() or any(x._tilts for x in s.shells):
-            J = self.prebuckling.K + lam * (s.calc_KG(self.prebuckling.d) - s.calc_KL())
+            J = self.prebuckling.K + lam * (s.calc_KG(self.prebuckling.d, self._with) - s.calc_KL())
             g = g + _tilts(s, [(-(J.T @ a), b), (-(J @ b), a)])
         g.d = None
         return g

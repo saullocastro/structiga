@@ -313,7 +313,7 @@ def d_KT(shell, d, a, b):
     return _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b))
 
 
-def d_KG(shell, d, a, b):
+def d_KG(shell, d, a, b, displacements=True):
     """Derivative of ``a' KG(d) b`` for fixed prebuckling displacements `d`.
 
     Parameters
@@ -324,13 +324,15 @@ def d_KG(shell, d, a, b):
         Prebuckling displacements, shape (n,).
     a, b : array_like
         Fixed vectors, shape (n,).
+    displacements : bool, optional
+        As in ``Shell.calc_KG``.
 
     Returns
     -------
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the prebuckling displacements, needed for the derivative of the prestress.
     """
-    return _energy(shell, "adjoint", 2, _flat(d), _flat(a), _flat(b))
+    return _energy(shell, "adjoint", 2 if displacements else 3, _flat(d), _flat(a), _flat(b))
 
 
 def d_M(shell, a, b, rotary=None, d=None):
@@ -497,10 +499,10 @@ def dK_dp(shell, p, d=None, dd=None):
         If the parameter is unknown.
     """
     d = np.zeros(shell.n) if d is None and dd is not None else d
-    return shell._csr(shell._k.dmatrix(False, _flat(d), *_direction(shell, p), _flat(dd)))
+    return shell._csr(shell._k.dmatrix(0, _flat(d), *_direction(shell, p), _flat(dd)))
 
 
-def dKG_dp(shell, p, d, dd=None):
+def dKG_dp(shell, p, d, dd=None, displacements=True):
     """Derivative of the geometric stiffness for one parameter.
 
     Parameters
@@ -513,13 +515,15 @@ def dKG_dp(shell, p, d, dd=None):
         Prebuckling displacements, shape (n,).
     dd : array_like, optional
         Their derivative with respect to the parameter, zero by default.
+    displacements : bool, optional
+        As in ``Shell.calc_KG``.
 
     Returns
     -------
     scipy.sparse.csr_matrix
         Symmetric matrix, shape (n, n).
     """
-    return shell._csr(shell._k.dmatrix(True, _flat(d), *_direction(shell, p), _flat(dd)))
+    return shell._csr(shell._k.dmatrix(1 if displacements else 2, _flat(d), *_direction(shell, p), _flat(dd)))
 
 
 def dM_dp(shell, p, rotary=None, d=None, dd=None):

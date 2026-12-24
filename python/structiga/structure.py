@@ -404,6 +404,10 @@ class Structure(Model):
 
     def _check_parameters(self, names=None):
         """Refuse design parameters that move the two sides of a joint apart: the points on the patches are held in the gradients."""
+        fast = {}                                               # largest velocity of all control points: the measure for rounding
+        for s in self.shells:
+            for n, d in zip(s.patch.names, s.patch.dP):
+                fast[n] = max(fast.get(n, 0.0), np.abs(d).max())
         for l in self._links:
             if l["b"] is None or np.any(l["arms"]) or not np.any(l["Q"]):
                 continue
@@ -427,7 +431,7 @@ class Structure(Model):
                         x = x + q[:, :1] * (R[1] @ X) + q[:, 1:] * (R[2] @ X)
                     v.append(x)
                 off = np.linalg.norm(v[1] - v[0], axis=1).max()
-                if off > 1e-6 * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(v[1], axis=1).max(), 1e-300):
+                if off > 1e-6 * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(v[1], axis=1).max(), 1e-6 * fast.get(n, 0.0), 1e-300):
                     raise ValueError(f"the parameter {n!r} moves the shells {l['a']} and {l['b']} apart at their joint ({off:.3g} per unit), and the joint does not say how its points slide on the patches. "
                                      "Divide the shell at the joint, let its control points move with it, or give the derivatives of the points")
 

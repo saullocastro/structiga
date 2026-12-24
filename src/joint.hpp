@@ -47,17 +47,20 @@ template <class T> inline Metric<T> metric(const V<T> *G, const JointPt &p, cons
 
 template <class T> inline V<T> project(const JointK &k, const V<T> &j) { V<T> r; for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) if (k.Q[a][b] != 0) r[a] += j[b] * k.Q[a][b]; return r; }
 inline void put(double &a, double v) { a = v; }
-template <class T> inline void put(D<T> &a, double v) { a.v = T(v); }
+template <class T, class U> inline void put(D<T> &a, const U &v) { a.v = T(v); }
 // first derivatives of e with respect to G (may be null), g, j and y (null for two thin shells), and with G also those to A_a, A_b, D_a, D_b (SK), the chart tangents (Sr) and the arms (Se).
-// mix: cosine, sine and jump that take the place of those of g, while their derivatives stay (see joint_hessian)
-template <class T> inline void joint_gradient(const V<T> *G, const V<T> *g, const V<T> &j, const T (*y)[2], const JointPt &p, const JointK &k, V<T> *SG, V<T> *Sg, V<T> &Sj, T (*Sy)[2], T *SK, T (*Sr)[2] = nullptr, T *Se = nullptr, const double *mix = nullptr) {
-  if (k.single) { const double kd = 2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1]); const V<T> q = project(k, j); Sj = q * kd; if (SG) for (int s = 0; s < 2; s++) { SK[s] = dot(q, q) * (kd * kd / (4 * k.a[0] * k.ad[s] * k.ad[s])); SK[2 + s] = T(0.0); } return; }
+// mix: cosine, sine and jump, less the reference, that take the place of those of g, while their derivatives stay (see joint_hessian).
+// more: the same numbers, added to those of g, and Sm: the derivatives with respect to them
+template <class T, class U = double> inline void joint_gradient(const V<T> *G, const V<T> *g, const V<T> &j, const T (*y)[2], const JointPt &p, const JointK &k, V<T> *SG, V<T> *Sg, V<T> &Sj, T (*Sy)[2], T *SK, T (*Sr)[2] = nullptr, T *Se = nullptr, const U *mix = nullptr, const T *more = nullptr, T *Sm = nullptr) {
+  if (k.single) { const double kd = 2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1]); V<T> q = j; if (more) for (int a = 0; a < 3; a++) q[a] += more[2 + a]; q = project(k, q); Sj = q * kd; if (Sm) for (int a = 0; a < 5; a++) Sm[a] = a > 1 ? Sj[a - 2] : T(0.0); if (SG) for (int s = 0; s < 2; s++) { SK[s] = dot(q, q) * (kd * kd / (4 * k.a[0] * k.ad[s] * k.ad[s])); SK[2 + s] = T(0.0); } return; }
   const Metric<T> M = metric(G, p, k); const T yd = inv(M.xd), yr = inv(M.xr); const Angle<T> F = angle<T>(G, nullptr, p), f = angle(g, y, p); V<T> q = j, mx[2], Mx[2]; const bool arms = k.arms();
   if (arms) q += (f.m[0] - F.m[0]) * k.arm[0] - (f.m[1] - F.m[1]) * k.arm[1];
   if (mix) for (int a = 0; a < 3; a++) put(q[a], mix[2 + a]);
+  if (more) for (int a = 0; a < 3; a++) q[a] += more[2 + a];
   q = project(k, q); Sj = q * (M.L * yd * (2 * k.a[0])); if (arms) for (int s = 0; s < 2; s++) { mx[s] = Sj * (s ? -k.arm[1] : k.arm[0]); Mx[s] = mx[s] * -1.0; }
   T dc = f.c - F.c, ds = f.s - F.s; if (mix) { put(dc, mix[0]); put(ds, mix[1]); }
-  const T m = M.L * yr * (2 * k.a[1]), cb = dc * m, sb = ds * m; angle_t(g, y, p, f, cb, sb, Sg, Sy, arms ? mx : nullptr, Sr ? Sr[0] : nullptr);
+  if (more) { dc += more[0]; ds += more[1]; }
+  const T m = M.L * yr * (2 * k.a[1]), cb = dc * m, sb = ds * m; if (Sm) { Sm[0] = cb; Sm[1] = sb; for (int a = 0; a < 3; a++) Sm[2 + a] = Sj[a]; } angle_t(g, y, p, f, cb, sb, Sg, Sy, arms ? mx : nullptr, Sr ? Sr[0] : nullptr);
   T z[2], zz(0.0), Cb(-cb);
   if (y) { const T il = inv(M.L); for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) * il;
     zz = z[0] * z[0] + z[1] * z[1] - z[0] * z[1] * F.c * 2.0; Cb = Cb - z[0] * z[1] * m;
@@ -73,13 +76,13 @@ template <class T> inline void joint_gradient(const V<T> *G, const V<T> *g, cons
 
 // second derivatives with respect to (u, _1, _2) of side a and of side b, and to y of both sides (18 to 21): forward differentiation of the gradient, exact.
 // mix: cosine, sine and jump from which the moment and the force of the joint are taken instead of those of g (see hessian in shell.hpp)
-template <class T> inline void joint_hessian(const V<T> *G, const V<T> *g, const V<T> &j, const T (*y)[2], const JointPt &p, const JointK &k, T H[22][22], const double *mix = nullptr) {
+template <class T> inline void joint_hessian(const V<T> *G, const V<T> *g, const V<T> &j, const T (*y)[2], const JointPt &p, const JointK &k, T H[22][22], const T *mix = nullptr) {
   using E = D<T>; for (int i = 0; i < 22; i++) for (int l = 0; l < 22; l++) H[i][l] = T(0.0);
   if (k.arms()) {                                                       // the jump depends on the directors: variables j (0-2: values of side a less those of side b), base vectors (3-14), shear strains (15-18)
     V<E> R[4]; for (int l = 0; l < 12; l++) R[l / 3][l % 3] = E(G[l / 3][l % 3], T(0.0)); const int n = y ? 19 : 15; auto at = [](int i) { return i < 3 ? i : i < 15 ? (i - 3) / 6 * 9 + 3 + (i - 3) % 6 : 3 + i; };
     for (int i = 0; i < n; i++) { V<E> x[4], S[4], q, Sj; E w[2][2], Sw[2][2]; for (int l = 0; l < 12; l++) x[l / 3][l % 3] = E(g[l / 3][l % 3], T(3 + l == i ? 1.0 : 0.0)); for (int a = 0; a < 3; a++) q[a] = E(j[a], T(a == i ? 1.0 : 0.0));
       if (y) for (int l = 0; l < 4; l++) w[l / 2][l % 2] = E(y[l / 2][l % 2], T(15 + l == i ? 1.0 : 0.0));
-      const E(*wy)[2] = y ? w : nullptr; joint_gradient<E>(R, x, q, wy, p, k, nullptr, S, Sj, Sw, nullptr, nullptr, nullptr, mix);
+      const E(*wy)[2] = y ? w : nullptr; joint_gradient<E, T>(R, x, q, wy, p, k, nullptr, S, Sj, Sw, nullptr, nullptr, nullptr, mix);
       for (int l = 0; l < n; l++) { const T h = l < 3 ? Sj[l].e : l < 15 ? S[(l - 3) / 3][(l - 3) % 3].e : Sw[(l - 15) / 2][(l - 15) % 2].e; const int r = at(l), c = at(i); H[r][c] = h; if (l < 3) H[9 + r][c] = -h; if (i < 3) H[r][9 + c] = -h; if (l < 3 && i < 3) H[9 + r][9 + c] = h; } }
     return; }
   const Metric<T> M = metric(G, p, k); const T kd = k.single ? T(2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1])) : M.L * inv(M.xd) * (2 * k.a[0]);

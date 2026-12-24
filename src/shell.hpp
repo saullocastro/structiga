@@ -71,25 +71,29 @@ template <class T> inline void strain(const Forms<T> &F, const V<T> *g, const Fo
   if (!y) return;
   v = raise(g, f.a3, f.i, y[0]); s[3] += y[1][0] - dot(g[2], v); s[4] += y[2][1] - dot(g[3], v); s[5] += y[2][0] + y[1][1] - dot(g[4], v) * 2.0; }
 
+// out, Sy += sum_I N_I ds_I/d(g, y) for the strains s of strain() with y
+template <class T> inline void strain_t(const V<T> *g, const Forms<T> &f, const T (*y)[2], const V<T> &v, const T *N, V<T> *Sg, T (*Sy)[2]) {
+  if (y) { const V<T> r = (g[2] * N[3] + g[3] * N[4] + g[4] * (N[5] * 2.0)) * -1.0; raise_y(g, f.a3, f.i, v, r, Sy[0]); raise_g(g, f.a3, f.i, y[0], v, r, Sg);
+    Sg[2] += v * -N[3]; Sg[3] += v * -N[4]; Sg[4] += v * (N[5] * -2.0); Sy[1][0] += N[3]; Sy[2][1] += N[4]; Sy[2][0] += N[5]; Sy[1][1] += N[5]; }
+  forms_t(g, f, N, Sg); }
+
 // first derivatives of the energy with respect to G, g, y, and to C (6 x 6, symmetric) and S (2 x 2); y, SG and SC may be null.
-// With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear)
-template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr) {
-  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6], ls[2], ns[2]; V<T> v, r; turn(R.c, t); strain(F, g, f, y, s, v);
+// `more`: strains that are added to those of g, and Sm: the derivatives with respect to them. With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear)
+template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr, const T *more = nullptr, T *Sm = nullptr) {
+  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6], ls[2], ns[2]; V<T> v; turn(R.c, t); strain(F, g, f, y, s, v); if (more) for (int i = 0; i < 6; i++) s[i] += more[i];
   const T area = given ? T(1.0) : F.j;
   if (given) for (int i = 0; i < 6; i++) n[i] = T(given[i]);
   else { for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * s[3 * a] + t[i][1] * s[3 * a + 1] + t[i][2] * s[3 * a + 2];
     for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; } }          // forces and moments in the frame
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * area;
+  if (Sm) for (int i = 0; i < 6; i++) Sm[i] = N[i];
   if (SC) for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) SC[6 * i + k] = l[i] * l[k] * F.j * 0.5;
   if (y) {
     for (int i = 0; i < 2; i++) ls[i] = R.c[i][0] * y[0][0] + R.c[i][1] * y[0][1];
     for (int i = 0; i < 2; i++) ns[i] = given ? T(given[6 + i]) : ls[0] * M.S[i][0] + ls[1] * M.S[i][1];
     if (SS) for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) SS[2 * i + k] = ls[i] * ls[k] * F.j * 0.5;
-    r = (g[2] * N[3] + g[3] * N[4] + g[4] * (N[5] * 2.0)) * -1.0;
-    for (int a = 0; a < 2; a++) Sy[0][a] += (R.c[0][a] * ns[0] + R.c[1][a] * ns[1]) * area;
-    raise_y(g, f.a3, f.i, v, r, Sy[0]); raise_g(g, f.a3, f.i, y[0], v, r, Sg);
-    Sg[2] += v * -N[3]; Sg[3] += v * -N[4]; Sg[4] += v * (N[5] * -2.0); Sy[1][0] += N[3]; Sy[2][1] += N[4]; Sy[2][0] += N[5]; Sy[1][1] += N[5]; }
-  forms_t(g, f, N, Sg); if (!SG) return;
+    for (int a = 0; a < 2; a++) Sy[0][a] += (R.c[0][a] * ns[0] + R.c[1][a] * ns[1]) * area; }
+  strain_t(g, f, y, v, N, Sg, Sy); if (!SG) return;
   T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; if (!given) Jb += l[i] * n[i]; } forms_t(G, F, N, SG); if (y && !given) Jb += ls[0] * ns[0] + ls[1] * ns[1]; Jb = Jb * 0.5;
   // reverse sweep through c, the frame and J:  cb = dW/dc = 2 J (N c E + M c K) + J q y',  L = c^-1,  Lb = -c' cb c'
   T cb[2][2], Lb[2][2];

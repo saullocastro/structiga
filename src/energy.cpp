@@ -29,13 +29,18 @@ py::tuple tangent(const Model &m, const In &d_, const In &prev_) {
     hess<double>(s, q.G, q.g, q.py, [&](int k, double h) { H[k] = h; }, Q ? e : nullptr); });
   joint_tangent(m, D, Q, dat); return m.csr(data); }
 
-py::tuple geometric(const Model &m, const In &d_) {
+// strains linear in the displacements (ends of the numbers h, z), as strains to be added
+template <class T> static void linear(const Shell &s, const V<T> *G, const V<T> *h, const T (*z)[2], T *l) { V<T> w; strain(forms(G), h, forms(h), opt<T>(s.thick, z), l, w); }
+
+// the derivative of the tangent along d; stress: only the part of the stresses, without that of the displacements before the buckling
+py::tuple geometric(const Model &m, const In &d_, bool stress) {
   const double *D = ptr(d_, m.nd, "d"); auto data = m.zeros(); double *dat = data.mutable_data();
   m.assemble(m.surface(), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { V<D1> G[5], g[5]; V3 X[5], e[5]; double z[3][2]; D1 y[3][2]; x.all(s.P.data(), X, 1, 5); x.all(s.loc(D), e, 1, 5); reg(X, x);
     for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(X[k][a]); g[k][a] = D1(X[k][a], e[k][a]); }
     if (s.thick) { x.shear(s.shear(D), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0, z[k / 2][k % 2]); }
-    hess<D1>(s, G, g, y, [&](int k, const D1 &h) { H[k] = h.e; }); });
-  joint_geometric(m, D, dat); return m.csr(data); }
+    D1 l[6]; if (stress) { linear<D1>(s, G, g, y, l); for (int k = 0; k < 5; k++) g[k] = G[k]; for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0); }
+    hess<D1>(s, G, g, y, [&](int k, const D1 &h) { H[k] = h.e; }, stress ? l : nullptr); });
+  joint_geometric(m, D, stress, dat); return m.csr(data); }
 
 // changes of the geometry, the displacements and the shear strains at a point along (dP, dw, dd)
 struct Change { V3 X[5], X1[5], u[5], u1[5]; double y[3][2], y1[3][2]; };
@@ -43,41 +48,49 @@ static void changes(const Shell &s, const Point &x, const double dR[6][MAXN], co
   x.all(s.P.data(), c.X, 1, 5); reg(c.X, x); x.all(s.loc(D), c.u, 1, 5); s.change(x, dR, 3, s.P.data(), s.loc(DP), 1, 5, c.X1[0].x); s.change(x, dR, 3, s.loc(D), s.loc(DD), 1, 5, c.u1[0].x);
   if (s.thick) { x.shear(s.shear(D), c.y); s.change(x, dR, 2, s.shear(D), s.shear(DD), 0, 3, c.y1[0]); } }
 
-// derivative of the tangent (geom: of the geometric matrix) in the direction (dP, dw, dd)
-py::tuple dmatrix(const Model &m, bool geom, const In &d_, const In &dP_, const In &dw_, const In &dd_) {
+// derivative of the tangent (kind 0) or of the geometric matrix (1, or 2 for the part of the stresses) in the direction (dP, dw, dd)
+py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const In &dw_, const In &dd_) {
   const double *Dd = ptr(d_, m.nd, "d", true), *DP = ptr(dP_, 3 * m.nn, "dP"), *Dw = ptr(dw_, m.nn, "dw"), *Dq = ptr(dd_, m.nd, "dd", true); auto data = m.zeros(); double *dat = data.mutable_data();
   bool fixed = true; for (double v : dw_) fixed = fixed && v == 0;      // constant functions: only R' dH R is left, a third of the work
   m.assemble(m.surface(), dat, 5, 1, 3, fixed, [&](const Shell &s, const Point &x, double *H, double *dH) { static thread_local double dR[6][MAXN]; s.dbasis(x, s.loc(Dw, 1), dR); Change c; changes(s, x, dR, Dd, DP, Dq, c); const int N = s.thick ? 441 : 225;
-    if (!geom) { V<D1> G[5], g[5]; D1 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(c.X[k][a], c.X1[k][a]); g[k][a] = D1(c.X[k][a] + c.u[k][a], c.X1[k][a] + c.u1[k][a]); }
+    if (!kind) { V<D1> G[5], g[5]; D1 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(c.X[k][a], c.X1[k][a]); g[k][a] = D1(c.X[k][a] + c.u[k][a], c.X1[k][a] + c.u1[k][a]); }
       if (s.thick) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(c.y[k / 2][k % 2], c.y1[k / 2][k % 2]);
       hess<D1>(s, G, g, y, [&](int k, const D1 &h) { H[k] = h.v; dH[k] = h.e; }); }
     else { V<D2> G[5], g[5]; D2 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D2(D1(c.X[k][a], c.X1[k][a]), D1(0.0)); g[k][a] = D2(D1(c.X[k][a], c.X1[k][a]), D1(c.u[k][a], c.u1[k][a])); }
       if (s.thick) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D2(D1(0.0), D1(c.y[k / 2][k % 2], c.y1[k / 2][k % 2]));
-      hess<D2>(s, G, g, y, [&](int k, const D2 &h) { H[k] = h.e.v; dH[k] = h.e.e; }); }
+      D2 l[6]; if (kind == 2) { linear<D2>(s, G, g, y, l); for (int k = 0; k < 5; k++) g[k] = G[k]; for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D2(0.0); }
+      hess<D2>(s, G, g, y, [&](int k, const D2 &h) { H[k] = h.e.v; dH[k] = h.e.e; }, kind == 2 ? l : nullptr); }
     if (fixed) std::copy(dH, dH + N, H);
   }, fixed ? nullptr : Dw);
-  joint_dmatrix(m, geom, Dd, DP, Dw, Dq, dat); return m.csr(data); }
+  joint_dmatrix(m, kind, Dd, DP, Dw, Dq, dat); return m.csr(data); }
 
-// kind 0: a . fint(d);  1: a' KT(d) b;  2: a' KG(d) b
+// kind 0: a . fint(d);  1: a' KT(d) b;  2: a' KG(d) b;  3: the same with the part of the stresses only. The latter is l(d) . C . e_ab with the linear strains l and the second
+// derivative e_ab of the strains: the energy of the strains e(a, b) + t l has it as a mixed derivative, and l depends on the displacements and the geometry
 py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In &b_) {
   const double *Dd = ptr(d_, m.nd, "d", kind == 1), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", kind == 0); const auto jobs = m.surface(); Adj A(m, jobs);
   run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; const double *d = s.loc(Dd), *a = s.loc(Da), *b = s.loc(Db); double *gP = s.loc(A.P.data()), *gw = s.loc(A.w.data(), 1), *gd = s.loc(A.d.data()); auto &part = A.part[J.index];
     s.loop(J, [&](const Point &x) {
       V3 X[6], u[6], al[6], be[6], cX[5], cx[5], ca[5], cb[5], sum[5]; x.all(s.P.data(), X); x.all(d, u); x.all(a, al); x.all(b, be); reg(X + 1, x);
       double y[3][2], ay[3][2], by[3][2], ky[3][2], ka[3][2], kb[3][2]; if (s.thick) { x.shear(s.shear(Dd), y); x.shear(s.shear(Da), ay); x.shear(s.shear(Db), by); }
-      auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[5], g[5], SG[5], Sg[5]; T SC[36], SS[4], z[3][2], Sy[3][2]; double skip;
+      auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[5], g[5], SG[5], Sg[5]; T SC[36], SS[4], z[3][2], Sy[3][2], more[6], Sm[6]; double skip; V<D1> h[5], H0[5], Sh[5]; D1 w[3][2], Sw[3][2], lin[6], lam[6];
         for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) { G[k][i] = T(X[k + 1][i]); g[k][i] = make(X[k + 1][i], u[k + 1][i], al[k + 1][i], be[k + 1][i]); }
         if (s.thick) for (int k = 0; k < 6; k++) z[k / 2][k % 2] = make(0.0, y[k / 2][k % 2], ay[k / 2][k % 2], by[k / 2][k % 2]);
-        gradient<T>(G, g, opt<T>(s.thick, z), s.mat, SG, Sg, Sy, SC, SS);
+        if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int k = 0; k < 15; k++) { H0[k / 3][k % 3] = D1(X[k / 3 + 1][k % 3]); h[k / 3][k % 3] = D1(X[k / 3 + 1][k % 3], u[k / 3 + 1][k % 3]); } if (s.thick) for (int k = 0; k < 6; k++) w[k / 2][k % 2] = D1(0.0, y[k / 2][k % 2]);
+          linear<D1>(s, H0, h, w, lin); for (int k = 0; k < 6; k++) more[k] = D3(D2(0.0), D2(lin[k].e)); }
+        gradient<T>(G, g, opt<T>(s.thick, z), s.mat, SG, Sg, Sy, SC, SS, nullptr, kind == 3 ? more : nullptr, Sm);
         for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) take(SG[k][i], Sg[k][i], cX[k][i], cx[k][i], ca[k][i], cb[k][i]);
         for (int k = 0; k < 36; k++) part.C[k] += x.w * top(SC[k]);
         if (s.thick) { for (int k = 0; k < 6; k++) { const int i = k / 2, j = k % 2; take(T(0.0), Sy[i][j], skip, ky[i][j], ka[i][j], kb[i][j]); } for (int k = 0; k < 4; k++) part.S[k] += x.w * top(SS[k]); }
+        if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int k = 0; k < 6; k++) lam[k] = D1(Sm[k].v.e.e); const auto f = forms(h); V<D1> v; D1 l[6]; strain(f, h, f, opt<D1>(s.thick, w), l, v); strain_t(h, f, opt<D1>(s.thick, w), v, lam, Sh, Sw);
+          for (int k = 0; k < 15; k++) { cx[k / 3][k % 3] = Sh[k / 3][k % 3].v; cX[k / 3][k % 3] += Sh[k / 3][k % 3].e; } if (s.thick) for (int k = 0; k < 6; k++) ky[k / 2][k % 2] = Sw[k / 2][k % 2].v; }
       };
       if (kind == 0) go(D1(), [](double X, double u, double a, double) { return D1(X + u, a); }, [](const D1 &G, const D1 &g, double &cX, double &cx, double &ca, double &cb) { cX = G.e; cx = g.e; ca = g.v; cb = 0; }, [](const D1 &c) { return c.e; });
       if (kind == 1) go(D2(), [](double X, double u, double a, double b) { return D2(D1(X + u, a), D1(b)); }, [](const D2 &G, const D2 &g, double &cX, double &cx, double &ca, double &cb) { cX = G.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
       if (kind == 2) go(D3(), [](double X, double u, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
                          [](const D3 &G, const D3 &g, double &cX, double &cx, double &ca, double &cb) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-      double dens = 0; for (int k = 0; k < 5; k++) { sum[k] = kind == 2 ? cX[k] : cX[k] + cx[k]; dens += dot(al[k + 1], ca[k]); }
+      if (kind == 3) go(D3(), [](double X, double, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(0.0)); },
+                         [](const D3 &G, const D3 &g, double &cX, double &, double &ca, double &cb) { cX = G.e.e.e + g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
+      double dens = 0; for (int k = 0; k < 5; k++) { sum[k] = kind > 1 ? cX[k] : cX[k] + cx[k]; dens += dot(al[k + 1], ca[k]); }
       if (s.thick) for (int k = 0; k < 6; k++) dens += ay[k / 2][k % 2] * ka[k / 2][k % 2];
       part.v += x.w * dens; A.at(J.patch, x, dens);
       x.add(sum, gP, 1, 5); x.add(cx, gd, 1, 5);
