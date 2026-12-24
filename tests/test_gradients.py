@@ -194,6 +194,30 @@ def test_nonlinear_state():
         assert np.isclose(np.sum(g.P * dP) + np.sum(g.w * dw), fd(lambda e: (lambda q: q.displacement(solve(q).d[-1], uv)[0] @ x)(make(e)), h), rtol=1e-4)
 
 
+def test_prescribed_displacements():
+    """Displacement of a point, linear and nonlinear, and buckling factor, when the edge is moved instead of loaded."""
+    p = roof(2, .5, 1.5, 3, 5, 4)
+    dP, dw = direction(p, .003)
+
+    def make(e=0.0):
+        s = si.Shell(p.moved(p.P + e * dP, p.w + e * dw), si.isotropic(E, NU, H, RHO))
+        s.clamp("v0")
+        s.fix("v1", "xz")
+        s.fix("v1", "y", -2e-4)
+        s.add_pressure(-2e3)
+        return s
+    uv, x = (.4, .6), (0, .3, 1)
+    solve = lambda s: s.nonlinear(initialInc=.5, maxInc=.5)
+    s = make()
+    cases = [(s.static().displacement_gradient(uv, x), lambda s: s.displacement(s.static().d, uv)[0] @ x),
+             (solve(s).displacement_gradient(uv, x), lambda s: s.displacement(solve(s).d[-1], uv)[0] @ x),
+             (s.buckling(2).gradient(0), lambda s: s.buckling(2).values[0])]
+    assert abs(cases[0][0].value / cases[1][0].value - 1) > 1e-3
+    for g, v in cases:
+        for h in (3e-2, 1e-2):
+            assert np.isclose(np.sum(g.P * dP) + np.sum(g.w * dw), fd(lambda e: v(make(e)), h), rtol=1e-4)
+
+
 def test_limit_point_is_refused():
     """At the limit load of the roof the state has no derivative at a fixed load; a little below it the gradient is large but right."""
     s = si.Shell(quarter_roof(2540, .1, 254, 3, 3, 3), si.isotropic(3102.75, .3, 12.7))

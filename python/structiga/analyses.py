@@ -201,7 +201,7 @@ def _point_gradient(result, uv, direction, d):
     return g
 
 
-class _Eigen:
+class Eigenvalues:
     """Eigenvalues with the check for clusters. Derived classes give `values`, `modes` and `_pair(i, j)`."""
 
     def cluster(self, i, gap=1e-3):
@@ -306,7 +306,7 @@ class _Eigen:
         return mean, split
 
 
-class Frequencies(_Eigen):
+class Frequencies(Eigenvalues):
     r"""Natural frequencies and modes.
 
     Parameters
@@ -371,7 +371,7 @@ class Frequencies(_Eigen):
         return g
 
 
-class Buckling(_Eigen):
+class Buckling(Eigenvalues):
     r"""Linear buckling load factors and modes.
 
     Parameters

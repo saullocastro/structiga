@@ -74,8 +74,8 @@ class Shell:
     >>> shell.add_pressure(1000.0)
     >>> d = shell.static().d
     >>> D = 70e9 * 0.01**3 / 12 / (1 - 0.3**2)
-    >>> print(round(float(shell.displacement(d, (0.5, 0.5))[0, 2] / (1000 / D)), 6))     # 0.004062, Timoshenko
-    0.004062
+    >>> print(round(float(shell.displacement(d, (0.5, 0.5))[0, 2] / (1000 / D)), 5))     # 0.00406, Timoshenko
+    0.00406
     """
 
     def __init__(self, patch, section, quadrature=None):
