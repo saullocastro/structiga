@@ -1,4 +1,5 @@
 """Large displacements and rotations: properties of the formulation and published problems."""
+import warnings
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -182,6 +183,11 @@ def test_hinged_roof(h, limit, at, low):
     if h > 10:                                                                     # Newton may also jump to the other side, as the mixed one does here and the plain one for the thin roof
         with pytest.raises(RuntimeError, match="limit point"):
             s.nonlinear(mixed=False, initialInc=.1, final_load_factor=limit / 3000 + .02)
+        with pytest.warns(RuntimeWarning, match="snap-through past a limit point"):
+            s.nonlinear(initialInc=.1, final_load_factor=limit / 3000 + .02)
+    with warnings.catch_warnings():                                                # below the limit nothing is reported
+        warnings.simplefilter("error")
+        s.nonlinear(initialInc=.05, final_load_factor=.9 * limit / 3000)
 
 
 def test_prescribed_displacement_equals_force():

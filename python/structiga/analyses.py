@@ -535,7 +535,7 @@ class Nonlinear:
     Warns
     -----
     RuntimeWarning
-        If the forces of a step are out of balance by more than 1e-4 of the largest force.
+        If the forces of a step are out of balance by more than 1e-4 of the largest force, or if load control probably jumped past a limit point.
 
     Notes
     -----
@@ -554,6 +554,10 @@ class Nonlinear:
 
         \frac{\partial J}{\partial P} = -\psi^T \left(\frac{\partial f_{int}}{\partial P} - \lambda \frac{\partial f_{ext}}{\partial P}\right), \qquad
         Z^T (K_T - \lambda K_L)^T Z\, \mu = Z^T l, \quad \psi = Z \mu .
+
+    Load control cannot follow a path past a limit point. Newton's method then fails or, more often with ``mixed``, finds an equilibrium state far away. Such a jump
+    is reported if the displacements of a step grow more than twice as fast as the tangents at both of its ends allow. The report is a warning, since a very soft
+    stretch of a stable path inside one step looks the same, and jumps that end nearby can be missed.
 
     At a limit point the Jacobian is singular and the state has no derivative at a fixed load.
 
@@ -636,6 +640,32 @@ class Nonlinear:
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
             raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
                                "use method='arc_length_crisfield'")
+        if method in ("NR", "stabilized_NR"):
+            for i in self._jumps():
+                warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
+                              f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
+
+    def _rate(self, d, lam):
+        """Derivative of the free displacements with respect to the load factor at an equilibrium state."""
+        s, (Z, d0) = self.shell, self.shell.reduction
+        J = s.calc_KT(d) - lam * s.calc_KL(d) if s.follower else s.calc_KT(d)
+        return splu(sp.csc_matrix(Z.T @ J @ Z)).solve(Z.T @ (s.calc_fext(d) - J @ d0))
+
+    def _jumps(self):
+        """Steps of load control over which the displacements grow more than twice as fast as the tangents at both ends allow: the path between them is not the one followed."""
+        Z, d0 = self.shell.reduction
+        lam = np.r_[0.0, self.load_factors]
+        d = np.vstack([np.zeros(len(d0)), self.d])
+        q = np.array([Z.T @ (x - l * d0) for x, l in zip(d, lam)])          # equal to the free displacements up to the constant matrix Z'Z
+        v = [np.linalg.norm(q[i + 1] - q[i]) / abs(lam[i + 1] - lam[i]) for i in range(len(self.d))]
+        r = []
+        for i, w in enumerate(v):                                           # tangents only at suspicious steps
+            if (i and w < 1.2 * v[i - 1]) or (i + 1 < len(v) and w < 1.2 * v[i + 1]):
+                continue
+            c = (q[i + 1] - q[i]) / (lam[i + 1] - lam[i])
+            if c @ c > 2 * max(abs(c @ (Z.T @ (Z @ self._rate(d[k], lam[k])))) for k in (i, i + 1)):
+                r.append(i)
+        return r
 
     def _jacobian(self, i):
         s, lam = self.shell, self.load_factors[i]
