@@ -60,3 +60,14 @@ def annulus(a, b, p, n, m):
     H = np.array([Q.real / d, Q.imag / d, W / d]).T
     H = np.array([(k * H[max(k - 1, 0)] + (5 - k) * H[min(k, 4)]) / 5 for k in range(6)])
     return net(5, 1, [[(r * x, r * y, 0, w) for r in (a, b)] for x, y, w in H]).refine((5, p), (n, m))
+
+
+def flat(O, a, b, p=3, n=3, m=3, **k):
+    """Plane patch from the corner O with the sides a (along u) and b (along v)."""
+    O, a, b = (np.array(x, float) for x in (O, a, b))
+    return si.Patch(1, 1, BEZ[1], BEZ[1], [[O, O + b], [O + a, O + a + b]], **k).refine((p, p), (n, m))
+
+
+def cylinder(R, a, b, y0, y1, p, n, m):
+    """Part of a cylinder with the axis y: over u from the angle a to b, measured from the top, over v from y0 to y1."""
+    return net(2, 1, [[(x, w * y, z, w) for y in (y0, y1)] for x, z, w in arc(R, np.pi / 2 - a, np.pi / 2 - b)]).refine((p, p), (n, m))

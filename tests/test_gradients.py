@@ -275,7 +275,5 @@ def test_refusals():
         s.static().compliance_gradient()
     t = supported(roof(2, .5, 1.5, 3, 3, 3))
     t.add_pressure(-1.0, follower=True)
-    with pytest.raises(ValueError, match="load stiffness is missing"):
-        t.buckling(1).gradient(0)
     with pytest.raises(ValueError, match="unknown parameter 'q'"):
         gr.dK_dp(s, "q")

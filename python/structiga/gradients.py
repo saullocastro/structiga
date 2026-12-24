@@ -282,7 +282,10 @@ def d_M(shell, a, b, rotary=False):
     ShapeGradient or StructureGradient
         Derivatives with respect to control points and weights.
     """
-    return _get(shell, shell._k.adjoint_mass(shell._inertia(rotary), _flat(a), _flat(b)))
+    t = list(shell._k.adjoint_mass(shell._inertia(rotary), _flat(a), _flat(b)))
+    if not rotary:                                              # the higher moments are left out of M, so it does not depend on them
+        t[5] = np.asarray(t[5]) * np.tile([1.0, 0.0, 0.0], len(shell.shells))
+    return _get(shell, t)
 
 
 def d_fext(shell, a, d=None):

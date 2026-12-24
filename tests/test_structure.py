@@ -1,7 +1,7 @@
 """Structures of several patches: properties of the coupling, derivatives, and the finder of joints."""
 import numpy as np
 import pytest
-from shapes import net, rect, roof, si
+from shapes import arc, flat, net, roof, si
 from structiga import gradients as gr
 from structiga.joints import Joint, find_joint, find_joints
 from test_linear import D, E, H, NU, RHO, lam_section
@@ -10,18 +10,9 @@ from test_nonlinear import fd
 ISO = si.isotropic(E, NU, H, RHO)
 
 
-def flat(O, a, b, p=3, n=3, m=3, **k):
-    """Plane patch from the corner O with the sides a (along u) and b (along v)."""
-    O, a, b = (np.array(x, float) for x in (O, a, b))
-    return si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[O, O + b], [O + a, O + a + b]], **k).refine((p, p), (n, m))
-
-
 def tee(s1=ISO, s2=ISO):
     """Curved skin with a web on the parameter line v = 0.37, on the other mesh and with other degrees; the web is also curved and its weights differ."""
     skin = roof(2, .5, 1.5, 3, 4, 3)
-    w, x = net(2, 1, [[(1, 1, 1, 1)] * 2] * 3), roof(2, .5, 1.5, 2, 1, 1)
-    del w, x
-    from shapes import arc
     A = [arc(r, np.pi / 2 + .5, np.pi / 2 - .5) for r in (2.0, 1.7)]
     y = 0.37 * 1.5
     web = net(2, 1, [[(p[0], p[2] * y, p[1], p[2]) for p in (A[0][i], A[1][i])] for i in range(3)]).refine((4, 3), (3, 2))
@@ -150,7 +141,7 @@ def test_section_derivatives():
         sec = [si.Section(s.C[:3, :3] + e * A, s.C[:3, 3:] + e * B, s.C[3:, 3:] + e * D_, s.mass + e * m, s.direction, s.angle) for s, (A, B, D_, m) in zip((s1, s2), dS)]
         return loads(tee(*sec))
     cases = [(gr.d_fint(t, d, a), lambda q: a @ q.calc_fint(d)), (gr.d_KT(t, d, a, b), lambda q: a @ (q.calc_KT(d) @ b)), (gr.d_KG(t, d, a, b), lambda q: a @ (q.calc_KG(d) @ b)),
-             (gr.d_M(t, a, b, True), lambda q: a @ (q.calc_M(True) @ b)), (gr.d_fext(t, a, d), lambda q: a @ q.calc_fext(d)), (gr.d_mass(t), lambda q: q.mass())]
+             (gr.d_M(t, a, b, True), lambda q: a @ (q.calc_M(True) @ b)), (gr.d_M(t, a, b), lambda q: a @ (q.calc_M() @ b)), (gr.d_fext(t, a, d), lambda q: a @ q.calc_fext(d)), (gr.d_mass(t), lambda q: q.mass())]
     for g, f in cases:
         v = sum(np.sum(x.A * A) + np.sum(x.B * B) + np.sum(x.D * D_) + x.mass @ m for x, (A, B, D_, m) in zip(g.shells, dS))
         for h in (1e-1, 1e-2):

@@ -114,8 +114,12 @@ class Static:
         self._Kr = sp.csr_matrix(Z.T @ self.K @ Z)
         b = Z.T @ (self.f - self.K @ d0)
         q = np.asarray(_structsolve().solve(self._Kr, b, silent=True)).ravel()
-        if not np.linalg.norm(self._Kr @ q - b) <= 1e-6 * np.linalg.norm(b):
-            raise ValueError(f"the linear equations were not solved: relative residual {np.linalg.norm(self._Kr @ q - b) / np.linalg.norm(b):.3g}")
+        error = lambda: np.linalg.norm(self._Kr @ q - b) / max(np.linalg.norm(b), 1e-300) if np.any(b) else 0.0
+        if 1e-10 < error() < 1e-2:                              # a step of iterative refinement: stiff membranes and penalties cost digits
+            q = q + np.asarray(_structsolve().solve(self._Kr, b - self._Kr @ q, silent=True)).ravel()
+        if not error() <= 1e-6:
+            hint = "; the penalty of the joints may be too large" if len(shell.shells) > 1 else ""
+            raise ValueError(f"the linear equations were not solved: relative residual {error():.3g}{hint}")
         self.d = Z @ q + d0
         self._solve = None
 

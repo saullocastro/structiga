@@ -12,7 +12,7 @@ import sys
 import textwrap
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-MODULES = ["patch", "section", "supports", "shell", "analyses", "gradients"]
+MODULES = ["patch", "section", "supports", "model", "shell", "joints", "structure", "analyses", "gradients"]
 SECTIONS = ["Parameters", "Attributes", "Returns", "Raises", "Warns", "See Also", "Notes", "References", "Examples"]
 
 
