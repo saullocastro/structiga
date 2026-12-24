@@ -23,8 +23,9 @@ In fint(const Model &m, const In &d_) {
 py::tuple tangent(const Model &m, const In &d_, const In &prev_) {
   const double *D = ptr(d_, m.nd, "d", true), *Q = ptr(prev_, m.nd, "previous", true); auto data = m.zeros(); double *dat = data.mutable_data();
   m.assemble(m.surface(), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { Fields q; fields(s, x, D, q);
-    double e[6]; if (Q) { V<D1> h[5]; V3 u[5], v; x.all(s.loc(Q), u, 1, 5); for (int k = 0; k < 15; k++) { const double a = q.G[k / 3][k % 3] + u[k / 3][k % 3]; h[k / 3][k % 3] = D1(a, q.g[k / 3][k % 3] - a); }
-      const auto F = forms(q.G); const auto p = forms(h); Forms<double> l; for (int i = 0; i < 6; i++) l.q[i] = p.q[i].v + p.q[i].e; strain(q.G, q.py, F, l, e, v); }
+    double e[6]; if (Q) { V<D1> h[5], v; V3 u[5]; double z[3][2]; D1 y[3][2], l[6]; x.all(s.loc(Q), u, 1, 5); for (int k = 0; k < 15; k++) { const double a = q.G[k / 3][k % 3] + u[k / 3][k % 3]; h[k / 3][k % 3] = D1(a, q.g[k / 3][k % 3] - a); }
+      if (s.thick) { x.shear(s.shear(Q), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(z[k / 2][k % 2], q.y[k / 2][k % 2] - z[k / 2][k % 2]); }
+      const auto F = forms(q.G); Forms<D1> o; for (int i = 0; i < 6; i++) o.q[i] = F.q[i]; strain(o, h, forms(h), opt<D1>(s.thick, y), l, v); for (int i = 0; i < 6; i++) e[i] = l[i].v + l[i].e; }
     hess<double>(s, q.G, q.g, q.py, [&](int k, double h) { H[k] = h; }, Q ? e : nullptr); });
   joint_tangent(m, D, Q, dat); return m.csr(data); }
 
@@ -102,9 +103,10 @@ template <class F> static void at(const Shell &s, double u, double v, F f) { con
 py::tuple strains(const Model &M, int patch, const Arr &uv, const In &d_, bool linear) {
   const Shell &s = M.sh.at(patch); const double *D = ptr(d_, M.nd, "d"); const int m = (int)uv.shape(0), n = s.thick ? 8 : 6; py::array_t<double> e({m, n}), fr({m, 3, 3});
   for (int k = 0; k < m; k++) at(s, uv.at(k, 0), uv.at(k, 1), [&](const Point &x) {
-    Fields q; fields(s, x, D, q); double z[6], t[3][3]; V3 v; const Forms<double> F = forms(q.G); const Frame<double> R = frame(q.G, F, s.mat); turn(R.c, t); Forms<double> f = forms(q.g);
-    Forms<double> o = F; if (linear) { V<D1> g[5]; for (int i = 0; i < 15; i++) g[i / 3][i % 3] = D1(q.G[i / 3][i % 3], q.g[i / 3][i % 3] - q.G[i / 3][i % 3]); const auto l = forms(g); for (int i = 0; i < 6; i++) { f.q[i] = l.q[i].e; o.q[i] = 0; } }
-    strain(q.G, q.py, o, f, z, v);
+    Fields q; fields(s, x, D, q); double z[6], t[3][3]; V3 v; const Forms<double> F = forms(q.G); const Frame<double> R = frame(q.G, F, s.mat); turn(R.c, t); 
+    if (linear) { V<D1> g[5], w; D1 y[3][2], l[6]; for (int i = 0; i < 15; i++) g[i / 3][i % 3] = D1(q.G[i / 3][i % 3], q.g[i / 3][i % 3] - q.G[i / 3][i % 3]); if (s.thick) for (int i = 0; i < 6; i++) y[i / 2][i % 2] = D1(0.0, q.y[i / 2][i % 2]);
+      strain(Forms<D1>(), g, forms(g), opt<D1>(s.thick, y), l, w); for (int i = 0; i < 6; i++) z[i] = l[i].e; }
+    else strain(F, q.g, forms(q.g), q.py, z, v);
     for (int i = 0; i < 6; i++) { const int a = 3 * (i / 3); e.mutable_at(k, i) = t[i % 3][0] * z[a] + t[i % 3][1] * z[a + 1] + t[i % 3][2] * z[a + 2]; }
     for (int i = 6; i < n; i++) e.mutable_at(k, i) = R.c[i - 6][0] * q.y[0][0] + R.c[i - 6][1] * q.y[0][1];
     for (int i = 0; i < 3; i++) { fr.mutable_at(k, 0, i) = R.f1[i]; fr.mutable_at(k, 1, i) = R.f2[i]; fr.mutable_at(k, 2, i) = F.a3[i]; } });

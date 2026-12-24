@@ -3,7 +3,7 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.interpolate import BSpline
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import splu, spsolve
 
 from . import _core
 from .model import Model, _flat
@@ -59,7 +59,7 @@ class Shell(Model):
         Stiffness, mass and material direction.
     quadrature : tuple or str, optional
         A pair of integers: Gauss points per element along u and v, by default the degrees plus one. ``"greville"``: one point per function in each direction,
-        against membrane locking in curved thin shells and faster. A pair of arrays: any points (u, v), shape (m, 2), with weights in the (u, v) plane, shape (m,);
+        for the degrees 2 and 3 on coarse meshes of thin curved shells, which lock with full integration. A pair of arrays: any points (u, v), shape (m, 2), with weights in the (u, v) plane, shape (m,);
         elements without points are left out.
     theory : str, optional
         ``"thin"``, the default: no transverse shear strains (Kirchhoff-Love). ``"shear"``: with transverse shear strains (Reissner-Mindlin) and two more unknowns per control point;
@@ -416,7 +416,7 @@ class Shell(Model):
         self._supports.append(f"clamp({edge!r}, 'exact')")
 
     def symmetry(self, edge):
-        """Make an edge lie on a plane of symmetry.
+        r"""Make an edge lie on a plane of symmetry.
 
         Parameters
         ----------
@@ -576,6 +576,63 @@ class Shell(Model):
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
         return self.section.stresses(self.strains(d, uv, linear)[0])
+
+    def interlaminar(self, d, uv, linear=False):
+        r"""Transverse shear stresses from the equilibrium of the plies with the computed change of the strains along the surface.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, shape (n,).
+        uv : array_like
+            Parameters of the points, shape (m, 2).
+        linear : bool, optional
+            As in :meth:`strains`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Stresses 13, 23 in the axes of the plies at the bottom, the middle and the top of every ply, shape (m, number of plies, 3, 2).
+
+        Raises
+        ------
+        ValueError
+            If the section is given by matrices only, or the degree is below 3.
+
+        See Also
+        --------
+        stresses : Shear stresses from the shear forces alone. These have gradients.
+
+        Notes
+        -----
+        :math:`\tau_{\alpha 3}(z) = -\int \sigma_{\alpha\beta|\beta}\, dz` from the bottom, with all in-plane derivatives and not only those of cylindrical bending. The strains are interpolated by the functions of
+        the patch at the Greville points, and the interpolation is differentiated, together with the turn of the material axes on the surface. What is left at the top, an error of
+        the mesh or a shear load on the faces, is taken off in proportion to the height. This also works for thin shells, which have no shear strains.
+        """
+        s = self.section
+        if not isinstance(s, Laminate):
+            raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+        if min(self.patch.p, self.patch.q) < 3:
+            raise ValueError(f"degrees {self.patch.p}, {self.patch.q}: the change of the curvatures needs at least 3")
+        g = np.stack(np.meshgrid(*self.patch.greville(), indexing="ij"), -1).reshape(-1, 2)
+        e, f = self.strains(d, g, linear)
+        c = splu(sp.csc_matrix(self.patch.functions(g)[0])).solve(np.hstack([e[:, :6], f[:, 0]]))
+        R, (e, f) = self.patch.functions(uv), self.strains(d, uv, linear)
+        A = np.stack([R[1] @ self.patch.P.reshape(-1, 3), R[2] @ self.patch.P.reshape(-1, 3)], 1)
+        up = np.linalg.solve(A @ np.swapaxes(f[:, :2], 1, 2), np.eye(2)[None])                   # derivatives along the material axes from those along u, v
+        D = np.einsum("mia,amk->mik", up, np.stack([R[1] @ c, R[2] @ c]))
+        turn = np.einsum("mik,mk->mi", D[..., 6:], f[:, 1])                                       # f1 turns towards f2
+        Q, z = s._r["Q"], s.z
+        N = lambda x: np.stack([np.einsum("kij,mj->mki", Q, x[:, :3]), np.einsum("kij,mj->mki", Q, x[:, 3:6])], -1)          # stresses as (at z = 0, slope)
+        S, T1, T2 = N(e), N(D[:, 0]), N(D[:, 1])
+        w = turn[:, :, None, None]
+        r = -np.stack([T1[:, :, 0] - 2 * w[:, 0] * S[:, :, 2] + T2[:, :, 2] + w[:, 1] * (S[:, :, 0] - S[:, :, 1]),
+                       T1[:, :, 2] + w[:, 0] * (S[:, :, 0] - S[:, :, 1]) + T2[:, :, 1] + 2 * w[:, 1] * S[:, :, 2]], 2)                      # (m, plies, 2, 2)
+        at = z[:-1, None] + np.diff(z)[:, None] * np.array([0, 0.5, 1])
+        t = r[:, :, None, :, 0] * (at - z[:-1, None])[..., None] + r[:, :, None, :, 1] * (at**2 - z[:-1, None]**2)[..., None] / 2
+        t = t + np.concatenate([np.zeros_like(t[:, :1, 2]), np.cumsum(t[:, :-1, 2], 1)], 1)[:, :, None]
+        t = t - t[:, -1:, 2:] * ((at - z[0]) / (z[-1] - z[0]))[..., None]
+        return np.einsum("kij,mktj->mkti", s._r["R"], t)
 
     def energy(self, d):
         """Strain energy.

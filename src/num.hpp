@@ -11,6 +11,7 @@ template <class T> struct D {
   D() : v(0.0), e(0.0) {}
   D(double a) : v(a), e(0.0) {}
   D(const T &a, const T &b) : v(a), e(b) {}
+  template <class S, class = std::enable_if_t<std::is_same<S, T>::value && !std::is_same<S, double>::value>> explicit D(const S &a) : v(a), e(0.0) {}
   D &operator+=(const D &b) { v += b.v; e += b.e; return *this; }
   D &operator-=(const D &b) { v -= b.v; e -= b.e; return *this; }
 };

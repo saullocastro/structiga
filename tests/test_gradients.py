@@ -267,11 +267,22 @@ def test_cad_parameters(which):
         assert np.allclose(a, d, rtol=1e-4, atol=1e-7 * np.abs(f(s)))
 
 
+def test_exact_clamp():
+    """The rows of the exact clamp change with the shape: their part of the gradient is contained."""
+    p = rect(1, 1, 3, 3, 3)
+    dP = np.random.default_rng(5).standard_normal(p.P.shape) * .1
+
+    def static(t):
+        s = si.Shell(p.moved(p.P + t * dP, p.w), si.isotropic(E, NU, H, RHO))
+        s.clamp("u0", "exact")
+        s.add_pressure(1.0, follower=True)
+        return s.static()
+    g = np.sum(static(0).compliance_gradient().P * dP)
+    e = [abs((static(h).compliance_gradient().value - static(-h).compliance_gradient().value) / (2 * h * g) - 1) for h in (1e-2, 1e-3)]
+    assert e[1] < 1e-4 and e[1] < .02 * e[0]
+
+
 def test_refusals():
     s = si.Shell(rect(1, 1, 3, 3, 3), si.isotropic(E, NU, H, RHO))
-    s.clamp("u0", "exact")
-    s.add_pressure(1.0, follower=True)
-    with pytest.raises(ValueError, match="clamp"):
-        s.static().compliance_gradient()
     with pytest.raises(ValueError, match="unknown parameter 'q'"):
         gr.dK_dp(s, "q")

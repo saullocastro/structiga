@@ -9,7 +9,7 @@
 // two springs in series, so that the softer or coarser side decides, without a switch that would have no derivative. h is the width of the element across the curve:
 // an element of the size (hu, hv) in the chart has h = J (|r1| hu + |r0| hv) / |T|.
 //
-// The directors are the normals of thin shells, and (a3 + y_al a^al) / |...| with the transverse shear strains y (shell.hpp): normals may form a kink where the
+// The directors are the normals of thin shells, and t with the transverse shear strains y (shell.hpp): normals may form a kink where the
 // shear strains jump, the directors may not. z = y_al r^al / L is the tilt of a director along the curve. In a smooth joint (C = 1) both sides tilt alike. At a kink
 // both forms with z vanish only for z = 0: there one shell holds the director of the other one by its stiffness in its own plane.
 #pragma once
@@ -20,17 +20,17 @@ namespace iga {
 struct JointPt { double r[2][2], q[2]; };                               // chart tangents and |r1| hu + |r0| hv of the two sides
 struct JointK { double a[2], ad[2], dd[2]; };                           // factors (ad, ar), membrane stiffness A and bending stiffness D of the two sides
 
-template <class T> struct Angle { V<T> t, n[2], m[2], v[2]; T it, i[2], im[2], c, s; };   // n: normals, m: directors
+template <class T> struct Angle { V<T> t, n[2], m[2], v[2]; T it, i[2], c, s; };   // n: normals, m: directors
 template <class T> inline Angle<T> angle(const V<T> *g, const T (*y)[2], const JointPt &p) {
   Angle<T> F; F.t = g[0] * p.r[0][0] + g[1] * p.r[0][1]; F.it = inv(sqrt(dot(F.t, F.t))); F.t = F.t * F.it;
   for (int k = 0; k < 2; k++) { const V<T> n = cross(g[2 * k], g[2 * k + 1]); F.i[k] = inv(sqrt(dot(n, n))); F.m[k] = F.n[k] = n * F.i[k];
-    if (y) { F.v[k] = raise(g + 2 * k, F.n[k], F.i[k], y[k]); const V<T> m = F.n[k] + F.v[k]; F.im[k] = inv(sqrt(dot(m, m))); F.m[k] = m * F.im[k]; } }
+    if (y) { F.v[k] = raise(g + 2 * k, F.n[k], F.i[k], y[k]); F.m[k] = F.n[k] + F.v[k]; } }
   F.c = dot(F.m[0], F.m[1]); F.s = dot(F.t, cross(F.m[0], F.m[1])); return F; }
 // out, yb += cb dc + sb ds
 template <class T> inline void angle_t(const V<T> *g, const T (*y)[2], const JointPt &p, const Angle<T> &F, const T &cb, const T &sb, V<T> *out, T (*yb)[2]) {
   const V<T> mb[2] = {F.m[1] * cb + cross(F.m[1], F.t) * sb, F.m[0] * cb + cross(F.t, F.m[0]) * sb}; V<T> tb = cross(F.m[0], F.m[1]) * sb;
-  for (int k = 0; k < 2; k++) { V<T> nb = mb[k];
-    if (y) { nb = (nb - F.m[k] * dot(F.m[k], nb)) * F.im[k]; raise_y(g + 2 * k, F.n[k], F.i[k], nb, yb[k]); raise_g(g + 2 * k, F.n[k], F.i[k], y[k], F.v[k], nb, out + 2 * k); }
+  for (int k = 0; k < 2; k++) { const V<T> &nb = mb[k];
+    if (y) { raise_y(g + 2 * k, F.n[k], F.i[k], F.v[k], nb, yb[k]); raise_g(g + 2 * k, F.n[k], F.i[k], y[k], F.v[k], nb, out + 2 * k); }
     const V<T> w = (nb - F.n[k] * dot(F.n[k], nb)) * F.i[k]; out[2 * k] += cross(g[2 * k + 1], w); out[2 * k + 1] += cross(w, g[2 * k]); }
   tb = (tb - F.t * dot(F.t, tb)) * F.it; out[0] += tb * p.r[0][0]; out[1] += tb * p.r[0][1]; }
 

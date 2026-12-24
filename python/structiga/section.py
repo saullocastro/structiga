@@ -198,6 +198,9 @@ class Laminate(Section):
     For one homogeneous ply this is :math:`\frac56 G h`. For a sandwich it is close to the core alone, where a factor of 5/6 for all plies would be wrong by orders
     of magnitude. Derivatives with respect to thicknesses and angles are found by complex steps through the same formulas and are exact to rounding.
 
+    The recovered stresses are those of these two states: under loads that bend the plate in both directions the smaller of the two shear stresses can be off by a quarter, also in thin plates.
+    ``Shell.interlaminar`` integrates the equilibrium with the computed strains instead.
+
     The strain is linear over the thickness of all plies together. If the core is very soft and the faces are thick (thickness ratio of the panel below 10), each layer bends on its
     own, and in-plane stresses at the inner interfaces are not captured. The normal stress :math:`\sigma_{33}` is not computed.
 
@@ -264,7 +267,7 @@ class Laminate(Section):
             x = np.zeros((len(h), 5, 8), z.dtype)
             x[:, :3, :3], x[:, :3, 3:6], x[:, 3:, 6:] = S, S * y[:, None, None], R @ f @ H
             X.append(x)
-        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1))
+        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1), Q=Q, R=R)
 
     def stresses(self, strains):
         """Stresses in the axes of the plies.
