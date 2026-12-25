@@ -1,6 +1,7 @@
 """Rigid bodies that move on a given way, and free ones with a mass."""
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from shapes import rect, si
 from structiga import contact as ct
@@ -121,3 +122,61 @@ def test_gradients_of_an_impact(case, monkeypatch):
         e = 1e-4 * abs(x)
         n = (values(**{name: x + e}) - values(**{name: x - e})) / (2 * e)
         assert np.allclose([p[name] for p in exact], n, rtol=2e-5, atol=0), (name, n)
+
+
+def attached(m, v0, t, L, D, mass, N=50):
+    """Velocity of a point mass that hits the middle of a simply supported square plate and stays on it, from Navier's series: frequencies from 1 = m W^2 sum phi^2/(w^2 - W^2)."""
+    k = np.arange(1, 2 * N, 2) * np.pi / L
+    w, c = np.unique(np.round(np.add.outer(k**2, k**2).ravel() * np.sqrt(D / mass), 6), return_counts=True)
+    p, lo, hi = 4 / L**2 / mass * c, np.r_[0, w[:-1]], w.copy()
+    for _ in range(60):
+        x = (lo + hi) / 2
+        low = m * np.sum(x[:, None]**2 * p / (w**2 - x[:, None]**2), 1) < 1
+        lo, hi = np.where(low, x, lo), np.where(low, hi, x)
+    x = (lo + hi) / 2
+    modal = m + np.sum(p * (m * x[:, None]**2 / (w**2 - x[:, None]**2))**2, 1)
+    return (m * v0 / modal * np.cos(np.outer(t, x))).sum(1)
+
+
+def test_ball_on_a_large_plate():
+    """A stiff ball on a thin plate against Zener's equation for a large plate, as printed by Akay and Latcha, J. Acoust. Soc. Am. 74 (1983) 641, eqs. (5) to (7): m dv/dt = -F, d(delta)/dt = v - F/Z with the impedance Z = 8 sqrt(D rho h). In the place
+    of Hertz's law stands that of this contact, a layer of the stiffness k per area, F = pi R k delta^2. With a hard contact it becomes v = v0 exp(-Z t/m), which Navier's series of a finite plate with the mass on it confirms, and with it Z."""
+    h, L, m, R, v0, nu = .001, .2, .01, .007, .2, .3
+    D, t = E * h**3 / 12 / (1 - nu**2), np.linspace(0, 2e-4, 11)
+    Z = 8 * np.sqrt(D * 2700. * h)
+    assert np.abs(attached(m, 1., 2 * t, L, D, 2700. * h) - np.exp(-Z * 2 * t / m)).max() < .006
+    x = np.linspace(-1, 1, 17)[1:-1]
+    P = rect(L, L, 3, 1, 1)
+    k = .5 + .5 * np.sign(x) * abs(x)**2                        # small elements in the middle
+    s = si.Shell(P.refine(knots=(k * P.U[-1], k * P.V[-1])), si.isotropic(E, nu, h, rho=2700.))
+    for e in ("u0", "u1", "v0", "v1"):
+        s.fix(e, "xyz")
+    s.add_contact(ct.Sphere((L / 2, L / 2, h / 2 + R), R).free(m, velocity=(0, 0, -v0)), density=8)
+    r, c = s.transient(t, step=1e-5), s._contacts[0].k.max()
+    force = lambda y: np.pi * R * c * max(y[1], 0)**2
+    zener = solve_ivp(lambda _, y: (-force(y) / m, y[0] - force(y) / Z), (0, t[-1]), (v0, 0), t_eval=t, rtol=1e-10, atol=1e-14, method="LSODA").y[0]
+    assert np.abs(r.bodies[0]["velocity"][:, 2] + zener).max() < .012 * v0
+    assert np.abs(zener / v0 - np.exp(-Z * t / m)).max() > .03  # the layer is felt
+
+
+def test_ball_between_two_shells(monkeypatch):
+    """One ball hits two plates at once: the momentum stays, and the gradient is the same if most states are computed again. Analyses without inertia refuse a free body."""
+    monkeypatch.setattr(si.dynamics.Transient, "_judge", lambda self: None)
+    a = rect(.1, .1, 2, 2, 2)
+    law = si.isotropic(E, NU, .002, rho=2700.)
+    s = si.Structure([si.Shell(a.moved(a.P - (.101, 0, 0), a.w), law), si.Shell(a.moved(a.P + (.001, 0, 0), a.w), law)], joints="none")
+    s.add_contact([0, 1], ct.Sphere((.0004, .05, .0212), .02).free(V(.02, m=1), velocity=(0, 0, -5.)), friction=.2, density=(8, 4))
+    t = 0, 1e-4, 2e-4
+    r = s.transient(t, step=5e-6)
+    p, F = r.momentum()[0], RigidMotion((1., 0, 1.))
+    assert len(r.bodies) == 1 and np.abs(p - p[0]).max() < 1e-9 * np.abs(p).max()
+    assert all(np.linalg.norm(r.v[-1][k]) > .1 for k in (slice(0, 48), slice(48, 96)))
+    q = s.transient(t, step=r.steps, memory=.02)
+    assert q.gradient(F, time=2e-4).parameters["m"] == r.gradient(F, time=2e-4).parameters["m"] != 0
+    for x in s.shells:
+        x.clamp("v0")
+    for f in (s.quasistatic, s.nonlinear):
+        with pytest.raises(ValueError, match="needs its inertia"):
+            f()
+    with pytest.raises(ValueError, match="mass"):
+        ct.Sphere((0, 0, 0), 1.).free(-1.)

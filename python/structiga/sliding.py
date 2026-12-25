@@ -24,6 +24,9 @@ Friction follows Coulomb's law with the limit :math:`\tau_{max}` of the shear tr
 with a stiffness :math:`k_t` of the same kind as k, where the deflection of an element is that in its plane. This is the return mapping of plasticity with one implicit step [1]_. Both material points lie at the faces, not in the reference surfaces, so the friction also bends the shells. If a point starts to touch in the step, only the part of the
 motion after the contact counts, in proportion to the distances. The tractions act on both shells at the same place in space, so momentum and angular momentum are kept, and rigid motions of both together cause no slip, whatever their size.
 
+A rigid body that moves takes its material points along, :math:`x = p + u + R (X - p)`: the point that touched at the start of a step, less the elastic slip, is carried from its last pose to the new one. The force on it is the opposite of that on the
+shell, with the same line of action.
+
 The tangent and all derivatives are exact, with the motion of the closest points. They are taken from the formulas at one point by complex steps, without errors of differences.
 
 References
@@ -470,6 +473,7 @@ class Sliding(Levels):
         self._spacing = np.sqrt((side.J * side.size).max())
         self.reach = 1.5 * (self.faces.sum(1).max() + np.abs(self.other).sum(1).max())
         self._kept, self.sides = {}, np.zeros(len(w))
+        self._middles, self._all = [], None                                      # the last results of _middle
         self.pose = self.pose0 = STILL if self.body is None else self.body._pose(0.0)        # of the rigid body, now and in the last state
         self.placed = True
         self.wrench, self.pull = np.zeros(6), None               # in the adjoint of a free body: factors of its force and moment, and derivatives by both poses
@@ -603,9 +607,19 @@ class Sliding(Levels):
 
     def _middle(self, d):
         """Middle of the faces at the watched points, and displaced control points."""
-        Y = self.X + d[:self.X.size].reshape(-1, 3)
-        x, a, b = self._own(Y).transpose(1, 0, 2)
-        return x + self.faces[:, 1:] * _unit(_cross(a, b)), Y
+        d = d[:self.X.size]
+        for q, r in self._middles:                              # asked for several times at one state
+            if np.array_equal(q, d):
+                return r
+        Y = self.X + d.reshape(-1, 3)
+        if self._all is None:                                   # points and base vectors of all watched points in one product
+            ids, R = self.rows
+            m, k = len(ids), ids.shape[1]
+            self._all = sp.csr_matrix((R.ravel(), np.repeat(ids, 3, 0).ravel(), np.arange(3 * m + 1) * k), shape=(3 * m, len(self.X)))
+        x, a, b = (self._all @ Y).reshape(-1, 3, 3).transpose(1, 0, 2)
+        r = x + self.faces[:, 1:] * _unit(_cross(a, b)), Y
+        self._middles = [(np.array(d), r), *self._middles[:1]]
+        return r
 
     def _search(self, d, side):
         x, Y = self._middle(d)

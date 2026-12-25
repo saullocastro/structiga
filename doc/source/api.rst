@@ -121,6 +121,8 @@ Contact
 .. automodule:: structiga.contact
 
 .. autoclass:: structiga.contact.Plane
+   :members: moving, free
+   :inherited-members:
 
 .. autoclass:: structiga.contact.Sphere
 
@@ -137,6 +139,12 @@ Contact
 .. autoclass:: structiga.quasistatic.Quasistatic
 
 .. autoclass:: structiga.quasistatic.ContactForce
+
+.. automodule:: structiga.resolution
+
+.. automodule:: structiga.bodies
+
+.. autoclass:: structiga.bodies.RigidMotion
 
 Local refinement
 ----------------

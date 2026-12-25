@@ -8,7 +8,11 @@ no parameter: the theories of thin shells have no strain across the thickness, a
     \frac1k = \sum_{shells} \Big( \frac{h^2}{A} + \frac{a^2}{f D} \Big),
 
 with the thickness h of an equivalent homogeneous shell, the stiffness A in the plane and D in bending, the area a of the element and a number f that belongs to the degree. The second term is the deflection of one element under a unit pressure times a
-small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent.
+small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent. With a density m of the points (:mod:`structiga.resolution`) the area is that of the
+piece between the points.
+
+A rigid body stands still, moves on a given way (``body.moving``), or flies freely with a mass and an inertia (``body.free``, in ``transient`` alone). Both kinds touch with the forces of :mod:`structiga.sliding`. The body itself does not deform: the
+flattening of a ball after Hertz is not contained, so the force of a very short impact on a thick plate is too large.
 """
 import copy
 import warnings
@@ -39,7 +43,18 @@ _unit = lambda v: v / np.sqrt(_dot(v, v))[..., None]
 
 
 def rotation(r):
-    """Matrix that turns by the vector r (angle times axis); r may be complex and zero."""
+    """Matrix of a turn.
+
+    Parameters
+    ----------
+    r : numpy.ndarray
+        Axis times the angle in radians, shape (3,). It may be complex, and zero.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape (3, 3).
+    """
     a = r @ r
     small = abs(a) < 1e-6
     s, c = (1 - a / 6 + a * a / 120, 0.5 - a / 24 + a * a / 720) if small else (np.sin(np.sqrt(a)) / np.sqrt(a), (1 - np.cos(np.sqrt(a))) / a)
@@ -51,7 +66,15 @@ STILL = np.r_[np.zeros(3), np.eye(3).ravel()]                   # displacement a
 
 
 class Free:
-    """What :meth:`_Body.free` keeps: mass, inertia, velocity, spin and force with their rates."""
+    """What ``free`` of a rigid body keeps: the numbers of its motion and their rates.
+
+    Parameters
+    ----------
+    body : structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+        The body.
+    mass, inertia, velocity, spin, force : float or array_like
+        As for ``free``.
+    """
 
     def __init__(self, body, mass, inertia, velocity, spin, force):
         num = lambda v: np.array([float(x) for x in v])
@@ -79,6 +102,13 @@ class Free:
 
     @property
     def names(self):
+        """Names of the parameters in these numbers.
+
+        Returns
+        -------
+        tuple of str
+            Without repetition.
+        """
         return tuple(dict.fromkeys(n for r in self.rates.values() for n in r))
 
 
@@ -137,7 +167,7 @@ class _Body:
         force : sequence of float or structiga.Value, optional
             Constant force at the centre of mass, such as the weight.
         about : array_like, optional
-            Centre of mass at the start, shape (3,). By default the first point of the body.
+            Centre of mass at the start, shape (3,). By default the first point of the body. Given here it is a fixed point, without derivatives.
 
         Returns
         -------

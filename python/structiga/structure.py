@@ -327,7 +327,7 @@ class Structure(Model):
         a : int or list of int
             Numbers of the shells whose quadrature points are watched. In a structure of ``from_shape`` also tags or rules for the faces, as in ``shells_at``.
         b : structiga.contact.Plane, Sphere, Cylinder, int or list of int
-            Rigid body, or the other shells, given as `a`. The shells `a` should be the smaller ones, or those with the finer mesh. 
+            Rigid body, or the other shells, given as `a`. The shells `a` should be the smaller ones, or those with the finer mesh. A body may move, on a given way with ``body.moving(...)`` or freely with ``body.free(mass, ...)``.
         sliding : bool, optional
             True to find the closest points again in every state, with the forces of :mod:`structiga.sliding`. Then `a` and `b` may contain the same shells, for contact of a shell with itself. With False the opponent of every point is the closest
             point of the other shell before the load, and stays the same: the shells may move and turn as far as they like together, but slide little.

@@ -360,6 +360,9 @@ class Transient:
 
     *Damping.* The force of the factor b is :math:`b\, B^T C\, \dot e` with the rates :math:`\dot e = B v` of the strains.
 
+    *Contact.* If the shell touches with friction at the start, the acceleration there is that at the end of a trial of the first step: it contains the friction, which needs a slip to act. The gradients go back through this trial. Free rigid bodies
+    are integrated together with the shell, see :mod:`structiga.bodies`; bodies on a given way are where they are at the end of the step. The step is limited by the duration of an impact, which the estimate of the error does not know before it: give `step`.
+
     *Steps.* The estimated error is :math:`h^2 |\beta - \frac16| \max |\hat a_1 - \hat a_0|`, or :math:`h^2/12` times the change of the mean accelerations. It is the leading term of the error for smooth accelerations. A step that does not converge is divided.
 
     *Gradients* are those of the discrete solution with the steps as they are: the size of the steps is not differentiated. To compare with differences, or in an optimisation, the steps of one result can be given to the next. The adjoint

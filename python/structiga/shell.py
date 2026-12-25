@@ -565,7 +565,7 @@ class Shell(Model):
         Parameters
         ----------
         body : structiga.contact.Plane, structiga.contact.Sphere, structiga.contact.Cylinder or str
-            The body, over which the shell may slide as far as it likes, or ``"self"``.
+            The body, over which the shell may slide as far as it likes, or ``"self"``. A body may move, on a given way with ``body.moving(...)`` or freely with ``body.free(mass, ...)``.
         sliding : bool, optional
             True for the forces of :mod:`structiga.sliding`, which are used with friction and for contact of the shell with itself. Without friction both forms agree in the limit of fine meshes.
         friction : float or structiga.Value, optional

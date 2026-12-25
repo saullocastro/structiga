@@ -132,10 +132,34 @@ With friction the state depends on the way of the loads. `nonlinear` refuses it;
 The gradients are those of the discrete path. Where a point opens, closes, sticks or starts to slip exactly at the end of a step, the result has a kink and no derivative: this is refused. The attribute `nearest` of the path tells how close a point came. A large
 change of the design crosses such kinks.
 
-The force can only act at the watched points. If the contact is narrower than an element, as at a small support, `density=(8, 1)` watches more points.
+### Moving and free rigid bodies
+
+A body may move on a given way: its displacement and its turn are functions of the time in `quasistatic` and `transient`, and of the load factor in `nonlinear`. In `transient` it may also fly freely, with a mass and an inertia:
+
+```python
+punch = si.contact.Sphere((0.5, 0.5, 0.11), 0.1).moving(lambda t: (0, 0, -0.02 * t), turn=lambda t: (0, 0, 0.3 * t))
+s.add_contact(punch, friction=0.1)
+path = s.quasistatic((0, 1))                                           # the way against the force: path.contact_results(1.0)[0]["force"]
+
+ball = si.contact.Sphere((0.5, 0.5, 0.02), si.Value(0.01, {"R": 1})).free(mass=si.Value(0.03, {"m": 1}), velocity=(0, 0, si.Value(-5.0, {"v": -1})))
+panel.add_contact(ball)
+hit = panel.transient(times, step=1e-5)
+hit.bodies[0]["velocity"], hit.momentum(), hit.energies()              # with those of the ball
+hit.gradient(Point((0.5, 0.5), (0, 0, 1)), how="pnorm").parameters     # for m, v and R
+hit.gradient(RigidMotion((0, 0, 1), of="velocity"), time=times[-1])    # of the ball itself, from structiga.bodies
+```
+
+A sphere has the inertia of a full ball by default; other bodies turn only if `inertia` is given. Mass times acceleration, less the constant force, is the force of the contact. The bodies are rigid: the flattening after Hertz is not contained. With a moving
+body `nonlinear` knows load control alone, without limit points, branches, frequencies and first failure. Rigid bodies touch shells, not each other, and the functions of a given way have no derivatives.
+
+### Enough points?
+
+The force can only act at the watched points. If the contact is narrower than an element, as at a small support or under a ball, it is wrong. Every analysis estimates this error from its own solution (`error` in `contact_results` of the analysis). With `density="auto"`, the default, it
+solves again with more points near the contact where the error is above 2 % (5 % for the force in a time step). If that is not enough, or the density is given, a warning names the pair, the place, the error and the density that is enough. The estimate does not contain the error of the
+shell itself: a ball on a coarse mesh needs small elements as well. In long time integrations it is made at one step, that with the largest pressures. For differences or an optimisation give the density that was found, see {mod}`structiga.resolution`.
 
 Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
-Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses. If a motion starts in full contact, the first acceleration contains no friction yet; this error falls with the first step.
+Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses.
 
 Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction.
 

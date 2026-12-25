@@ -1182,12 +1182,12 @@ class Nonlinear:
 
     def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
+        if any(c.body.loose is not None for c in shell._slides() if c.body is not None):
+            raise ValueError("a free rigid body needs its inertia: use transient()")
         if shell._rubs():
             raise ValueError("a contact has friction, and the forces depend on the way of the loads: use quasistatic()")
         self.shell, self._start, self._kept = shell, start, None
         self._bodies = [c for c in shell._slides() if c.body is not None and c.body.moves]
-        if any(c.body.loose is not None for c in self._bodies):
-            raise ValueError("a free rigid body needs its inertia: use transient()")
         if self._bodies and (method not in ("NR", "stabilized_NR") or start is not None):
             raise ValueError("the load factor moves a rigid body: only load control, method='NR', can follow it")
         self._levels = [c.level for c in shell._contacts]
