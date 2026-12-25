@@ -168,7 +168,8 @@ class _Side:
         self.laws = shell.section.at(P, self.uv, False) if shell._varies else None
         C = shell._material()[0].reshape(6, 6) if self.laws is None else shell.section.turn.T @ self.laws.C @ shell.section.turn
         a, b, d = ((C[..., i, j] + C[..., i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
-        self.spans = np.stack([np.diff(np.unique(U))[np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2)] for U, x in zip((P.U, P.V), self.uv.T)], 1)
+        box = P.boxes[P.element_at(self.uv)]
+        self.spans = box[:, 2:] - box[:, :2]
         self.size = self.spans.prod(1)
         self.fd = SOFT * d
         self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
@@ -391,7 +392,7 @@ class Contact:
             partner, there = _partners(s, model.shells[self.b], uv)
             if not there.any():
                 raise ValueError(f"no point of the shell {a} lies opposite to the shell {self.b}")
-            e = _element(s.patch, uv)
+            e = s.patch.element_at(uv)
             uv, w, rates, partner = uv[there], w[there], rates[there], partner[there]
             self.open = np.flatnonzero(np.isin(e[there], np.unique(e[~there])))
         self.points = _Points(model, self, uv, w, partner)
@@ -443,12 +444,6 @@ class Contact:
             q = np.linalg.solve(A @ np.swapaxes(A, 1, 2), np.einsum("mij,mj->mi", t[:, 6:].reshape(-1, 2, 3), t[:, :3] - t[:, 3:6])[..., None])[..., 0]       # along the parameters
             if np.any(np.abs(q) > b.spans[on]):
                 warnings.warn(f"the shell {self.a} slides by {r['slip'][on].max():.3g} over the shell {self.b}, more than an element: the opponents are those of the start", RuntimeWarning, stacklevel=4)
-
-
-def _element(P, uv):
-    """Numbers of the elements of points."""
-    i, j = (np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2) for U, x in zip((P.U, P.V), uv.T))
-    return i * (len(np.unique(P.V)) - 1) + j
 
 
 def _partners(a, b, uv):

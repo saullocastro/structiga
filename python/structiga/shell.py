@@ -7,6 +7,7 @@ from scipy.sparse.linalg import spsolve
 
 from . import _core
 from .model import Model, _flat, _force
+from .hierarchy import LocalPatch
 from .patch import EDGES
 from .section import Laminate, Value, _rates
 from .supports import Pole, Tilt
@@ -166,13 +167,13 @@ class Shell(Model):
         self.patch, self.section, self.theory = patch, section, theory
         self.quadrature = (patch.p + 1, patch.q + 1) if quadrature is None else quadrature
         self._rules = self._make_rules()
-        self.trimmed = bool(self._rules[2])
+        self.trimmed = not self._whole_rule
         self.outline = None if outline is None else self._check_outline(*outline)
         self._k = _core.Model()
         self._into(self._k)
         m = section.direction
         if m is not None:
-            g = np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
+            g = patch.centres()
             R, P = patch.functions(g), patch.P.reshape(-1, 3)
             N = np.cross(R[1] @ P, R[2] @ P)
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
@@ -187,16 +188,20 @@ class Shell(Model):
     def _make_rules(self):
         """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
         P, q = self.patch, self.quadrature
+        self._whole_rule = isinstance(q, str) or len(q) != 2 or np.ndim(q[0]) == 0
+        local = isinstance(P, LocalPatch)                       # its elements are not those between the lines, so their points are a list
         if isinstance(q, str):
             if q != "greville":
                 raise ValueError(f"quadrature {q!r}: use 'greville', two numbers of Gauss points, or points and weights")
+            if local:
+                raise ValueError("quadrature 'greville': a locally refined patch has no such rule, use numbers of Gauss points")
             return greville_rule(P.U, P.p), greville_rule(P.V, P.q), []
         if len(q) != 2:
             raise ValueError(f"quadrature with {len(q)} members: two numbers of Gauss points, or points and weights are needed")
         if np.ndim(q[0]) == 0:
             if min(q) < 2:
                 raise ValueError(f"quadrature {q}: at least 2 points in each direction")
-            return _core.gauss(P.U, P.p, int(q[0])), _core.gauss(P.V, P.q, int(q[1])), []
+            return _core.gauss(P.U, P.p, int(q[0])), _core.gauss(P.V, P.q, int(q[1])), P._gauss(int(q[0]), int(q[1])) if local else []
         uv, w = np.array(q[0], float), np.array(q[1], float).ravel()
         if uv.shape != (len(w), 2) or not len(w) or not np.all(np.isfinite(uv)) or not np.all(np.isfinite(w)):
             raise ValueError(f"quadrature points of shape {uv.shape} with {len(w)} weights: finite arrays of the shapes (m, 2) and (m,) are needed")
@@ -237,7 +242,7 @@ class Shell(Model):
         if outline:
             uv = np.zeros((0, 2)) if self.outline is None else self.outline[0]
             r = (*r[:2], [uv[:, 0], uv[:, 1], np.ones(len(uv))])
-        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *r)
+        return P._into(kernel, *r)
 
     def _material(self):
         s, m = self.section, self.section.direction

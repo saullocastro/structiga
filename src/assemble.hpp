@@ -7,6 +7,7 @@
 #include <climits>
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <thread>
 #include "joint.hpp"
 #include "shell.hpp"
@@ -38,7 +39,7 @@ FAST static void add_btHb(int nen, int na, int ca, int nb, int cb, const double 
       else for (int k = 0; k < na; k++) { const double *R = Ra[k], g = h[k]; for (int i = 0; i < ni; i++) q[i] += R[i] * g; } } } }
 
 struct Point {                                                         // a quadrature point: functions and their derivatives 1, _1, _2, _11, _22, _12
-  int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6];
+  int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6]; const double *E = nullptr;      // E: extraction matrix of a locally refined element
   V3 at(int k, const double *f) const { V3 s; if (f) for (int i = 0; i < nen; i++) { const double *q = f + 3 * id[i]; s += V3(q[0], q[1], q[2]) * R[k][i]; } return s; }
   void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { for (int k = 0; k < n; k++) g[k] = at(k0 + k, f); }
   void add(const V3 *c, double *f, int k0, int n) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += w * R[k0 + k][i] * c[k][a]; }
@@ -50,7 +51,7 @@ struct Point {                                                         // a quad
 // ---- threads ---- A job is a strip of elements. Strips are wider than a function, so those of one colour share no unknown and need no locks. The division
 // depends on the mesh only, never on the number of threads: every sum is made in the same order, and the results are equal to the last bit.
 struct List { std::vector<int> start, k; std::vector<double> u, v, w; };  // any points, sorted by elements: those of the element (s, t) are start[s nb + t] to start[s nb + t + 1] - 1; k: their places in the input
-struct CurvePt { double w, t[2]; Rule::Pt u, v; }; struct Curve { int patch; struct Group { std::vector<int> id; std::vector<CurvePt> pt; }; std::vector<Group> group; };   // points along a curve on a patch, or single points; t: chart tangent
+struct CurvePt { double w, t[2]; Rule::Pt u, v; }; struct Curve { int patch; struct Group { std::vector<int> id; std::vector<CurvePt> pt; int leaf = -1; }; std::vector<Group> group; };   // points along a curve on a patch, or single points; t: chart tangent
 struct Job { int patch, colour, index; const Rule *A, *B; int a0, a1, b0, b1; const List *L = nullptr; const Curve *C = nullptr; };
 int &threads();                                                        // bind.cpp
 inline void make_jobs(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L = nullptr) {
@@ -73,20 +74,36 @@ inline void unpack(const double *t, Material &M) {
   for (int i = 0; i < 6; i++) for (int k = i; k < 6; k++) M.C[i][k] = M.C[k][i] = *t++;
   M.S[0][0] = t[0]; M.S[0][1] = M.S[1][0] = t[1]; M.S[1][1] = t[2]; for (int i = 0; i < 6; i++) M.heat[i] = t[6 + i]; }
 
+// Local refinement: truncated hierarchical B-splines (python/structiga/hierarchy.py). The elements are the leaves of a quadtree over every element of the coarse mesh.
+// On a leaf of the level l every function is a combination of the (p + 1)(q + 1) B-splines of this level, so a leaf needs its functions and one constant matrix, and
+// everything that is built from functions at points stays as it is. The weights belong to the truncated functions, which are not negative and have the sum 1.
+struct Leaf { int level, a, b, e0; std::vector<int> id; };             // a, b: first B-splines of the level; e0: place of its matrix E [function][B-spline], or -1 if its functions are the B-splines themselves
+struct Local {
+  std::vector<Knots> U, W; std::vector<Leaf> leaf; In E; std::vector<int> first;                               // knots of the levels; first: leaves of the coarse elements, in their order
+  std::vector<Knots> x, y; Knots lx, ly; struct Node { int leaf, child; }; std::vector<Node> node;              // breaks of the levels; lines: all breaks between leaves; nodes: the coarse elements come first
+  int nmax = 0;
+  int find(double u, double v) const { const int m = (int)x[0].size() - 1, n = (int)y[0].size() - 1; auto in = [](const Knots &k, int n, double t) { return std::min(n - 1, std::max(0, int(std::upper_bound(k.begin(), k.end(), t) - k.begin()) - 1)); };
+    int i = in(x[0], m, u), j = in(y[0], n, v), k = i * n + j;
+    for (int l = 1; node[k].leaf < 0; l++) { const bool r = u >= x[l][2 * i + 1], s = v >= y[l][2 * j + 1]; i = 2 * i + r; j = 2 * j + s; k = node[k].child + 2 * r + s; }
+    return node[k].leaf; } };
+// a point in its element: place of the first functions, size of the element
+struct Site { int leaf = -1, a = 0, b = 0; Rule::Pt u, v; double hu = 0, hv = 0; };
+
 struct Shell {
   int p, q, nu, nv; Knots U, W; In w, P; Rule ru, rv; List list; Material mat; int nn, off = 0;      // off: number of the first control point in the model
+  std::shared_ptr<const Local> local;                                   // null: a tensor product mesh
   In table;                                                             // empty: the same section everywhere
   bool thick = false; int soff = 0;                                     // with transverse shear; soff: place of its first shear variable in the vectors of the model
   // rules of both directions, also used along the edges, and, if wanted, a list of points for the surface: any points (u, v) with weights
-  Shell(int p, int q, Knots U_, Knots V_, In w_, In P_, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) : p(p), q(q), nu((int)U_.size() - p - 1), nv((int)V_.size() - q - 1), U(U_), W(V_), w(w_), P(P_), nn(nu * nv) {
+  Shell(int p, int q, Knots U_, Knots V_, In w_, In P_, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts, std::shared_ptr<const Local> loc = nullptr) : p(p), q(q), nu((int)U_.size() - p - 1), nv((int)V_.size() - q - 1), U(U_), W(V_), w(w_), P(P_), nn(loc ? (int)w_.size() : nu * nv), local(loc) {
     if (p > 15 || q > 15) throw std::invalid_argument("degree above 15");
     if ((int)w.size() != nn || (int)P.size() != 3 * nn) throw std::invalid_argument("numbers of control points, weights and knots do not fit");
     ru = Rule::given(U, p, nu, gu.first, gu.second); rv = Rule::given(W, q, nv, gv.first, gv.second); std::memset(mat.C, 0, sizeof mat.C); std::memset(mat.S, 0, sizeof mat.S);
     if (pts.empty()) return;
-    const In &u = pts.at(0), &v = pts.at(1), &g = pts.at(2); const int m = (int)g.size(), nb = (int)rv.span.size(); std::vector<int> a(nu, -1), b(nv, -1), el(m); list.start.assign(ru.span.size() * nb + 1, 0);
+    const In &u = pts.at(0), &v = pts.at(1), &g = pts.at(2); const int m = (int)g.size(), nb = (int)rv.span.size(); std::vector<int> a(nu, -1), b(nv, -1), el(m); list.start.assign((local ? local->leaf.size() : ru.span.size() * nb) + 1, 0);
     for (int i = 0; i < (int)ru.span.size(); i++) a[ru.span[i].first + p] = i;
     for (int i = 0; i < nb; i++) b[rv.span[i].first + q] = i;
-    for (int k = 0; k < m; k++) { el[k] = a[find_span(U, p, nu, u[k])] * nb + b[find_span(W, q, nv, v[k])]; list.start[el[k] + 1]++; }
+    for (int k = 0; k < m; k++) { el[k] = local ? local->find(u[k], v[k]) : a[find_span(U, p, nu, u[k])] * nb + b[find_span(W, q, nv, v[k])]; list.start[el[k] + 1]++; }
     for (size_t k = 1; k < list.start.size(); k++) list.start[k] += list.start[k - 1];
     std::vector<int> at(list.start.begin(), list.start.end() - 1); list.k.resize(m); list.u.resize(m); list.v.resize(m); list.w.resize(m);
     for (int k = 0; k < m; k++) { const int i = at[el[k]]++; list.k[i] = k; list.u[i] = u[k]; list.v[i] = v[k]; list.w[i] = g[k]; } }
@@ -99,10 +116,28 @@ struct Shell {
   template <class T> T *shear(T *f) const { return f && thick ? f + soff : nullptr; }                          // its shear variables
 
   void ids(int a, int b, std::vector<int> &id) const { id.resize((p + 1) * (q + 1)); for (int i = 0, k = 0; i <= p; i++) for (int j = 0; j <= q; j++) id[k++] = (a + i) * nv + b + j; }
+  // the element of a point. el: its number (i, j) between the lines of the mesh, for points on a line, or null
+  Site site(double u, double v, const int *el) const {
+    Site s; const Knots *A = &U, *B = &W; int i, j;
+    if (local) { const Local &L = *local; for (int c = 0; el && c < 2; c++) if (el[c] < 0 || el[c] + 1 >= (int)(c ? L.ly : L.lx).size()) throw std::invalid_argument("element " + std::to_string(el[c]) + " of " + std::to_string((c ? L.ly : L.lx).size() - 1));
+      s.leaf = el ? L.find(0.5 * (L.lx[el[0]] + L.lx[el[0] + 1]), 0.5 * (L.ly[el[1]] + L.ly[el[1] + 1])) : L.find(u, v); const Leaf &f = L.leaf[s.leaf]; A = &L.U[f.level]; B = &L.W[f.level]; s.a = f.a; s.b = f.b; i = f.a + p; j = f.b + q; }
+    else { auto at = [&](const Rule &R, int k) { if (k < 0 || k >= (int)R.span.size()) throw std::invalid_argument("element " + std::to_string(k) + " of " + std::to_string(R.span.size())); return R.span[k].first + R.p; };
+      i = el ? at(ru, el[0]) : find_span(U, p, nu, u); j = el ? at(rv, el[1]) : find_span(W, q, nv, v); s.a = i - p; s.b = j - q; }
+    s.u.u = u; s.v.u = v; s.u.w = s.v.w = 1; basis(*A, p, i, u, s.u.N); basis(*B, q, j, v, s.v.N); s.hu = (*A)[i + 1] - (*A)[i]; s.hv = (*B)[j + 1] - (*B)[j]; return s; }
+  void ids(const Site &s, std::vector<int> &id) const { if (local) id = local->leaf[s.leaf].id; else ids(s.a, s.b, id); }
+  const double *extraction(int leaf) const { return leaf < 0 || local->leaf[leaf].e0 < 0 ? nullptr : &local->E[local->leaf[leaf].e0]; }
   // point(Point), then element(ids) after the points of an element
   template <class F, class G> void loop(const Job &J, F point, G element) const {
     Point q0; q0.nen = (p + 1) * (q + 1); q0.job = J.index; std::vector<int> id(q0.nen); q0.id = id.data(); for (int k = 0; k < 6; k++) q0.r[k] = q0.R[k];
-    if (J.C) { for (auto &g : J.C->group) { id = g.id; q0.id = id.data(); for (auto &p : g.pt) { basis2(p.u, p.v, q0); q0.w = p.w; q0.t[0] = p.t[0]; q0.t[1] = p.t[1]; point(q0); q0.k++; } element(id); } return; }
+    if (J.C) { for (auto &g : J.C->group) { id = g.id; q0.id = id.data(); q0.nen = (int)id.size(); q0.E = extraction(g.leaf); for (auto &p : g.pt) { basis2(p.u, p.v, q0); q0.w = p.w; q0.t[0] = p.t[0]; q0.t[1] = p.t[1]; point(q0); q0.k++; } element(id); } return; }
+    if (local) { const Local &L = *local; int now = -1; auto to = [&](int l) { if (now >= 0) element(id); now = l; if (l < 0) return; id = L.leaf[l].id; q0.id = id.data(); q0.nen = (int)id.size(); q0.E = extraction(l); };
+      const int nb = (int)J.B->span.size();
+      for (int s = J.a0; s < J.a1; s++) for (int t = J.b0; t < J.b1; t++) {
+        if (J.L) { for (int l = L.first[s * nb + t]; l < L.first[s * nb + t + 1]; l++) { if (J.L->start[l] == J.L->start[l + 1]) continue;
+            to(l); const Leaf &f = L.leaf[l]; const Knots &A = L.U[f.level], &B = L.W[f.level];
+            for (int k = J.L->start[l]; k < J.L->start[l + 1]; k++) { Rule::Pt x, y; x.u = J.L->u[k]; y.u = J.L->v[k]; x.w = J.L->w[k]; y.w = 1; basis(A, p, f.a + p, x.u, x.N); basis(B, q, f.b + q, y.u, y.N); basis2(x, y, q0); q0.k = J.L->k[k]; point(q0); } } }
+        else for (auto &x : J.A->span[s].pt) for (auto &y : J.B->span[t].pt) { Site z = site(x.u, y.u, nullptr); if (z.leaf != now) to(z.leaf); z.u.w = x.w; z.v.w = y.w; basis2(z.u, z.v, q0); point(q0); } }      // lines and single points
+      to(-1); return; }
     for (int s = J.a0; s < J.a1; s++) for (int t = J.b0; t < J.b1; t++) { const auto &a = J.A->span[s], &b = J.B->span[t]; ids(a.first, b.first, id);
       if (J.L) { const int e = s * (int)J.B->span.size() + t; if (J.L->start[e] == J.L->start[e + 1]) continue;              // an element outside a trimmed patch
         for (int k = J.L->start[e]; k < J.L->start[e + 1]; k++) { Rule::Pt x, y; x.u = J.L->u[k]; y.u = J.L->v[k]; x.w = J.L->w[k]; y.w = 1; basis(U, p, a.first + p, x.u, x.N); basis(W, q, b.first + q, y.u, y.N); basis2(x, y, q0); q0.k = J.L->k[k]; point(q0); } }
@@ -110,7 +145,9 @@ struct Shell {
       element(id); } }
   void basis2(const Rule::Pt &x, const Rule::Pt &y, Point &o) const {
     static const int ku[6] = {0, 1, 0, 2, 0, 1}, kv[6] = {0, 0, 1, 0, 2, 1}; double S[6] = {0, 0, 0, 0, 0, 0}; const int n = o.nen; o.w = x.w * y.w; o.u = x.u; o.v = y.u;
-    for (int k = 0; k < 6; k++) for (int i = 0, c = 0; i <= p; i++) for (int j = 0; j <= q; j++, c++) S[k] += o.R[k][c] = x.N[ku[k]][i] * y.N[kv[k]][j] * w[o.id[c]];
+    if (!o.E) { for (int k = 0; k < 6; k++) for (int i = 0, c = 0; i <= p; i++) for (int j = 0; j <= q; j++, c++) S[k] += o.R[k][c] = x.N[ku[k]][i] * y.N[kv[k]][j] * w[o.id[c]]; }
+    else { const int m = (p + 1) * (q + 1); double B[MAXN][6]; for (int i = 0, c = 0; i <= p; i++) for (int j = 0; j <= q; j++, c++) for (int k = 0; k < 6; k++) B[c][k] = x.N[ku[k]][i] * y.N[kv[k]][j];
+      for (int f = 0; f < n; f++) { double r[6] = {0, 0, 0, 0, 0, 0}; const double *e = o.E + m * f, g = w[o.id[f]]; for (int c = 0; c < m; c++) if (e[c] != 0) for (int k = 0; k < 6; k++) r[k] += e[c] * B[c][k]; for (int k = 0; k < 6; k++) S[k] += o.R[k][f] = r[k] * g; } }
     const double g = 1 / S[0]; auto *R = o.R;
     for (int c = 0; c < n; c++) { R[0][c] *= g; R[1][c] = (R[1][c] - R[0][c] * S[1]) * g; R[2][c] = (R[2][c] - R[0][c] * S[2]) * g; R[3][c] = (R[3][c] - 2 * R[1][c] * S[1] - R[0][c] * S[3]) * g;
       R[4][c] = (R[4][c] - 2 * R[2][c] * S[2] - R[0][c] * S[4]) * g; R[5][c] = (R[5][c] - R[1][c] * S[2] - R[2][c] * S[1] - R[0][c] * S[5]) * g; } }
@@ -140,7 +177,7 @@ struct Shell {
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
 // ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
 // arm: lengths of the rigid arms along the directors; soft: 1 if the side may give way along its normal, 0 if shells behind it carry forces of that direction in their planes (joints.py, _soft); v: displacement prescribed at a support
-struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; In law[2]; };      // law: mean stiffnesses A, D, H of a side at every point, if its section varies
+struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; int leaf[2] = {-1, -1}; }; std::vector<Group> group; double a[2]; In law[2]; };      // law: mean stiffnesses A, D, H of a side at every point, if its section varies
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -156,6 +193,8 @@ struct Model {
   std::vector<Shell> sh; std::vector<Joint> joint; std::vector<Curve> curves; bool keep = false; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
   mutable Layout lay; mutable bool ready = false;
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
+  // a locally refined patch: knots of all levels, lines, and of every leaf (level, element i, j of the level, first functions a, b), functions and matrices one after the other
+  int add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const std::vector<int> &count, const std::vector<int> &ids, const std::vector<int> &plain, In E, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts);      // joint.cpp
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   // the same model with other control points: joints, supports and curves keep their places (u, v)
   Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
@@ -166,7 +205,6 @@ struct Model {
   // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
   void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane = false);      // joint.cpp
   int curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el);
-  static int span(const Rule &R, const IArr &el, int k, int c) { if (el.size() == 0) return -1; const int i = el.at(k, c); if (i < 0 || i >= (int)R.span.size()) throw std::invalid_argument("element " + std::to_string(i) + " of " + std::to_string(R.span.size())); return R.span[i].first + R.p; }
   JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const Shell &S = sh[j.patch[i]]; const auto &C = S.mat.C;
       static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = j.soft[i] ? f[std::min(4, std::min(S.p, S.q))] : 1e300; k.is[i] = S.thick && j.soft[i] ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]); return k; }
@@ -174,7 +212,7 @@ struct Model {
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
-    for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); }
+    for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
       for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
           if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
         point(j, k, p.g, x); }
@@ -185,11 +223,13 @@ struct Model {
     Layout L; std::vector<std::vector<int>> extra(joint.empty() ? 0 : nn);
     for (auto &j : joint) for (auto &g : j.group) for (int a = 0; a < 2; a++) for (int i : g.id[a]) { auto &e = extra[sh[j.patch[a]].off + i]; for (int k : g.id[1 - a]) e.push_back(sh[j.patch[1 - a]].off + k); }
     L.ptr.assign(1, 0); L.table.resize(extra.size()); std::vector<char> has(nn, 0); for (auto &s : sh) std::fill(has.begin() + s.off, has.begin() + s.off + s.nn, s.thick);
-    for (auto &s : sh) for (int i = 0; i < s.nu; i++) for (int k = 0; k < s.nv; k++) { const int I = s.off + i * s.nv + k; const size_t first = L.col.size();
-      for (int r = s.lo(i, s.p); r <= std::min(s.nu - 1, i + s.p); r++) for (int t = s.lo(k, s.q); t <= std::min(s.nv - 1, k + s.q); t++) L.col.push_back(s.off + r * s.nv + t);
+    for (auto &s : sh) { std::vector<std::vector<int>> of; if (s.local) { of.resize(s.nn); for (int l = 0; l < (int)s.local->leaf.size(); l++) for (int i : s.local->leaf[l].id) of[i].push_back(l); }
+     for (int K = 0; K < s.nn; K++) { const int I = s.off + K, i = K / s.nv, k = K % s.nv; const size_t first = L.col.size();
+      if (s.local) { std::vector<int> c; for (int l : of[K]) c.insert(c.end(), s.local->leaf[l].id.begin(), s.local->leaf[l].id.end()); std::sort(c.begin(), c.end()); c.erase(std::unique(c.begin(), c.end()), c.end()); for (int j : c) L.col.push_back(s.off + j); }
+      else for (int r = s.lo(i, s.p); r <= std::min(s.nu - 1, i + s.p); r++) for (int t = s.lo(k, s.q); t <= std::min(s.nv - 1, k + s.q); t++) L.col.push_back(s.off + r * s.nv + t);
       if (!extra.empty() && !extra[I].empty()) { std::vector<int> own(L.col.begin() + first, L.col.end()), all = own; all.insert(all.end(), extra[I].begin(), extra[I].end()); std::sort(all.begin(), all.end()); all.erase(std::unique(all.begin(), all.end()), all.end());
         L.col.resize(first); L.col.insert(L.col.end(), all.begin(), all.end()); for (int c : own) L.table[I].push_back(int(std::lower_bound(all.begin(), all.end(), c) - all.begin())); }
-      int m = 0; for (size_t c = first; c < L.col.size(); c++) { L.sh.push_back(m); m += has[L.col[c]]; } L.sh.push_back(m); L.ptr.push_back((int)L.col.size()); }
+      int m = 0; for (size_t c = first; c < L.col.size(); c++) { L.sh.push_back(m); m += has[L.col[c]]; } L.sh.push_back(m); L.ptr.push_back((int)L.col.size()); } }
     for (int I = 0; I < nn; I++) { L.base.push_back(L.nnz); L.nnz += 3LL * L.row(I); }
     for (int I = 0; I < nn; I++) { L.sbase.push_back(L.nnz); if (has[I]) L.nnz += 2LL * L.row(I); }
     if (L.nnz > INT_MAX) throw std::invalid_argument("matrix with more than 2^31 entries: too large for 32-bit indices");
@@ -198,7 +238,8 @@ struct Model {
   void scatter(const Shell &s, const std::vector<int> &id, const double *Ke, const double *Ks, const double *Ky, bool sym, double *data) const {
     const int n = (int)id.size();
     for (int i = 0; i < n; i++) { const int I = id[i], iu = I / s.nv, iv = I % s.nv, cv = s.cnt(iv, s.q, s.nv), G = s.off + I, row = lay.row(G); double *d = data + lay.base[G]; const int *t = lay.table.empty() || lay.table[G].empty() ? nullptr : lay.table[G].data();
-      for (int j = 0; j < n; j++) { const int J = id[j]; int k = (J / s.nv - s.lo(iu, s.p)) * cv + J % s.nv - s.lo(iv, s.q); k = t ? t[k] : k; const int pos = 3 * k; const bool up = !sym || i <= j; const double *K = up ? Ke + 9 * n * j + i : Ke + 9 * n * i + j;
+      const int *at = lay.col.data() + lay.ptr[G]; int c = 0;                                                     // for locally refined patches: the functions of an element are sorted, as the columns
+      for (int j = 0; j < n; j++) { const int J = id[j]; int k; if (s.local) { while (at[c] != s.off + J) c++; k = c; } else { k = (J / s.nv - s.lo(iu, s.p)) * cv + J % s.nv - s.lo(iv, s.q); k = t ? t[k] : k; } const int pos = 3 * k; const bool up = !sym || i <= j; const double *K = up ? Ke + 9 * n * j + i : Ke + 9 * n * i + j;
         for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) d[a * row + pos + b] += K[(up ? 3 * a + b : 3 * b + a) * n];
         if (!Ks) continue;
         const int q = 3 * lay.count(G) + 2 * lay.before(G, k); double *e = data + lay.sbase[G]; const double *A = Ks + 6 * n * j + i, *B = Ks + 6 * n * i + j; K = up ? Ky + 4 * n * j + i : Ky + 4 * n * i + j;
@@ -217,17 +258,17 @@ struct Model {
   // data += matrices of the elements. fill(shell, x, H, dH) gives the matrix for the derivatives k0 .. k0 + nb - 1 of the displacements and, in patches with
   // shear, the first ny of 1, _1, _2 of the shear variables: N x N, N = 3 nb + 2 ny. With dw the element matrix is R' dH R + dR' H R + R' H dR, otherwise R' H R
   template <class F> void assemble(const std::vector<Job> &J, double *dat, int nb, int k0, int ny, bool sym, F fill, const double *dw_ = nullptr) const {
-    run(J, [&](const Job &job) { const Shell &s = sh[job.patch]; const double *dw = s.loc(dw_, 1); const int n = (s.p + 1) * (s.q + 1), m = s.thick ? ny : 0, N = 3 * nb + 2 * m; static thread_local double dR[6][MAXN];
+    run(J, [&](const Job &job) { const Shell &s = sh[job.patch]; const double *dw = s.loc(dw_, 1); const int big = s.local ? s.local->nmax : (s.p + 1) * (s.q + 1), m = s.thick ? ny : 0, N = 3 * nb + 2 * m; int n = big; static thread_local double dR[6][MAXN];
       std::vector<double> Ke(9 * n * n, 0.0), Ks(m ? 6 * n * n : 0, 0.0), Ky(m ? 4 * n * n : 0, 0.0), H(N * N), dH(N * N);
       auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data());
         if (m) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); } };
-      s.loop(job, [&](const Point &x) {
+      s.loop(job, [&](const Point &x) { n = x.nen;
         fill(s, x, H.data(), dH.data()); for (double &h : H) h *= x.w;
         if (!dw) { add(H.data(), x.r, x.r, sym); return; }
         for (double &h : dH) h *= x.w;
         const double *r[6]; s.dbasis(x, dw, dR); for (int k = 0; k < 6; k++) r[k] = dR[k];
         add(dH.data(), x.r, x.r, false); add(H.data(), r, x.r, false); add(H.data(), x.r, r, false);
-      }, [&](const std::vector<int> &id) { scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat); for (auto *K : {&Ke, &Ks, &Ky}) std::fill(K->begin(), K->end(), 0.0); }); }); }
+      }, [&](const std::vector<int> &id) { scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); }); }
 };
 
 inline const double *ptr(const In &a, int n, const char *what, bool optional = false) {

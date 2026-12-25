@@ -24,6 +24,7 @@ from scipy.sparse.linalg import splu
 
 from . import gradients as gr
 from .fields import _Place
+from .hierarchy import LocalPatch
 from .section import Laminate, _turned
 from .supports import _by_weights
 
@@ -66,6 +67,17 @@ def _slopes(f, A):
     return g
 
 
+class _Projection:
+    """Least squares in the place of the interpolation: a locally refined patch has no rows of points at which its functions are independent. Used as the factors of a matrix."""
+
+    def __init__(self, N, w):
+        self.NW = sp.csr_matrix(N.T @ sp.diags(w))
+        self.lu = splu(sp.csc_matrix(self.NW @ N))
+
+    def solve(self, b, trans="N"):
+        return self.lu.solve(self.NW @ b) if trans == "N" else self.NW.T @ self.lu.solve(b)
+
+
 class _Recovery:
     """Transverse shear stresses at points of one shell for one state, `value` (m, plies, 3, 2), and the way back to the derivatives.
 
@@ -80,18 +92,23 @@ class _Recovery:
         if min(P.p, P.q) < 3:
             raise ValueError(f"degrees {P.p}, {P.q}: the change of the curvatures needs at least 3")
         self.shell, self.d, self.uv, self.linear = shell, d, P._places(uv), linear
-        x = [np.array(k) for k in P.greville()]
-        X = P.P
+        X, local = P.P, isinstance(P, LocalPatch)
+        x = [] if local else [np.array(k) for k in P.greville()]
         for k, c in enumerate(x):                               # at a pole there are no axes: the end of the points moves inside
             ends = [np.take(X, i, k) for i in (0, -1)]
             for i, j, e in (0, 1, ends[0]), (-1, -2, ends[1]):
                 if np.ptp(e, 0).max() <= 1e-9 * np.ptp(X.reshape(-1, 3), 0).max():
                     c[i] = (c[i] + c[j]) / 2
-        N = [BSpline.design_matrix(c, U, p).tocsr() for c, U, p in zip(x, (P.U, P.V), (P.p, P.q))]
-        self.lu = splu(sp.csc_matrix(sp.kron(*N)))
-        self.g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
-        line = [[_values(U, p, c, k) for k in (0, 1)] for U, p, c in zip((P.U, P.V), (P.p, P.q), self.uv.T)]
-        self.N = _rows(line[0][1], line[1][0]), _rows(line[0][0], line[1][1])
+        if local:
+            g = P._gauss(P.p + 1, P.q + 1)
+            self.g = np.stack(g[:2], 1)
+            self.lu, self.N = _Projection(P._plain.functions(self.g)[0], g[2]), P._plain.functions(self.uv)[1:3]
+        else:
+            N = [BSpline.design_matrix(c, U, p).tocsr() for c, U, p in zip(x, (P.U, P.V), (P.p, P.q))]
+            self.lu = splu(sp.csc_matrix(sp.kron(*N)))
+            self.g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
+            line = [[_values(U, p, c, k) for k in (0, 1)] for U, p, c in zip((P.U, P.V), (P.p, P.q), self.uv.T)]
+            self.N = _rows(line[0][1], line[1][0]), _rows(line[0][0], line[1][1])
         self.RG, self.R = P.functions(self.g), P.functions(self.uv)
         self.AG, self.A = (np.stack([R[1] @ X.reshape(-1, 3), R[2] @ X.reshape(-1, 3)], 1) for R in (self.RG, self.R))
         J, size = np.linalg.norm(np.cross(self.A[:, 0], self.A[:, 1]), axis=1), np.linalg.norm(self.A, axis=2)

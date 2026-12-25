@@ -97,8 +97,8 @@ static py::tuple load_adjoint(const Model &m, const Loads &loads, const In &d_, 
 template <class F> static void at(const Shell &s, double u, double v, F f) { const Rule A = Rule::point(s.U, s.p, s.nu, u), B = Rule::point(s.W, s.q, s.nv, v); s.loop(Job{0, 0, 0, &A, &B, 0, 1, 0, 1}, f, [](auto &) {}); }
 static py::tuple functions(const Model &M, int patch, const Arr &uv) {
   const Shell &s = M.sh.at(patch);
-  const int m = (int)uv.shape(0), n = (s.p + 1) * (s.q + 1); py::array_t<int> ids({m, n}); py::array_t<double> R({m, 6, n});
-  for (int k = 0; k < m; k++) at(s, uv.at(k, 0), uv.at(k, 1), [&](const Point &x) { for (int i = 0; i < n; i++) { ids.mutable_at(k, i) = x.id[i]; for (int d = 0; d < 6; d++) R.mutable_at(k, d, i) = x.R[d][i]; } });
+  const int m = (int)uv.shape(0), n = s.local ? s.local->nmax : (s.p + 1) * (s.q + 1); py::array_t<int> ids({m, n}); py::array_t<double> R({m, 6, n}); std::fill(ids.mutable_data(), ids.mutable_data() + ids.size(), 0); std::fill(R.mutable_data(), R.mutable_data() + R.size(), 0.0);
+  for (int k = 0; k < m; k++) at(s, uv.at(k, 0), uv.at(k, 1), [&](const Point &x) { for (int i = 0; i < x.nen; i++) { ids.mutable_at(k, i) = x.id[i]; for (int d = 0; d < 6; d++) R.mutable_at(k, d, i) = x.R[d][i]; } });      // locally refined: filled up with zeros
   return py::make_tuple(ids, R); }
 static std::pair<In, In> gauss_rule(const Knots &U, int p, int g) { const Rule R = Rule::integral(U, p, (int)U.size() - p - 1, g); std::pair<In, In> r; for (auto &s : R.span) for (auto &q : s.pt) { r.first.push_back(q.u); r.second.push_back(q.w); } return r; }
 
@@ -106,7 +106,7 @@ PYBIND11_MODULE(_core, m) {
   using namespace py::literals;
   m.doc() = "Kernel of structiga: assembly over the elements of patches and over the joints between them.";
   py::class_<Model>(m, "Model").def(py::init<>()).def("add", &Model::add)
-    .def("add", [](Model &s, int p, int q, const Knots &U, const Knots &V, const In &w, const In &P, int gu, int gv) { return s.add(p, q, U, V, w, P, gauss_rule(U, p, gu), gauss_rule(V, q, gv), {}); }).def("material", &Model::material).def("join", &Model::join).def("soften", [](Model &s, int j, double a, double b) { s.joint.at(j).soft[0] = a; s.joint.at(j).soft[1] = b; }).def("curve", &Model::curve).def_readwrite("keep", &Model::keep)
+    .def("add", [](Model &s, int p, int q, const Knots &U, const Knots &V, const In &w, const In &P, int gu, int gv) { return s.add(p, q, U, V, w, P, gauss_rule(U, p, gu), gauss_rule(V, q, gv), {}); }).def("add_local", &Model::add_local).def("material", &Model::material).def("join", &Model::join).def("soften", [](Model &s, int j, double a, double b) { s.joint.at(j).soft[0] = a; s.joint.at(j).soft[1] = b; }).def("curve", &Model::curve).def_readwrite("keep", &Model::keep)
     .def("table", &Model::table).def("joint_law", &Model::joint_law).def("points", [](const Model &s, int i) { return s.sh.at(i).points(); }).def("moved", &Model::moved).def("heat", &Model::heat)
     .def("fint", [](const Model &s, const In &d, bool heat) { return out(fint(s, d, heat)); }, "d"_a, "heat"_a = false).def("dfint", [](const Model &s, const In &d, const In &P, const In &w, bool heat) { return out(dfint(s, d, P, w, heat)); }, "d"_a, "dP"_a, "dw"_a, "heat"_a = false)
     .def("tangent", &tangent, "d"_a, "previous"_a, "heat"_a = false).def("geometric", &geometric).def("dmatrix", &dmatrix, "kind"_a, "d"_a, "dP"_a, "dw"_a, "dd"_a, "heat"_a = false).def("adjoint", &adjoint, "kind"_a, "d"_a, "a"_a, "b"_a, "c"_a = In(), "heat"_a = false).def("mass", &massm).def("dmass", &dmass).def("adjoint_mass", &adjoint_mass)

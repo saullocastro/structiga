@@ -98,9 +98,7 @@ class Tilt:
         P = self.patch = shell.patch
         self.edge, self.k = edge, "uv".index(edge[0])
         k = self.k
-        end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
-        g = P.greville()[1 - k]
-        uv = np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1)
+        g = uv = P._edge_points(edge)
         self.R, self.shear = P.functions(uv), shell.theory == "shear"
         A, self.normal, self.J = self._surface()
         D = self.R[1 + k].tocoo()
@@ -182,9 +180,8 @@ class Pole:
         P = self.patch = shell.patch
         self.edge, self.k = edge, "uv".index(edge[0])
         k = self.k
-        g = P.greville()[1 - k]
-        end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
-        R = self.R = P.functions(np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1))
+        g = P._edge_points(edge)
+        R = self.R = P.functions(g)
         A = R[1 + k] @ P.P.reshape(-1, 3)
         i = np.linalg.norm(A, axis=1).argmax()
         N = np.cross(A[i], A)
@@ -253,6 +250,86 @@ def _polar(U, p, e, x):
     return d[p]
 
 
+def _sources(P, uv, w, reach, share):
+    """Functions that are cut off almost completely, and for each the control points and factors of the element whose polynomial takes its place."""
+    n, spans, base = P.shape, [], []
+    N, full = [], []
+    for k, (U, p, b) in enumerate(((P.U, P.p, P.base.U), (P.V, P.q, P.base.V))):
+        N.append(BSpline.design_matrix(uv[:, k], U, p).power(2).tocsr())
+        x, a = np.polynomial.legendre.leggauss(p + 1)
+        K = np.unique(U)
+        x, a = ((K[:-1, None] + K[1:, None] + np.diff(K)[:, None] * x) / 2).ravel(), (np.diff(K)[:, None] * a / 2).ravel()
+        full.append(BSpline.design_matrix(x, U, p).power(2).T @ a)
+        e = np.flatnonzero(np.diff(U) > 0)                  # places of the elements in the knots
+        spans.append(e)
+        base.append(np.searchsorted(np.unique(b), U[e], "right") - 1)
+    part = (N[0].T @ sp.diags(w) @ N[1]).toarray() / np.outer(*full)
+    size = np.maximum(part, 0)**(1 / (2 * max(P.p, P.q) + 1))
+    rows, use = [], []
+    good = size >= share
+    num = np.arange(P.n).reshape(n)
+    small = np.argwhere(~good & reach.reshape(n))
+    c = np.cumsum(np.cumsum(np.pad(~good, ((1, 0), (1, 0))), 0), 1)
+    (a, b), p, q = spans, P.p, P.q
+    bad = c[np.ix_(a + 1, b + 1)] - c[np.ix_(a - p, b + 1)] - c[np.ix_(a + 1, b - q)] + c[np.ix_(a - p, b - q)]
+    source = np.argwhere(bad == 0)                          # elements without small functions
+    if len(small) and len(source):
+        far = np.zeros((len(small), len(source)))
+        for k, (e, U, r) in enumerate(((a, P.U, p), (b, P.V, q))):
+            s, i, B = e[source[:, k]], small[:, k:k + 1], base[k]
+            lo, hi = np.searchsorted(e, i), np.minimum(np.searchsorted(e, i + r, "right") - 1, len(e) - 1)      # the elements of the function
+            t = source[:, k]
+            far += np.maximum(np.maximum(lo - t, t - hi), 0)
+            far[(B[t] < B[lo]) | (B[t] > B[hi])] = np.inf    # the surface is another polynomial there
+        j = far.argmin(1)
+        ok = far[np.arange(len(small)), j] <= 2
+        line = [{}, {}]
+        for (i1, i2), (e1, e2) in zip(small[ok], source[j[ok]]):
+            f = []
+            for k, (i, e, U, r) in enumerate(((i1, a[e1], P.U, p), (i2, b[e2], P.V, q))):
+                if (i, e) not in line[k]:
+                    line[k][i, e] = _polar(U, r, e, U[i + 1:i + r + 1])
+                f.append(line[k][i, e])
+            f = np.outer(*f)
+            keep = np.abs(f) > 1e-14
+            use.append(num[i1, i2]), rows.append((num[a[e1] - p:a[e1] + 1, b[e2] - q:b[e2] + 1][keep], f[keep]))
+    return use, rows
+
+
+def _sources_local(P, uv, w, reach, share):
+    """The same in a locally refined patch. Active functions have the coefficients of the B-splines of their level, so the polar form gives them here as well."""
+    N = lambda uv: P._plain.functions(uv)[0].power(2).T
+    g = P._gauss(P.p + 1, P.q + 1)
+    good = np.maximum(N(uv) @ w / (N(np.stack(g[:2], 1)) @ g[2]), 0)**(1 / (2 * max(P.p, P.q) + 1)) >= share
+    (leaf, count, ids, _, _), (level, at) = P._leaf, P._of
+    start = np.cumsum(count) - count
+    small, source = np.flatnonzero(~good & reach), np.flatnonzero(np.add.reduceat(~good[ids], start) == 0)
+    use, rows = [], []
+    if not len(small) or not len(source):
+        return use, rows
+    far = np.zeros((len(small), len(source)))
+    for k in (0, 1):
+        lo, hi = (np.array([getattr(P.levels[l], x)[k][i] for l, i in zip(level[small], at[small, k])], float)[:, None] for x in ("lo", "hi"))
+        scale = 2.0**(level[small][:, None] - leaf[source, 0])  # the elements in units of the level of the function
+        a, b = leaf[source, 1 + k] * scale, (leaf[source, 1 + k] + 1) * scale
+        far += np.where((b <= lo) | (a >= hi), np.ceil(np.maximum(lo - b, a - hi)) + 1, 0)
+        K, x = np.unique((P.base.U, P.base.V)[k]), P.boxes[source][:, [k, 2 + k]].mean(1)
+        ends = np.array([[P.levels[l].breaks[k][int(c)] for l, c in zip(level[small], e[:, 0])] for e in (lo, hi)])
+        eps = 1e-9 * (K[-1] - K[0])
+        first, last = np.searchsorted(K, ends[0] + eps, "right") - 1, np.searchsorted(K, ends[1] - eps, "right") - 1
+        piece = np.searchsorted(K, x, "right") - 1
+        far[(piece < first[:, None]) | (piece > last[:, None])] = np.inf
+    j = far.argmin(1)
+    for i, e, d in zip(small, source[j], far[np.arange(len(small)), j]):
+        if d <= 2:
+            f = [_polar(P.levels[leaf[e, 0]].knots[k], r, leaf[e, 3 + k] + r, P.levels[level[i]].knots[k][at[i, k] + 1:at[i, k] + r + 1]) for k, r in enumerate((P.p, P.q))]
+            s = slice(start[e], start[e] + count[e])
+            f = P._mats[s] @ np.outer(*f).ravel()
+            keep = np.abs(f) > 1e-14
+            use.append(i), rows.append((ids[s][keep], f[keep]))
+    return use, rows
+
+
 class Extension:
     r"""Extension of the inner functions of a trimmed patch to the functions that hardly reach the shell.
 
@@ -281,49 +358,8 @@ class Extension:
 
     def __init__(self, shell, reached, held, share=0.02):
         P = self.patch = shell.patch
-        n, E, inner, small, size, spans, base = P.shape, [], [], [], [], [], []
-        uv, w = shell.points
-        N, full = [], []
-        for k, (U, p, b) in enumerate(((P.U, P.p, P.base.U), (P.V, P.q, P.base.V))):
-            N.append(BSpline.design_matrix(uv[:, k], U, p).power(2).tocsr())
-            x, a = np.polynomial.legendre.leggauss(p + 1)
-            K = np.unique(U)
-            x, a = ((K[:-1, None] + K[1:, None] + np.diff(K)[:, None] * x) / 2).ravel(), (np.diff(K)[:, None] * a / 2).ravel()
-            full.append(BSpline.design_matrix(x, U, p).power(2).T @ a)
-            e = np.flatnonzero(np.diff(U) > 0)                  # places of the elements in the knots
-            spans.append(e)
-            base.append(np.searchsorted(np.unique(b), U[e], "right") - 1)
-        part = (N[0].T @ sp.diags(w) @ N[1]).toarray() / np.outer(*full)
-        size = np.maximum(part, 0)**(1 / (2 * max(P.p, P.q) + 1))
-        self.functions, rows, use = np.zeros(0, int), [], []
-        good = size >= share
-        num = np.arange(P.n).reshape(n)
-        reach = reached[:3 * P.n].reshape(-1, 3).any(1).reshape(n)
-        small = np.argwhere(~good & reach)
-        c = np.cumsum(np.cumsum(np.pad(~good, ((1, 0), (1, 0))), 0), 1)
-        (a, b), p, q = spans, P.p, P.q
-        bad = c[np.ix_(a + 1, b + 1)] - c[np.ix_(a - p, b + 1)] - c[np.ix_(a + 1, b - q)] + c[np.ix_(a - p, b - q)]
-        source = np.argwhere(bad == 0)                          # elements without small functions
-        if len(small) and len(source):
-            far = np.zeros((len(small), len(source)))
-            for k, (e, U, r) in enumerate(((a, P.U, p), (b, P.V, q))):
-                s, i, B = e[source[:, k]], small[:, k:k + 1], base[k]
-                lo, hi = np.searchsorted(e, i), np.minimum(np.searchsorted(e, i + r, "right") - 1, len(e) - 1)      # the elements of the function
-                t = source[:, k]
-                far += np.maximum(np.maximum(lo - t, t - hi), 0)
-                far[(B[t] < B[lo]) | (B[t] > B[hi])] = np.inf    # the surface is another polynomial there
-            j = far.argmin(1)
-            ok = far[np.arange(len(small)), j] <= 2
-            line = [{}, {}]
-            for (i1, i2), (e1, e2) in zip(small[ok], source[j[ok]]):
-                f = []
-                for k, (i, e, U, r) in enumerate(((i1, a[e1], P.U, p), (i2, b[e2], P.V, q))):
-                    if (i, e) not in line[k]:
-                        line[k][i, e] = _polar(U, r, e, U[i + 1:i + r + 1])
-                    f.append(line[k][i, e])
-                f = np.outer(*f)
-                keep = np.abs(f) > 1e-14
-                use.append(num[i1, i2]), rows.append((num[a[e1] - p:a[e1] + 1, b[e2] - q:b[e2] + 1][keep], f[keep]))
+        reach = reached[:3 * P.n].reshape(-1, 3).any(1)
+        use, rows = (_sources_local if hasattr(P, "leaves") else _sources)(P, *shell.points, reach, share)
         self.functions = np.array(use, int)
         E = sp.csr_matrix((np.concatenate([r[1] for r in rows]), np.concatenate([r[0] for r in rows]), np.cumsum([0] + [len(r[0]) for r in rows])), shape=(len(use), P.n)) if use else sp.csr_matrix((0, P.n))
         E = sp.csr_matrix((np.ones(len(use)), (np.arange(len(use)), self.functions)), shape=E.shape) - E

@@ -9,21 +9,30 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from .patch import Patch
+from .hierarchy import LocalPatch
 from .section import _rates
 
 
 def _greville(patch):
-    return np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
+    return patch.centres()
 
 
-def _fit(shell, uv, f):
+def _fit(shell, uv, f, weights=None):
     """Control points of the displacements f at the quadrature points of a trimmed shell, by least squares. Functions that reach the material little or not at all go on smoothly from the others."""
-    R, (n, m) = shell.patch.functions(uv)[0], shell.patch.P.shape[:2]
+    P = shell.patch
+    R, (n, m) = P.functions(uv)[0], P.P.shape[:2]
     second = lambda k: sp.diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(max(k - 2, 0), k))
     S = sp.vstack([sp.kron(second(n), sp.identity(m)), sp.kron(sp.identity(n), second(m))])
-    A = sp.csc_matrix(R.T @ R)
-    return splu(A + 1e-9 * A.diagonal().max() * sp.csc_matrix(S.T @ S)).solve(R.T @ f)
+    if isinstance(P, LocalPatch):                               # no rows and columns: the second derivatives over the whole patch instead, in units of the elements
+        g = P._gauss(P.p + 1, P.q + 1)
+        B, D = P.boxes, P.functions(np.stack(g[:2], 1))
+        h = np.repeat(B[:, 2:] - B[:, :2], (P.p + 1) * (P.q + 1), 0)
+        S = sp.vstack([sp.diags(s) @ D[k] for k, s in ((3, h[:, 0]**2), (4, h[:, 1]**2), (5, np.sqrt(2) * h[:, 0] * h[:, 1]))])
+    W = sp.diags(np.ones(len(uv)) if weights is None else weights)
+    A = sp.csc_matrix(R.T @ W @ R)
+    if not shell.trimmed:
+        return splu(A).solve(R.T @ (W @ f))
+    return splu(A + 1e-9 * A.diagonal().max() * sp.csc_matrix(S.T @ S)).solve(R.T @ (W @ f))
 
 
 def _net(model, shape, k):
@@ -37,7 +46,8 @@ def _net(model, shape, k):
     else:
         r = []
         for i, s in enumerate(model.shells):
-            P, uv = s.patch, s.points[0] if s.trimmed else _greville(s.patch)     # inside the material only: a field of a mesh ends at the cutouts
+            P, local = s.patch, isinstance(s.patch, LocalPatch)
+            uv = s.points[0] if s.trimmed or local else _greville(P)     # inside the material only: a field of a mesh ends at the cutouts
             R, X = P.functions(uv), P.P.reshape(-1, 3)
             f = np.asarray(shape(R[0] @ X), float)
             if f.shape == (len(uv),):                           # along the normal
@@ -50,7 +60,7 @@ def _net(model, shape, k):
                 raise ValueError(f"shape {k} of the imperfection: the function returns the shape {f.shape} for {len(uv)} points, ({len(uv)},) or ({len(uv)}, 3) is needed")
             if not np.all(np.isfinite(f)):
                 raise ValueError(f"shape {k} of the imperfection is not finite at the point {(R[0] @ X)[np.flatnonzero(~np.isfinite(f).all(1))[0]]} of the surface of shell {i}")
-            r.append(_fit(s, uv, f) if s.trimmed else splu(sp.csc_matrix(R[0])).solve(f))
+            r.append(_fit(s, uv, f, s.points[1] if local and not s.trimmed else None) if s.trimmed or local else splu(sp.csc_matrix(R[0])).solve(f))
         v = np.concatenate(r)
     if not np.all(np.isfinite(v)):
         raise ValueError(f"shape {k} of the imperfection has values that are not finite")
@@ -97,7 +107,7 @@ def _moved(model, D, rates, sections=None):
         for n, r in rates.items():
             dP[names.index(n)] += r[part].reshape(P.P.shape)
         dw = np.concatenate([P.dw, np.zeros((len(names) - len(P.names),) + P.w.shape)])
-        t.patch = Patch(P.p, P.q, P.U, P.V, P.P + D[part].reshape(P.P.shape), P.w, dP, dw, names)
+        t.patch = P._with(P.P + D[part].reshape(P.P.shape), P.w, dP, dw, names)
         t.patch.T, t.patch.base, t.patch._shift = P.T, P.base, P._shift + D[part]                   # a change of the unrefined net still moves this one in the same way
         if s.outline is not None and len(names) > len(P.names):
             t.outline = s.outline[0], np.hstack([s.outline[1], np.zeros((len(s.outline[0]), len(names) - len(P.names)))])
