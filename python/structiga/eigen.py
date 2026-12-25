@@ -139,7 +139,8 @@ def buckling(K, G, m, factor=None):
                     if np.all(e > 0):
                         top, below = _gap(e, max(m - 3, 1))
                         if top is not None and _checked(K, G, e, V) and Factor(K + top * G, pivoting=False).negative == below:
-                            return e[:m], V[:, :m]
+                            V = V[:, :m]                        # the quotients of Rayleigh have the square of the error of the modes: the last digits that the shift has cost come back
+                            return -np.sum(V * (K @ V), 0) / np.sum(V * (G @ V), 0), V
         except (RuntimeError, spla.ArpackError):
             pass
     from structsolve import lb
