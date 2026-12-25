@@ -20,6 +20,9 @@
 // The directors are the normals of thin shells, and t with the transverse shear strains y (shell.hpp): normals may form a kink where the
 // shear strains jump, the directors may not. z = y_al r^al / L is the tilt of a director along the curve. In a smooth joint (C = 1) both sides tilt alike. At a kink
 // both forms with z vanish only for z = 0: there one shell holds the director of the other one by its stiffness in its own plane.
+//
+// Support in a plane of symmetry (plane): the curve and the director stay in the plane, but both may turn there, as they do where a buckle crosses it. c - C and z punish that turn, of the fourth and of
+// the second order; only s remains, which is the sine of the angle by which the director leaves the plane.
 #pragma once
 #include "shell.hpp"
 
@@ -27,7 +30,7 @@ namespace iga {
 
 struct JointPt { double r[2][2], s[2][2], q[2]; };                      // chart tangents, sizes (hu, hv) of the elements and ((r1 hu)^2 + (r0 hv)^2)^(1/2) of the two sides
 // factors (ad, ar); of the two sides: membrane stiffness A, bending stiffness D, inverse of the shear stiffness (0 in thin shells) and the factor f of the degree. fixed: normals of the reference
-struct JointK { double a[2], ad[2], dd[2], is[2], f[2], arm[2], Q[3][3]; bool single, ground, fixed; bool arms() const { return arm[0] != 0 || arm[1] != 0; } };
+struct JointK { double a[2], ad[2], dd[2], is[2], f[2], arm[2], Q[3][3]; bool single, ground, fixed, plane; bool arms() const { return arm[0] != 0 || arm[1] != 0; } };
 
 template <class T> struct Angle { V<T> t, n[2], m[2], v[2]; T it, i[2], c, s; };   // n: normals, m: directors
 template <class T> inline Angle<T> angle(const V<T> *g, const T (*y)[2], const JointPt &p) {
@@ -76,9 +79,10 @@ template <class T, class U = double> inline void joint_gradient(const V<T> *G, c
   if (arms) for (int s = 0; s < 2; s++) { mx[s] = Sj * (s ? -k.arm[1] : k.arm[0]); Mx[s] = mx[s] * -1.0; }
   T dc = f.c - F.c, ds = f.s - F.s; if (mix) { put(dc, mix[0]); put(ds, mix[1]); }
   if (more) { dc += more[0]; ds += more[1]; }
+  if (k.plane) dc = T(0.0);
   const T m = M.L * yr * (2 * k.a[1]), cb = dc * m, sb = ds * m; if (Sm) { Sm[0] = cb; Sm[1] = sb; for (int a = 0; a < 3; a++) Sm[2 + a] = Sj[a]; } angle_t(g, y, p, f, cb, sb, Sg, Sy, arms ? mx : nullptr, Sr ? Sr[0] : nullptr, on && !k.fixed ? nx : nullptr);
   T z[2], zz(0.0), Cb(-cb);
-  if (y) { const T il = inv(M.L); for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) * il;
+  if (y && !k.plane) { const T il = inv(M.L); for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) * il;
     zz = z[0] * z[0] + z[1] * z[1] - z[0] * z[1] * F.c * 2.0; Cb = Cb - z[0] * z[1] * m;
     for (int s = 0; s < 2; s++) { const T q = (z[s] - F.c * z[1 - s]) * il * m; for (int a = 0; a < 2; a++) { Sy[s][a] += q * p.r[s][a]; if (Sr) Sr[s][a] += q * y[s][a]; } } }
   if (!SG) return;

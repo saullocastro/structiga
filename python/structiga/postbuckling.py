@@ -557,14 +557,16 @@ def critical_points(path, most=None, last=None, again=False):
             e, V = crossing(max((a, b), key=lambda x: x["n"]))
             near = min((a, b), key=lambda x: abs(V @ (x["J"] @ V)))
             lo, hi = sorted((a["lam"], b["lam"]))
+            close = lambda p: np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - near["q"]) <= 1.5 * np.linalg.norm(c) + 1e-9 * _length(model)
             try:                                                # Newton's method may run to another point close by: then the interval is halved
                 if s[0] != s[1]:
                     p = LimitPoint(model, near["d"], near["lam"])
-                    if np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - near["q"]) <= 1.5 * np.linalg.norm(c):
+                    top = p.load_factor >= hi if s[0] > 0 else p.load_factor <= lo          # a maximum between two states is not below them
+                    if (top or abs(p.load_factor - near["lam"]) <= 1e-9 * abs(near["lam"])) and close(p):
                         return [p]
                 else:
                     p = BranchPoint(model, near["d"], near["lam"], Z @ V)
-                    if lo - 0.05 * (hi - lo) <= p.load_factor <= hi + 0.05 * (hi - lo):
+                    if lo - 0.05 * (hi - lo) <= p.load_factor <= hi + 0.05 * (hi - lo) and close(p):
                         return [p]
             except (ValueError, RuntimeError):
                 if depth > 12:
@@ -591,24 +593,16 @@ def critical_points(path, most=None, last=None, again=False):
     if path._start is None:
         q, lam = [np.zeros(Z.shape[1])] + q, [0.0] + lam
     def jumped(a, b):
-        """Limit point next to the state a, if the solver went on from there to a state b of another path; else None."""
+        """First critical point after the state a, found with short steps, if the solver went on from there to a state b of another path; else None."""
+        dl = 0.1 * (b["lam"] - a["lam"])
+        if again or not dl > 0:
+            return None
+        o = dict(final_load_factor=None, maxArcLength=1e30, stop_criterion=lambda an: len(an.cs) > 40 or an.increments[-1] > b["lam"] or an.increments[-1] < max([a["lam"]] + an.increments[:-1]))
         try:
-            p = LimitPoint(model, a["d"], a["lam"])
-        except (ValueError, RuntimeError):                      # too far: short steps from there
-            dl = 0.1 * (b["lam"] - a["lam"])
-            if again or not dl > 0:
-                return None
-            v = rate(a)
-            o = dict(final_load_factor=None, maxArcLength=1e30, stop_criterion=lambda an: len(an.cs) > 40 or an.increments[-1] > b["lam"] or an.increments[-1] < max([a["lam"]] + an.increments[:-1]))
-            try:
-                p = critical_points(Nonlinear(model, "arc_length_crisfield", o, start=(a["q"], a["lam"], dl * v, dl)), 1, again=True)
-            except (ValueError, RuntimeError):
-                return None
-            if not p or p[0].kind != "limit":
-                return None
-            p = p[0]
-        near = np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - a["q"]) <= 1.5 * np.linalg.norm(b["q"] - a["q"])
-        return p if near and a["lam"] < p.load_factor < b["lam"] else None
+            p = critical_points(Nonlinear(model, "arc_length_crisfield", o, start=(a["q"], a["lam"], dl * rate(a), dl)), 1, again=True)
+        except (ValueError, RuntimeError):
+            return None
+        return p[0] if p and p[0].kind != "multiple" and a["lam"] < p[0].load_factor < b["lam"] else None
 
     last = len(q) if last is None else last + 1 + (path._start is None)
     a, r = state(q[0], lam[0]), []
@@ -617,14 +611,12 @@ def critical_points(path, most=None, last=None, again=False):
         gap = None
         try:
             new = points(a, b)
-            if len(new) == 1 and new[0].kind == "limit" and a["lam"] < new[0].load_factor < b["lam"] and (b["lam"] - new[0].load_factor) > 1e-6 * abs(b["lam"]):
-                gap = new[0]
         except (ValueError, RuntimeError):
             gap = jumped(a, b)
             if gap is None:
                 raise
-        if gap is not None:                                     # the load rises beyond a limit point: both states are not on one path
-            warnings.warn(f"the path turns at the load factor {gap.load_factor:.6g}, but the solver went on to another path, on which the load rises to {b['lam']:.6g}: the steps after it do not belong to this path. "
+        if gap is not None:                                     # the load rises beyond a limit point, or the solver lost the path: both states are not on one path
+            warnings.warn(f"the path turns {'back' if gap.kind == 'limit' else 'aside'} at the load factor {gap.load_factor:.6g}, but the solver went on to another path, on which the load rises to {b['lam']:.6g}: the steps after it do not belong to this path. "
                           "Use smaller steps", RuntimeWarning, stacklevel=2)
             return r + [gap]
         r += new
@@ -1188,7 +1180,7 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
     shape : array_like or callable
         Shape of the imperfection as in ``Shell.imperfect``.
     amplitudes : sequence of float
-        Amplitudes, not zero, in increasing order. Neighbours use each other's results.
+        Amplitudes, not zero, of any order and sign.
     reference : float, optional
         Critical load factor of the perfect shell. By default the first one of linear buckling.
     name : str, optional
@@ -1212,9 +1204,9 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
 
     Notes
     -----
-    The path of the first imperfect shell is followed until its tangent stiffness is no longer positive definite, and the critical point is found exactly. This is a limit point, or a branch point if the imperfection keeps a
-    symmetry of the shell that the buckling breaks. For the next amplitudes, Newton's method for the critical point starts from the last one. The result is taken only if no other eigenvalue is negative there and the
-    load factor has not risen; otherwise the path is computed anew.
+    The path of every imperfect shell is followed until its tangent stiffness is no longer positive definite, and the critical point is found exactly. This is a limit point, or a branch point if the imperfection keeps a
+    symmetry of the shell that the buckling breaks.
+    Every amplitude has its own path: a continuation from one critical point to the next would be faster, but could not tell whether another one comes first.
     """
     from .section import Value
     amplitudes = [float(a) for a in np.atleast_1d(np.asarray(amplitudes, float))]
@@ -1224,24 +1216,25 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
         reference = float(Buckling(model, 1).values[0])
     if not reference > 0:
         raise ValueError(f"the critical load factor {reference:.6g} of the perfect shell is not positive")
-    points, models, last = [], [], None
+    points, models = [], []
     for a in amplitudes:
         m = model.imperfect(shape, Value(a, {name: 1.0}), normalize=normalize)
-        p = None
-        if last is not None:
-            p = _again(m, last)
-        if p is None:
-            opt = {**dict(final_load_factor=None, maxArcLength=1e30), **options}
-            stop = _until_unstable(m, most * reference, opt.pop("stop_criterion", None))
-            path = Nonlinear(m, method, dict(opt, initialInc=initialInc * reference, maxInc=_arc(m, maxInc * reference), stop_criterion=stop))
-            with warnings.catch_warnings():                     # only the first critical point counts, not where the solver went after it
-                warnings.filterwarnings("ignore", "the path turns", RuntimeWarning)
-                found = critical_points(path, 1)
-            p = found[0] if found else None
-            if isinstance(p, MultiplePoint):
-                raise ValueError(f"amplitude {a:.6g}: {p.count} modes buckle together at the load factor {p.load_factor:.6g} on the path of the imperfect shell. Use a model of one symmetric part, or an imperfection that chooses a mode")
+        opt = {**dict(final_load_factor=None, maxArcLength=1e30), **options}
+        stop = _until_unstable(m, most * reference, opt.pop("stop_criterion", None))
+        for shorter in (1, 4, 16):
+            path = Nonlinear(m, method, dict(opt, initialInc=initialInc / shorter * reference, maxInc=_arc(m, maxInc / shorter * reference), stop_criterion=stop))
+            try:
+                with warnings.catch_warnings():             # only the first critical point counts, not where the solver went after it
+                    warnings.filterwarnings("ignore", "the path turns", RuntimeWarning)
+                    found = critical_points(path, 1)
+                break
+            except (RuntimeError, ValueError):              # the solver jumped to another path
+                if shorter == 16:
+                    raise
+        p = found[0] if found else None
+        if isinstance(p, MultiplePoint):
+            raise ValueError(f"amplitude {a:.6g}: {p.count} modes buckle together at the load factor {p.load_factor:.6g} on the path of the imperfect shell. Use a model of one symmetric part, or an imperfection that chooses a mode")
         points.append(p), models.append(m)
-        last = p
     return Knockdown(amplitudes, reference, points, models, name)
 
 
@@ -1259,17 +1252,3 @@ def _until_unstable(model, most, own):
 
 def _arc(model, inc):
     return float(np.sqrt(2) * inc) if inc else inc              # arc length of a step of the load factor `inc` in the linear range
-
-
-def _again(model, last):
-    """Critical point of the same kind near the one of a slightly different model, or None."""
-    try:
-        p = type(last)(model, last.d, last.load_factor)
-    except (RuntimeError, ValueError):
-        return None
-    if not 0.5 < p.load_factor / last.load_factor < 1.02 or np.linalg.norm(p.d - last.d) > 0.5 * np.linalg.norm(last.d):
-        return None
-    Z = model.reduction[0]
-    J = sp.csc_matrix(Z.T @ _tangent(model, p.d, p.load_factor) @ Z)
-    e = _near_null(J, sp.csr_matrix(Z.T @ model.calc_K0() @ Z), 2)[0]
-    return p if e[1] > 0 and _negative(J + 1e-3 * e[1] * sp.csc_matrix(Z.T @ model.calc_K0() @ Z)) == 0 else None

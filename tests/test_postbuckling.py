@@ -222,3 +222,51 @@ def test_refusals():
     c = pb.MultiplePoint(s, 0 * s.static().d, 0., 2)
     with pytest.raises(ValueError, match="2 modes"):
         c.branch()
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_plane_of_symmetry(theory):
+    """The support of a plane of symmetry leaves the normal, and the director, free to turn in the plane: no energy, for turns of any size. A clamp holds them. Force and tangent are derivatives of the energy."""
+    from shapes import rect
+    t = si.Structure([si.Shell(rect(1, 1, 3, 3, 3), si.isotropic(1e3, .3, .05), theory=theory)])
+    x = np.linspace(0, 1, 9)
+    c = si.joints.Curve(0, np.stack([0 * x, x], 1), tangents=np.tile([0., 1.], (9, 1)), weights=np.full(9, 1 / 9))
+    X, r = t.shells[0].patch.P.reshape(-1, 3), np.random.default_rng(0)
+    d = np.concatenate([np.stack([0 * X[:, 0], .1 * X[:, 1], .8 * X[:, 1]**2], 1).ravel(), np.zeros(t.n - 3 * len(X))])
+    if theory == "shear":
+        d[3 * len(X):] = np.stack([np.zeros(len(X)), .2 * X[:, 1]], 1).ravel()     # the director turns in the plane as well
+    free = t.energy(d)
+    t.add_support(c, "", rotation="plane")
+    assert abs(t.energy(d) - free) < 1e-12 * free
+    d = d + .05 * r.standard_normal(t.n)
+    a, b, h = r.standard_normal(t.n), r.standard_normal(t.n), 1e-4
+    assert np.isclose(difference(lambda e: t.energy(d + e * a), h), t.calc_fint(d) @ a, rtol=1e-7)
+    assert np.isclose(difference(lambda e: t.calc_fint(d + e * a) @ b, h), b @ (t.calc_KT(d) @ a), rtol=1e-7)
+    assert np.isclose(difference(lambda e: b @ (t.calc_KT(d + e * a) @ b), h), si.gradients.d_KT(t, d, b, b).d @ a, rtol=1e-7)
+    u = si.Structure([si.Shell(rect(1, 1, 3, 3, 3), si.isotropic(1e3, .3, .05), theory=theory)])
+    u.add_support(c, "", rotation=True)
+    d = np.concatenate([np.stack([0 * X[:, 0], .1 * X[:, 1], .8 * X[:, 1]**2], 1).ravel(), np.zeros(t.n - 3 * len(X))])
+    assert u.energy(d) > 1.5 * free
+
+
+def test_cylinder_structfea():
+    """Limit loads of one eighth of a cylinder with an imperfection of 0.3 thicknesses in a pattern of buckles: 0.4287 for both signs with Quad4, extrapolated (verification/knockdown_reference.py); the factor of the penalty at the
+    planes of symmetry does not matter."""
+    import cad_shapes as cs
+    s = cs.eighth(0., theory="shear")
+    K = pb.knockdown(s, cs.buckles, [.0009, -.0009])
+    assert [p.kind for p in K.points] == ["limit"] * 2 and np.allclose(K.load_factors, .4287, rtol=3e-3)
+
+
+def test_limit_point_is_that_of_the_path():
+    """Next to the limit point of the path lies another one, at a lower load, to which Newton's method went from some steps: long and short steps give the same point, the top of the path."""
+    import cad_shapes as cs
+    s = cs.eighth(0., elements=(16, 10))
+    m = s.imperfect(s.buckling(1).modes[:, 0], .02 * .003)
+    r = []
+    for inc in (.1, .04):
+        path = m.nonlinear("arc_length_crisfield", initialInc=inc, maxInc=2.8 * inc, **dict(ARC, stop_criterion=lambda an: len(an.cs) > 1 and an.increments[-1] < an.increments[-2]))
+        p = path.critical_points(1)[0]
+        assert p.kind == "limit" and p.load_factor >= path.load_factors.max()
+        r.append(p.load_factor)
+    assert np.isclose(*r, rtol=1e-8)

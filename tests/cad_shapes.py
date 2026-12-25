@@ -20,6 +20,25 @@ def cylinder(r=.08, **kw):
     return (m.fragment(parts) - m.cylinder(m["r"], 1., origin=(-.5, .3, 0), axis=(1, 0, 0))).tag("wall"), {"wall": .003}
 
 
+def eighth(r=.05, t=.003, elements=(20, 12), theory="thin"):
+    """One eighth of a cylinder of radius 0.3 and length 0.6 with two round windows (none for r = 0), as a structure with symmetry at three sides, held radially at the end y = 0 and pushed there by the classical buckling load."""
+    import structiga as si
+    m = sc.Model(r=r, t=t)
+    w = m.arc((0, 0, 0), .3, 0, np.pi / 2, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, .3, 0))
+    if r:
+        w = w - m.cylinder(m["r"], 1., origin=(-.5, .3, 0), axis=(1, 0, 0))
+    s = si.Structure.from_shape(w.tag("wall"), si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), elements=elements, theory=theory)
+    at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-6)
+    s.fix(at(1, 0.), "xz"), s.symmetry(at(1, .3), "y"), s.symmetry(at(2, 0.), "z"), s.symmetry(at(0, 0.), "x")
+    s.add_edge_force(at(1, 0.), (0, E * .003**2 / .3 / np.sqrt(3 * (1 - NU**2)), 0))
+    return s
+
+
+def buckles(X):
+    """A pattern of buckles along the normal with the symmetry of :func:`eighth`, zero at its loaded end."""
+    return np.cos(5 * np.pi * (X[:, 1] - .3) / .6) * np.cos(8 * np.arctan2(X[:, 2], X[:, 0]))
+
+
 def panel(y=.13, r=.05, x=.3, h=.03, t=.002, **kw):
     """Skin 0.6 x 0.4 with an oval cutout and three blades, the middle one with run-outs so that it ends inside the skin."""
     m = sc.Model(y=y, r=r, x=x, h=h, t=t)

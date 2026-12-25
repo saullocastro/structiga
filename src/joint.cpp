@@ -1,9 +1,9 @@
 // Joints between patches: contributions to all vectors, matrices and derivatives. They are lines, so their cost is small and one thread is enough.
 #include "assemble.hpp"
 
-void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v) {
+void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane) {
   const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb}; const IArr *el[2] = {&ela, &elb};
-  j.ground = ground; j.single = single; for (int s = 0; s < 2; s++) { j.arm[s] = arm.at(s); if (el[s]->size() && (el[s]->ndim() != 2 || el[s]->shape(0) != n || el[s]->shape(1) != 2)) throw std::invalid_argument("joint: elements of the wrong shape"); }
+  j.ground = ground; j.single = single; j.plane = plane; for (int s = 0; s < 2; s++) { j.arm[s] = arm.at(s); if (el[s]->size() && (el[s]->ndim() != 2 || el[s]->shape(0) != n || el[s]->shape(1) != 2)) throw std::invalid_argument("joint: elements of the wrong shape"); }
   for (int k = 0; k < 9; k++) j.Q[k / 3][k % 3] = Q.empty() ? (k % 4 == 0) : Q.at(k);
   if (!v.empty()) j.v = V3(v.at(0), v.at(1), v.at(2));
   for (int s = 0; s < 2; s++) { if (j.patch[s] < 0 || j.patch[s] >= (int)sh.size()) throw std::invalid_argument("joint with patch " + std::to_string(j.patch[s]) + " of " + std::to_string(sh.size()));
@@ -177,7 +177,8 @@ py::tuple joint_state(const Model &m, int jn, const In &d_, double factor) {
   m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { if (&j != &m.joint[jn]) return; V3 G[4], g[4]; double y[2][2], z[2]; base(m, j, x, G); const V3 X = x[0].at(0, m.sh[j.patch[0]].P.data()); V3 u = field(m, j, x, d, g) - j.v * factor; for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
     const auto F = angle<double>(G, nullptr, p), f = angle(g, opt<double>(thick(m, j), y), p); u = project(k, u + (f.m[0] - F.m[0]) * k.arm[0] - (f.m[1] - F.m[1]) * k.arm[1]); double kr = 0, L = 1; V3 l;
     if (k.single) l = u * (2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1])); else { const auto M = metric(G, p, k); const V3 n[2] = {(k.fixed ? F : f).n[0], (k.fixed ? F : f).n[k.ground ? 0 : 1]}; if (k.a[0] != 0) l = bond(M, k, n, u).l; kr = 2 * k.a[1] / M.xr; L = M.L; }
-    const double dc = f.c - F.c, ds = f.s - F.s, sn = f.s * F.c - f.c * F.s; for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) / L;
+    const double dc = k.plane ? 0 : f.c - F.c, ds = f.s - F.s, sn = f.s * F.c - f.c * F.s; for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) / L;
+    if (k.plane) z[0] = z[1] = 0;
     for (int a = 0; a < 3; a++) { r[0].push_back(X[a]); r[1].push_back(u[a]); r[3].push_back(l[a]); } r[2].push_back(std::atan2(sn, f.c * F.c + f.s * F.s)); r[4].push_back(kr * sn);
     r[5].push_back(0.5 * (dot(l, u) + kr * (dc * dc + ds * ds + z[0] * z[0] + z[1] * z[1] - 2 * F.c * z[0] * z[1]))); r[6].push_back(x[0].w * L); }, [](auto &, auto &) {});
   py::list l; for (auto &v : r) l.append(out(v)); return py::tuple(l); }

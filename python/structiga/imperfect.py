@@ -123,6 +123,7 @@ def _moved(model, D, rates):
     new._links = [dict(l, X=new._at(l["a"], l["uv"][0], l["arms"][0])) for l in model._links]
     new._red = new._K0 = new._ext = None
     new._names = tuple(dict.fromkeys(model._names + tuple(rates)))
+    new._amplitudes = getattr(model, "_amplitudes", frozenset()) | set(rates)
     return new
 
 

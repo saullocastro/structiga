@@ -506,8 +506,8 @@ class CadStructure(Structure):
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it.
         value : float, optional
             Displacement in these directions, reached at the load factor 1. Zero by default.
-        rotation : bool, optional
-            Hold the rotation about the edge as well, False by default.
+        rotation : bool or str, optional
+            Hold the rotation about the edge as well, False by default; ``"plane"`` for a plane of symmetry, see :meth:`structiga.Structure.add_support`.
         exact : bool, optional
             Hold the control points where the edges cover a whole side of a patch, True by default. Everywhere else, and with False, the edges are held by a penalty.
         penalty : float, optional
@@ -579,7 +579,7 @@ class CadStructure(Structure):
         -----
         The displacement along the normal and the rotation about the edge are held.
         """
-        self.fix(where, normal, rotation=True, penalty=penalty)
+        self.fix(where, normal, rotation="plane", penalty=penalty)
 
     # -- loads
     def add_edge_force(self, where, f):

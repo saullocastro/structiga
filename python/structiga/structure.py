@@ -273,7 +273,7 @@ class Structure(Model):
         for i, k in _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)]):
             s = [i, k]
             el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])
-            self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [])
+            self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [], False)
             self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
                        names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False)
         self.joints.append(joint)
@@ -351,8 +351,9 @@ class Structure(Model):
             Points on the patch of a shell, inside it or on its edges.
         directions : str or array_like, optional
             Any of the letters x, y, z, all by default; or a vector: only the displacement along it is held. An empty string holds none.
-        rotation : bool, optional
-            Hold the rotation of the normal, with transverse shear of the director, about the curve as well. False by default. Not possible at single points.
+        rotation : bool or str, optional
+            Hold the rotation of the normal, with transverse shear of the director, about the curve as well. False by default. Not possible at single points. ``True`` suits a clamp, whose normal cannot turn about any axis.
+            ``"plane"`` is the condition of a plane of symmetry through the curve and the normal: the normal must not leave the plane, but it may turn in it.
         value : float or array_like, optional
             Prescribed displacement at the load factor 1: a vector, or a number for all given directions. Zero by default.
         penalty : float, optional
@@ -375,7 +376,8 @@ class Structure(Model):
 
             \Pi = \frac12 \int \left\{ q^T K_d\, q + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL, \qquad q = Q (u - \lambda u_0),
 
-        with the projector :math:`Q` on the directions that are held. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
+        with the projector :math:`Q` on the directions that are held. In a plane of symmetry only :math:`s^2` is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
+        fourth order that linear analyses do not show. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
         """
         if not isinstance(curve, Curve):
             raise ValueError("add_support needs a structiga.joints.Curve")
@@ -386,12 +388,14 @@ class Structure(Model):
             raise ValueError("a single point has no direction about which a rotation could be held: use a curve")
         if not f > 0 or not (np.any(Q) or rotation):
             raise ValueError(f"a support with the penalty {f} that holds {directions!r}, rotation {rotation}: nothing is held")
+        if rotation not in (True, False, "plane"):
+            raise ValueError(f"rotation {rotation!r}: use True, False or 'plane'")
         v = np.full(3, float(value)) if np.ndim(value) == 0 else np.array(value, float).reshape(3)
         if np.ndim(directions) and np.ndim(value) == 0:
             v = float(value) * np.array(directions, float) / np.linalg.norm(directions)
         v = Q @ v
         el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
-        self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v)
+        self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v, rotation == "plane")
         self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single)
 
     def _load_curve(self, curve, kind, par):
@@ -500,7 +504,8 @@ class Structure(Model):
                         x = x + q[:, :1] * (R[1] @ X) + q[:, 1:] * (R[2] @ X)
                     v.append(x)
                 off = np.linalg.norm(v[1] - v[0], axis=1).max()
-                if off > 1e-6 * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(v[1], axis=1).max(), 1e-6 * fast.get(n, 0.0), 1e-300):
+                # modes open the joints as far as the penalty lets them, fields of a mesh by their kinks; the joint points of an imperfect model keep their (u, v), so the gradient is exact
+                if off > (1e-2 if n in getattr(self, "_amplitudes", ()) else 1e-6) * max(np.linalg.norm(v[0], axis=1).max(), np.linalg.norm(v[1], axis=1).max(), 1e-6 * fast.get(n, 0.0), 1e-300):
                     raise ValueError(f"the parameter {n!r} moves the shells {l['a']} and {l['b']} apart at their joint ({off:.3g} per unit), and the joint does not say how its points slide on the patches. "
                                      "Divide the shell at the joint, let its control points move with it, or give the derivatives of the points")
 
