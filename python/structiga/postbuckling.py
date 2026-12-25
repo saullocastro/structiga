@@ -300,6 +300,11 @@ class BranchPoint:
             ``a``, ``b``: the branch is :math:`\lambda / \lambda_c = 1 + a \xi + b \xi^2 + \dots`; ``mode``: :math:`d_1` with the largest displacement `unit`, shape (n,); ``first``, ``second``: the terms of
             :math:`d = d_c + \xi\, d_{(1)} + \xi^2 d_{(2)}`, with the change of the load.
 
+        Raises
+        ------
+        ValueError
+            If no second path leaves the point.
+
         Notes
         -----
         The branch is expanded in the discrete equations themselves, with displacements and load factor in :math:`x(\xi) = x_c + \xi x_1 + \xi^2 x_2 + \dots`:
@@ -728,8 +733,10 @@ class Branch(Nonlinear):
     ----------
     point : BranchPoint
         Where it starts.
-    sign, size, method, mixed, steps, options
+    sign, size, method, mixed, steps : optional
         As in :meth:`BranchPoint.branch`.
+    options : dict, optional
+        The other options there.
 
     Attributes
     ----------
@@ -742,6 +749,8 @@ class Branch(Nonlinear):
     ------
     RuntimeError
         If the first state is not found.
+    ValueError
+        If the sign, the method or the number of steps is not possible.
 
     Notes
     -----
@@ -1213,6 +1222,13 @@ class StateBuckling(Eigenvalues):
 class Knockdown:
     r"""Load-carrying capacity against the amplitude of an imperfection.
 
+    Parameters
+    ----------
+    amplitudes, reference, points, models : object
+        The attributes below.
+    name : str
+        Name of the amplitude as a design parameter.
+
     Attributes
     ----------
     amplitudes : numpy.ndarray
@@ -1286,8 +1302,12 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
         First and largest step of the paths, in parts of `reference`: 0.1 and 0.2 by default.
     most : float, optional
         End of the paths in parts of `reference`, 1.5 by default. A shell that is stable up to there has no result.
-    method, normalize, **options
-        As in ``Shell.nonlinear`` and ``Shell.imperfect``.
+    method : str, optional
+        As in ``Shell.nonlinear``; an arc length method by default.
+    normalize : bool, optional
+        As in ``Shell.imperfect``.
+    **options
+        As in ``Shell.nonlinear``.
 
     Returns
     -------

@@ -145,7 +145,31 @@ def _moved(model, D, rates, sections=None):
 
 
 def imperfect(model, shapes, amplitudes=1.0, names=None, normalize=None):
-    """See ``Shell.imperfect``."""
+    """The same model with an imperfect surface: ``Shell.imperfect``, where the theory is explained.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The perfect model.
+    shapes : array_like, callable or list
+        One shape or several.
+    amplitudes : float, Value or list, optional
+        Factor of every shape.
+    names : str or list of str, optional
+        Names of the amplitudes as design parameters.
+    normalize : bool, optional
+        Divide the shapes by their largest displacement. By default True for vectors and False for functions.
+
+    Returns
+    -------
+    Shell or Structure
+        New model.
+
+    Raises
+    ------
+    ValueError
+        If a shape does not fit the model, is zero or not finite, or the numbers of shapes, amplitudes and names differ.
+    """
     if callable(shapes) or (isinstance(shapes, np.ndarray) and shapes.ndim == 1):
         shapes = [shapes]
     elif isinstance(shapes, np.ndarray):                        # modes in the columns, as in the results

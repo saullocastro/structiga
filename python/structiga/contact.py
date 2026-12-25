@@ -58,9 +58,37 @@ class Plane(_Body):
             raise ValueError(f"plane with the point {point} and the normal {normal}: three numbers each are needed, the normal not zero")
 
     def gap(self, x, p):
+        """Distances of points from the surface of the body.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m,), negative inside the body.
+        """
         return _dot(x - p[:3], _unit(p[3:]))
 
     def slope(self, x, p):
+        """Unit normals of the body at the places next to points: the derivatives of the distances.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, 3).
+        """
         return np.broadcast_to(_unit(p[3:]), x.shape)
 
 
@@ -89,9 +117,37 @@ class Sphere(_Body):
             raise ValueError(f"sphere with the centre {center} and the radius {radius}: three numbers and a positive one are needed")
 
     def gap(self, x, p):
+        """Distances of points from the surface of the body.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m,), negative inside the body.
+        """
         return self.sign * (np.sqrt(_dot(x - p[:3], x - p[:3])) - p[3])
 
     def slope(self, x, p):
+        """Unit normals of the body at the places next to points: the derivatives of the distances.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, 3).
+        """
         return self.sign * _unit(x - p[:3])
 
 
@@ -124,10 +180,38 @@ class Cylinder(_Body):
         return r - _dot(r, a)[..., None] * a
 
     def gap(self, x, p):
+        """Distances of points from the surface of the body.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m,), negative inside the body.
+        """
         r = self._across(x, p)
         return self.sign * (np.sqrt(_dot(r, r)) - p[6])
 
     def slope(self, x, p):
+        """Unit normals of the body at the places next to points: the derivatives of the distances.
+
+        Parameters
+        ----------
+        x : array_like
+            Points, shape (m, 3).
+        p : array_like
+            Numbers of the body, as in its attribute `par`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, 3).
+        """
         return self.sign * _unit(self._across(x, p))
 
 
@@ -404,6 +488,20 @@ class Contact:
         self.rates = rates
 
     def gradient(self, d, v, total):
+        """Add the derivative of v . (forces of the contact) for fixed v.
+
+        Parameters
+        ----------
+        d, v : numpy.ndarray
+            Displacements and the fixed vector, shape (n,).
+        total : dict
+            The sums, changed in place: see :func:`d_contact`.
+
+        Raises
+        ------
+        ValueError
+            If the shell presses on the edge of the other one, where the derivative does not exist.
+        """
         p = self.points
         if len(self.open) and np.any(p.depth(p.at(d))[self.open] > 0):
             raise ValueError(f"the shell {self.a} presses on the edge of the shell {self.b}: the part of the elements over the edge changes with the geometry, which the derivative does not contain. "
@@ -414,7 +512,18 @@ class Contact:
                 total["moved"][n] = total["moved"].get(n, 0.0) + float(x)
 
     def results(self, d):
-        """Pressures and gaps at the points of the shell a; see ``contact_results`` of the models."""
+        """Pressures and gaps at the points of the shell a.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        dict
+            As from ``contact_results`` of the models.
+        """
         p = self.points
         z = p.at(d)
         depth, x = p.depth(z), z[:, :3]
@@ -427,7 +536,13 @@ class Contact:
         return r
 
     def check(self, d):
-        """Warn where the small sliding or the measure of the distance no longer holds."""
+        """Warn where the small sliding or the measure of the distance no longer holds.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+        """
         p, r = self.points, self.results(d)
         on = r["pressure"] > 0
         if not on.any():
@@ -500,7 +615,20 @@ def _within(shell, uv, n=400):
 
 
 def d_contact(model, d, v):
-    """Derivative of v . (forces of the contacts) for fixed v, like :func:`structiga.gradients.d_fint`."""
+    """Derivative of v . (forces of the contacts) for fixed v, like :func:`structiga.gradients.d_fint`.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model with its contacts.
+    d, v : numpy.ndarray
+        Displacements and the fixed vector, shape (n,).
+
+    Returns
+    -------
+    structiga.gradients.ShapeGradient or structiga.gradients.StructureGradient
+        Derivatives of the geometry, the sections, the fields and the bodies; `d` is the one with respect to the displacements.
+    """
     n = int(model._first[-1])
     total = dict(P=np.zeros((n, 3)), w=np.zeros(n), C=[np.zeros((6, 6)) for _ in model.shells], own=[{} for _ in model.shells], fields=[{} for _ in model.shells], moved={}, first=model._first)
     value, K = 0.0, sp.csr_matrix((model.n,) * 2)

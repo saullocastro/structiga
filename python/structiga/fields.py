@@ -92,6 +92,11 @@ class Field:
         -------
         dict
             ``{name: field}``.
+
+        Raises
+        ------
+        ValueError
+            If two different fields have the same name.
         """
         r = {}
         for p in self.parts:
@@ -240,7 +245,18 @@ class PlaneChart:
         return (X - self.origin) @ self.E.T
 
     def derivative(self, X):
-        """Their derivatives with respect to the positions, shape (m, 2, 3)."""
+        """Derivatives of the coordinates with respect to the positions.
+
+        Parameters
+        ----------
+        X : array_like
+            Positions, shape (m, 3).
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, 2, 3).
+        """
         return np.broadcast_to(self.E, (len(X), 2, 3))
 
 
@@ -281,7 +297,18 @@ class CylinderChart:
         return np.stack([np.where(t > 2 * np.pi - 1e-9, 0.0, t), r @ self.a], 1)
 
     def derivative(self, X):
-        """Their derivatives with respect to the positions, shape (m, 2, 3)."""
+        """Derivatives of the coordinates with respect to the positions.
+
+        Parameters
+        ----------
+        X : array_like
+            Positions, shape (m, 3).
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (m, 2, 3).
+        """
         _, x, y, q = self._polar(X)
         return np.stack([(x[:, None] * self.y - y[:, None] * self.z) / q[:, None], np.broadcast_to(self.a, X.shape)], 1)
 

@@ -273,7 +273,24 @@ class _Varying(_Recovery):
 
 
 def recover(shell, d, uv, linear):
-    """The stresses at points of a shell for the laminate that it has."""
+    """Stresses between the plies at points of a shell, for a constant or a varying laminate. See ``Shell.interlaminar``.
+
+    Parameters
+    ----------
+    shell : Shell
+        The shell.
+    d : numpy.ndarray
+        Displacements, shape (n,).
+    uv : numpy.ndarray
+        Parameters of the points, shape (m, 2).
+    linear : bool
+        Linear strains.
+
+    Returns
+    -------
+    object
+        The stresses, and what their derivatives need.
+    """
     return (_Varying if shell._varies else _Recovery)(shell, d, uv, linear)
 
 

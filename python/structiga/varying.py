@@ -41,7 +41,7 @@ class VaryingLaminate(Laminate):
 
     Notes
     -----
-    Every quadrature point has its own :math:`A, B, D`, transverse shear stiffness, mass and thermal resultants, by the same formulas as in :class:`structiga.Laminate`. All analyses and their gradients follow from them. The derivatives
+    Every quadrature point has its own :math:`A, B, D`, transverse shear stiffness, mass and thermal resultants, by the same formulas as in :class:`structiga.Laminate`. What such panels gain in stiffness and buckling load is shown in [1]_. All analyses and their gradients follow from them. The derivatives
     of a result J with respect to the angles :math:`\theta_k` and the heights :math:`z_k` of the interfaces at a point are
 
     .. math::
@@ -107,7 +107,7 @@ class VaryingLaminate(Laminate):
 
         Parameters
         ----------
-        strains, temperature
+        strains, temperature : object
             Not used.
 
         Raises
