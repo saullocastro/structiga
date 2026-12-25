@@ -1,0 +1,480 @@
+r"""Contact without friction in the nonlinear analysis: of shells with rigid bodies, and between shells that slide little.
+
+The distance between a shell and its opponent is measured from the faces, not from the reference surfaces. Where it is negative by :math:`\delta`, a pressure :math:`k \delta` acts per reference area. The factor k is
+no parameter: the theories of thin shells have no strain across the thickness, and k is this missing spring, in series with a second one for what the elements cannot resolve,
+
+.. math::
+
+    \frac1k = \sum_{shells} \Big( \frac{h^2}{A} + \frac{a^2}{f D} \Big),
+
+with the thickness h of an equivalent homogeneous shell, the stiffness A in the plane and D in bending, the area a of the element and a number f that belongs to the degree. The second term is the deflection of one element under a unit pressure times a
+small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent.
+"""
+import warnings
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.spatial import cKDTree
+
+from . import gradients as gr
+from .section import _rates
+from .supports import _by_weights
+
+__all__ = ["Plane", "Sphere", "Cylinder"]
+
+_dot = lambda a, b: np.sum(a * b, -1)
+_unit = lambda v: v / np.sqrt(_dot(v, v))[..., None]
+
+
+class _Body:
+    """Rigid body: numbers `par` with their rates, `gap(x, par)` and `slope(x, par)`, its derivative, for points x (m, 3); both take complex numbers."""
+
+    def _keep(self, *numbers):
+        flat = [x for v in numbers for x in (v if np.ndim(v) else (v,))]
+        self.par = np.array([float(x) for x in flat])
+        if not np.all(np.isfinite(self.par)):
+            raise ValueError(f"numbers {self.par} of a rigid body: they must be finite")
+        rates = [_rates(x) for x in flat]
+        self.rates = {n: np.array([r.get(n, 0.0) for r in rates]) for n in dict.fromkeys(n for r in rates for n in r)}
+
+
+class Plane(_Body):
+    """Rigid half space.
+
+    Parameters
+    ----------
+    point, normal : sequence of float or structiga.Value
+        A point on the surface and the direction out of the body, towards the shell. Numbers with derivatives, as from ``structiga.cad.value``, give the gradients with respect to their parameters.
+
+    Raises
+    ------
+    ValueError
+        If the normal is zero.
+    """
+
+    def __init__(self, point, normal):
+        self._keep(point, normal)
+        if len(self.par) != 6 or not np.any(self.par[3:]):
+            raise ValueError(f"plane with the point {point} and the normal {normal}: three numbers each are needed, the normal not zero")
+
+    def gap(self, x, p):
+        return _dot(x - p[:3], _unit(p[3:]))
+
+    def slope(self, x, p):
+        return np.broadcast_to(_unit(p[3:]), x.shape)
+
+
+class Sphere(_Body):
+    """Rigid sphere, or with `inside` the space around a spherical hole.
+
+    Parameters
+    ----------
+    center : sequence of float or structiga.Value
+        Centre.
+    radius : float or structiga.Value
+        Radius.
+    inside : bool, optional
+        True if the shell lies inside the sphere.
+
+    Raises
+    ------
+    ValueError
+        If the radius is not positive.
+    """
+
+    def __init__(self, center, radius, inside=False):
+        self._keep(center, radius)
+        self.sign = -1.0 if inside else 1.0
+        if len(self.par) != 4 or not self.par[3] > 0:
+            raise ValueError(f"sphere with the centre {center} and the radius {radius}: three numbers and a positive one are needed")
+
+    def gap(self, x, p):
+        return self.sign * (np.sqrt(_dot(x - p[:3], x - p[:3])) - p[3])
+
+    def slope(self, x, p):
+        return self.sign * _unit(x - p[:3])
+
+
+class Cylinder(_Body):
+    """Rigid cylinder without ends, or with `inside` the space around a bore.
+
+    Parameters
+    ----------
+    point, axis : sequence of float or structiga.Value
+        A point of the axis and its direction.
+    radius : float or structiga.Value
+        Radius.
+    inside : bool, optional
+        True if the shell lies inside.
+
+    Raises
+    ------
+    ValueError
+        If the radius is not positive or the axis is zero.
+    """
+
+    def __init__(self, point, axis, radius, inside=False):
+        self._keep(point, axis, radius)
+        self.sign = -1.0 if inside else 1.0
+        if len(self.par) != 7 or not self.par[6] > 0 or not np.any(self.par[3:6]):
+            raise ValueError(f"cylinder with the point {point}, the axis {axis} and the radius {radius}: two times three numbers, the axis not zero, and a positive radius are needed")
+
+    def _across(self, x, p):
+        a, r = _unit(p[3:6]), x - p[:3]
+        return r - _dot(r, a)[..., None] * a
+
+    def gap(self, x, p):
+        r = self._across(x, p)
+        return self.sign * (np.sqrt(_dot(r, r)) - p[6])
+
+    def slope(self, x, p):
+        return self.sign * _unit(self._across(x, p))
+
+
+class _Pair:
+    """Opponent on a shell: the arguments are the point of a, the point of b and the base vectors of b. The normal is that of the deformed b, so rigid motions of both cost no energy."""
+    par, rates = np.zeros(0), {}
+
+    def __init__(self, sign):
+        self.sign = sign
+
+    def gap(self, z, p):
+        r, n = z[:, 0:3] - z[:, 3:6], _unit(np.cross(z[:, 6:9], z[:, 9:12]))
+        return self.sign * _dot(r, n)
+
+    def slope(self, z, p):
+        r, N = z[:, 0:3] - z[:, 3:6], np.cross(z[:, 6:9], z[:, 9:12])
+        J = np.sqrt(_dot(N, N))[:, None]
+        n = N / J
+        q = (r - _dot(r, n)[:, None] * n) / J
+        return self.sign[:, None] * np.concatenate([n, -n, np.cross(z[:, 9:12], q), np.cross(q, z[:, 6:9])], 1)
+
+
+SOFT = 384.0                                                    # deflection q a^4 / 384 D of a clamped strip as long as an element
+
+
+class _Side:
+    """Points on one shell: functions, areas and the spring of the shell, with their derivatives."""
+
+    def __init__(self, shell, uv):
+        self.shell, P = shell, shell.patch
+        self.uv, self.X = P._places(uv), P.P.reshape(-1, 3)
+        self.R = P.functions(self.uv)
+        A = self.A = [self.R[k] @ self.X for k in (1, 2)]
+        N = np.cross(*A)
+        self.J = np.linalg.norm(N, axis=1)
+        self.normal = N / self.J[:, None]
+        C = shell._material()[0].reshape(6, 6)                  # in the axes of the kernel, as for the joints
+        a, b, d = ((C[i, j] + C[i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
+        self.spans = np.stack([np.diff(np.unique(U))[np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2)] for U, x in zip((P.U, P.V), self.uv.T)], 1)
+        self.size = self.spans.prod(1)
+        self.fd = SOFT * d
+        self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
+        self.by_J = 2 * self.J * self.size**2 / self.fd
+        self.by_C = np.zeros((6, 6))                            # of the constant part
+        for i, j, v in (0, 0, 12 * (3 * b**2 / a**4 - 2 * d / a**3)), (0, 3, -12 * b / a**3), (3, 0, -12 * b / a**3), (3, 3, 12 / a**2):
+            self.by_C[i, j] = self.by_C[i + 1, j + 1] = v / 2
+        self.d = d
+
+    def face(self, up):
+        """Distances of the faces on the side of the normal (up) or the other one, and their derivatives."""
+        s = self.shell.section
+        if not hasattr(s, "z"):
+            raise ValueError("contact needs the faces of the shell: use a Laminate or isotropic as the section")
+        return np.where(up, s.z[-1], -s.z[0]), {n: np.where(up, r["z"][-1], -r["z"][0]) for n, r in zip(s.names, s._d)}
+
+
+class _Points:
+    """Points of shell a with their opponents: forces, stiffness and derivatives. The weights are those of the (u, v) plane."""
+
+    def __init__(self, model, contact, uv, w, partner=None):
+        self.model, self.c, self.w = model, contact, w
+        self.sides = [_Side(model.shells[contact.a], uv)] + ([] if partner is None else [_Side(model.shells[contact.b], partner)])
+        a = self.sides[0]
+        rows = [(contact.a, a.R[0])]
+        if partner is None:
+            self.body, up = contact.body, _dot(contact.body.slope(a.R[0] @ a.X, contact.body.par), a.normal) < 0
+            faces = [a.face(up)]
+        else:
+            b = self.sides[1]
+            rows += [(contact.b, b.R[k]) for k in range(3)]
+            s = np.where(_dot(a.R[0] @ a.X - b.R[0] @ b.X, b.normal) < 0, -1.0, 1.0)
+            self.body = _Pair(s)
+            faces = [a.face(s * _dot(a.normal, b.normal) < 0), b.face(s > 0)]
+        self.offset = sum(f[0] for f in faces)
+        self.by_section = [f[1] for f in faces]
+        self.k = 1 / sum(s.spring for s in self.sides)
+        first, m = model._first, len(w)
+        one = lambda i, R: sp.csr_matrix((R.data, R.indices + first[i], R.indptr), shape=(m, first[-1]))
+        M = sp.vstack([sp.kron(one(i, R), sp.identity(3)) for i, R in rows]).tocsr()
+        k = np.arange(len(rows))
+        # the components of a point follow each other
+        self.M = M[(3 * m * k[None, :, None] + 3 * np.arange(m)[:, None, None] + np.arange(3)).reshape(-1)]
+        self.X = np.concatenate([s.patch.P.reshape(-1, 3) for s in model.shells]).ravel()
+        self.nz = 3 * len(rows)
+
+    def at(self, d):
+        return (self.M @ (self.X + d[:len(self.X)])).reshape(-1, self.nz)
+
+    def depth(self, z, par=None):
+        return self.offset - self.body.gap(z, self.body.par if par is None else par)
+
+    def hessian(self, z, on):
+        """Derivative of the slope times the pressure factor: H = k (g' g'^T - depth g'')."""
+        s = _pick(self.body, on)
+        g, p, H = s.slope(z[on], s.par), self.depth(z)[on], np.zeros((on.sum(), self.nz, self.nz))
+        for i in range(self.nz):
+            y = z[on].astype(complex)
+            y[:, i] += 1e-30j
+            H[:, i] = -p[:, None] * np.imag(s.slope(y, s.par)) / 1e-30
+        return self.k[on][:, None, None] * (g[:, :, None] * g[:, None] + H)
+
+    def force(self, d):
+        z = self.at(d)
+        p = np.maximum(self.depth(z), 0)
+        return z, p, -(self.w * self.sides[0].J * self.k * p)[:, None] * self.body.slope(z, self.body.par)
+
+    def add_force(self, d, f):
+        f[:len(self.X)] += self.M.T @ self.force(d)[2].ravel()
+
+    def stiffness(self, d, n):
+        z = self.at(d)
+        on = self.depth(z) > 0
+        if not on.any():
+            return sp.csr_matrix((n, n))
+        H = self.hessian(z, on) * (self.w * self.sides[0].J)[on][:, None, None]
+        M = self.M[(self.nz * np.flatnonzero(on)[:, None] + np.arange(self.nz)).ravel()]
+        m = on.sum()
+        K = M.T @ sp.bsr_matrix((H, np.arange(m), np.arange(m + 1)), shape=(m * self.nz,) * 2) @ M
+        K = K.tocoo()
+        return sp.csr_matrix((K.data, (K.row, K.col)), shape=(n, n))
+
+    def work(self, d, v):
+        """Virtual work of the contact forces per area of the (u, v) plane of a, for a displacement v."""
+        z, p, c = self.force(d)
+        return _dot(c, (self.M @ v[:len(self.X)]).reshape(-1, self.nz)) / self.w
+
+    def gradient(self, d, v, total):
+        """Add the derivative of v . force(d) to `total`: arrays P, w (all control points), C (per shell), own (per shell) and moved."""
+        z = self.at(d)
+        on = np.flatnonzero(self.depth(z) > 0)
+        if not len(on):
+            return
+        body, m = _pick(self.body, on), len(on)
+        zeta = (self.M @ v[:len(self.X)]).reshape(-1, self.nz)[on]
+        z, k, wJ = z[on], self.k[on], (self.w * self.sides[0].J)[on]
+        g, p = body.slope(z, body.par), self.depth(self.at(d))[on]
+        work = -k * p * _dot(g, zeta)                           # per area
+        cz = wJ[:, None] * np.einsum("mij,mj->mi", self.hessian(self.at(d), self.depth(self.at(d)) > 0), zeta)
+        cv = -(wJ * k * p)[:, None] * g
+        first, shells = self.model._first, (self.c.a, self.c.b)
+        V, Y = v[:len(self.X)].reshape(-1, 3), (self.X + d[:len(self.X)]).reshape(-1, 3)
+        fields = [(0, 0, 0)] + [(1, j, 3 * j + 3) for j in range(3)][:3 * (len(self.sides) - 1)]        # side, derivative, place in z
+
+        def put(side, j, c, f, points=True):                    # sum(c D_j f); f = control points + something fixed
+            s, i = self.sides[side], shells[side]
+            R = [r[on] for r in s.R[:3]]
+            part = slice(first[i], first[i + 1])
+            if points:
+                total["P"][part] += R[j].T @ c
+            total["w"][part] += _by_weights(s.shell.patch, R, j, c, f[part])
+        for side, j, a in fields:
+            put(side, j, cz[:, a:a + 3], Y)
+            put(side, j, cv[:, a:a + 3], V, False)
+        X = self.X.reshape(-1, 3)
+        by_J = [-wJ * work * k * s.by_J[on] for s in self.sides]
+        by_J[0] = by_J[0] + wJ * work / self.sides[0].J[on]
+        for i, (s, c) in enumerate(zip(self.sides, by_J)):      # area ratios
+            n, A = s.normal[on] * c[:, None], [x[on] for x in s.A]
+            put(i, 1, np.cross(A[1], n), X)
+            put(i, 2, np.cross(n, A[0]), X)
+            C = s.by_C * np.sum(-wJ * work * k)
+            C[3, 3] += np.sum(wJ * work * k * (s.J * s.size)[on]**2) / s.fd / s.d / 2
+            C[4, 4] = C[3, 3]
+            total["C"][shells[i]] += C
+            for n, r in self.by_section[i].items():
+                o = total["own"][shells[i]]
+                o[n] = o.get(n, 0.0) - float(np.sum(wJ * k * _dot(g, zeta) * r[on]))
+        for n, r in body.rates.items():                         # parameters of the rigid body
+            q = body.par + 1e-30j * r
+            f = -k * (self.offset[on] - body.gap(z + 0j, q)) * _dot(body.slope(z + 0j, q), zeta)
+            total["moved"][n] = total["moved"].get(n, 0.0) + float(np.sum(wJ * np.imag(f)) / 1e-30)
+        if len(self.sides) == 2:                                # the opponents slide over b: (X_a - X_b) . B_i = 0
+            b = self.sides[1]
+            R, part = [r[on] for r in b.R], slice(first[self.c.b], first[self.c.b + 1])
+            D = lambda f: [[R[q] @ f[part] for q in row] for row in ((1, 3, 5), (2, 5, 4))]
+            dY, dV, dX = D(Y), D(V), D(X)
+            A, n = [x[on] for x in b.A], b.normal[on]
+            mu = np.stack([sum(_dot(cz[:, 3 * j + 3:3 * j + 6], dY[i][j]) + _dot(cv[:, 3 * j + 3:3 * j + 6], dV[i][j]) for j in range(3))
+                           + by_J[1] * _dot(n, np.cross(dX[i][1], A[1]) + np.cross(A[0], dX[i][2])) for i in (0, 1)], 1)
+            r = (self.sides[0].R[0] @ self.sides[0].X)[on] - (b.R[0] @ b.X)[on]
+            F = np.stack([np.stack([_dot(r, dX[j][1 + i]) - _dot(A[i], A[j]) for j in (0, 1)], 1) for i in (0, 1)], 1)
+            lam = -np.linalg.solve(np.swapaxes(F, 1, 2), mu[..., None])[..., 0]
+            q = lam[:, :1] * A[0] + lam[:, 1:] * A[1]
+            put(0, 0, q, X)
+            put(1, 0, -q, X)
+            for i in (0, 1):
+                put(1, 1 + i, lam[:, i:i + 1] * r, X)
+
+
+def _pick(body, on):
+    return _Pair(body.sign[on]) if isinstance(body, _Pair) else body
+
+
+class Contact:
+    """Contact of one shell of a model with a rigid body or another shell. Made by ``add_contact``.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model.
+    a : int
+        Number of the shell whose quadrature points are watched.
+    other : Plane, Sphere, Cylinder or int
+        Rigid body, or the number of the other shell.
+    """
+
+    def __init__(self, model, a, other):
+        self.model, self.a = model, a
+        s = model.shells[a]
+        self.b, self.body = (other, None) if isinstance(other, (int, np.integer)) else (None, other)
+        if self.body is not None and not isinstance(self.body, _Body):
+            raise ValueError(f"contact with {other!r}: a Plane, Sphere, Cylinder or another shell is needed")
+        uv, w = s.points
+        rates = np.zeros((len(w), 0))
+        if s.outline is not None and len(s.outline[0]):
+            if getattr(s, "_spline", None) is None:
+                raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
+            uv, w, rates = s.cells()                            # the pressure has kinks: the points of the stiffness, which move with the outline, would not give the derivative of the sum
+        self.open = np.zeros(0, int)                            # points whose element reaches over the edge of b
+        partner = None
+        if self.b is not None:
+            partner, there = _partners(s, model.shells[self.b], uv)
+            if not there.any():
+                raise ValueError(f"no point of the shell {a} lies opposite to the shell {self.b}")
+            e = _element(s.patch, uv)
+            uv, w, rates, partner = uv[there], w[there], rates[there], partner[there]
+            self.open = np.flatnonzero(np.isin(e[there], np.unique(e[~there])))
+        self.points = _Points(model, self, uv, w, partner)
+        p = self.points
+        deep = p.depth(p.at(np.zeros(model.n)))
+        h = min(np.ptp(x.shell.section.z) for x in p.sides)
+        if deep.max() > 1e-6 * h:
+            i = deep.argmax()
+            raise ValueError(f"the faces overlap by {deep[i]:.3g} before any load, at the point (u, v) = {tuple(uv[i].tolist())} of the shell {a}: leave the thicknesses between the reference surfaces")
+        self.rates = rates
+
+    def gradient(self, d, v, total):
+        p = self.points
+        if len(self.open) and np.any(p.depth(p.at(d))[self.open] > 0):
+            raise ValueError(f"the shell {self.a} presses on the edge of the shell {self.b}: the part of the elements over the edge changes with the geometry, which the derivative does not contain. "
+                             f"Exchange the shells in add_contact, or extend the shell {self.b}")
+        p.gradient(d, v, total)
+        if self.rates.shape[1]:                                 # the weights change with the outline
+            for n, x in zip(self.model.shells[self.a].patch.names, p.work(d, v) @ self.rates):
+                total["moved"][n] = total["moved"].get(n, 0.0) + float(x)
+
+    def results(self, d):
+        """Pressures and gaps at the points of the shell a; see ``contact_results`` of the models."""
+        p = self.points
+        z = p.at(d)
+        depth, x = p.depth(z), z[:, :3]
+        r = dict(shell=self.a, other=self.b if self.body is None else self.body, uv=p.sides[0].uv, x=x, gap=-depth, pressure=p.k * np.maximum(depth, 0), area=p.w * p.sides[0].J)
+        n = p.body.slope(z, p.body.par)[:, :3]
+        r["force"] = (r["pressure"] * r["area"]) @ n
+        if self.b is not None:
+            q = x - z[:, 3:6]
+            r["slip"] = np.linalg.norm(q - _dot(q, n)[:, None] * n, axis=1)
+        return r
+
+    def check(self, d):
+        """Warn where the small sliding or the measure of the distance no longer holds."""
+        p, r = self.points, self.results(d)
+        on = r["pressure"] > 0
+        if not on.any():
+            return
+        y = d[self.model._places(self.a)][:len(p.sides[0].X) * 3].reshape(-1, 3) + p.sides[0].X
+        n = _unit(np.cross(p.sides[0].R[1][on] @ y, p.sides[0].R[2][on] @ y))
+        c = np.abs(_dot(n, p.body.slope(p.at(d), p.body.par)[on][:, :3]))
+        if c.min() < 0.9:
+            warnings.warn(f"the shell {self.a} touches its opponent at an angle of {np.degrees(np.arccos(c.min())):.0f} degrees, where the distance of its face is not half its thickness", RuntimeWarning, stacklevel=4)
+        if self.b is not None:
+            b = p.sides[1]
+            t, A = p.at(d)[on], np.stack([x[on] for x in b.A], 1)
+            q = np.linalg.solve(A @ np.swapaxes(A, 1, 2), np.einsum("mij,mj->mi", t[:, 6:].reshape(-1, 2, 3), t[:, :3] - t[:, 3:6])[..., None])[..., 0]       # along the parameters
+            if np.any(np.abs(q) > b.spans[on]):
+                warnings.warn(f"the shell {self.a} slides by {r['slip'][on].max():.3g} over the shell {self.b}, more than an element: the opponents are those of the start", RuntimeWarning, stacklevel=4)
+
+
+def _element(P, uv):
+    """Numbers of the elements of points."""
+    i, j = (np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2) for U, x in zip((P.U, P.V), uv.T))
+    return i * (len(np.unique(P.V)) - 1) + j
+
+
+def _partners(a, b, uv):
+    """Closest points of the shell b in the reference, and whether they exist: inside the patch and inside its outline."""
+    P, X = b.patch, a.patch.evaluate(uv)
+    x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
+    g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
+    c = g[cKDTree(P.evaluate(g)).query(X)[1]].copy()
+    lo, hi, B = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]]), P.P.reshape(-1, 3)
+    for _ in range(50):
+        R = [r @ B for r in P.functions(c)]
+        r = X - R[0]
+        f = np.stack([_dot(r, R[1]), _dot(r, R[2])], 1)
+        H = np.stack([np.stack([_dot(R[1], R[1]) - _dot(r, R[3]), _dot(R[1], R[2]) - _dot(r, R[5])], 1), np.stack([_dot(R[1], R[2]) - _dot(r, R[5]), _dot(R[2], R[2]) - _dot(r, R[4])], 1)], 1)
+        G = np.stack([np.stack([_dot(R[1], R[1]), _dot(R[1], R[2])], 1), np.stack([_dot(R[1], R[2]), _dot(R[2], R[2])], 1)], 1)
+        H = np.where((np.linalg.det(H) > 0.01 * np.linalg.det(G))[:, None, None], H, G)       # not beyond the centre of curvature
+        new = np.clip(c + np.linalg.solve(H, f[..., None])[..., 0], lo, hi)
+        step = np.abs(new - c).max()
+        c = new
+        if step < 1e-15 * np.abs(hi - lo).max():
+            break
+    R = [r @ B for r in P.functions(c)]
+    r = X - R[0]
+    size = np.linalg.norm(np.ptp(B, 0))
+    off = np.max([np.abs(_dot(r, R[k])) / np.linalg.norm(R[k], axis=1) for k in (1, 2)], 0)       # not at a right angle: beyond an edge of the patch
+    there = off < 1e-9 * size
+    if b.trimmed:
+        there &= _within(b, c)
+    return c, there
+
+
+def _within(shell, uv, n=400):
+    """Points inside the outline of a trimmed face, by the crossings of a ray with a polygon of n lines per curve."""
+    s = getattr(shell, "_spline", None)
+    if s is None:
+        raise ValueError("contact on a trimmed patch without its CAD face: use Structure.from_shape, or exchange the shells")
+    inside = np.zeros(len(uv), bool)
+    for c in s.outline:
+        q = c.at(np.linspace(0, 1, n + 1))[0]
+        # only lines that cross the height of a point count; sorting them by blocks keeps the memory small
+        for a, b in zip(np.array_split(q[:-1], 8), np.array_split(q[1:], 8)):
+            near = np.flatnonzero((uv[:, 1] >= min(a[:, 1].min(), b[:, 1].min())) & (uv[:, 1] <= max(a[:, 1].max(), b[:, 1].max())))
+            v = uv[near, 1][:, None]
+            cross = (a[:, 1] > v) != (b[:, 1] > v)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                u = a[:, 0] + (v - a[:, 1]) / (b[:, 1] - a[:, 1]) * (b[:, 0] - a[:, 0])
+            inside[near] ^= np.sum(cross & (uv[near, 0][:, None] < u), 1) % 2 == 1
+    return inside
+
+
+def d_contact(model, d, v):
+    """Derivative of v . (forces of the contacts) for fixed v, like :func:`structiga.gradients.d_fint`."""
+    n = int(model._first[-1])
+    total = dict(P=np.zeros((n, 3)), w=np.zeros(n), C=[np.zeros((6, 6)) for _ in model.shells], own=[{} for _ in model.shells], moved={})
+    value, K = 0.0, sp.csr_matrix((model.n,) * 2)
+    for c in model._contacts:
+        f = np.zeros(model.n)
+        c.points.add_force(d, f)
+        value += f @ v
+        K = K + c.points.stiffness(d, model.n)
+        c.gradient(d, v, total)
+    first = model._first
+    parts = [gr.ShapeGradient(s, 0.0, total["P"][first[i]:first[i + 1]], total["w"][first[i]:first[i + 1]], C=total["C"][i], own=total["own"][i]) for i, s in enumerate(model.shells)]
+    if model.shells[0] is model:
+        g = parts[0]
+        g.value, g.d, g.moved = float(value), K @ v, total["moved"]
+        return g
+    return gr.StructureGradient(model, value, parts, K @ v, total["moved"])

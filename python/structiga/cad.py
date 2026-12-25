@@ -21,6 +21,26 @@ class _Part(Shell):
         inside = lambda uv: np.clip(uv, [x[0] for x in g], [x[-1] for x in g])      # rounding
         return inside(r.points), r.weights, np.repeat(own, np.diff(r.start)), (inside(r.outline_points), r.outline_rates)
 
+    def cells(self):
+        """Points that stay in their places when the outline moves, for integrands with kinks as the pressure of a contact: Gauss points of the whole elements, and the middle points of (p + 1) (q + 1) cells of every cut element
+        with the area of the cell inside the face as the weight. Places, weights, and the derivatives of the weights with respect to the parameters of the face."""
+        P, k = self.patch, (self.patch.p + 1, self.patch.q + 1)
+        lines = [np.append((a[:-1, None] + np.diff(a)[:, None] * np.arange(n) / n).ravel(), a[-1]) for a, n in zip(self._lines, k)]
+        r = self._spline.trimmed_quadrature(1, *lines)
+        shape = r.status.shape
+        part = r.status.reshape(shape[0] // k[0], k[0], shape[1] // k[1], k[1])
+        cut = np.any(part != 1, (1, 3)) & np.any(part != 0, (1, 3))
+        area = np.bincount(np.repeat(np.arange(r.status.size), np.diff(r.start)), r.weights, r.status.size)
+        rates = np.zeros((r.status.size, len(P.names)))
+        np.add.at(rates, r.outline_element, r.outline_rates)
+        i, j = np.nonzero(np.repeat(np.repeat(cut, k[0], 0), k[1], 1) & (area.reshape(shape) > 0))
+        n = np.ravel_multi_index((i, j), shape)
+        uv, w = self.points
+        e = [np.clip(np.searchsorted(a, x, "right") - 1, 0, len(a) - 2) for a, x in zip(self._lines, uv.T)]
+        whole = ~cut[e[0], e[1]]
+        middle = np.stack([(a[:-1] + a[1:])[m] / 2 for a, m in zip((r.u, r.v), (i, j))], 1)
+        return np.concatenate([uv[whole], middle]), np.r_[w[whole], area[n]], np.concatenate([np.zeros((whole.sum(), len(P.names))), rates[n]])
+
 
 def value(model, expr):
     """Number of an expression of structCAD with its derivatives, for the thickness, the angle or the offset of a section.

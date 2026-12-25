@@ -272,6 +272,60 @@ class Structure(Model):
         self._links.append(link)
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
+    def add_contact(self, a, b):
+        """Let shells touch a rigid body or other shells in the nonlinear analysis, without friction.
+
+        Parameters
+        ----------
+        a : int or list of int
+            Numbers of the shells whose quadrature points are watched. In a structure of ``from_shape`` also tags or rules for the faces, as in ``shells_at``.
+        b : structiga.contact.Plane, Sphere, Cylinder, int or list of int
+            Rigid body, or the other shells, given as `a`. The shells `a` should be the smaller ones, or those with the finer mesh. The opponent of every point is the closest point of the other shell before the
+            load, and stays the same: the shells may move and turn as far as they like together, but slide little.
+
+        Raises
+        ------
+        ValueError
+            If a shell does not exist, the faces overlap before any load, or no point of a shell has an opponent.
+
+        See Also
+        --------
+        contact_results : Pressures and gaps.
+        structiga.contact : How the pressure follows from the distance.
+        """
+        from .contact import Contact, _Body
+        a = self._numbers(a)
+        if isinstance(b, _Body):
+            new = [Contact(self, i, b) for i in a]
+        else:
+            b, new, why = self._numbers(b), [], None
+            if set(a) & set(b):
+                raise ValueError(f"the shells {sorted(set(a) & set(b))} are on both sides of the contact")
+            for i in a:
+                found = 0
+                for k in b:
+                    try:
+                        new.append(Contact(self, i, int(k)))
+                        found += 1
+                    except ValueError as e:
+                        if "lies opposite" not in str(e):
+                            raise
+                        why = e
+                if not found:
+                    raise why
+        self._contacts += new
+        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in new if c.body is not None for n in c.body.rates)))
+
+    def _numbers(self, where):
+        if isinstance(where, (int, np.integer)) or (isinstance(where, (list, tuple)) and all(isinstance(i, (int, np.integer)) for i in where)):
+            r = [int(i) for i in np.atleast_1d(where)]
+            if not r or min(r) < 0 or max(r) >= len(self.shells):
+                raise ValueError(f"shells {where}: the structure has {len(self.shells)}")
+            return r
+        if not hasattr(self, "shells_at"):
+            raise ValueError(f"shells {where!r}: numbers are needed")
+        return self.shells_at(where)
+
     # -- supports and loads along curves
     def add_support(self, curve, directions="xyz", rotation=False, value=0.0, penalty=None):
         r"""Hold a shell along a curve or at single points, by a penalty.
@@ -529,7 +583,7 @@ class Structure(Model):
         return r
 
     def energy(self, d):
-        """Strain energy of the shells and the energy of the joints and supports.
+        """Strain energy of the shells and the energy of the joints, supports and contacts.
 
         Parameters
         ----------
@@ -542,4 +596,5 @@ class Structure(Model):
             Energy. The share of the joints, ``sum(r["energy"] * r["length"])`` of :meth:`joint_results`, should be small.
         """
         r = [self.joint_results(d), *self.support_results(d)]
+        r += [dict(energy=x["pressure"] * np.maximum(-x["gap"], 0) / 2, length=x["area"]) for x in self.contact_results(d)]
         return sum(s.energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)

@@ -195,6 +195,7 @@ class Static:
     """
 
     def __init__(self, shell):
+        gr._no_contact(shell, "linear static analysis")
         _supported(shell)
         self.shell = shell
         self.K, self.f = shell.calc_K0(), shell.calc_fext()
@@ -639,6 +640,7 @@ class Frequencies(Eigenvalues):
     """
 
     def __init__(self, shell, k=5, rotary=None, state=None):
+        gr._no_contact(shell, "frequencies")
         if not all(s.section.mass[0] > 0 for s in shell.shells):
             raise ValueError("a section has no mass per area")
         self.shell, self.rotary, self._step = shell, rotary, -1
@@ -896,7 +898,7 @@ class Nonlinear:
             # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
             start = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1]))
             self.tangents += 1
-            K = shell._csr(shell._k.tangent(d, [] if start or not mixed or "d" not in last else last["d"]))
+            K = shell._with_contacts(shell._csr(shell._k.tangent(d, [] if start or not mixed or "d" not in last else last["d"])), d)
             last["d"] = d
             if shell.follower:
                 K = K - inc * shell.calc_KL(d)
@@ -948,6 +950,10 @@ class Nonlinear:
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
+
+        for c in shell._contacts:
+            for d in self.d:
+                c.check(d)
 
     def _rate(self, d, lam):
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""

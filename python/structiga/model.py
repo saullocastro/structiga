@@ -26,7 +26,7 @@ class Model:
             self.n += 2 * s.patch.n * (s.theory == "shear")
             m = self.n
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
-        self._curves, self._links, self._K0, self._ext = [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
+        self._curves, self._links, self._contacts, self._K0, self._ext = [], [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
 
     def _start_outline(self):
@@ -114,7 +114,17 @@ class Model:
         numpy.ndarray
             Shape (n,).
         """
-        return self._k.fint(_flat(d))
+        f = self._k.fint(_flat(d))
+        if self._contacts:
+            f = np.array(f)
+            for c in self._contacts:
+                c.points.add_force(_flat(d), f)
+        return f
+
+    def _with_contacts(self, K, d):
+        for c in self._contacts:
+            K = K + c.points.stiffness(_flat(d), self.n)
+        return K
 
     def calc_KT(self, d):
         """Tangent stiffness, the complete second derivative of the strain energy.
@@ -129,7 +139,7 @@ class Model:
         scipy.sparse.csr_matrix
             Symmetric matrix, shape (n, n), without supports.
         """
-        return self._csr(self._k.tangent(_flat(d), []))
+        return self._with_contacts(self._csr(self._k.tangent(_flat(d), [])), d)
 
     def calc_K0(self):
         """Linear stiffness, the tangent of the undeformed model.
@@ -298,6 +308,23 @@ class Model:
                 r = (condition(self.calc_K0(), r[0]), r[1])
             self._red = (key,) + r
         return self._red[1:]
+
+    def contact_results(self, d):
+        """Contact pressures of a state.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution of a nonlinear analysis, shape (n,).
+
+        Returns
+        -------
+        list of dict
+            One for every pair in the order of ``add_contact``: the number of the ``shell``, the ``other`` body or shell, and at the watched points their places ``uv``, positions ``x`` in the
+            deformed state, the ``gap`` between the faces, the ``pressure``, the ``area`` of the reference that belongs to the point, and between shells the ``slip`` along the surface.
+            ``force`` is the resultant on the shell.
+        """
+        return [c.results(_flat(d)) for c in self._contacts]
 
     # -- analyses
     def static(self):

@@ -275,6 +275,11 @@ def _embed(model, i, value, P, w, d=None, own=None, moved=None):
     return StructureGradient(model, value, [ShapeGradient(s, 0.0, P, w, own=own) if k == i else zero(x) for k, x in enumerate(model.shells)], e, moved)
 
 
+def _no_contact(model, what):
+    if model._contacts:
+        raise ValueError(f"{what}: contact is only possible in the nonlinear static analysis and its gradients")
+
+
 def d_fint(shell, d, a):
     """Derivative of the work ``a . fint(d)``.
 
@@ -290,7 +295,11 @@ def d_fint(shell, d, a):
     ShapeGradient or StructureGradient
         Its member `d` is ``KT(d) a``.
     """
-    return _energy(shell, "adjoint", 0, _flat(d), _flat(a), [])
+    g = _energy(shell, "adjoint", 0, _flat(d), _flat(a), [])
+    if shell._contacts:
+        from .contact import d_contact
+        g = g + d_contact(shell, _flat(d), _flat(a))
+    return g
 
 
 def d_KT(shell, d, a, b):
@@ -310,6 +319,7 @@ def d_KT(shell, d, a, b):
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
+    _no_contact(shell, "the second derivatives of the energy")
     return _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b))
 
 
@@ -498,6 +508,7 @@ def dK_dp(shell, p, d=None, dd=None):
     ValueError
         If the parameter is unknown.
     """
+    _no_contact(shell, "the direct form of the derivatives")
     d = np.zeros(shell.n) if d is None and dd is not None else d
     return shell._csr(shell._k.dmatrix(0, _flat(d), *_direction(shell, p), _flat(dd)))
 
@@ -565,6 +576,7 @@ def dfint_dp(shell, p, d):
     numpy.ndarray
         Shape (n,).
     """
+    _no_contact(shell, "the direct form of the derivatives")
     return shell._k.dfint(_flat(d), *_direction(shell, p))
 
 

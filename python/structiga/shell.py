@@ -359,6 +359,28 @@ class Shell(Model):
         """
         self._vector = self._vector + np.reshape(np.asarray(f, float), self.n)
 
+    def add_contact(self, body):
+        """Let the shell touch a rigid body in the nonlinear analysis, without friction.
+
+        Parameters
+        ----------
+        body : structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+            The body. The shell may slide over it as far as it likes.
+
+        Raises
+        ------
+        ValueError
+            If the shell overlaps the body before any load, or its section has no faces.
+
+        See Also
+        --------
+        contact_results : Pressures and gaps.
+        structiga.contact : How the pressure follows from the distance.
+        """
+        from .contact import Contact
+        c = Contact(self, 0, body)
+        self._contacts.append(c)
+
     # -- supports
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
