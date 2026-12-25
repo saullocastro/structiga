@@ -826,11 +826,12 @@ class Frequencies(Eigenvalues):
         self._all = np.sqrt(np.maximum(lam, 0))
         self._zero = 1e-5 * self._all.max()
         self._complete = m >= K.shape[0] - 2 and m < k + 3
-        self.values, self.modes = self._all[:k], _modes(shell, V)
+        self._modes = _modes(shell, V)
+        self.values, self.modes = self._all[:k], self._modes[:, :k]
         self._k = k
 
     def _pair(self, i, j, mean=None):
-        s, a, b, w2, path = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean, self.state
+        s, a, b, w2, path = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean, self.state
         g = gr.d_KT(s, self._at, a, b) - w2 * gr.d_M(s, a, b, self.rotary, self._at)
         if isinstance(path, Static):
             G = gr.d_KG(s, path.d, a, b)
@@ -922,8 +923,8 @@ class Buckling(Eigenvalues):
         lam, V = lam[keep][:m], V[:, keep][:, :m]
         self._all = self._eig = np.asarray(lam, float)
         self._zero, self._complete = 0.0, len(lam) < k + 3
-        self.modes = _modes(shell, V / np.sqrt(np.abs(np.sum(V * (K @ V), 0))))
-        self.values = self._all[:k]
+        self._modes = _modes(shell, V / np.sqrt(np.abs(np.sum(V * (K @ V), 0))))
+        self.values, self.modes = self._all[:k], self._modes[:, :k]
 
     def _left_mode(self, i):
         """Solution of ``(K + lam KG)' y = 0`` by inverse iteration, scaled to ``y' K phi = 1``."""
@@ -933,11 +934,11 @@ class Buckling(Eigenvalues):
         for _ in range(4):
             y = lu.solve(K @ y)
             y /= np.linalg.norm(y)
-        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self.modes[:, i])
+        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self._modes[:, i])
         return Z @ (y / (y @ (K @ q)))
 
     def _pair(self, i, j, mean=None):
-        s, a, b, lam = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean
+        s, a, b, lam = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean
         if self._left is not None:
             if i != j:
                 raise ValueError("the loads that follow the shell are not conservative: gradients of groups of equal load factors are not available")

@@ -37,7 +37,8 @@ def test_modes_and_functions():
     s = si.Shell(P, iso())
     s.fix("u0"), s.fix("u1"), s.add_surface_force((0, 0, -1.))
     b = s.buckling(3)
-    m = s.imperfect(b.modes[:, :3], [.01, 0., 0.])
+    assert b.modes.shape == s.frequencies(3).modes.shape == (P.P.size, 3)      # not the additional ones that serve the derivatives
+    m = s.imperfect(b.modes, [.01, 0., 0.])
     uv = np.random.default_rng(0).random((400, 2))
     D = np.linalg.norm(m.patch.evaluate(uv) - P.evaluate(uv), axis=1)
     assert .0098 < D.max() < .01 * (1 + 1e-3)

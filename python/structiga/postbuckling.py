@@ -1088,10 +1088,11 @@ class StateBuckling(Eigenvalues):
         mu, V = _pencil(A, sp.csr_matrix(Z.T @ self._S @ Z), k)
         self._eig, self._all = mu, lam + mu
         self._zero, self._complete = 0.0, len(mu) < k + 3
-        self.modes, self.values = _modes(shell, V), self._all[:k]
+        self._modes = _modes(shell, V)
+        self.modes, self.values = self._modes[:, :k], self._all[:k]
 
     def _pair(self, i, j, mean=None):
-        s, a, b, mu, lam, d, rate = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean, self.load_factor, self.d, self.rate
+        s, a, b, mu, lam, d, rate = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean, self.load_factor, self.d, self.rate
         if any(l[1] == "follower" for l in s._load_list()):
             raise ValueError("gradients of the buckling load about a loaded state are not available with a pressure that follows the shell; use critical_points(), whose gradients contain it")
         v = _third(s, d, lam, a, b)
