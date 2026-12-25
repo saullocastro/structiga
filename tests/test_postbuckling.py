@@ -206,7 +206,8 @@ def test_loaded_states():
 def test_refusals():
     s = sector(pressure=100.)
     path = s.nonlinear(initialInc=.2, final_load_factor=.2)
-    for f in (path.critical_points, lambda: pb.Koiter(s), lambda: s.buckling(1, state=path)):
+    assert path.critical_points() == []                         # these may come without a potential, tests/test_critical_points.py
+    for f in (lambda: pb.Koiter(s), lambda: s.buckling(1, state=path)):
         with pytest.raises(ValueError, match="not conservative"):
             f()
     s = strip(6, 3)

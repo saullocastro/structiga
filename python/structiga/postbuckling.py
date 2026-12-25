@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 from scipy.sparse.linalg import splu
 
 from . import gradients as gr
@@ -46,14 +47,22 @@ def _fourth(model, d, lam, a, b, c):
     return r - lam * np.asarray(model._k.adjoint(4, d, a, b, c, heat=True)[3]) if model._heated() else r
 
 
+def _asymmetry(model, d):
+    """Largest difference between the load stiffness and its transpose, relative to its largest entry; 0 below 1e-4, which the quadrature of a rational surface leaves.
+    The load stiffness is judged alone, as it can be 1e-8 of the elastic one."""
+    if not model.follower:
+        return 0.0
+    Z = model.reduction[0]
+    A = sp.csr_matrix(Z.T @ model.calc_KL(d) @ Z)
+    big, e = abs(A).max(), abs(A - A.T).max()
+    return e / big if e > 1e-4 * big else 0.0
+
+
 def _conservative(model, d, what):
-    """Refuse loads whose stiffness is not symmetric. The load stiffness is judged alone, as it can be 1e-8 of the elastic one; the quadrature of a rational surface leaves up to 1e-5 of it."""
-    if model.follower:
-        Z = model.reduction[0]
-        A = sp.csr_matrix(Z.T @ model.calc_KL(d) @ Z)
-        big, e = abs(A).max(), abs(A - A.T).max()
-        if e > 1e-4 * big:
-            raise ValueError(f"{what}: the loads that follow the shell are not conservative, their stiffness differs by {e / big:.2g} from its transpose")
+    """Refuse loads whose stiffness is not symmetric."""
+    e = _asymmetry(model, d)
+    if e:
+        raise ValueError(f"{what}: the loads that follow the shell are not conservative, their stiffness differs by {e:.2g} from its transpose")
 
 
 def _negative(J):
@@ -97,6 +106,41 @@ def _near_null(J, K, m, seed=0, tol=1e-8):
             break
         last = e[:m]
     return e[:m], X[:, :m]
+
+
+def _near_null_general(J, K, m, lu=None, transposed=False):
+    """As `_near_null` for a matrix that is not symmetric: the m eigenvalues of J x = e K x nearest to zero, complex ones as well, and their modes."""
+    n, lu = J.shape[0], lu or _lu(J)
+    if m >= n - 1:
+        e, V = la.eig((J.T if transposed else J).toarray(), K.toarray())
+    else:
+        op = spla.LinearOperator((n, n), lambda x: lu.solve(np.ravel(K @ x), "T" if transposed else "N"))
+        e, V = spla.eigs(op, m, v0=np.random.default_rng(0).standard_normal(n), tol=1e-10)
+        e = 1 / e
+    o = np.argsort(np.abs(e))[:m]
+    V = V[:, o]
+    V = V / V[np.argmax(np.abs(V), 0), np.arange(len(o))]       # a real mode comes with any phase
+    return e[o], V / np.sqrt(np.abs(np.einsum("ij,ij->j", V.conj(), K @ V)))
+
+
+def _real(e):
+    """Which of the eigenvalues are real, up to rounding."""
+    return np.abs(np.imag(e)) <= 1e-9 * np.abs(e)
+
+
+def _negative_general(J, K):
+    """Number of negative real eigenvalues of J x = e K x for a matrix J that is not symmetric.
+
+    Its real eigenvalues are not below the smallest one of its symmetric part S. If S + r K is positive definite, all negative ones are therefore among those of the size r."""
+    S = sp.csc_matrix(J + J.T) / 2
+    if not _negative(S):
+        return 0
+    m = 8
+    while True:
+        e = _near_null_general(J, K, m)[0]
+        if m >= len(e) + 1 or m >= J.shape[0] - 1 or not _negative(sp.csc_matrix(S + 0.999 * np.abs(e[-1]) * K)):
+            return int(np.sum(_real(e) & (e.real < 0)))
+        m *= 2
 
 
 # ---- critical points ----
@@ -171,7 +215,8 @@ class BranchPoint:
         n, follow = len(q), s.follower
         self._K = sp.csr_matrix(Z.T @ s.calc_K0() @ Z)
         J = sp.csc_matrix(Z.T @ _tangent(s, d, lam) @ Z)
-        b = back.solve(Z.T @ np.asarray(mode, float)) if mode is not None else _near_null(J, self._K, 1)[1][:, 0]
+        near = _near_null_general if _asymmetry(s, d) else _near_null
+        b = back.solve(Z.T @ np.asarray(mode, float)) if mode is not None else near(J, self._K, 1)[1][:, 0].real
         b = b / np.linalg.norm(b) * np.abs(J.diagonal()).mean()
         border = sp.csc_matrix(b[:, None])
         beta, start = 0.0, lam
@@ -211,7 +256,8 @@ class BranchPoint:
         self.defect = float(abs(beta) * np.linalg.norm(b) / max(np.linalg.norm(lam * (Z.T @ (f - full @ d0))), 1e-300))
         if self.defect > 1e-6:
             raise ValueError(f"the path does not branch at the load factor {lam:.6g}: a force of {self.defect:.2g} of the load is missing along the mode. It is a limit point, or an imperfection turns the path aside")
-        e = _near_null(J + 1e-9 * abs(J).max() * sp.identity(n), self._K, 2, tol=1e-3)[0]
+        J = sp.csc_matrix(J + 1e-9 * abs(J).max() * sp.identity(n))
+        e = _near_null(J, self._K, 2, tol=1e-3)[0] if near is _near_null else near(J, self._K, 2)[0]
         if abs(e[1]) < 1e-6:
             raise ValueError(f"several modes buckle together at the load factor {lam:.6g}: their branches cannot be told by one mode. Use a model of one symmetric part, an imperfection, or Koiter")
         size = largest(s, V)
@@ -268,7 +314,6 @@ class BranchPoint:
         .. [2] B. Budiansky, "Theory of buckling and post-buckling behavior of elastic structures", *Advances in Applied Mechanics* 14 (1974) 1-65. doi:10.1016/S0065-2156(08)70030-9
         """
         s, (Z, d0), lam = self.shell, self.shell.reduction, self.load_factor
-        _conservative(s, self.d, "the expansion of a branch")
         w, phi, K = self.left, float(unit) * self.mode, s.calc_K0()
         t, m = (self.tangent, 1.0), (phi, 0.0)
         A, B, C = w @ self._second(m, m), w @ self._second(m, t), w @ self._second(t, t)
@@ -455,7 +500,8 @@ class MultiplePoint:
     def __init__(self, shell, d, load_factor, count):
         self.shell, self.d, self.load_factor, self.count = shell, np.asarray(d, float), float(load_factor), int(count)
         Z = shell.reduction[0]
-        X = Z @ _near_null(sp.csc_matrix(Z.T @ _tangent(shell, self.d, self.load_factor) @ Z), sp.csr_matrix(Z.T @ shell.calc_K0() @ Z), self.count)[1]
+        near = _near_null_general if _asymmetry(shell, self.d) else _near_null
+        X = Z @ near(sp.csc_matrix(Z.T @ _tangent(shell, self.d, self.load_factor) @ Z), sp.csr_matrix(Z.T @ shell.calc_K0() @ Z), self.count)[1].real
         self.modes = X / [largest(shell, x) for x in X.T]
 
     def branch(self, *args, **options):
@@ -518,7 +564,7 @@ def critical_points(path, most=None, last=None, again=False):
     Raises
     ------
     ValueError
-        If the loads that follow the shell are not conservative.
+        If the shell has contacts, or the mode of a point is not found.
 
     Warns
     -----
@@ -530,29 +576,72 @@ def critical_points(path, most=None, last=None, again=False):
     Between two states the number of negative eigenvalues of the tangent stiffness changes by the number of critical points that the path passes. It is the number of negative pivots of the factorised matrix. The
     load factor turns at a limit point and goes on at a branch point: the signs of its derivative along the path at both states tell which one it is. If more than one point lies between two states, the
     interval is halved. An imperfection opens a small gap between two paths next to a branch point, and an arc length step can jump over it: the load then rises beyond a limit point. The function warns, and ends with this
-    limit point, as the later steps belong to another path. Two points of opposite effect in one step cancel, and are missed if the load factor does not turn: use steps that are not too long.
+    limit point, as the later steps belong to another path.
+
+    Two points of opposite effect in one step leave the number as it was. They are looked for with the modes of the three eigenvalues next to zero of :math:`J x = e K_0 x` at the second state: if :math:`x \cdot J x` goes
+    towards zero at the first state and comes from there at the second, by its exact derivatives along the path, and the two tangents to its curve meet beyond zero, the step is halved.
+
+    A pressure on a shell with a free edge has a load stiffness that is not symmetric. Then J has no Sylvester's law, and its real negative eigenvalues are counted themselves. A state where
+    two eigenvalues become complex is no point of the path of equilibrium: such a structure loses its stability by growing oscillations (flutter), which this function does not look for.
     """
     model = path.shell
     gr._no_contact(model, "critical points")
-    _conservative(model, path.d[-1], "critical points")
+    general = any(_asymmetry(model, path.d[i]) for i in {0, len(path.d) - 1})
     Z, d0 = model.reduction
+    K, back = sp.csr_matrix(Z.T @ model.calc_K0() @ Z), _lu(Z.T @ Z).solve
 
     def state(q, lam):
         d = Z @ q + lam * d0
         J = _tangent(model, d, lam)
         A = sp.csc_matrix(Z.T @ J @ Z)
-        return dict(q=q, lam=lam, d=d, J=A, n=_negative(A), f=Z.T @ (model.calc_fext(d) - J @ d0), rate=None)
+        return dict(q=q, lam=lam, d=d, J=A, n=_negative_general(A, K) if general else _negative(A), f=Z.T @ (model.calc_fext(d) - J @ d0), rate=None)
 
     def rate(s):
         if s["rate"] is None:
             s["rate"] = _lu(s["J"]).solve(s["f"])
         return s["rate"]
 
+    def lowest(s):
+        """Left and right modes of the eigenvalues next to zero."""
+        m = min(3, len(s["q"]) - 5)
+        if not general:
+            V = _near_null(s["J"], K, m, tol=1e-4)[1]
+            return V, V
+        lu = _lu(s["J"])
+        (e, V), (g, W) = (_near_null_general(s["J"], K, m, lu, t) for t in (False, True))
+        V, W, e, g = V[:, _real(e)].real, W[:, _real(g)].real, e[_real(e)].real, g[_real(g)].real
+        W = W[:, [np.argmin(np.abs(g - x)) for x in e]]
+        return W / np.einsum("ij,ij->j", W, K @ V), V
+
+    def slope(s, w, v):
+        """Derivative of w . J v with respect to the load factor along the path."""
+        w, v = Z @ w, Z @ v
+        h, c = np.asarray(model._k.adjoint(1, s["d"], w, v)[3]), 0.0
+        if model.follower:
+            h, c = h - s["lam"] * gr.d_KL(model, s["d"], w, v).d, w @ (model.calc_KL(s["d"]) @ v)
+        return h @ (Z @ rate(s) + d0) - c
+
+    def touches(a, b):
+        """Whether an eigenvalue may pass zero and come back between two states with as many negative ones.
+
+        For the modes of the second state the quotient w . J v is followed; it is not below the eigenvalue. At the first state of a path the modes would not help, as all eigenvalues are 1 there."""
+        dl = b["lam"] - a["lam"]
+        for w, v in zip(*(x.T for x in lowest(b))):
+            p, q = w @ (a["J"] @ v), w @ (b["J"] @ v)
+            t = np.sign(q)
+            k = t * dl * slope(b, w, v)
+            if p * q > 0 and k > abs(q):                        # it comes from beyond zero, if its curve is followed back far enough
+                g = t * dl * slope(a, w, v)
+                x = (abs(p) - abs(q) + k) / (k - g)             # where the two tangents meet
+                if g < 0 and 0 < x < 1 and abs(p) + g * x < 0:
+                    return True
+        return False
+
     def points(a, b, depth=0):
         """Critical points between two states."""
         change, c = b["n"] - a["n"], b["q"] - a["q"]
         turned = b.get("turned", None)
-        if change == 0 and not turned:
+        if change == 0 and not turned and (depth > 8 or not touches(a, b)):
             return []
         s = [np.sign(rate(x) @ c) for x in (a, b)]
         if abs(change) == 1:
@@ -584,13 +673,14 @@ def critical_points(path, most=None, last=None, again=False):
     def crossing(s):
         """The negative eigenvalue next to zero, which is the one that has changed its sign, and its mode."""
         for m in (3, 8, 20):
-            e, V = _near_null(s["J"], K, min(m, len(s["q"]) - 5))
+            e, V = (_near_null_general if general else _near_null)(s["J"], K, min(m, len(s["q"]) - 5))
+            if general:
+                e, V = e[_real(e)].real, V[:, _real(e)].real
             if np.any(e < 0):
                 k = np.flatnonzero(e < 0)[0]
                 return e[k], V[:, k]
         raise ValueError(f"the mode of the critical point next to the load factor {s['lam']:.6g} was not found: use smaller steps")
 
-    K, back = sp.csr_matrix(Z.T @ model.calc_K0() @ Z), _lu(Z.T @ Z).solve
     q, lam = list(path._free), list(path.load_factors)
     if path._start is None:
         q, lam = [np.zeros(Z.shape[1])] + q, [0.0] + lam
