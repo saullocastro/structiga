@@ -118,10 +118,14 @@ def main():
     for attempt in range(5):
         with tempfile.TemporaryDirectory() as t:
             site = os.path.join(t, "site")
-            if subprocess.run(["git", "ls-remote", "--exit-code", "--heads", remote, a.branch], cwd=here, env=env, stdout=subprocess.DEVNULL).returncode == 0:
-                git("clone", "-q", "--depth", "1", "--branch", a.branch, remote, site, cwd=here, env=env)
+            # not in the clone of the package, whose configuration would send the token a second time
+            found = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", remote, a.branch], cwd=t, env=env, stdout=subprocess.DEVNULL).returncode
+            if found == 0:
+                git("clone", "-q", "--depth", "1", "--branch", a.branch, remote, site, cwd=t, env=env)
+            elif found != 2:                    # 2: there is no such branch yet
+                raise SystemExit(f"{remote} cannot be read")
             else:
-                git("init", "-q", site, cwd=here)
+                git("init", "-q", site, cwd=t)
                 git("checkout", "-q", "--orphan", a.branch, cwd=site)
                 git("remote", "add", "origin", remote, cwd=site)
             for v in arrange(site, a.html, a.version, a.base.rstrip("/") + "/", a.first):
