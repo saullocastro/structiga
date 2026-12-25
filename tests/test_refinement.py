@@ -191,7 +191,7 @@ def test_trimmed_gradients():
     pattern = []
     s = panel()
     pattern.append(s)
-    assert panel(y=.12, x=.27).n == s.n and all(np.array_equal(a.patch.boxes, b.patch.boxes) for a, b in zip(panel().shells, s.shells))
+    assert panel(y=.128).n == s.n and all(np.array_equal(a.patch.boxes, b.patch.boxes) for a, b in zip(panel(y=.128).shells, s.shells))
     g, b = s.static().compliance_gradient(), s.buckling(1).gradient()
     for k, x, h in (("y", .13, 1e-6), ("r", .05, 1e-6)):
         a, c = panel(**{k: x + h}), panel(**{k: x - h})

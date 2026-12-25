@@ -12,6 +12,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - stability under forces that turn with the shell: flutter and divergence, with damping
 - post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
 - laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
+- local refinement at holes, joints, supports or anywhere else without a change of the geometry, error estimates for displacements, buckling loads, frequencies and the failure index, and refinement to a tolerance
 - frequencies and buckling about loaded states, temperatures, inertia relief
 - contact without friction in the nonlinear analysis, with rigid bodies and between shells
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels

@@ -168,6 +168,12 @@ def _filled(shell):
     return r
 
 
+def _halved(x, times):
+    for _ in range(times):
+        x = np.sort(np.r_[x, (x[1:] + x[:-1]) / 2])
+    return x
+
+
 def _alike(shell, i, other):
     """The patch of a shell with the elements divided as in another one."""
     if not isinstance(other, LocalPatch):
@@ -178,7 +184,12 @@ def _alike(shell, i, other):
     marks = other._marks()[1]
     for k, m in enumerate(p._marks()[1]):                       # what is divided already stays divided
         marks[k:k + 1] = [marks[k] | m if k < len(marks) else m]
-    return shell._divided([], p._remade(marks))
+    uv, void = shell.points[0], []                              # elements in the holes of the pattern, as far as they have no material here
+    for l in np.unique(other.void[:, 0]):
+        v = other.void[other.void[:, 0] == l]
+        i, j = (np.clip(np.searchsorted(k, x, "right") - 1, 0, len(k) - 2) for k, x in zip([_halved(b, l) for b in p.levels[0].breaks], uv.T))
+        void.append(v[~np.isin(v[:, 1] * 2**32 + v[:, 2], i * 2**32 + j)])
+    return shell._divided([], p._remade(marks, np.concatenate(void) if void else None))
 
 
 def refined(model, where, distance, size, levels, elements, like):

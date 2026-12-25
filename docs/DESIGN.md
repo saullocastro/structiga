@@ -135,3 +135,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Forces that turn**: two kinds of load in the kernel. The direction is written with the tangents and the normal, and normalised, so the size stays.
 - **Flutter**: search with the lowest natural modes, on loads 1 % apart, then Newton on the bordered matrix of the whole model. The double root without damping is g = 0 and dg/dmu = 0; no eigenvalue solver is trusted near it, because it finds a double eigenvalue only to the square root of the rounding error.
 - **Left out**: flutter about a nonlinear state, forces at single points that turn, progressive failure, stresses between plies with a temperature, ply drops inside an element, `"largest"` as the measure of the first failure in trimmed shells (no derivative; the bound is used).
+
+## How the ninth step is built (`iga_refine`)
+- **Truncated hierarchical B-splines, not divided patches.** Three ways were open. Patches cut in two with joints between them need a penalty inside smooth shells, new joints and outlines for every refinement, and lose the smoothness that thin shells need. T-splines need special meshes to be linearly independent, and exact refinement can
+  spread. Truncated hierarchical splines keep the sum 1, the sign, independence and the control points of the coarse mesh, and the coarse space is contained in the fine one, which the error estimate uses. Their price is a varying number of functions per element.
+- **One matrix per element**: on its element every function is a fixed combination of the tensor B-splines of the level. The kernel gets all functions in one place (`Shell::basis2`), so matrices, joints, loads, contacts and gradients needed no new formula. Patches without local refinement take the old way.
+- **Transfer without a solution**: coefficients of a finer level are values of the polar form of the coarse polynomial on one element.
+- **Rules of the masks**: blocks of at least 3 x 3, at most two levels on an element, and elements without material that are divided with those beside them. Without the third rule K was singular after two levels at a hole. The extension must leave a complete mask as it is; the first version crept over the whole patch when it was repeated.
+- **The model is replayed**: each call that defines supports, loads and joints is noted and repeated on the new mesh. Rules given as functions are replaced by the edges that they chose, and arrays are copied, at the time of the call. The first version called the rules again; a rule that used the variable of a loop chose other edges, and the loads
+  cancelled without a message.
+- **Planes of symmetry**: the ratio of the weights of the first two rows is not the same on all levels; the ratio less 1 times the slope is.
+- **Error estimate by a finer model**, not by residuals and jumps inside the elements: it needs no strong form of the shell equations, holds for joints, supports and transverse shear, and gives a better value besides. It costs one larger solution, and it is no bound.
+- **Joints at poles**: see `Structure._grow`.
+- **Left out**: coarsening, different division along u and v, other degrees in some places, estimates for nonlinear paths.

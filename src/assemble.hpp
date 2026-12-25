@@ -194,7 +194,7 @@ struct Model {
   mutable Layout lay; mutable bool ready = false;
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
   // a locally refined patch: knots of all levels, lines, and of every leaf (level, element i, j of the level, first functions a, b), functions and matrices one after the other
-  int add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const std::vector<int> &count, const std::vector<int> &ids, const std::vector<int> &plain, In E, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts);      // joint.cpp
+  int add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const IArr &count_, const IArr &ids_, const IArr &plain_, const Arr &E_, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts);      // joint.cpp
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   // the same model with other control points: joints, supports and curves keep their places (u, v)
   Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }

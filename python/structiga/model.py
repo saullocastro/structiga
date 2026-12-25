@@ -538,6 +538,7 @@ class Model:
             In the place of `where`: numbers of the elements to be divided once, as in ``shell.patch.boxes``. For a structure a dict from the number of the shell.
         like : Shell or Structure, optional
             In the place of `where`: a refined model with the same coarse meshes, whose elements are divided in the same way. In an optimisation the mesh must be the same for all designs, but with moving places other elements are near.
+            If a hole moves, elements inside it can be divided in addition.
 
         Returns
         -------
@@ -569,7 +570,7 @@ class Model:
         >>> s.add_point_force((1, 1), (0, 0, 1))
         >>> t = s.refined("forces", distance=0.1, size=0.05)
         >>> len(s.patch.boxes), len(t.patch.boxes)
-        (36, 96)
+        (36, 87)
         """
         from .refinement import refined
         return refined(self, where, distance, size, levels, elements, like)

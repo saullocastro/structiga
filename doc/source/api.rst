@@ -126,6 +126,33 @@ Contact
 
 .. autoclass:: structiga.contact.Cylinder
 
+Local refinement
+----------------
+
+.. automodule:: structiga.refinement
+
+.. autoclass:: structiga.LocalPatch
+   :members:
+
+.. autofunction:: structiga.refinement.estimate
+.. autofunction:: structiga.refinement.adapt
+.. autofunction:: structiga.refinement.transfer
+
+.. autoclass:: structiga.refinement.Estimate
+   :members:
+
+.. autoclass:: structiga.refinement.Adapted
+
+.. autoclass:: structiga.refinement.Compliance
+
+.. autoclass:: structiga.refinement.Displacement
+
+.. autoclass:: structiga.refinement.StrengthBound
+
+.. autoclass:: structiga.refinement.BucklingLoad
+
+.. autoclass:: structiga.refinement.Frequency
+
 Results of the analyses
 -----------------------
 

@@ -64,6 +64,8 @@ joints that turn by any amount.
 The displacements are held by springs in series, one for each side, and each side is as soft as its shell: {math}`A / h` in the plane of the shell and {math}`D / h^3` along its normal, with {math}`h` the size of the elements. This removes the locking of
 oblique lines: functions that vanish along such a line vanish nearly everywhere, so a support with the stiffness {math}`A / h` along the normal takes the bending from the elements.
 
+At a pole the elements have no width, and {math}`D / h^3` would have no limit along a joint that ends there. There {math}`h` stops falling inside the first row of elements. The factor depends only on the place in the patch, so the derivatives stay exact. A dome of degree 4 whose equations could not be solved to the needed accuracy before is now solved with an estimated rounding error of 3e-5.
+
 The soft spring must not lie in the way of forces that another shell carries in its plane. A rib that ends at a skin which goes on as a web would hand its load over by the bending of the skin. So at a line where several shells meet
 
 - shells that continue each other are joined directly, the others to the first shell;

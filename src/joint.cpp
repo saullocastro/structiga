@@ -25,8 +25,9 @@ int Model::curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr
     c.group.back().pt.push_back(p); }
   curves.push_back(std::move(c)); return (int)curves.size() - 1; }
 
-int Model::add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const std::vector<int> &count, const std::vector<int> &ids, const std::vector<int> &plain, In E, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) {
-  auto L = std::make_shared<Local>(); L->U = U; L->W = V; L->lx = lx; L->ly = ly; L->E = std::move(E); const int m = (int)count.size(), nb = (p + 1) * (q + 1), nn = (int)w.size();
+int Model::add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const IArr &count_, const IArr &ids_, const IArr &plain_, const Arr &E_, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) {
+  const auto list = [](const IArr &x) { return std::vector<int>(x.data(), x.data() + x.size()); }; const std::vector<int> count = list(count_), ids = list(ids_), plain = list(plain_);
+  auto L = std::make_shared<Local>(); L->U = U; L->W = V; L->lx = lx; L->ly = ly; L->E.assign(E_.data(), E_.data() + E_.size()); const int m = (int)count.size(), nb = (p + 1) * (q + 1), nn = (int)w.size();
   if (U.empty() || U.size() != V.size() || leaf.ndim() != 2 || leaf.shape(0) != m || leaf.shape(1) != 5 || (int)plain.size() != m || pts.empty()) throw std::invalid_argument("locally refined patch: arrays that do not fit");
   for (size_t l = 0; l < U.size(); l++) for (int c = 0; c < 2; c++) { Knots k = c ? V[l] : U[l]; k.erase(std::unique(k.begin(), k.end()), k.end()); (c ? L->y : L->x).push_back(k); }
   const int ny = (int)L->y[0].size() - 1, base = ((int)L->x[0].size() - 1) * ny; L->node.assign(base, {-1, -1}); L->first.assign(base + 1, 0); size_t at = 0, e = 0; int last = 0;

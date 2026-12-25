@@ -16,6 +16,7 @@ geometry
 shell
 structures
 analyses
+refinement
 postbuckling
 strength
 gradients
