@@ -1,10 +1,13 @@
 """NURBS patches: geometry from arrays or from a structCAD face, refinement, and the chain rule to the design parameters."""
+import weakref
+
 import numpy as np
 import scipy.sparse as sp
 
 from . import _core
 
 EDGES = ("u0", "u1", "v0", "v1")
+_KERNELS = weakref.WeakKeyDictionary()                         # the kernel of a patch for single evaluations, with the arrays from which it was made
 
 
 def _knots(name, U, p, n):
@@ -120,8 +123,13 @@ class Patch:
 
     # -- geometry
     def _kernel(self):
+        now = self.U, self.V, self.P, self.w
+        old = _KERNELS.get(self)
+        if old is not None and all(np.array_equal(a, b) for a, b in zip(now, old[1])):
+            return old[0]
         k = _core.Model()
         self._into(k, _core.gauss(self.U, self.p, self.p + 1), _core.gauss(self.V, self.q, self.q + 1), [])
+        _KERNELS[self] = k, [np.array(a) for a in now]
         return k
 
     def _into(self, kernel, gu, gv, pts):

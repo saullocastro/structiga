@@ -27,14 +27,19 @@ def stiffened(p=3, **change):
 
 
 def compare(cases, make, names, steps, rtol=1e-4):
-    base = make()
+    base, models = make(), {}
+
+    def at(n, x):                                               # each changed model serves all results
+        if (n, x) not in models:
+            models[n, x] = make(**{n: x})
+        return models[n, x]
     for g, f in cases:
         g = g(base)
         assert np.isclose(g.value, f(base), rtol=1e-8)
         assert set(g.parameters) == set(names)
         for n in names:
             h = steps[n]
-            d = fd(lambda e: f(make(**{n: VALUES[n] + e})), h)
+            d = fd(lambda e: f(at(n, VALUES[n] + e)), h)
             assert np.isclose(g.parameters[n], d, rtol=rtol, atol=1e-7 * abs(g.value) / VALUES[n]), n
 
 
@@ -46,9 +51,14 @@ def test_linear_results():
             s.add_gravity((0, 0, -9.81))
         t.shells[0].add_pressure(200.0)
         return t
-    uv, x = (.7, .5), (0, .2, 1)
-    compare([(lambda t: t.static().compliance_gradient(), lambda t: t.static().compliance),
-             (lambda t: t.static().displacement_gradient(uv, x, shell=1), lambda t: t.displacement(t.static().d, uv, 1)[0] @ x),
+    uv, x, states = (.7, .5), (0, .2, 1), {}
+
+    def state(t):                                               # one solution for all results of a model
+        if t not in states:
+            states[t] = t.static()
+        return states[t]
+    compare([(lambda t: state(t).compliance_gradient(), lambda t: state(t).compliance),
+             (lambda t: state(t).displacement_gradient(uv, x, shell=1), lambda t: t.displacement(state(t).d, uv, 1)[0] @ x),
              (lambda t: t.frequencies(3).gradient(0), lambda t: t.frequencies(3).values[0]),
              (lambda t: t.frequencies(3, rotary=True).gradient(1), lambda t: t.frequencies(3, rotary=True).values[1]),
              (lambda t: t.buckling(3).gradient(0), lambda t: t.buckling(3).values[0]),

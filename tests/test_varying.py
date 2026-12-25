@@ -192,7 +192,8 @@ def test_trimmed_structure(theory):
             return np.array([s.mass(), r.compliance, r.measure_value(mises, **mean), f.values[0], b.values[0], n.measure_value(mises, **mean)])
         return [gr.d_mass(s), r.compliance_gradient(), r.measure_gradient(mises, **mean), f.gradient(0), b.gradient(0), n.measure_gradient(mises, **mean)]
     s, along = ribbed(theory)
-    g, v0 = results(s, True), results(s)
+    g = results(s, True)
+    v0 = np.array([q.value for q in g])
     for name, v in dict(y=.17, x=.42, a=.115).items():
         if theory == "shear" and name != "y":
             continue
