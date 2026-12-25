@@ -1,5 +1,6 @@
 // Joints between patches: contributions to all vectors, matrices and derivatives. They are lines, so their cost is small and one thread is enough.
 #include "assemble.hpp"
+#include "motion.hpp"
 
 void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane, const Arr &grow) {
   const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb}; const IArr *el[2] = {&ela, &elb};
@@ -63,21 +64,21 @@ void joint_fint(const Model &m, const double *d, double *f, bool prescribed) {
 // ---- matrices ---- both sides as one element with nen_a + nen_b functions and six derivatives: value, _1, _2 of a, then of b; shear variables: the values of both sides
 struct Both { int n; double R[6][2 * MAXN]; const double *r[6], *y[2];
   void set(const double *const *a, const double *const *b, int na, int nb) { n = na + nb; for (int k = 0; k < 6; k++) { r[k] = R[k]; std::fill(R[k], R[k] + n, 0.0); } for (int k = 0; k < 3; k++) { std::copy(a[k], a[k] + na, R[k]); std::copy(b[k], b[k] + nb, R[3 + k] + na); } y[0] = R[0]; y[1] = R[3]; } };
-struct Mats { std::vector<double> e, s, y; bool on = false;
-  void start(int n) { if (on) return; e.assign(9 * n * n, 0.0); s.assign(6 * n * n, 0.0); y.assign(4 * n * n, 0.0); on = true; }
-  void add(const double *H, const Both &a, const Both &b, bool thick) { add_btHb(a.n, 6, 3, 6, 3, H, 22, a.r, b.r, false, e.data()); if (thick) { add_btHb(a.n, 6, 3, 2, 2, H + 18, 22, a.r, b.y, false, s.data()); add_btHb(a.n, 2, 2, 2, 2, H + 18 * 23, 22, a.y, b.y, false, y.data()); } } };
+struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false;      // full: not symmetric, t is the block of the shear variables with the displacements
+  void start(int n) { if (on) return; e.assign(9 * n * n, 0.0); s.assign(6 * n * n, 0.0); if (full) t.assign(6 * n * n, 0.0); y.assign(4 * n * n, 0.0); on = true; }
+  void add(const double *H, const Both &a, const Both &b, bool thick) { add_btHb(a.n, 6, 3, 6, 3, H, 22, a.r, b.r, false, e.data()); if (thick) { add_btHb(a.n, 6, 3, 2, 2, H + 18, 22, a.r, b.y, false, s.data()); if (full) add_btHb(a.n, 2, 2, 6, 3, H + 18 * 22, 22, a.y, b.r, false, t.data()); add_btHb(a.n, 2, 2, 2, 2, H + 18 * 23, 22, a.y, b.y, false, y.data()); } } };
 static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const Mats &K, double *dat) {
   std::vector<int> id; std::vector<char> th; for (int s = 0; s < 2; s++) for (int i : g.id[s]) { id.push_back(m.sh[j.patch[s]].off + i); th.push_back(m.sh[j.patch[s]].thick); }
   const int n = (int)id.size(); const Layout &L = m.lay;
   for (int i = 0; i < n; i++) { double *d = dat + L.base[id[i]], *e = dat + L.sbase[id[i]]; const int row = L.row(id[i]), c = 3 * L.count(id[i]);
-    for (int k = 0; k < n; k++) { const int q = L.find(id[i], id[k]), pos = 3 * q, py = c + 2 * L.before(id[i], q); const double *E = &K.e[9 * n * k + i], *A = &K.s[6 * n * k + i], *B = &K.s[6 * n * i + k], *Y = &K.y[4 * n * k + i];      // the matrix is symmetric, so B is the transpose of A
+    for (int k = 0; k < n; k++) { const int q = L.find(id[i], id[k]), pos = 3 * q, py = c + 2 * L.before(id[i], q); const double *E = &K.e[9 * n * k + i], *A = &K.s[6 * n * k + i], *B = K.full ? nullptr : &K.s[6 * n * i + k], *Y = &K.y[4 * n * k + i];      // the matrix is symmetric, so B is the transpose of A
       for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) d[a * row + pos + b] += E[(3 * a + b) * n];
       if (th[k]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) d[a * row + py + b] += A[(2 * a + b) * n];
-      if (th[i]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) e[b * row + pos + a] += B[(2 * a + b) * n];
+      if (th[i]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) e[b * row + pos + a] += B ? B[(2 * a + b) * n] : K.t[6 * n * k + i + (3 * b + a) * n];
       if (th[i] && th[k]) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + py + b] += Y[(2 * a + b) * n]; } } }
-template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill) {      // fill(..., H, dH) as in Model::assemble
+template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill, bool full = false) {      // fill(..., H, dH) as in Model::assemble
   if (m.joint.empty()) return;
-  Mats K; auto B = std::make_unique<Both>(), dB = std::make_unique<Both>(); static thread_local double dR[2][6][MAXN];
+  Mats K; K.full = full; auto B = std::make_unique<Both>(), dB = std::make_unique<Both>(); static thread_local double dR[2][6][MAXN];
   m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     fill(j, k, p, x, H, dH); for (double &h : H) h *= x[0].w;
     if (!dw) { K.add(H, *B, *B, th); return; }
@@ -185,6 +186,45 @@ void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_,
       double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * x[s].w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * x[s].w * K[2 + s]; for (int i : {0, 3}) A.S[4 * j.patch[s] + i] += 0.5 * x[s].w * K[4 + s]; }      // A = (C11 + C22) / 2, D = (C44 + C55) / 2, H = (S11 + S22) / 2
     const double w = x[0].w; A.v += w * at[8]; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * sr[i / 2][i % 2]; } for (int i = 0; i < 2; i++) at[9 + i] = w * se[i]; A.points.insert(A.points.end(), at, at + 11); for (double q : K) A.links.push_back(w * q);
   }, [](auto &, auto &) {}); }
+
+// ---- the mean force between two states, motion.hpp ----
+template <class T> static void numbers(const Model &m, const Joint &j, const JointK &k, const JointPt &p, const Point *x, const double *const d[2], JointIn<T> &I) {
+  V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); for (int i = 0; i < 4; i++) I.G[i] = V<T>(G[i]);
+  for (int s = 0; s < 2; s++) { const V3 u = field(m, j, x, d[s], g); shear(m, j, x, d[s], y); I.j[s] = V<T>(u); for (int i = 0; i < 4; i++) { I.g[s][i] = V<T>(G[i] + g[i]); I.y[s][i / 2][i % 2] = T(y[i / 2][i % 2]); } }
+  for (int s = 0; s < 2; s++) { I.r[s][0] = T(p.r[s][0]); I.r[s][1] = T(p.r[s][1]); I.K[s] = T(k.ad[s]); I.K[2 + s] = T(k.dd[s]); I.K[4 + s] = T(k.is[s]); I.arm[s] = T(k.arm[s]); } }
+static void numbers(const Model &m, const Joint &j, const JointK &k, const JointPt &p, const Point *x, const double *const d[2], JointIn<double> &I) {
+  base(m, j, x, I.G); for (int s = 0; s < 2; s++) { I.j[s] = field(m, j, x, d[s], I.g[s]); shear(m, j, x, d[s], I.y[s]); for (int i = 0; i < 4; i++) I.g[s][i] += I.G[i]; I.r[s][0] = p.r[s][0]; I.r[s][1] = p.r[s][1]; I.K[s] = k.ad[s]; I.K[2 + s] = k.dd[s]; I.K[4 + s] = k.is[s]; I.arm[s] = k.arm[s]; } }
+
+void joint_mean_fint(const Model &m, const double *d0, const double *d1, double *f) {
+  const double *d[2] = {d0, d1};
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { JointIn<double> I; numbers(m, j, k, p, x, d, I); V3 c[4], cj; double cy[2][2] = {}; joint_mean<double>(I, p, k, thick(m, j), c, cj, cy); add(m, j, x, c, cj, cy, f); }, [](auto &, auto &) {}); }
+
+void joint_mean_tangent(const Model &m, const double *d0, const double *d1, double *dat) {
+  const double *d[2] = {d0, d1};
+  matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { JointIn<D1> I; numbers<D1>(m, j, k, p, x, d, I); const bool th = thick(m, j); std::fill(H, H + 484, 0.0); const int n = th ? 19 : 15;
+    auto at = [](int i) { return i < 3 ? i : i < 15 ? (i - 3) / 6 * 9 + 3 + (i - 3) % 6 : 3 + i; };      // places as in joint_hessian
+    for (int i = 0; i < n; i++) { D1 &seed = i < 3 ? I.j[1][i] : i < 15 ? I.g[1][(i - 3) / 3][(i - 3) % 3] : I.y[1][(i - 15) / 2][(i - 15) % 2]; seed.e = 1; V<D1> S[4], Sj; D1 Sy[2][2]; joint_mean<D1>(I, p, k, th, S, Sj, Sy); seed.e = 0;
+      for (int l = 0; l < n; l++) { const double h = l < 3 ? Sj[l].e : l < 15 ? S[(l - 3) / 3][(l - 3) % 3].e : Sy[(l - 15) / 2][(l - 15) % 2].e; const int r = at(l), c = at(i); H[22 * r + c] = h; if (l < 3) H[22 * (9 + r) + c] = -h; if (i < 3) H[22 * r + 9 + c] = -h; if (l < 3 && i < 3) H[22 * (9 + r) + 9 + c] = h; } } }, true); }
+
+// The number a . force is differentiated with respect to all its inputs at once
+void joint_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a_, Adj &A, double *first) {
+  using T = Gr<62>; const double *d[2] = {d0, d1};
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { JointIn<T> I; numbers<T>(m, j, k, p, x, d, I); const bool th = thick(m, j); int n = 0; auto seed = [&](T &t) { t.d[n++] = 1; };
+    for (auto &v : I.G) for (T &t : v.x) seed(t); for (auto &g : I.g) for (auto &v : g) for (T &t : v.x) seed(t); for (auto &v : I.j) for (T &t : v.x) seed(t); for (auto &y : I.y) for (auto &v : y) for (T &t : v) seed(t); for (T &t : I.K) seed(t); for (auto &r : I.r) for (T &t : r) seed(t); for (T &t : I.arm) seed(t);
+    V<T> S[4], Sj; T Sy[2][2], sum; V3 al[4], ca[4], ja; double ay[2][2], ya[2][2]; const V3 aj = field(m, j, x, a_, al); shear(m, j, x, a_, ay); joint_mean<T>(I, p, k, th, S, Sj, Sy);
+    for (int i = 0; i < 12; i++) { const T &s = S[i / 3][i % 3]; sum += s * al[i / 3][i % 3]; ca[i / 3][i % 3] = s.v; } for (int i = 0; i < 3; i++) { sum += Sj[i] * aj[i]; ja[i] = Sj[i].v; } if (th) for (int i = 0; i < 4; i++) sum += Sy[i / 2][i % 2] * ay[i / 2][i % 2]; for (int i = 0; i < 4; i++) ya[i / 2][i % 2] = th ? Sy[i / 2][i % 2].v : 0.0;
+    const double *D = sum.d; double at[11] = {}; at[8] = sum.v;
+    for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1; double *gw = Q.loc(A.w.data(), 1), *mv = at + 2 * s; V3 X[6], cX[2]; x[s].all(Q.P.data(), X); auto vec = [&](int at) { return V3(D[at], D[at + 1], D[at + 2]); };
+      for (int a = 0; a < 2; a++) { const int i = 6 * s + 3 * a; cX[a] = vec(i) + vec(12 + i) + vec(24 + i); }
+      auto use = [&](const double *f, const V3 *c, bool sum) { if (!f || gr) return; V3 u[6]; x[s].all(Q.loc(f), u); moved(3, c->x, 0, 3, u->x, mv); Q.weights(x[s], c, 0, 3, Q.loc(f), u, gw); if (sum) x[s].add(c, Q.loc(f == d0 ? first : A.d.data()), 0, 3); };
+      auto usey = [&](const double *f, const double *c, bool sum) { if (!Q.thick || gr) return; const double q[1][2] = {{c[0], c[1]}}; double z[3][2]; x[s].shear(Q.shear(f), z); moved(2, c, 0, 1, z[0], mv); Q.weights(x[s], q, Q.shear(f), z, gw, 1); if (sum) x[s].add_shear(q, Q.shear(f == d0 ? first : A.d.data()), 1); };
+      moved(3, cX->x, 1, 2, X->x, mv); x[s].add(cX, Q.loc(A.P.data()), 1, 2); Q.weights(x[s], cX, 1, 2, Q.P.data(), X, gw);
+      for (int i = 0; i < 2; i++) { const V3 c[3] = {vec(36 + 3 * i) * sg, vec(12 + 12 * i + 6 * s), vec(15 + 12 * i + 6 * s)}; use(d[i], c, true); usey(d[i], D + 42 + 4 * i + 2 * s, true); }
+      const V3 c[3] = {ja * sg, ca[2 * s], ca[2 * s + 1]}; use(a_, c, false); usey(a_, ya[s], false);
+      if (!j.law[s].empty()) continue;
+      const double *K = D + 50; double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * x[s].w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * x[s].w * K[2 + s]; for (int i : {0, 3}) A.S[4 * j.patch[s] + i] -= 0.5 * x[s].w * K[4 + s] * k.is[s] * k.is[s]; }      // is = 1 / H
+    const double w = x[0].w; A.v += w * sum.v; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * D[56 + i]; } for (int i = 0; i < 2; i++) at[9 + i] = w * D[60 + i]; A.points.insert(A.points.end(), at, at + 11);
+    for (int i = 0; i < 6; i++) A.links.push_back(w * (i < 4 ? D[50 + i] : -D[50 + i] * k.is[i - 4] * k.is[i - 4])); }, [](auto &, auto &) {}); }
 
 // at the points of a joint: position, jump of the displacements, change of the angle, force and moment per length, energy per length, length
 // forces and their derivatives for displacements prescribed at supports

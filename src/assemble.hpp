@@ -235,7 +235,8 @@ struct Model {
     if (L.nnz > INT_MAX) throw std::invalid_argument("matrix with more than 2^31 entries: too large for 32-bit indices");
     lay = std::move(L); ready = true; return lay; }
   // element matrices of the displacements (Ke, 3 x 3), and with ny also of the displacements with the shear variables (Ks, 3 x 2) and of these (Ky, 2 x 2)
-  void scatter(const Shell &s, const std::vector<int> &id, const double *Ke, const double *Ks, const double *Ky, bool sym, double *data) const {
+  // Kt: the block of the rows of the shear variables with the displacements (2 x 3), if the matrix is not symmetric
+  void scatter(const Shell &s, const std::vector<int> &id, const double *Ke, const double *Ks, const double *Ky, bool sym, double *data, const double *Kt = nullptr) const {
     const int n = (int)id.size();
     for (int i = 0; i < n; i++) { const int I = id[i], iu = I / s.nv, iv = I % s.nv, cv = s.cnt(iv, s.q, s.nv), G = s.off + I, row = lay.row(G); double *d = data + lay.base[G]; const int *t = lay.table.empty() || lay.table[G].empty() ? nullptr : lay.table[G].data();
       const int *at = lay.col.data() + lay.ptr[G]; int c = 0;                                                     // for locally refined patches: the functions of an element are sorted, as the columns
@@ -243,7 +244,7 @@ struct Model {
         for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) d[a * row + pos + b] += K[(up ? 3 * a + b : 3 * b + a) * n];
         if (!Ks) continue;
         const int q = 3 * lay.count(G) + 2 * lay.before(G, k); double *e = data + lay.sbase[G]; const double *A = Ks + 6 * n * j + i, *B = Ks + 6 * n * i + j; K = up ? Ky + 4 * n * j + i : Ky + 4 * n * i + j;
-        for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) { d[a * row + q + b] += A[(2 * a + b) * n]; e[b * row + pos + a] += B[(2 * a + b) * n]; }
+        for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) { d[a * row + q + b] += A[(2 * a + b) * n]; e[b * row + pos + a] += Kt ? Kt[(6 * n * j + i) + (3 * b + a) * n] : B[(2 * a + b) * n]; }
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + q + b] += K[(up ? 2 * a + b : 2 * b + a) * n]; } } }
   py::tuple csr(py::array_t<double> data) const {
     py::array_t<int> ind(lay.nnz), ptr(nd + 1); int *I = ind.mutable_data(), *t = ptr.mutable_data(); long long k = 0; int r = 0; t[0] = 0; std::vector<int> sc(nn, -1);
@@ -259,16 +260,16 @@ struct Model {
   // shear, the first ny of 1, _1, _2 of the shear variables: N x N, N = 3 nb + 2 ny. With dw the element matrix is R' dH R + dR' H R + R' H dR, otherwise R' H R
   template <class F> void assemble(const std::vector<Job> &J, double *dat, int nb, int k0, int ny, bool sym, F fill, const double *dw_ = nullptr) const {
     run(J, [&](const Job &job) { const Shell &s = sh[job.patch]; const double *dw = s.loc(dw_, 1); const int big = s.local ? s.local->nmax : (s.p + 1) * (s.q + 1), m = s.thick ? ny : 0, N = 3 * nb + 2 * m; int n = big; static thread_local double dR[6][MAXN];
-      std::vector<double> Ke(9 * n * n, 0.0), Ks(m ? 6 * n * n : 0, 0.0), Ky(m ? 4 * n * n : 0, 0.0), H(N * N), dH(N * N);
+      std::vector<double> Ke(9 * n * n, 0.0), Ks(m ? 6 * n * n : 0, 0.0), Kt(m && !sym ? 6 * n * n : 0, 0.0), Ky(m ? 4 * n * n : 0, 0.0), H(N * N), dH(N * N);
       auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data());
-        if (m) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); } };
+        if (m) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data()); if (!sym) add_btHb(n, m, 2, nb, 3, h + 3 * nb * N, N, a, b + k0, false, Kt.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); } };
       s.loop(job, [&](const Point &x) { n = x.nen;
         fill(s, x, H.data(), dH.data()); for (double &h : H) h *= x.w;
         if (!dw) { add(H.data(), x.r, x.r, sym); return; }
         for (double &h : dH) h *= x.w;
         const double *r[6]; s.dbasis(x, dw, dR); for (int k = 0; k < 6; k++) r[k] = dR[k];
         add(dH.data(), x.r, x.r, false); add(H.data(), r, x.r, false); add(H.data(), x.r, r, false);
-      }, [&](const std::vector<int> &id) { scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); }); }
+      }, [&](const std::vector<int> &id) { scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); }); }
 };
 
 inline const double *ptr(const In &a, int n, const char *what, bool optional = false) {
@@ -310,6 +311,16 @@ void joint_tangent(const Model &m, const double *d, const double *previous, doub
 void joint_geometric(const Model &m, const double *d, bool stress, double *dat);
 void joint_dmatrix(const Model &m, int kind, const double *d, const double *dP, const double *dw, const double *dd, double *dat);
 void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A, bool prescribed = false, const double *c = nullptr);
+void joint_mean_fint(const Model &m, const double *d0, const double *d1, double *f);
+void joint_mean_tangent(const Model &m, const double *d0, const double *d1, double *dat);
+void joint_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a, Adj &A, double *first);
+// motion.cpp
+In mean_fint(const Model &m, const In &d0, const In &d1, double w0, double w1, bool heat);
+py::tuple mean_tangent(const Model &m, const In &d0, const In &d1, double w0, double w1, bool heat);
+py::tuple mean_adjoint(const Model &m, const In &d0, const In &d1, const In &a, double w0, double w1, bool heat);
+In rate_fint(const Model &m, const In &d, const In &v);
+py::tuple rate_tangent(const Model &m, const In &d, const In &v, bool by_d);
+py::tuple rate_adjoint(const Model &m, const In &d, const In &a, const In &v);
 py::tuple joint_state(const Model &m, int j, const In &d, double factor);
 In prescribed(const Model &m);
 py::tuple prescribed_adjoint(const Model &m, const In &a);
