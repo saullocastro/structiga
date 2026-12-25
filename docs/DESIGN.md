@@ -162,3 +162,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Transfer by rigid arms** and not by the shape functions of the source: the resultant, the moment and the work are exact for any two meshes. Measured pressures have no areas; they get a smooth function through the points instead.
 - **Quadrature rules for means of stresses are kept** (`analyses._finer`): the states of a motion ask for the same divided rules again and again.
 - **Left out**: friction and energy conservation in contact, prescribed motions in time, derivatives by the size of the steps, loss factors that depend on the frequency, linear potential flow around Mach 1.
+
+## How the contact with sliding is built (`iga_contact`)
+- **Distance to a surface with its borders**, not a projection that ends at the border. It is continuous, so the force is, over joints, trimmed edges and free ends. The tangent changes there, which Newton's method with a line search bears.
+- **Stiffness from the watched shell alone.** The spring of a moving opponent would jump from element to element.
+- **Sides are remembered** from the last accepted state. A step of Newton's method can push a point through a thin shell; without the memory it stays there. For a shell that touches itself the opponent is the closest place above or below; the first version took the closest place at all, which was a neighbour, and the legs of a hairpin went through each other. Steps that are too long to
+  see an opponent are refused.
+- **Slip as the motion of two material points** that touched at the start of the step, at the faces. No coordinates of the surface enter, so joints need nothing special, and both tractions act at one place in space, which keeps the angular momentum to rounding.
+- **Formulas at one point, derivatives by complex steps**, many inputs at once in numpy. One place holds the law, and tangent, adjoint and derivatives by the design follow from it. The closest point enters by one step of Newton's method, which is exact to the first order.
+- **The elastic slip is part of the state** of a step, for `quasistatic` and `transient`, so steps stay pure functions and the adjoint with checkpoints works as before.
+- **Newton's method for thin shells wants full steps, contact wants a line search.** Full steps for six iterations, then a strict line search. Without it points change between stick and slip without end when a load turns round.
+- **Force at points**: a line contact narrower than an element is found only as well as the points are dense. For the strip on round supports 16 times more points lowered the error from 14 % to 5e-4 on the same mesh; more elements did not help.
+- **Knot lines along one direction** use the refinement of whole patches; the transfer is the product of two matrices of polar forms.
+- **Left out**: friction with a coefficient that depends on the speed, moving rigid bodies, opponents with varying thickness, contact in linear analyses, an energy-conserving scheme.

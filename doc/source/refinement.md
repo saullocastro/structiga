@@ -12,6 +12,18 @@ d = panel.transfer(panel.static().d, fine)                      # exact: the coa
 
 A refined model is a model like any other. All analyses, joints, contacts, imperfections, varying laminates and gradients work on it, for thin shells and for shells with transverse shear, whole or trimmed.
 
+
+## Knot lines along one direction
+
+`divided` puts new knot lines through whole shells, with different numbers along u and v and for each shell. Joints do not need equal meshes, so the neighbours keep theirs:
+
+```python
+finer = s.divided({0: (4, 1)}, knots={0: ((0.02, 0.05), ())})
+d = s.transfer(path.d[-1], finer)                                      # the same state, without error
+```
+
+It suits states that change along one direction only, as beside a clamped edge or a line of contact. Afterwards elements can be divided in some places with `refined`, but not the other way round.
+
 ## Which splines
 
 The basis are truncated hierarchical B-splines, see {class}`~structiga.LocalPatch`: the sum of the functions is 1, they are not negative and are linearly independent, and the control points of an unrefined region stay as they are. The division spreads a little beyond the chosen elements:

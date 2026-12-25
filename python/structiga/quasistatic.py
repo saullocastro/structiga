@@ -102,7 +102,8 @@ class Quasistatic(Transient):
 
     Notes
     -----
-    Each step solves :math:`f(d_n, d_{n-1}, g_{n-1}) = F(t_n, d_n)` by Newton's method, with a line search where the unbalanced force along a step grows. The forces of friction depend on the last state :math:`d_{n-1}` and on the elastic slip :math:`g_{n-1}` left from it.
+    Each step solves :math:`f(d_n, d_{n-1}, g_{n-1}) = F(t_n, d_n)` by Newton's method, with a line search where the unbalanced force along a step grows. If that fails, the step is divided; if the steps are given, its loads are
+    raised in eight parts instead, with the same last state. The forces of friction depend on the last state :math:`d_{n-1}` and on the elastic slip :math:`g_{n-1}` left from it.
 
     With the multipliers :math:`\psi_n` of the equilibrium and :math:`\mu_n` of the elastic slip :math:`g_n = U(d_n, d_{n-1}, g_{n-1})`, the derivative of a result J goes back through the steps,
 
@@ -137,14 +138,16 @@ class Quasistatic(Transient):
             if len(C) != len(D) or any(a.shape != b.shape or abs(a - b).max() > 1e-12 * abs(a).max() for a, b in zip(C, D)):
                 raise ValueError("moves: a model with the same supports, but other values of the displacements, is needed")
             self._held.append((other.reduction[1], f))
+        self._first_try = np.ndim(step) == 0                     # steps that may be divided are not tried that hard
         self._run(np.ptp(t) / 20 if step is None else step)
+        self._first_try = False
 
     def _place(self, t):
         """Prescribed part of the displacements."""
         return sum(((f(t) if callable(f) else f) * d for d, f in self._held), np.zeros(self.model.n))
 
     def _factors(self, t, h):
-        return [*(c.at(t + h) for c in self._eq.cases), self._place(t + h)]
+        return [*(c.at(t + h) for c in self._eq.cases), self._place(t + h), [c.at(t) if t > self.times[0] else 0 * c.at(t) for c in self._eq.cases]]
 
     def _first(self):
         slip = np.zeros(sum(c.slip0.size for c in self._slides))
@@ -155,12 +158,19 @@ class Quasistatic(Transient):
 
     def _advance(self, y, h, f):
         self._accept(y)
-        *f, held = f
+        *f, held, before = f
         move = held - y[2]
         try:                                                    # first from the last state, moved on as in the step before
-            d = self._solve(y[0] + move + self._free(h * y[3]), f, move)
+            d = self._solve(y[0] + move + self._free(h * y[3]), f)
         except _Step:
-            d = self._solve(y[0] + move, f, move)
+            try:
+                d = self._solve(y[0] + move, f)
+            except _Step:                                       # the loads grow within the step, from the same last state: these states only lead to the one that is wanted
+                if self._first_try:
+                    raise
+                d = y[0]
+                for s in np.linspace(0, 1, 9)[1:]:
+                    d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)])
         return d, self._slip(d) if self._slides else y[1], held, (d - y[0]) / h
 
     def _free(self, d):
@@ -168,7 +178,7 @@ class Quasistatic(Transient):
         Z = self._eq.Z
         return Z @ self._least.solve(Z.T @ d)
 
-    def _solve(self, d, f, move=None):
+    def _solve(self, d, f):
         eq, Z = self._eq, self._eq.Z
 
         def out(d):
@@ -185,7 +195,7 @@ class Quasistatic(Transient):
             step, slope, a = Z @ x, x @ r, 1.0
             new, size = out(d + step)
             now = x @ new
-            if self.model._contacts and abs(now) > 10 * abs(slope):        # a point of a contact opened, closed or began to slide; smaller growth is left alone, since thin shells need full steps: find where the force along the step vanishes
+            if self.model._contacts and abs(now) > (10 if k < 6 else 0.5) * abs(slope):        # a point of a contact opened, closed or began to slide; smaller growth is left alone, since thin shells need full steps, but not for long, or points change between stick and slip without end: find where the force along the step vanishes
                 lo, hi, s0, s1 = 0.0, 1.0, slope, now
                 for _ in range(6):
                     a = np.clip(lo - s0 * (hi - lo) / (s1 - s0) if s0 * s1 < 0 else 0.5 * hi, lo + 0.1 * (hi - lo), hi - 0.1 * (hi - lo))
@@ -202,7 +212,7 @@ class Quasistatic(Transient):
             e = np.abs(r).max() / size
             if e < self.tolerance or (e < 1e-6 and k > 4 and e > 0.5 * last and a == 1):         # the rounding of the membrane forces of thin shells
                 return d
-            if k > 25 and e > 0.5 * last and e > 1e-2:
+            if k > 30 and e > 0.5 * last and e > 1e-2:
                 break
             last = e
         raise _Step(f"Newton's method does not converge: the unbalanced force is {e:.2g} of the largest")
@@ -264,7 +274,7 @@ class Quasistatic(Transient):
         return super()._adjoint(q, factors)
 
     def _back(self, k, y, z, bar):
-        eq, d, f = self._eq, z[0], self._f[k][:-1]
+        eq, d, f = self._eq, z[0], self._f[k][:-2]
         self._accept(y)
         if self._slides:
             self._bars(bar[1])

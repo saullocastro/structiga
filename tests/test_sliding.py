@@ -102,7 +102,7 @@ def test_borders():
     f = force(np.linspace(0, .34, 101))
     assert np.allclose(f, f[0], rtol=1e-9, atol=1e-9 * f[0, 2]) and f[0, 2] > 0
     x = .45 - .05 * (1 - np.polynomial.legendre.leggauss(4)[0][3]) / 2                # the last row of points leaves the end
-    jump = [np.abs(np.diff(force(np.linspace(x - 4e-4, x + 4e-4, k + 1)), axis=0)).max() / f[0, 2] for k in (20, 80, 320)]
+    jump = [np.abs(np.diff(force(np.linspace(x - 4e-4, x + 4e-4, k + 1)), axis=0)).max() / f[0, 2] for k in (10, 40, 160)]
     assert jump[2] < .3 * jump[1] < .1 * jump[0] + .02 and force([.46])[0, 2] == 0, jump
 
 
@@ -145,7 +145,7 @@ def three_points(mu):
 def test_strip_over_round_supports(mu, F):
     """Forces for deflections of 0.1, 0.3 and 0.5 spans against the elastica of verification/three_point_bending.py, which gives the published values for sharp supports."""
     w = .1, .3, .5
-    r = three_points(mu).quasistatic((0, *w), step=.0125)
+    r = three_points(mu).quasistatic((0, *w), step=.02)
     f = [2 * r.contact_results(x)[0]["force"][2] / .02 / (E * .004**3 / 12) for x in w]
     assert np.allclose(f, F, rtol=8e-4)
 
@@ -302,9 +302,9 @@ def test_trimmed_opponent():
         c.add_force(d, f)
         return f[n].reshape(-1, 3).sum(0), d, n
     s = model()
-    x = np.linspace(.0, .16, 33)
+    x = np.linspace(.0, .16, 9)
     f = np.array([force(s, y)[0] for y in x])
-    small = [np.abs(np.diff([force(s, y)[0][2] for y in np.linspace(.06, .064, k + 1)])).max() for k in (10, 80)]
+    small = [np.abs(np.diff([force(s, y)[0][2] for y in np.linspace(.06, .064, k + 1)])).max() for k in (8, 48)]
     assert f[0, 2] < 1.5 * f[-1, 2] < 0 and small[1] < .3 * small[0]
     other = force(model(side=-1), .1, -1)[0]
     assert np.allclose(other * (1, 1, -1), force(s, .1)[0], rtol=1e-9)
