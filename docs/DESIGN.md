@@ -6,7 +6,7 @@
   (degrees, knots, control points, weights).
 - **C++17 kernel with a Python interface**, as structCAD. The strain and energy functions are templates of the number type, so that the derivatives with
   respect to the geometry come from the same code as the matrices. Matrices are returned in SciPy sparse form.
-- **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages.
+- **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages with one folder for each release and one for the development version (`doc/deploy.py`, the same in structfea and structCAD).
 
 ## First element: Kirchhoff-Love shell, total Lagrangian, three displacements per control point
 No rotations as unknowns, so finite rotations need no parametrisation and no update formula: they are contained in the deformed base vectors.

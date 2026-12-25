@@ -17,6 +17,11 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
 - shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces
 
+## Documentation
+
+https://saullocastro.github.io/structiga/ leads to the latest release. Every release keeps its own pages, and the development version has
+https://saullocastro.github.io/structiga/main/, built after every push. The menu at the top of the pages changes the version (`doc/deploy.py`).
+
 ## Example
 
 ```python
