@@ -354,9 +354,9 @@ class _Interlaminar(Measure):
         self.row, self.ply, self.position, self.strengths = row, ply, position, strengths
 
     def _at(self, shell, d, uv, linear, load=1.0):
-        from .interlaminar import _Recovery
+        from .interlaminar import recover
         _cold(shell)
-        r = _Recovery(shell, d, uv, linear)
+        r = recover(shell, d, uv, linear)
         v = r.value
         if self.strengths is None:
             if not 0 <= self.ply < v.shape[1]:

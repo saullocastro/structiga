@@ -51,7 +51,8 @@ class VaryingLaminate(Laminate):
 
     with the derivatives :math:`G_0, G_1, G_2` of J with respect to :math:`A, B, D`. This needs no derivative of a matrix for every control value.
 
-    The formulas of laminate theory take the laminate as constant around each point. The stresses that the change of the stiffness itself brings between the plies are not contained, and :meth:`structiga.Shell.interlaminar` is refused.
+    The formulas of laminate theory take the laminate as constant around each point. The stresses that the change of the stiffness itself brings between the plies are contained in :meth:`structiga.Shell.interlaminar` only,
+    which integrates the equilibrium with the slopes of the fields.
 
     References
     ----------

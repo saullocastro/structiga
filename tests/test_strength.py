@@ -106,29 +106,32 @@ def test_gradients(kind, name, theory):
 
 
 # ---- trimmed structures ----
-def ribbed(theory="thin", **p):
-    """Skin with a hole, a corner cut out and a blade across, which all move with the parameters."""
+def ribbed(theory="thin", steered=False, **p):
+    """Skin with a hole, a corner cut out and a blade across, which all move with the parameters. steered: the fibres of the skin turn along it."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(**{**dict(y=.17, x=.42, c=.1, t=.002), **p})
     skin = (m.rect(.6, .4) - m.disk((m["x"], .3, 0), .05) - m.rect(m["c"], .08)).tag("skin")
     blade = m.line((.15, m["y"], 0), (.6, m["y"] + .02, 0)).extrude((0, 0, .04)).tag("blade")
     k = dict(E1=140e9, E2=10e9, nu12=.3, G12=5e9, G13=5e9, G23=3.5e9, strengths=dict(Xt=2e9, Xc=1.4e9, Yt=5e7, Yc=2e8, S12=8e7, S23=6e7))
     t = si.cad.value(m, m["t"])
-    sections = dict(skin=si.Laminate([si.Ply(si.Value(t / 4, {"t": .25}), angle=a, **k) for a in (45, -45, -45, 45)], (1, 0, 0)), blade=si.isotropic(70e9, .3, .003, limit=3e8))
+    turn = si.FunctionField(lambda x: 15 * np.sin(4 * x[:, 0] + x[:, 1])) if steered else 0.
+    sections = dict(skin=si.Laminate([si.Ply(si.Value(t / 4, {"t": .25}), angle=a + turn if a > 0 else a - turn, **k) for a in (45, -45, -45, 45)], (1, 0, 0)), blade=si.isotropic(70e9, .3, .003, limit=3e8))
     s = si.Structure.from_shape(m.fragment([skin, blade]), sections, elements=dict(skin=8, blade=(6, 2)), theory=theory)
     at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (6e4, 30., 10.)), s.add_pressure("skin", 800.)
     return s
 
 
-@pytest.mark.parametrize("theory, criterion", [("thin", st.hashin(shear=0.)), ("thin", st.tsai_hill().averaged(.07)), ("shear", st.tsai_wu().away_from("joints", "corners", distance=.02, width=.03))])
+@pytest.mark.parametrize("theory, criterion", [("thin", me.delamination(6e7, 6e7)), ("thin", st.hashin(shear=0.)), ("thin", st.tsai_hill().averaged(.07)), ("shear", st.tsai_wu().away_from("joints", "corners", distance=.02, width=.03))])
 def test_trimmed_gradients(theory, criterion):
     """Moving hole, moving corner and moving blade: the cells of the cut elements, the zones at joints and corners and the disks of the means move as well."""
-    r = ribbed(theory).static().strength(criterion)
+    steered = not isinstance(criterion, me.FailureIndex)
+    shell = 1 if steered else None                              # the skin
+    r = ribbed(theory, steered).static().strength(criterion, shell=shell)
     g, tol = r.gradient().parameters, 2e-3 if criterion._distance else 2e-5
     assert r.index <= r.bound <= r.most * np.nanmax([v.max() for _, v in r._all]) * 1.05
     for n, x in dict(y=.17, x=.42, c=.1, t=.002).items():
-        f = lambda h: ribbed(theory, **{n: x * (1 + h)}).static().strength(criterion).bound
+        f = lambda h: ribbed(theory, steered, **{n: x * (1 + h)}).static().strength(criterion, shell=shell).bound
         e = [(f(h) - f(-h)) / 2 / h / x for h in ((2e-3, 1e-3) if n == "t" else (4e-5, 2e-5))]
         assert min(abs(np.array(e) / g[n] - 1)) < tol or abs(e[1] - g[n]) * x < tol * r.bound, (n, g[n], e)
 

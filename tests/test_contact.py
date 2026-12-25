@@ -17,20 +17,32 @@ STEPS = dict(initialInc=.25, maxInc=.25)
 BODIES = {"plane": lambda z, n: ct.Plane((0., 0., z), (n, .2, 1.)), "sphere": lambda z, n: ct.Sphere((.1, .2, si.Value(z - 2, z.d)), si.Value(n + 1.7, n.d)),
           "cylinder": lambda z, n: ct.Cylinder((.1, .2, si.Value(z - 1, z.d)), (1., n, .1), .8), "bore": lambda z, n: ct.Cylinder((.1, 0., z), (1., n, .1), 1.6, True)}
 
+VALUES = dict(thick=np.array([[.03, .034, .028], [.033, .03, .036], [.029, .031, .03]]), turn=np.array([[20., 50.], [-10., 35.]]))
+ALONG = dict(thick=.01 * np.array([[1., -2, .5], [.7, 1, -1], [.2, .8, 1.5]]), turn=np.array([[10., -5.], [20., 8.]]))
 
-def curved(kind, theory="thin", t=0., change=None, h=0., z=0., n=0.):
-    """One or two curved laminates of coupled plies, moved by t along `change` of points and weights; h: thickness, z, n: numbers of the body."""
+
+def curved(kind, theory="thin", t=0., change=None, h=0., z=0., n=0., fields=0., number=0.):
+    """One or two curved laminates of coupled plies, moved by t along `change` of points and weights; h: thickness, z, n: numbers of the body. If the kind ends with "varying", angles and thicknesses are fields, whose control values
+    move with `fields` along ALONG, and one number with `number`."""
+    kind, varying = kind.replace(" varying", ""), "varying" in kind
     a, b = roof(2, .3, 1.1, 3, 2, 2), roof(2, .6, 2, 3, 3, 2)
     dP, dQ, dw, dv = change or (0, 0, 0, 0)
     P, Q = a.P - a.P.reshape(-1, 3).mean(0) + (.02, .03, .4 if kind == "pair" else 0), b.P - b.P.reshape(-1, 3).mean(0)
     ply = lambda x, angle, name=None: si.Ply(x, 140e3, 10e3, .3, 5e3, 5e3, 3e3, angle=angle, h_name=name)
-    one = lambda p, X, w: si.Shell(p.moved(X, w), si.Laminate([ply(.03 + h, 20, "h"), ply(.02, -30)], (1, .2, .1)), theory=theory)
+    if varying:
+        v = {k: x + fields * ALONG[k] for k, x in VALUES.items()}
+        chart = dict(chart=si.PlaneChart((-1.5, -1.5, 0), (1, 0, 0), (0, 1, 0)), domain=((0, 3), (0, 3)))
+        thick = si.SplineField("thick", v["thick"], **chart), si.FunctionField(lambda x, q: .02 + q * np.sin(x[:, 0] + 2 * x[:, 1]), q=.004 + number)
+        plies = [ply(thick[0], si.SplineField("turn", v["turn"], **chart)), ply(thick[1], -30)]
+    else:
+        plies = [ply(.03 + h, 20, "h"), ply(.02, -30)]
+    one = lambda p, X, w: si.Shell(p.moved(X, w), si.Laminate(plies, (1, .2, .1), offset=.3 * thick[0] if varying else 0.), theory=theory)
     s = si.Structure([one(a, P + t * dP, a.w + t * dw)] + [one(b, Q + t * dQ, b.w + t * dv)] * (kind == "pair"), joints="none")
     s.add_contact(0, 1 if kind == "pair" else BODIES[kind](si.Value(-.4 + z, dict(z=1.)), si.Value(.1 + n, dict(n=1.))))
     return s
 
 
-@pytest.mark.parametrize("kind, theory", [("plane", "thin"), ("sphere", "thin"), ("cylinder", "thin"), ("bore", "shear"), ("pair", "thin"), ("pair", "shear")])
+@pytest.mark.parametrize("kind, theory", [("plane", "thin"), ("sphere", "thin"), ("cylinder", "thin"), ("bore", "shear"), ("pair", "thin"), ("pair", "shear"), ("sphere varying", "thin"), ("pair varying", "thin"), ("pair varying", "shear")])
 def test_forces_and_derivatives(kind, theory):
     """Force from the energy, stiffness from the force, and the derivatives for points, weights, thickness and the body, with half of the points in contact at large random displacements."""
     s, rng = curved(kind, theory), np.random.default_rng(3)
@@ -58,8 +70,12 @@ def test_forces_and_derivatives(kind, theory):
     f = lambda **k: force(curved(kind, theory, **k), d) @ v
     along = sum(np.sum(q.P * x[i]) + np.sum(q.w * x[2 + i]) for i, q in enumerate(g.shells))
     assert np.isclose(slope(lambda h: f(t=h, change=x), 1e-5), along, rtol=1e-7)
-    assert np.isclose(slope(lambda h: f(h=h), 1e-6), sum(q.parameters["h"] for q in g.shells), rtol=1e-6)
-    if kind != "pair":
+    if "varying" in kind:                                       # the opponents slide over fields with slopes: that is part of `along`
+        assert np.isclose(slope(lambda h: f(fields=h), 1e-5), sum(np.sum(q.fields[k] * a) for q in g.shells for k, a in ALONG.items()), rtol=1e-7)
+        assert np.isclose(slope(lambda h: f(number=h), 1e-6), sum(q.parameters["q"] for q in g.shells), rtol=1e-6)
+    else:
+        assert np.isclose(slope(lambda h: f(h=h), 1e-6), sum(q.parameters["h"] for q in g.shells), rtol=1e-6)
+    if "pair" not in kind:
         assert all(np.isclose(slope(lambda h: f(**{k: h}), 1e-6), g.moved[k], rtol=1e-6) for k in "zn")
     else:                                                       # action and reaction, and a rigid motion of both
         F, X = force(s, d)[:len(p.X)].reshape(-1, 3), (p.X + d[:len(p.X)]).reshape(-1, 3)
@@ -109,6 +125,28 @@ def test_strip_around_a_cylinder():
     c = s.contact_results(r.d[-1])[0]
     assert np.isclose(s.displacement(r.d[-1], [(s.patch.U[-1], 0)])[0, 2], end(a)[2], rtol=1e-6)
     assert abs(c["uv"][c["pressure"] > 0, 0].max() * L / s.patch.U[-1] - a) < L / 40
+
+
+def test_strip_of_varying_thickness():
+    """A strip whose thickness changes along it, pressed on a floor: constant fields give the state of a constant thickness, the lower face lies on the floor, and the displacement has the derivative for the thickness as models built again."""
+    def state(t):
+        s = strip(3, 16)
+        s = si.Shell(s.patch, si.isotropic(E, NU, t if isinstance(t, float) else si.SplineField("t", t)))
+        s.symmetry("v0"), s.symmetry("v1"), s.clamp("u0"), s.add_surface_force((0, 0, -4000.))
+        s.add_contact(ct.Plane((0, 0, -.006), (0, 0, 1)))
+        return s, s.nonlinear(**STEPS, relTOL=1e-10)
+    (a, x), (b, y) = state(H), state(np.full(3, H))
+    assert np.allclose(x.d[-1], y.d[-1], rtol=1e-8, atol=1e-10 * np.abs(x.d[-1]).max())
+    t = np.array([.005, .0055, .0045])
+    s, r = state(t)
+    c = s.contact_results(r.d[-1])[0]
+    on = (c["pressure"] > 0) & (c["uv"][:, 0] > .75 * s.patch.U[-1])
+    h = s.section_at(c["uv"][on]).h[:, 0]
+    assert on.sum() > 20 and np.allclose(c["x"][on, 2] - h / 2, -.006, atol=2e-6)
+    g = r.displacement_gradient((s.patch.U[-1], 0), (0, 0, 1.)).fields["t"].ravel()
+    for i in range(3):
+        f = lambda e: (lambda q: q[0].displacement(q[1].d[-1], (s.patch.U[-1], 0))[0, 2])(state(t + e * np.eye(3)[i]))
+        assert np.isclose((f(2e-7) - f(-2e-7)) / 4e-7, g[i], rtol=1e-4, atol=1e-4 * np.abs(g).max())
 
 
 def test_two_strips_share_the_load():

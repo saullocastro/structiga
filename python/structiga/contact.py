@@ -164,26 +164,69 @@ class _Side:
         N = np.cross(*A)
         self.J = np.linalg.norm(N, axis=1)
         self.normal = N / self.J[:, None]
-        C = shell._material()[0].reshape(6, 6)                  # in the axes of the kernel, as for the joints
-        a, b, d = ((C[i, j] + C[i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
+        # stiffness in the axes of the kernel, as for the joints: one, or one at every point
+        self.laws = shell.section.at(P, self.uv, False) if shell._varies else None
+        C = shell._material()[0].reshape(6, 6) if self.laws is None else shell.section.turn.T @ self.laws.C @ shell.section.turn
+        a, b, d = ((C[..., i, j] + C[..., i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
         self.spans = np.stack([np.diff(np.unique(U))[np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2)] for U, x in zip((P.U, P.V), self.uv.T)], 1)
         self.size = self.spans.prod(1)
         self.fd = SOFT * d
         self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
         self.by_J = 2 * self.J * self.size**2 / self.fd
-        self.by_C = np.zeros((6, 6))                            # of the constant part
-        for i, j, v in (0, 0, 12 * (3 * b**2 / a**4 - 2 * d / a**3)), (0, 3, -12 * b / a**3), (3, 0, -12 * b / a**3), (3, 3, 12 / a**2):
-            self.by_C[i, j] = self.by_C[i + 1, j + 1] = v / 2
-        self.d = d
+        self.by_C = 12 * (3 * b**2 / a**4 - 2 * d / a**3), -24 * b / a**3, 12 / a**2 - (self.J * self.size)**2 / self.fd / d        # by a, b, d
+        z = self._heights()
+        self.h = np.ptp(z, -1).min()
 
-    def face(self, up):
-        """Distances of the faces on the side of the normal (up) or the other one, and their derivatives."""
+    def _heights(self):
         s = self.shell.section
-        if self.shell._varies:
-            raise ValueError("contact with a laminate that varies over the shell is not available: its faces are not at one distance from the surface")
+        if self.laws is not None:
+            return self.laws._z
         if not hasattr(s, "z"):
             raise ValueError("contact needs the faces of the shell: use a Laminate or isotropic as the section")
-        return np.where(up, s.z[-1], -s.z[0]), {n: np.where(up, r["z"][-1], -r["z"][0]) for n, r in zip(s.names, s._d)}
+        return s.z
+
+    def face(self, up):
+        """Distances of the faces on the side of the normal (up) or the other one."""
+        z, self.up = self._heights(), up
+        return np.where(up, z[..., -1], -z[..., 0])
+
+    def add_section(self, on, spring, face, total, i):
+        """Derivatives with respect to the section from those with respect to the spring and to the distance of the face at the points `on`; the shell has the number i."""
+        by = self._by_stiffness(on, spring)
+        if self.laws is not None:
+            sink = self._pull(on, by, face)
+            for k, G in enumerate((sink.X, sink.A[:, 0], sink.A[:, 1])):
+                gP, gw = self.laws.place.to_net(G, k)
+                first = total["first"][i]
+                total["P"][first:first + len(gP)] += gP
+                total["w"][first:first + len(gw)] += gw
+            total["own"][i], total["fields"][i] = gr._add(total["own"][i], sink.own), gr._add(total["fields"][i], sink.fields)
+            return
+        C, by = total["C"][i], [x.sum() for x in by]
+        for k, m, v in (0, 0, by[0] / 2), (0, 3, by[1] / 4), (3, 0, by[1] / 4), (3, 3, by[2] / 2):
+            C[k, m] += v
+            C[k + 1, m + 1] += v
+        s, o = self.shell.section, total["own"][i]
+        for n, r in zip(s.names, s._d):
+            o[n] = o.get(n, 0.0) + float(np.sum(face * np.where(self.up[on], r["z"][-1], -r["z"][0])))
+
+    def _by_stiffness(self, on, spring):
+        return [spring * np.broadcast_to(x, self.J.shape)[on] for x in self.by_C]
+
+    def _pull(self, on, by, face, laws=None):
+        """The same led back to the fields of a laminate that varies."""
+        laws, m = laws or self.laws, len(self.uv)
+        g, gz = np.zeros((m, 27)), np.zeros(self.laws._z.shape)
+        for x, at in zip(by, ((0, 6), (3, 9), (15, 18))):       # places of A11, A22; B11, B22; D11, D22 in the table
+            g[np.ix_(on, at)] = x[:, None] / 2
+        gz[on, -1], gz[on, 0] = np.where(self.up[on], face, 0), np.where(self.up[on], 0, -face)
+        return laws._to_fields(laws._heights(gz), 0.0, gz.sum(1), laws._pull(g))
+
+    def slope(self, on, spring, face):
+        """Derivatives by points that slide over the patch, along u and v: the slopes of the fields."""
+        if self.laws is None:
+            return np.zeros((len(on), 2))
+        return gr._by_slopes(self.laws, lambda laws: self._pull(on, self._by_stiffness(on, spring), face, laws))[on]
 
 
 class _Points:
@@ -203,8 +246,7 @@ class _Points:
             s = np.where(_dot(a.R[0] @ a.X - b.R[0] @ b.X, b.normal) < 0, -1.0, 1.0)
             self.body = _Pair(s)
             faces = [a.face(s * _dot(a.normal, b.normal) < 0), b.face(s > 0)]
-        self.offset = sum(f[0] for f in faces)
-        self.by_section = [f[1] for f in faces]
+        self.offset = sum(faces)
         self.k = 1 / sum(s.spring for s in self.sides)
         first, m = model._first, len(w)
         one = lambda i, R: sp.csr_matrix((R.data, R.indices + first[i], R.indptr), shape=(m, first[-1]))
@@ -286,17 +328,12 @@ class _Points:
         X = self.X.reshape(-1, 3)
         by_J = [-wJ * work * k * s.by_J[on] for s in self.sides]
         by_J[0] = by_J[0] + wJ * work / self.sides[0].J[on]
+        by_face = -wJ * k * _dot(g, zeta)
         for i, (s, c) in enumerate(zip(self.sides, by_J)):      # area ratios
             n, A = s.normal[on] * c[:, None], [x[on] for x in s.A]
             put(i, 1, np.cross(A[1], n), X)
             put(i, 2, np.cross(n, A[0]), X)
-            C = s.by_C * np.sum(-wJ * work * k)
-            C[3, 3] += np.sum(wJ * work * k * (s.J * s.size)[on]**2) / s.fd / s.d / 2
-            C[4, 4] = C[3, 3]
-            total["C"][shells[i]] += C
-            for n, r in self.by_section[i].items():
-                o = total["own"][shells[i]]
-                o[n] = o.get(n, 0.0) - float(np.sum(wJ * k * _dot(g, zeta) * r[on]))
+            s.add_section(on, -wJ * work * k, by_face, total, shells[i])
         for n, r in body.rates.items():                         # parameters of the rigid body
             q = body.par + 1e-30j * r
             f = -k * (self.offset[on] - body.gap(z + 0j, q)) * _dot(body.slope(z + 0j, q), zeta)
@@ -308,7 +345,7 @@ class _Points:
             dY, dV, dX = D(Y), D(V), D(X)
             A, n = [x[on] for x in b.A], b.normal[on]
             mu = np.stack([sum(_dot(cz[:, 3 * j + 3:3 * j + 6], dY[i][j]) + _dot(cv[:, 3 * j + 3:3 * j + 6], dV[i][j]) for j in range(3))
-                           + by_J[1] * _dot(n, np.cross(dX[i][1], A[1]) + np.cross(A[0], dX[i][2])) for i in (0, 1)], 1)
+                           + by_J[1] * _dot(n, np.cross(dX[i][1], A[1]) + np.cross(A[0], dX[i][2])) for i in (0, 1)], 1) + b.slope(on, -wJ * work * k, by_face)
             r = (self.sides[0].R[0] @ self.sides[0].X)[on] - (b.R[0] @ b.X)[on]
             F = np.stack([np.stack([_dot(r, dX[j][1 + i]) - _dot(A[i], A[j]) for j in (0, 1)], 1) for i in (0, 1)], 1)
             lam = -np.linalg.solve(np.swapaxes(F, 1, 2), mu[..., None])[..., 0]
@@ -360,7 +397,7 @@ class Contact:
         self.points = _Points(model, self, uv, w, partner)
         p = self.points
         deep = p.depth(p.at(np.zeros(model.n)))
-        h = min(np.ptp(x.shell.section.z) for x in p.sides)
+        h = min(x.h for x in p.sides)
         if deep.max() > 1e-6 * h:
             i = deep.argmax()
             raise ValueError(f"the faces overlap by {deep[i]:.3g} before any load, at the point (u, v) = {tuple(uv[i].tolist())} of the shell {a}: leave the thicknesses between the reference surfaces")
@@ -465,7 +502,7 @@ def _within(shell, uv, n=400):
 def d_contact(model, d, v):
     """Derivative of v . (forces of the contacts) for fixed v, like :func:`structiga.gradients.d_fint`."""
     n = int(model._first[-1])
-    total = dict(P=np.zeros((n, 3)), w=np.zeros(n), C=[np.zeros((6, 6)) for _ in model.shells], own=[{} for _ in model.shells], moved={})
+    total = dict(P=np.zeros((n, 3)), w=np.zeros(n), C=[np.zeros((6, 6)) for _ in model.shells], own=[{} for _ in model.shells], fields=[{} for _ in model.shells], moved={}, first=model._first)
     value, K = 0.0, sp.csr_matrix((model.n,) * 2)
     for c in model._contacts:
         f = np.zeros(model.n)
@@ -474,7 +511,7 @@ def d_contact(model, d, v):
         K = K + c.points.stiffness(d, model.n)
         c.gradient(d, v, total)
     first = model._first
-    parts = [gr.ShapeGradient(s, 0.0, total["P"][first[i]:first[i + 1]], total["w"][first[i]:first[i + 1]], C=total["C"][i], own=total["own"][i]) for i, s in enumerate(model.shells)]
+    parts = [gr.ShapeGradient(s, 0.0, total["P"][first[i]:first[i + 1]], total["w"][first[i]:first[i + 1]], C=total["C"][i], own=total["own"][i], fields=total["fields"][i]) for i, s in enumerate(model.shells)]
     if model.shells[0] is model:
         g = parts[0]
         g.value, g.d, g.moved = float(value), K @ v, total["moved"]

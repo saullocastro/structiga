@@ -310,7 +310,7 @@ def test_refusals():
     s = si.Shell(p, si.Laminate([ply(angle=si.SplineField("a", [0., 40.])), ply()]))
     s.clamp("u0"), s.add_edge_force("u1", (0, 0, 1.))
     for f, text in ((lambda: s.section.C, "use Shell.section_at"), (lambda: si.Shell(p, si.Laminate([ply(h=si.SplineField("h", [.1, -.1]))])), "thickness .* must be positive"),
-                    (lambda: s.with_fields(b=[1.]), r"no field has the name \['b'\]"), (lambda: s.with_fields(a=[1., 2., 3.]), "3 new values, 2"), (lambda: s.interlaminar(np.zeros(s.n), (.5, .5)), "varies over the shell"),
+                    (lambda: s.with_fields(b=[1.]), r"no field has the name \['b'\]"), (lambda: s.with_fields(a=[1., 2., 3.]), "3 new values, 2"), (lambda: loaded(s.with_fields()).interlaminar(np.zeros(s.n), (.5, .5)), "not available with a temperature"),
                     (lambda: si.Laminate([ply(angle=si.SplineField("a", [0., 1.])), ply(angle=si.SplineField("a", [0., 1.]))]), "two different fields have the name 'a'"),
                     (lambda: si.SplineField("a", [1., np.nan]), "finite control values"), (lambda: si.SplineField("a", np.ones(5), knots=([0, 0, 1, 1], None)), "need 8"),
                     (lambda: si.steered_thickness(.1, 30.), "needs a field"), (lambda: s.fibre_curvature(2), "ply 2 does not exist"), (lambda: me.fibre_curvature(0, "radius"), "'curvature' or 'divergence'"),

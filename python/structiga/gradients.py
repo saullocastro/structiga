@@ -293,7 +293,12 @@ def _varying(model, t, heat):
 
 
 def _slid(laws, g, names, D):
-    """Derivatives by points that slide over a patch with (u, v)' = D, shape (m, 2, names): the slopes of the thicknesses, angles and offset there times the derivatives with respect to them."""
+    """Derivatives by points that slide over a patch with (u, v)' = D, shape (m, 2, names)."""
+    return dict(zip(names, np.tensordot(_by_slopes(laws, lambda c: c._pull(g)), D, 2).tolist()))
+
+
+def _by_slopes(laws, pull):
+    """Derivatives along u, v of what `pull` leads back to the fields: the slopes of the thicknesses, angles and offset at the points times the derivatives with respect to them, shape (m, 2)."""
     v = {}
 
     class Slopes:                                               # takes the place of the fields
@@ -301,13 +306,12 @@ def _slid(laws, g, names, D):
             self.k = k
 
         def __call__(self, x, sink):
-            v[self.k] = np.asarray(x)
+            v[self.k] = v.get(self.k, 0.0) + np.asarray(x)
     import copy
     c = copy.copy(laws)
     c._back = [Slopes(k) for k in range(len(laws._back))]
-    c._pull(g)
-    r = sum(v[k][:, None] * f._slope(laws.place)[0] for k, f in enumerate(laws.section._parts))
-    return dict(zip(names, np.tensordot(r, D, 2).tolist()))
+    pull(c)
+    return sum(v[k][:, None] * f._slope(laws.place)[0] for k, f in enumerate(laws.section._parts))
 
 
 def _get(model, t, outline=None, places=(), heat=False):

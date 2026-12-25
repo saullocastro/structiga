@@ -841,11 +841,14 @@ class Shell(Model):
         :math:`\tau_{\alpha 3}(z) = -\int \sigma_{\alpha\beta|\beta}\, dz` from the bottom, with all in-plane derivatives and not only those of cylindrical bending. The strains are interpolated by the B-splines of
         the patch at the Greville points, and the interpolation is differentiated, together with the turn of the material axes on the surface. What is left at the top, an error of
         the mesh or a shear load on the faces, is taken off in proportion to the height. This also works for thin shells, which have no shear strains.
+
+        If the laminate varies, the equilibrium contains the changes of angles, thicknesses and offset. The values are then the tractions on the surfaces between the plies, which can be inclined to the reference surface:
+        :math:`T_\alpha = \tau_{\alpha 3} - \sigma_{\alpha\beta} z_{,\beta}` for a surface at the height z. This is what an interface must carry. It is zero at the faces, where :math:`\tau_{\alpha 3}` itself is not.
         """
-        from .interlaminar import _Recovery
+        from .interlaminar import recover
         from .measures import _cold
         _cold(self)
-        return _Recovery(self, d, uv, linear).value
+        return recover(self, d, uv, linear).value
 
     def energy(self, d):
         """Strain energy, without the work of a temperature.
