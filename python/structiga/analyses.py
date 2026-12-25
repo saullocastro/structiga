@@ -1185,6 +1185,11 @@ class Nonlinear:
         if shell._rubs():
             raise ValueError("a contact has friction, and the forces depend on the way of the loads: use quasistatic()")
         self.shell, self._start, self._kept = shell, start, None
+        self._bodies = [c for c in shell._slides() if c.body is not None and c.body.moves]
+        if any(c.body.loose is not None for c in self._bodies):
+            raise ValueError("a free rigid body needs its inertia: use transient()")
+        if self._bodies and (method not in ("NR", "stabilized_NR") or start is not None):
+            raise ValueError("the load factor moves a rigid body: only load control, method='NR', can follow it")
         self._levels = [c.level for c in shell._contacts]
         self._follow(method, options, mixed, start)
         if not shell._contacts:
@@ -1192,7 +1197,7 @@ class Nonlinear:
         errors = None
         for _ in range(4):                                      # the watched points of the contacts
             errors = self._judge()
-            if start is not None or not refine(shell, errors, self.d, STATIC):  # a path from a given state must keep the points for which it is one
+            if start is not None or not refine(shell, errors, self._states(), STATIC):  # a path from a given state must keep the points for which it is one
                 break
             before = dict(self.__dict__)
             try:
@@ -1203,20 +1208,38 @@ class Nonlinear:
                     c.use(*x)
                 break
         for c in shell._contacts:
-            for d in self.d:
+            for d in self._states():
                 c.check(d)
+        for c in self._bodies:
+            c.release()
         tell(shell, errors, STATIC, 5)
+
+    def _carry(self, lam):
+        """Move the bodies to where they are at a load factor."""
+        for c in self._bodies:
+            p = c.body._pose(lam)
+            c.place(p, p)
+
+    def _states(self):
+        for d, lam in zip(self.d, self.load_factors):
+            self._carry(lam)
+            yield d
+
+    def _fixed(self, what):
+        if self._bodies:
+            raise ValueError(f"{what}: not possible with a rigid body that moves with the load factor")
 
     def _judge(self):
         """Errors of the contacts by their points, the largest of the state with the largest pressures and, if it has few points across a zone, the last."""
         self._errors = {}
-        press = [pressed(self.shell, d) for d in self.d]
-        i, last = int(np.argmax(press)), len(self.d) - 1
+        press = [pressed(self.shell, d) for d in self._states()]
+        i, last = int(np.argmax(press)), len(self.d) - 1        # the bodies are now where they are at the last step
         return worst([self._error_at(k) for k in ([i, last] if i != last and coarse(self.shell, self.d[last]) else [i])], STATIC)
 
     def _error_at(self, i):
         i %= len(self.d)
         if i not in self._errors:
+            self._carry(self.load_factors[i])
             self._errors[i] = state_errors(self.shell, self.d[i], self.load_factors[i])
         return self._errors[i]
 
@@ -1234,6 +1257,7 @@ class Nonlinear:
         list of dict
             As from ``contact_results`` of the model, and with ``error``, the estimated error by the distance of the watched points relative to the force or to the largest displacement, see :mod:`structiga.resolution`.
         """
+        self._carry(self.load_factors[i])
         r = [c.results(self.d[i]) for c in self.shell._contacts]
         for x, e in zip(r, self._error_at(i)):
             x["error"] = e["error"]
@@ -1250,6 +1274,7 @@ class Nonlinear:
         zero = sp.csr_matrix((Z.shape[1],) * 2)
         last = {}
         self.tangents = 0
+        least = 1e-14 * np.abs(shell.calc_K0().diagonal()).max() * max(np.ptp(x.patch.P.reshape(-1, 3), 0).max() for x in shell.shells) if self._bodies else 0.0
 
         def calc_fint(c, silent=False, inc=1.0):
             d = full(c, inc)
@@ -1259,7 +1284,13 @@ class Nonlinear:
                     if not x.follows(full(an.cs[-1], an.increments[-1])):
                         raise RuntimeError("a shell in contact with itself moves too far in a step to see what it passes: use a smaller maxInc, or quasistatic()")
                     x.accept(full(an.cs[-1], an.increments[-1]), x.slip0)
+            self._carry(inc)
             r = shell.calc_fint(d)
+            if self._bodies:                                    # a body may be the only load: then its force is what to compare with
+                f = np.zeros(shell.n)
+                for x in shell._contacts:
+                    x.points.add_force(d, f)
+                an.absTOL = max(least, 1e-8 * np.abs(f).max())
             if shell.follower:                                  # the loads change with the displacements: their change belongs to the left side
                 r = r - inc * (shell.calc_fext(d) - ref)
             return Z.T @ r
@@ -1270,6 +1301,7 @@ class Nonlinear:
             d = full(c, inc)
             # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
             known = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1])) or (start is not None and np.array_equal(c, start[0]))
+            self._carry(inc)
             self.tangents += 1
             K = shell._with_contacts(shell._csr(shell._k.tangent(d, [] if known or not mixed or "d" not in last else last["d"])), d)
             last["d"] = d
@@ -1343,8 +1375,15 @@ class Nonlinear:
     def _rate(self, d, lam):
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""
         s, (Z, d0) = self.shell, self.shell.reduction
-        J = self._tangent(d, lam)
-        return _lu(Z.T @ J @ Z).solve(Z.T @ (s.calc_fext(d) - J @ d0))
+        J, q = self._tangent(d, lam), s.calc_fext(d)
+        if self._bodies:                                        # the forces change with the place of the bodies
+            f, e = [], 1e-6
+            for x in (lam + e, lam - e):
+                self._carry(x)
+                f.append(s.calc_fint(d))
+            self._carry(lam)
+            q = q - (f[0] - f[1]) / (2 * e)
+        return _lu(Z.T @ J @ Z).solve(Z.T @ (q - J @ d0))
 
     def _jumps(self):
         """Steps of load control over which the displacements grow more than twice as fast as the tangents at both ends allow: the path between them is not the one followed."""
@@ -1368,6 +1407,7 @@ class Nonlinear:
     def _tangent(self, d, lam):
         """Tangent stiffness with that of the loads; the last one is kept, as several gradients follow each other at one state."""
         s = self.shell
+        self._carry(lam)
         key = s._state(), float(lam), np.array(d)
         if self._kept is None or self._kept[0][:2] != key[:2] or not np.array_equal(self._kept[0][2], key[2]):
             J = s.calc_KT(d) if np.any(d) or s._contacts else s.calc_K0()
@@ -1389,6 +1429,7 @@ class Nonlinear:
             Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force.
         """
         Z = self.shell.reduction[0]
+        self._carry(self.load_factors[i])
         a, b, s = self.shell.calc_fint(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i]), 1.0
         if any(x.trimmed for x in self.shell.shells):           # the unknowns of a trimmed model are scaled, and so are the forces
             k = self.shell.calc_K0().diagonal()
@@ -1548,6 +1589,7 @@ class Nonlinear:
             Load factor, state and gradient.
         """
         from .strength import FirstFailure
+        self._fixed("first_failure")
         return FirstFailure(self, criterion, how, parameter, shell)
 
     @own_points
@@ -1567,6 +1609,7 @@ class Nonlinear:
             See :func:`structiga.postbuckling.critical_points`.
         """
         from .postbuckling import critical_points
+        self._fixed("critical points")
         return critical_points(self, most, last)
 
     @own_points
@@ -1585,6 +1628,7 @@ class Nonlinear:
         tuple
             Load factors, shape (m,), with 0 first if no displacements are prescribed; and a list of m :class:`Frequencies`, each with values, modes and gradients. The list ends before the first state that is not stable.
         """
+        self._fixed("frequencies")
         start = self._start is None and not np.any(self.shell.reduction[1])          # prescribed displacements have no unloaded state here
         lam, r = ([0.0], [Frequencies(self.shell, k, rotary)]) if start else ([], [])
         for i in range(len(self.d)):
@@ -1616,6 +1660,7 @@ class Nonlinear:
         ValueError
             If the path does not turn that often.
         """
+        self._fixed("limit points")
         lam = np.r_[0.0 if self._start is None else self._start[1] - self._start[3], self.load_factors]
         turn = np.flatnonzero(np.diff(lam[1:]) * np.diff(lam[:-1]) < 0)
         if not 0 <= number < len(turn):

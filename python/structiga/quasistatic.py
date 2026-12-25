@@ -128,7 +128,9 @@ class Quasistatic(Transient):
             raise ValueError(f"tolerance {tolerance}: it must be positive")
         _supported(model)
         self.model, self.memory, self.tolerance, self._slides = model, float(memory), float(tolerance), model._slides()
-        self._keeps, self.linear, self._trial = False, False, None
+        self._keeps, self.linear, self._trial, self._loose = False, False, None, False
+        if any(c.body is not None and c.body.loose is not None for c in self._slides):
+            raise ValueError("a free rigid body needs its inertia: use transient()")
         self._path, self._moves = None, 3 * model._first[-1]
         ramp = lambda t: t
         cases = cases_of(model, [(model, ramp)] if loads is None else loads)
@@ -160,20 +162,21 @@ class Quasistatic(Transient):
         return sum(((f(t) if callable(f) else f) * d for d, f in self._held), np.zeros(self.model.n))
 
     def _factors(self, t, h):
-        return [*(c.at(t + h) for c in self._eq.cases), self._place(t + h), [c.at(t) if t > self.times[0] else 0 * c.at(t) for c in self._eq.cases]]
+        return [*(c.at(t + h) for c in self._eq.cases), *self._way(t, h), self._place(t + h), [c.at(t) if t > self.times[0] else 0 * c.at(t) for c in self._eq.cases]]
 
     def _first(self):
         slip = np.zeros(sum(c.slip0.size for c in self._slides))
+        self._carry(self._way(self.times[0], 0.0))
         return np.zeros(self.model.n), slip, np.zeros(self.model.n), np.zeros(self.model.n)
 
     def _start(self, y, h, f):
         return y
 
-    def _accept(self, y):
-        super()._accept(y[:2])
+    def _accept(self, y, f=None):
+        super()._accept(y[:2], f)
 
     def _advance(self, y, h, f):
-        self._accept(y)
+        self._accept(y, f)
         *f, held, before = f
         move = held - y[2]
         try:                                                    # first from the last state, moved on as in the step before
@@ -186,7 +189,8 @@ class Quasistatic(Transient):
                     raise
                 d = y[0]
                 for s in np.linspace(0, 1, 9)[1:]:
-                    d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)])
+                    self._carry(f, s)
+                    d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)] + f[len(before):])
         return d, self._slip(d) if self._slides else y[1], held, (d - y[0]) / h
 
     def _free(self, d):
@@ -301,7 +305,7 @@ class Quasistatic(Transient):
 
     def _back(self, k, y, z, bar):
         eq, d, f = self._eq, z[0], self._f[k][:-2]
-        self._accept(y)
+        self._accept(y, f)
         if self._slides:
             self._bars(bar[1])
         G, first, slip, extra = bar[0], np.zeros(self.model.n), np.zeros_like(bar[1]), None

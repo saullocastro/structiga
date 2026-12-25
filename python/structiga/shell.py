@@ -588,11 +588,11 @@ class Shell(Model):
         """
         from .contact import Contact, _Body
         from .sliding import Sliding
-        if sliding or np.any(friction != 0.0) or shear_limit is not None or isinstance(body, str):
+        if sliding or np.any(friction != 0.0) or shear_limit is not None or isinstance(body, str) or isinstance(body, _Body) and body.moves:
             if isinstance(body, str) and body != "self" or not isinstance(body, (str, _Body)):
                 raise ValueError(f"contact with {body!r}: a Plane, Sphere, Cylinder or another shell is needed, or 'self'")
             c = Sliding(self, 0, [0] if isinstance(body, str) else body, friction, shear_limit, density)
-            self._names = tuple(dict.fromkeys(self._names + tuple(n for r in c.rates.values() for n in r)))
+            self._names = tuple(dict.fromkeys(self._names + tuple(n for r in c.rates.values() for n in r) + (() if c.body is None or c.body.loose is None else c.body.loose.names)))
         else:
             c = Contact(self, 0, body, density)
         self._contacts.append(c)

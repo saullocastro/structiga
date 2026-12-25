@@ -352,7 +352,7 @@ class Structure(Model):
         from .contact import Contact, _Body
         from .sliding import Sliding, groups
         a = self._numbers(a)
-        if sliding or np.any(friction != 0.0) or shear_limit is not None:
+        if sliding or np.any(friction != 0.0) or shear_limit is not None or isinstance(b, _Body) and b.moves:
             if not isinstance(b, _Body) and not isinstance(b, (int, np.integer, str, list, tuple)) and not callable(b):
                 raise ValueError(f"contact with {b!r}: a Plane, Sphere, Cylinder or other shells are needed")
             new = [Sliding(self, i, g, friction, shear_limit, density) for g in ([b] if isinstance(b, _Body) else groups(self, self._numbers(b))) for i in a]
@@ -375,7 +375,7 @@ class Structure(Model):
                 if not found:
                     raise why
         self._contacts += new
-        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in new if c.body is not None for n in c.body.rates) + tuple(n for c in new if isinstance(c, Sliding) for r in c.rates.values() for n in r)))
+        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in new if c.body is not None for n in c.body.rates) + tuple(n for c in new if c.body is not None and c.body.loose is not None for n in c.body.loose.names) + tuple(n for c in new if isinstance(c, Sliding) for r in c.rates.values() for n in r)))
 
     def _numbers(self, where):
         if isinstance(where, (int, np.integer)) or (isinstance(where, (list, tuple)) and all(isinstance(i, (int, np.integer)) for i in where)):

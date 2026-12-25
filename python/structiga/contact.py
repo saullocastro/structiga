@@ -10,6 +10,7 @@ no parameter: the theories of thin shells have no strain across the thickness, a
 with the thickness h of an equivalent homogeneous shell, the stiffness A in the plane and D in bending, the area a of the element and a number f that belongs to the degree. The second term is the deflection of one element under a unit pressure times a
 small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent.
 """
+import copy
 import warnings
 
 import numpy as np
@@ -37,6 +38,50 @@ def _cross(a, b):
 _unit = lambda v: v / np.sqrt(_dot(v, v))[..., None]
 
 
+def rotation(r):
+    """Matrix that turns by the vector r (angle times axis); r may be complex and zero."""
+    a = r @ r
+    small = abs(a) < 1e-6
+    s, c = (1 - a / 6 + a * a / 120, 0.5 - a / 24 + a * a / 720) if small else (np.sin(np.sqrt(a)) / np.sqrt(a), (1 - np.cos(np.sqrt(a))) / a)
+    K = np.array([[0 * a, -r[2], r[1]], [r[2], 0 * a, -r[0]], [-r[1], r[0], 0 * a]])
+    return np.eye(3) + s * K + c * (K @ K)
+
+
+STILL = np.r_[np.zeros(3), np.eye(3).ravel()]                   # displacement and turn of a body that does not move
+
+
+class Free:
+    """What :meth:`_Body.free` keeps: mass, inertia, velocity, spin and force with their rates."""
+
+    def __init__(self, body, mass, inertia, velocity, spin, force):
+        num = lambda v: np.array([float(x) for x in v])
+        by = lambda v: {n: np.array([_rates(x).get(n, 0.0) for x in v]) for n in dict.fromkeys(n for x in v for n in _rates(x))}
+        self.mass, self.velocity, self.spin, self.force = float(mass), num(velocity), num(spin), num(force)
+        if not (self.mass > 0 and np.isfinite(self.mass)) or any(len(x) != 3 or not np.all(np.isfinite(x)) for x in (self.velocity, self.spin, self.force)):
+            raise ValueError(f"free body: a positive mass is needed, not {mass}, and three numbers for the velocity, the spin and the force")
+        self.rates = dict(mass=_rates(mass), velocity=by(velocity), spin=by(spin), force=by(force), inertia={})
+        if inertia is None and isinstance(body, Sphere):        # a full ball
+            R = body.par[3]
+            self.inertia = 0.4 * self.mass * R**2 * np.eye(3)
+            for n in dict.fromkeys([*self.rates["mass"], *body.rates]):
+                self.rates["inertia"][n] = 0.4 * (self.rates["mass"].get(n, 0.0) * R**2 + 2 * self.mass * R * body.rates.get(n, np.zeros(4))[3]) * np.eye(3)
+        elif inertia is None:
+            self.inertia = None
+            if np.any(self.spin):
+                raise ValueError("a body without inertia does not turn: give its inertia with the spin")
+        else:
+            J = np.array(inertia, object)
+            full = lambda f: (lambda x: np.diag(np.broadcast_to(x, 3)) if x.ndim < 2 else x)(np.array([f(x) for x in J.ravel()], float).reshape(J.shape))
+            self.inertia = full(float)
+            self.rates["inertia"] = {n: full(lambda x: _rates(x).get(n, 0.0)) for n in dict.fromkeys(n for x in J.ravel() for n in _rates(x))}
+            if self.inertia.shape != (3, 3) or np.abs(self.inertia - self.inertia.T).max() > 1e-12 * np.abs(self.inertia).max() or np.linalg.eigvalsh(self.inertia).min() <= 0:
+                raise ValueError(f"inertia {inertia}: one or three positive numbers, or a symmetric positive definite matrix, are needed")
+
+    @property
+    def names(self):
+        return tuple(dict.fromkeys(n for r in self.rates.values() for n in r))
+
+
 class _Body:
     """Rigid body: numbers `par` with their rates, `gap(x, par)` and `slope(x, par)`, its derivative, for points x (m, 3); both take complex numbers."""
 
@@ -45,8 +90,85 @@ class _Body:
         self.par = np.array([float(x) for x in flat])
         if not np.all(np.isfinite(self.par)):
             raise ValueError(f"numbers {self.par} of a rigid body: they must be finite")
+        self.path = self.loose = self.about = None              # prescribed motion, data of a free body, centre of the turn
         rates = [_rates(x) for x in flat]
         self.rates = {n: np.array([r.get(n, 0.0) for r in rates]) for n in dict.fromkeys(n for r in rates for n in r)}
+
+
+    def moving(self, shift=None, turn=None, about=None):
+        """The same body on a given way.
+
+        Parameters
+        ----------
+        shift : callable, optional
+            Function of the time, or of the load factor in ``nonlinear``, that returns the displacement, shape (3,).
+        turn : callable, optional
+            The same for the turn: the axis times the angle in radians, shape (3,), measured from the start.
+        about : array_like, optional
+            Point of the body about which it turns, shape (3,). By default the first point of the body: that of the plane, the centre of the sphere, the point on the axis of the cylinder.
+
+        Returns
+        -------
+        structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+            New body for ``add_contact``. A point X of it is at the time t at ``about + R(t) (X - about) + shift(t)``.
+
+        Raises
+        ------
+        ValueError
+            If neither a displacement nor a turn is given.
+        """
+        if not callable(shift) and not callable(turn):
+            raise ValueError("a moving body needs a function of the time for its displacement or its turn")
+        new = copy.copy(self)
+        new.path, new.about = (shift, turn), None if about is None else np.reshape(np.array(about, float), 3)
+        return new
+
+    def free(self, mass, inertia=None, velocity=(0.0, 0.0, 0.0), spin=(0.0, 0.0, 0.0), force=(0.0, 0.0, 0.0), about=None):
+        """The same body, free to fly in ``transient``: an impactor.
+
+        Parameters
+        ----------
+        mass : float or structiga.Value
+            Mass.
+        inertia : array_like, optional
+            Moments of inertia about the centre of mass: one or three numbers in the axes of the start, or a matrix, shape (3, 3). By default that of a full ball for a sphere; other bodies then do not turn.
+        velocity, spin : sequence of float or structiga.Value, optional
+            Velocity of the centre of mass and angular velocity at the start.
+        force : sequence of float or structiga.Value, optional
+            Constant force at the centre of mass, such as the weight.
+        about : array_like, optional
+            Centre of mass at the start, shape (3,). By default the first point of the body.
+
+        Returns
+        -------
+        structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+            New body for ``add_contact``.
+
+        Raises
+        ------
+        ValueError
+            If the mass or the inertia is not positive.
+        """
+        new = copy.copy(self)
+        new.loose, new.about = Free(self, mass, inertia, velocity, spin, force), None if about is None else np.reshape(np.array(about, float), 3)
+        return new
+
+    @property
+    def moves(self):
+        """Whether the body has a prescribed motion or is free."""
+        return self.path is not None or self.loose is not None
+
+    def _centre(self, p):
+        return p[:3] if self.about is None else self.about
+
+    def _pose(self, t):
+        """Displacement and matrix of the turn of a prescribed motion, in one row."""
+        if self.path is None:
+            return STILL
+        a, b = (np.zeros(3) if f is None else np.reshape(np.array(f(t), float), 3) for f in self.path)
+        if not np.all(np.isfinite(a)) or not np.all(np.isfinite(b)):
+            raise ValueError(f"the motion of a rigid body is not finite at {t:.6g}")
+        return np.r_[a, rotation(b).ravel()]
 
 
 class Plane(_Body):

@@ -100,7 +100,9 @@ class Levels:
             if kept[new].get("points") is other:
                 kept[new]["points"] = self
             kept[new].update(auto=mine.get("auto", False), density=new[0], elements=new[1])
-        self.__dict__ = {**kept[new], "_levels": kept}
+        self.__dict__ = {**kept[new], "_levels": kept, **{k: x for k, x in mine.items() if k in ("pose", "pose0", "placed", "wrench", "pull")}}
+        if "pose" in mine:                                      # a rigid body stays where it is
+            self._kept = {}
 
     @property
     def level(self):
@@ -115,6 +117,22 @@ class Levels:
 def at(model, levels):
     """Do something with the watched points that an analysis had, in case that another one has changed them since."""
     old = [c.level for c in model._contacts]
+    where = [(c, c.pose, c.pose0, c.placed) for c in model._slides() if c.body is not None and c.body.moves]
+    if where:
+        try:
+            with _at(model, levels, old):
+                yield
+        finally:
+            for c, *x in where:
+                c._kept = {}
+                c.pose, c.pose0, c.placed = x
+        return
+    with _at(model, levels, old):
+        yield
+
+
+@contextlib.contextmanager
+def _at(model, levels, old):
     if len(old) != len(levels) or old == levels:
         yield
         return
