@@ -13,6 +13,11 @@ V = lambda x, **names: si.Value(x, {n: 1. for n in names})
 slope = lambda f, h: (f(h) - f(-h)) / (2 * h)
 
 
+def no_estimate(monkeypatch):
+    """Leave out the estimate of the errors by the watched points, which tests/test_resolution.py checks: it solves some steps again with many points."""
+    monkeypatch.setattr(si.dynamics.Transient, "_judge", lambda self: None)
+
+
 def step(kind, t=0., change=(0, 0, 0, 0), h=0., mu=.3, limit=.5, z=0.):
     """Two curved laminates with coupled plies and faces that are not symmetric to the reference surface, or one of them over a ball."""
     a, b = roof(2, .3, 1.1, 3, 2, 2), roof(2, .6, 2, 3, 3, 2)
@@ -137,17 +142,18 @@ def three_points(mu):
     a, h, r = rect(1., .02, 3, 40, 1, 2), .004, .05
     s = si.Shell(a, si.isotropic(E, 0., h))
     s.symmetry("v0"), s.symmetry("v1"), s.symmetry("u0"), s.fix("u0", "z", -1.)
-    s.add_contact(ct.Cylinder((.5, 0, -r - h / 2), (0, 1, 0), r), sliding=True, friction=mu, density=(16, 1))
+    s.add_contact(ct.Cylinder((.5, 0, -r - h / 2), (0, 1, 0), r), sliding=True, friction=mu, density=(64, 1))
     return s
 
 
 @pytest.mark.parametrize("mu, F", [(0., (4.64453724, 7.34726352, 3.71025424)), (.3, (4.97518152, 9.30536487, 6.33720174))])
-def test_strip_over_round_supports(mu, F):
+def test_strip_over_round_supports(mu, F, monkeypatch):
     """Forces for deflections of 0.1, 0.3 and 0.5 spans against the elastica of verification/three_point_bending.py, which gives the published values for sharp supports."""
+    no_estimate(monkeypatch)
     w = .1, .3, .5
-    r = three_points(mu).quasistatic((0, *w), step=.02)
-    f = [2 * r.contact_results(x)[0]["force"][2] / .02 / (E * .004**3 / 12) for x in w]
-    assert np.allclose(f, F, rtol=8e-4)
+    r = three_points(mu).quasistatic((0, *w), step=.05)
+    f = [2 * r.contact_results(x, estimate=False)[0]["force"][2] / .02 / (E * .004**3 / 12) for x in w]
+    assert np.allclose(f, F, rtol=2e-4)
 
 
 def test_block_on_an_incline():
@@ -178,10 +184,11 @@ def plates(mu):
     a, b = rect(.1, .1, 2, 2, 2), rect(.3, .14, 2, 6, 3)
     law = si.isotropic(E, NU, .004, rho=2700.)
     s = si.Structure([si.Shell(a.moved(a.P + (.06, .02, .0045), a.w), law), si.Shell(b, law)], joints="none")
-    s.add_contact(0, 1, sliding=True, friction=mu)
+    s.add_contact(0, 1, sliding=True, friction=mu, density=1)
     return s
 
 
+@pytest.mark.filterwarnings("ignore:the contact between")
 def test_balances_of_free_plates():
     """A plate falls on another one, slides over it, and both fly on: momentum and angular momentum stay, and the energy lost is that of the friction, up to an error that falls with the steps."""
     lost = []
@@ -218,8 +225,9 @@ def arch(kind, h=.004, mu=.25, R=.15, load=1., hump=0., angle=20.):
     return m, pull
 
 
+@pytest.mark.filterwarnings("ignore:the contact between")       # the derivative is that of the discrete solution, with few points or many
 @pytest.mark.parametrize("kind, time", [("body", False), ("pair", False), ("body", True), ("pair", True)])
-def test_gradients_through_a_path(kind, time):
+def test_gradients_through_a_path(kind, time, monkeypatch):
     """Displacement and force of the contact at the end of a path with slip, stick and changes between them, for thickness, angle, friction, radius, load and shape, against models built again; without and with inertia."""
     def run(steps=None, **k):
         m, pull = arch(kind, **k)
@@ -227,6 +235,7 @@ def test_gradients_through_a_path(kind, time):
             return m.transient((0, .004, .008), loads=[(m, lambda t: min(t / .004, 1.)), (pull, lambda t: max(t / .004 - 1, 0))], step=5e-4 if steps is None else steps)
         return m.quasistatic((0, 1, 2), loads=[(m, lambda t: min(t, 1.)), (pull, lambda t: max(t - 1, 0))], step=.5 if steps is None else steps, tolerance=1e-11)
     r = run()
+    no_estimate(monkeypatch)                                    # for the models of the differences
     U, V1 = r.model.shells[0].patch.U[-1], r.model.shells[0].patch.V[-1]
     results = [Point((U, V1 / 2), (1., 0, .3))] + ([] if time else [ContactForce((1., 0, .2))])
     f = lambda r: np.array([r.value(q, time=r.times[-1]) for q in results])
@@ -237,7 +246,7 @@ def test_gradients_through_a_path(kind, time):
                  hump=[np.sum(x.shells[0].P.reshape(P.shape)[..., 2] * np.exp(-((P[..., 0] - .23) / .07)**2)) for x in g])
     if kind == "body":
         exact["R"] = [x.parameters["R"] for x in g]
-    for name, v, h in (("h", .004, 1e-8), ("mu", .25, 1e-6), ("angle", 20., 1e-4), ("load", 1., 1e-6), ("hump", 0., 1e-7), ("R", .15, 1e-7)):
+    for name, v, h in (("h", .004, 1e-8), ("mu", .25, 1e-4), ("angle", 20., 1e-4), ("load", 1., 1e-6), ("hump", 0., 1e-7), ("R", .15, 1e-7)):
         if name in exact and not ((time or kind == "pair") and name in ("angle", "load")) and not (time and name == "hump"):
             fd = slope(lambda x: f(run(r.steps, **{name: v + x})), h)
             assert np.allclose(fd, exact[name], rtol=2e-5, atol=0), (name, fd, exact[name])
@@ -273,11 +282,13 @@ def hairpin(both, h=.002, R=.03, L=.1, n=24):
     return s
 
 
-def test_contact_with_itself():
+@pytest.mark.filterwarnings("ignore:the contact between")
+def test_contact_with_itself(monkeypatch):
     """The legs of a hairpin touch each other as the leg of one half touches the plane of symmetry."""
+    no_estimate(monkeypatch)
     a, b = hairpin(False, n=12), hairpin(True, n=12)
     r, q = (x.quasistatic(step=[0, .06, .12, .2, .5, 1]) for x in (a, b))
-    c, e = r.contact_results()[0], q.contact_results()[0]
+    c, e = r.contact_results(estimate=False)[0], q.contact_results(estimate=False)[0]
     assert np.isclose(np.sum(e["pressure"] * e["area"]), c["force"][2], rtol=.03) and c["force"][2] > 100
     m = lambda s, d, u: s.displacement(d, [(u, 0)])[0]
     z = m(a.shells[0], a.split(r.d[-1])[0], .05), m(b, q.d[-1], .05)

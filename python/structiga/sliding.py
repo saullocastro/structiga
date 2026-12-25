@@ -34,6 +34,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
+from .resolution import Levels, parts, rule, spec
 from .contact import SOFT, _Body, _Side, _closest, _cross, _dot, _within
 from .section import _rates
 from .supports import _by_weights
@@ -379,7 +380,7 @@ class _Group:
         return (c.at(b)[1] - c.at(a)[1]) / _v(b - a)
 
 
-class Sliding:
+class Sliding(Levels):
     """Contact of one shell with a rigid body or with a group of shells, with large sliding and friction. Made by ``add_contact``.
 
     Parameters
@@ -394,8 +395,10 @@ class Sliding:
         Coefficient of friction.
     shear_limit : float, structiga.Value or None
         Largest shear traction.
-    density : int or tuple of int
-        Factor of the number of watched points along u and v.
+    density : str, int or tuple of int
+        Factor of the number of watched points along u and v, or ``"auto"``, see :mod:`structiga.resolution`.
+    elements : array_like of int, optional
+        Elements in which there are more points, all by default.
 
     Raises
     ------
@@ -403,24 +406,20 @@ class Sliding:
         If the faces overlap before any load, or a number is not possible.
     """
 
-    def __init__(self, model, a, other, friction=0.0, shear_limit=None, density=1):
-        self.model, self.a = model, a
+    def __init__(self, model, a, other, friction=0.0, shear_limit=None, density="auto", elements=None):
+        self.model, self.a, self._args = model, a, (other, friction, shear_limit)
+        self.density, self.auto = spec(density)
+        self.elements = None if elements is None else tuple(elements)
         self.body, self.b = (other, None) if isinstance(other, _Body) else (None, list(other))
         self.mu, self.limit = float(friction), np.inf if shear_limit is None else float(shear_limit)
         if not 0 <= self.mu < np.inf or not self.limit > 0:
             raise ValueError(f"friction {friction}, shear_limit {shear_limit}: the coefficient must not be negative and the limit must be positive")
         self.rates = {"mu": _rates(friction), "limit": {} if shear_limit is None else _rates(shear_limit)}
         s = model.shells[a]
-        m = tuple(np.broadcast_to(density, 2).tolist())
-        if min(m) < 1 or any(x != int(x) for x in m):
-            raise ValueError(f"density {density}: one or two positive whole numbers are needed")
-        uv, w = s.points if max(m) == 1 or s.trimmed else _finer_rule(s.patch, m)
-        self.moving = np.zeros((len(w), 0))
-        if s.outline is not None and len(s.outline[0]):
-            if getattr(s, "_spline", None) is None:
-                raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
-            uv, w, self.moving = s.cells() if max(m) == 1 else s._cells(m)[:3]
-        self.w, side = w, _Side(s, uv)
+        if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is None:
+            raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
+        uv, w, self.moving = rule(s, self.density, elements)
+        self.w, side = w, _Side(s, uv, parts(self, uv))
         self.side, self.points = side, self
         self.k = 0.5 / side.spring
         A, B, D = side.stiff
@@ -441,6 +440,7 @@ class Sliding:
                 self.other[i] = _faces(model.shells[i], i)
             h = 2 * (self.faces[:, 0].max() + self.other[self.b, 0].max())
             self.group = _Group(model, self.b, (side.R[0] @ side.X, side.normal, 2.5 * h) if a in self.b else None)
+        self._spacing = np.sqrt((side.J * side.size).max())
         self.reach = 1.5 * (self.faces.sum(1).max() + np.abs(self.other).sum(1).max())
         self._kept, self.sides = {}, np.zeros(len(w))
         self.bar, self.back, self.nearest = None, None, np.inf   # in the adjoint of a path: factors of the new elastic slip, and what comes back for the last state
@@ -449,6 +449,57 @@ class Sliding:
         if len(on) and depth.max() > 2e-6 * self.faces[:, 0].min():
             i = depth.argmax()
             raise ValueError(f"the faces overlap by {depth[i]:.3g} before any load, at the point (u, v) = {tuple(uv[on[i]].tolist())} of the shell {a}: leave the thicknesses between the reference surfaces")
+
+    def _new(self, density, elements):
+        return Sliding(self.model, self.a, *self._args, density, elements)
+
+    def memory(self):
+        """What it knows of the last state, for the same contact with other watched points.
+
+        Returns
+        -------
+        tuple
+            The displacements, the elastic slip and the places of the points.
+        """
+        return self.last, self.slip0, self.side.uv
+
+    def recall(self, last, slip, uv):
+        """Take a last state from other watched points: each takes the elastic slip of the nearest one.
+
+        Parameters
+        ----------
+        last, slip, uv : numpy.ndarray
+            As from :meth:`memory`.
+        """
+        if len(uv) != len(self.w) or not np.array_equal(uv, self.side.uv):
+            P = self.model.shells[self.a].patch
+            size = np.array([np.ptp(P.U), np.ptp(P.V)])
+            slip = slip[cKDTree(uv / size).query(self.side.uv / size)[1]] if np.any(slip) else np.zeros_like(self.slip0)
+        self.accept(last, slip)
+
+    def gaps(self, d):
+        """Places and gaps of the watched points.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Places (u, v), shape (m, 2), and distances between the faces, shape (m,), infinite where no opponent is near.
+        """
+        r = np.full(len(self.w), np.inf)
+        if self.group is None:
+            r = self.body.gap(self._middle(d)[0], self.body.par) - self.faces[:, 0]
+        else:
+            x, Y = self._middle(d)
+            on, feet, _ = self.group.search(x, Y, 0.7 * max(self._spacing, self.reach), self.sides)
+            Z = self._inputs(on, feet, Y)
+            with np.errstate(all="ignore"):
+                r[on] = -_law(Z, feet, None, None, False)[2][0]
+        return self.side.uv, r
 
     # -- states
     def accept(self, d, slip):
@@ -515,6 +566,11 @@ class Sliding:
             feet = _Feet(len(on))
         else:
             on, feet, _ = self._search(d, self.sides)
+        r = on, feet, self._inputs(on, feet, Y)
+        self._kept["now"] = np.array(d), r
+        return r
+
+    def _inputs(self, on, feet, Y):
         Z = np.zeros((len(on), BODY + (0 if self.body is None else len(self.body.par))))
         Z[:, NOW:NOW + 9] = self._own(Y, on).reshape(-1, 9)
         if self.group is not None:
@@ -523,9 +579,7 @@ class Sliding:
         else:
             Z[:, BODY:] = self.body.par
         Z[:, KT], Z[:, K], Z[:, MU], Z[:, LIMIT], Z[:, MA:EA + 1] = self.kt[on], self.k[on], self.mu, self.limit, self.faces[on]
-        r = on, feet, Z
-        self._kept["now"] = np.array(d), r
-        return r
+        return Z
 
     def _at(self, feet, Y):
         """Six derivatives of the deformed opponents at the closest points, side by side."""
@@ -833,7 +887,7 @@ class Sliding:
             As from ``contact_results`` of the models.
         """
         m = len(self.w)
-        r = dict(shell=self.a, other=self.b if self.body is None else self.body, uv=self.side.uv, x=self._middle(d)[0], gap=np.full(m, np.inf), pressure=np.zeros(m), area=self.w * self.side.J, normal=np.zeros((m, 3)),
+        r = dict(shell=self.a, other=self.b if self.body is None else self.body, density=self.density, uv=self.side.uv, x=self._middle(d)[0], gap=np.full(m, np.inf), pressure=np.zeros(m), area=self.w * self.side.J, normal=np.zeros((m, 3)),
                  traction=np.zeros((m, 3)), slides=np.zeros(m, bool), slip=np.zeros(m), opponent=np.full(m, -1), place=np.zeros((m, 2)))
         on, feet, Z = self._state(d)
         if len(on):
@@ -867,6 +921,21 @@ class Sliding:
         t = _norm(r["traction"])
         return float(r["area"] @ (r["pressure"]**2 / self.k + t**2 / self.kt)) / 2, float(r["area"] @ (t * r["slip"]))
 
+    def pressed(self, d):
+        """Energy stored by the pressures and tractions.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements at the end of the step, shape (n,).
+
+        Returns
+        -------
+        float
+            The energy.
+        """
+        return self.energies(d)[0]
+
     def check(self, d):
         """Nothing to warn of: the closest points and the faces are followed.
 
@@ -875,20 +944,6 @@ class Sliding:
         d : numpy.ndarray
             Displacements, shape (n,).
         """
-
-
-def _finer_rule(P, m):
-    """Gauss points of a whole patch whose elements are divided into m[0] by m[1] parts."""
-    if hasattr(P, "leaves"):
-        raise ValueError("a density of watched points is not possible on a shell with elements divided in some places")
-    r = []
-    for U, p, k in ((P.U, P.p, m[0]), (P.V, P.q, m[1])):
-        a = np.unique(U)
-        a = np.append((a[:-1, None] + np.diff(a)[:, None] * np.arange(k) / k).ravel(), a[-1])
-        x, w = np.polynomial.legendre.leggauss(p + 1)
-        r.append((((a[:-1] + a[1:])[:, None] / 2 + np.diff(a)[:, None] / 2 * x).ravel(), (np.diff(a)[:, None] / 2 * w).ravel()))
-    (u, a), (v, b) = r
-    return np.stack(np.meshgrid(u, v, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
 
 def _faces(shell, i):

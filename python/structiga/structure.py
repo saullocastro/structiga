@@ -319,7 +319,7 @@ class Structure(Model):
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
     @recorded
-    def add_contact(self, a, b, sliding=False, friction=0.0, shear_limit=None, density=1):
+    def add_contact(self, a, b, sliding=False, friction=0.0, shear_limit=None, density="auto"):
         """Let shells touch a rigid body, other shells or themselves in the nonlinear analysis and in time.
 
         Parameters
@@ -335,8 +335,9 @@ class Structure(Model):
             Coefficient of friction. The shells then slide (`sliding` is not needed), and the analysis must follow the steps: ``quasistatic`` or ``transient``.
         shear_limit : float or structiga.Value, optional
             Largest traction by friction. No limit by default.
-        density : int or tuple of int, optional
-            Factor of the number of watched points along u and v, for sliding contact. More points help where the contact is narrower than an element, as at a small support, since the force can only act at the points.
+        density : str, int or tuple of int, optional
+            Factor of the number of watched points along u and v. ``"auto"``, the default, starts with those of the stiffness, estimates the error in the analysis, and solves again with more points near the contact where it is above 2 % (5 % for the force in a time step), as at a small
+            support where the contact is narrower than an element; the model then keeps the points. With numbers they stay as they are, and the analysis warns. See :mod:`structiga.resolution`.
 
         Raises
         ------
@@ -351,12 +352,12 @@ class Structure(Model):
         from .contact import Contact, _Body
         from .sliding import Sliding, groups
         a = self._numbers(a)
-        if sliding or np.any(friction != 0.0) or shear_limit is not None or np.any(np.asarray(density) != 1):
+        if sliding or np.any(friction != 0.0) or shear_limit is not None:
             if not isinstance(b, _Body) and not isinstance(b, (int, np.integer, str, list, tuple)) and not callable(b):
                 raise ValueError(f"contact with {b!r}: a Plane, Sphere, Cylinder or other shells are needed")
             new = [Sliding(self, i, g, friction, shear_limit, density) for g in ([b] if isinstance(b, _Body) else groups(self, self._numbers(b))) for i in a]
         elif isinstance(b, _Body):
-            new = [Contact(self, i, b) for i in a]
+            new = [Contact(self, i, b, density) for i in a]
         else:
             b, new, why = self._numbers(b), [], None
             if set(a) & set(b):
@@ -365,7 +366,7 @@ class Structure(Model):
                 found = 0
                 for k in b:
                     try:
-                        new.append(Contact(self, i, int(k)))
+                        new.append(Contact(self, i, int(k), density))
                         found += 1
                     except ValueError as e:
                         if "lies opposite" not in str(e):

@@ -8,9 +8,11 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import gradients as gr
+from . import resolution
 from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
+from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 
 __all__ = ["Bound", "Point", "Transient"]
 
@@ -410,7 +412,7 @@ class Transient:
         self._length = max(np.ptp(s.patch.P.reshape(-1, 3), 0).max() for s in model.shells)
         self._moves = 3 * model._first[-1]
         self._speed(velocity, impulse)
-        self._run(step)
+        self._resolve(step)
 
     # -- the start
     def _begin(self, start, linear):
@@ -508,7 +510,7 @@ class Transient:
         c1 = (d - d0 - h * v) / (beta * h * h) - (0.5 - beta) / beta * c
         return v + h * ((1 - gamma) * c + gamma * c1), c1, ((1 - am) * c1 + am * c - af * a) / (1 - af)
 
-    def _advance_end(self, y, h, f):
+    def _advance_end(self, y, h, f, start=None):
         eq, (am, af, beta, gamma) = self._eq, self._scheme
         rate, mass = gamma / (beta * h), (1 - am) / ((1 - af) * beta * h * h)
 
@@ -516,7 +518,7 @@ class Transient:
             v, _, a = self._end(y, h, d)
             r = eq.M @ a + eq.resist(d, v) - eq.loads(f, d, v)
             return r, lambda: eq.stiffness(f, d, v, rate, previous) + mass * eq.M
-        d = self._newton(y[0], y[0] + h * y[1] + h * h / 2 * y[2], equations, (h, *(f[i] for i in eq.flows)) if self.linear else None)
+        d = self._newton(y[0], y[0] + h * y[1] + h * h / 2 * y[2] if start is None else start, equations, (h, *(f[i] for i in eq.flows)) if self.linear else None)
         return (d, *self._end(y, h, d))
 
     def _advance_mean(self, y, h, f):
@@ -553,7 +555,7 @@ class Transient:
             d = d + x
             self.iterations += 1
             change = size(x) / max(size(d - d0), 1e-300)
-            if change < 1e-9 or size(x) < floor or (key is not None and k > 0) or (k > 4 and change < 1e-6 and change > 0.3 * last):
+            if change < self._enough or size(x) < floor or (key is not None and k > 0) or (k > 4 and change < 1e-6 and change > 0.3 * last):
                 return d
             if not change < 1e3 or (k > 7 and change > 0.9 * last):
                 break
@@ -593,9 +595,64 @@ class Transient:
         self._trial = y, z, h, f
         return y[0], y[1], z[3], z[3], z[4]
 
+    # -- the watched points of the contacts
+    _limit, _enough = MOVING, 1e-9
+
+    def _resolve(self, step):
+        """All steps, and again with more points where a contact with an automatic density needs them."""
+        s, errors = self.model, None
+        self._levels = [c.level for c in s._contacts]
+        self._run(step)
+        for _ in range(4):
+            errors = self._judge()
+            if not errors or not refine(s, errors, (y[0] for _, y in self._backwards(len(self.steps) - 1)), self._limit):
+                break
+            before = dict(self.__dict__)
+            try:
+                self._levels = [c.level for c in s._contacts]
+                self._run(step)
+            except RuntimeError:                                # with more points the steps are not solved: the first result stays, with its warning
+                self.__dict__ = before
+                for c, x in zip(s._contacts, self._levels):
+                    c.use(*x)
+                break
+        tell(s, errors or (), self._limit, 6)
+
+    def _judge(self):
+        """Errors of the contacts by their points, the largest over some states: that with the largest pressures, or if nothing touches with the smallest gap, and in quasi-static paths of those at the given times the ones with few points across a zone."""
+        self._errors, s = {}, self.model
+        if not s._contacts:
+            return None
+        last = [int(np.argmax(self._pressed[1:])) + 1]
+        for n in [self._index(t) for t in self.times[:0:-1]] if self._limit == STATIC and len(self.times) < 12 else ():
+            if n not in last and coarse(s, next(self._backwards(n, n))[1][0]):
+                last.append(n)
+        return worst([self._error_at(n) for n in last], self._limit)
+
+    def _error_at(self, n):
+        if n not in self._errors:
+            z, y = [y for _, y in self._backwards(n, n - 1)]
+            if self._slides:
+                self._accept(y)
+            count = self.iterations
+            self._errors[n] = resolution.estimate(self.model, z[0], lambda x: self._again(n, y, x), self._limit)
+            self.iterations = count
+            self._release()
+        return self._errors[n]
+
+    def _again(self, n, y, start):
+        """Displacements at the end of a step for the watched points that are now used."""
+        try:
+            self._enough = 1e-4
+            return self._advance_end(y, self.steps[n] - self.steps[n - 1], self._f[n - 1], start)[0]
+        except (_Step, RuntimeError, ValueError):
+            return None
+        finally:
+            self._enough = 1e-9
+
     def _run(self, step):
         self.iterations = self.refused = 0
-        self._stored, self._lost, self.nearest = [0.0], [0.0], np.inf
+        self._stored, self._lost, self._pressed, self.nearest = [0.0], [0.0], [0.0], np.inf
         T, y = self.times, self._first()
         given = None if step is None or np.ndim(step) == 0 else np.array(step, float).ravel()
         if given is not None:
@@ -643,6 +700,8 @@ class Transient:
                 if self._slides:
                     e = [c.energies(z[0]) for c in self._slides]
                     self._stored.append(sum(x[0] for x in e)), self._lost.append(self._lost[-1] + sum(x[1] for x in e))
+                if self.model._contacts:
+                    self._pressed.append(pressed(self.model, z[0]))
                 y, n = z, n + 1
                 ts.append(end), self._f.append(f), self._keep(n, y)
             kept.append(y)
@@ -678,6 +737,7 @@ class Transient:
         self._release()
 
     # -- results
+    @own_points
     def energies(self):
         """Energies at the given times.
 
@@ -705,21 +765,33 @@ class Transient:
             s._contacts = contacts
         return dict(strain=strain, contact=np.array(self._stored)[at] + fixed, friction=np.array(self._lost)[at])
 
-    def contact_results(self, time=None):
+    @own_points
+    def contact_results(self, time=None, estimate=True):
         """Pressures and tractions of the contacts at the end of a step.
 
         Parameters
         ----------
         time : float, optional
             A time at which a step ends, the last by default.
+        estimate : bool, optional
+            With the estimated ``error``, for which the step is solved again with more points. True by default.
 
         Returns
         -------
         list of dict
             As from ``contact_results`` of the models. Contacts with sliding have in addition the ``normal`` of the opponent, the ``traction`` on the shell by friction, whether the point ``slides``, its ``slip`` in this step, and the number of the
-            ``opponent`` with the ``place`` (u, v) of the closest point. ``force`` contains the friction.
+            ``opponent`` with the ``place`` (u, v) of the closest point. ``force`` contains the friction. ``error`` is the estimated error by the distance of the watched points, relative to the force or to the largest displacement, see
+            :mod:`structiga.resolution`.
         """
         n = len(self.steps) - 1 if time is None else self._index(time)
+        r = self._contacts_at(n)
+        if not estimate:
+            return r
+        for x, e in zip(r, self._error_at(n) if n else [dict(error=0.0) for _ in r]):
+            x["error"] = e["error"]
+        return r
+
+    def _contacts_at(self, n):
         d = [y for _, y in self._backwards(n, max(n - 1, 0))][::-1]
         if self._slides:
             self._accept(d[0])
@@ -785,6 +857,7 @@ class Transient:
         r = [float(l @ y[k]) if l is not None else self._measured(q, n, y[0], True) for n, y in self._backwards(last, first)]
         return np.array(r[::-1])
 
+    @own_points
     def history(self, result):
         """Values of a result at all steps.
 
@@ -826,6 +899,7 @@ class Transient:
             raise ValueError(f"how={how!r}: 'integral', 'mean', 'rms', 'pnorm', 'ks' or 'largest' are possible")
         return float(value), dict(zip(range(a, b + 1), c))
 
+    @own_points
     def value(self, result, time=None, how="pnorm", parameter=None, window=None):
         """Result at a time, or over the time.
 
@@ -858,6 +932,7 @@ class Transient:
             return float(self._values(q, n, n)[0])
         return self._sum(q, how, parameter, window)[0]
 
+    @own_points
     def gradient(self, result, time=None, how="pnorm", parameter=None, window=None):
         r"""Derivative of a result at a time, or over the time.
 

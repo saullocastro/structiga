@@ -17,6 +17,7 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from . import gradients as gr
+from .resolution import Levels, parts, rule, spec
 from .section import _rates
 from .supports import _by_weights
 
@@ -250,7 +251,7 @@ SOFT = 384.0                                                    # deflection q a
 class _Side:
     """Points on one shell: functions, areas and the spring of the shell, with their derivatives."""
 
-    def __init__(self, shell, uv):
+    def __init__(self, shell, uv, parts=1.0):
         self.shell, P = shell, shell.patch
         self.uv, self.X = P._places(uv), P.P.reshape(-1, 3)
         self.R = P.functions(self.uv)
@@ -264,7 +265,7 @@ class _Side:
         a, b, d = ((C[..., i, j] + C[..., i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
         box = P.boxes[P.element_at(self.uv)]
         self.spans = box[:, 2:] - box[:, :2]
-        self.size = self.spans.prod(1)
+        self.size = self.spans.prod(1) / parts                  # of the element, or of its part that has the points of a density
         self.stiff, self.fd = (a, b, d), SOFT * d
         self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
         self.by_J = 2 * self.J * self.size**2 / self.fd
@@ -329,7 +330,7 @@ class _Points:
 
     def __init__(self, model, contact, uv, w, partner=None):
         self.model, self.c, self.w = model, contact, w
-        self.sides = [_Side(model.shells[contact.a], uv)] + ([] if partner is None else [_Side(model.shells[contact.b], partner)])
+        self.sides = [_Side(model.shells[contact.a], uv, parts(contact, uv))] + ([] if partner is None else [_Side(model.shells[contact.b], partner, parts(contact, uv))])
         a = self.sides[0]
         rows = [(contact.a, a.R[0])]
         if partner is None:
@@ -455,7 +456,7 @@ def _pick(body, on):
     return _Pair(body.sign[on]) if isinstance(body, _Pair) else body
 
 
-class Contact:
+class Contact(Levels):
     """Contact of one shell of a model with a rigid body or another shell. Made by ``add_contact``.
 
     Parameters
@@ -466,20 +467,23 @@ class Contact:
         Number of the shell whose quadrature points are watched.
     other : Plane, Sphere, Cylinder or int
         Rigid body, or the number of the other shell.
+    density : str, int or tuple of int
+        Factor of the number of watched points along u and v, or ``"auto"``, see :mod:`structiga.resolution`.
+    elements : array_like of int, optional
+        Elements in which there are more points, all by default.
     """
 
-    def __init__(self, model, a, other):
+    def __init__(self, model, a, other, density="auto", elements=None):
         self.model, self.a = model, a
+        self.density, self.auto = spec(density)
+        self.elements = None if elements is None else tuple(elements)
         s = model.shells[a]
         self.b, self.body = (other, None) if isinstance(other, (int, np.integer)) else (None, other)
         if self.body is not None and not isinstance(self.body, _Body):
             raise ValueError(f"contact with {other!r}: a Plane, Sphere, Cylinder or another shell is needed")
-        uv, w = s.points
-        rates = np.zeros((len(w), 0))
-        if s.outline is not None and len(s.outline[0]):
-            if getattr(s, "_spline", None) is None:
-                raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
-            uv, w, rates = s.cells()                            # the pressure has kinks: the points of the stiffness, which move with the outline, would not give the derivative of the sum
+        if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is None:
+            raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
+        uv, w, rates = rule(s, self.density, elements)          # cells in a trimmed shell: the pressure has kinks: the points of the stiffness, which move with the outline, would not give the derivative of the sum
         self.open = np.zeros(0, int)                            # points whose element reaches over the edge of b
         partner = None
         if self.b is not None:
@@ -497,6 +501,38 @@ class Contact:
             i = deep.argmax()
             raise ValueError(f"the faces overlap by {deep[i]:.3g} before any load, at the point (u, v) = {tuple(uv[i].tolist())} of the shell {a}: leave the thicknesses between the reference surfaces")
         self.rates = rates
+
+    def _new(self, density, elements):
+        return Contact(self.model, self.a, self.b if self.body is None else self.body, density, elements)
+
+    def memory(self):
+        """What it knows of the last state: nothing.
+
+        Returns
+        -------
+        tuple
+            Empty.
+        """
+        return ()
+
+    def recall(self):
+        """Take what :meth:`memory` gave: nothing."""
+
+    def gaps(self, d):
+        """Places and gaps of the watched points.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Places (u, v), shape (m, 2), and distances between the faces, shape (m,).
+        """
+        p = self.points
+        return p.sides[0].uv, -p.depth(p.at(d))
 
     def gradient(self, d, v, total):
         """Add the derivative of v . (forces of the contact) for fixed v.
@@ -538,13 +574,29 @@ class Contact:
         p = self.points
         z = p.at(d)
         depth, x = p.depth(z), z[:, :3]
-        r = dict(shell=self.a, other=self.b if self.body is None else self.body, uv=p.sides[0].uv, x=x, gap=-depth, pressure=p.k * np.maximum(depth, 0), area=p.w * p.sides[0].J)
+        r = dict(shell=self.a, other=self.b if self.body is None else self.body, density=self.density, uv=p.sides[0].uv, x=x, gap=-depth, pressure=p.k * np.maximum(depth, 0), area=p.w * p.sides[0].J)
         n = p.body.slope(z, p.body.par)[:, :3]
         r["force"] = (r["pressure"] * r["area"]) @ n
         if self.b is not None:
             q = x - z[:, 3:6]
             r["slip"] = np.linalg.norm(q - _dot(q, n)[:, None] * n, axis=1)
         return r
+
+    def pressed(self, d):
+        """Energy stored by the pressures.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        float
+            The energy.
+        """
+        r = self.results(d)
+        return float(np.sum(r["pressure"] * np.maximum(-r["gap"], 0) * r["area"])) / 2
 
     def check(self, d):
         """Warn where the small sliding or the measure of the distance no longer holds.

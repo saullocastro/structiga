@@ -9,6 +9,7 @@ from scipy.sparse.linalg import splu
 from . import gradients as gr
 from .gradients import RepeatedEigenvalueError
 from .measures import smooth_maximum
+from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 
 
 def _structsolve():
@@ -1183,8 +1184,66 @@ class Nonlinear:
         _supported(shell)
         if shell._rubs():
             raise ValueError("a contact has friction, and the forces depend on the way of the loads: use quasistatic()")
+        self.shell, self._start, self._kept = shell, start, None
+        self._levels = [c.level for c in shell._contacts]
+        self._follow(method, options, mixed, start)
+        if not shell._contacts:
+            return
+        errors = None
+        for _ in range(4):                                      # the watched points of the contacts
+            errors = self._judge()
+            if start is not None or not refine(shell, errors, self.d, STATIC):  # a path from a given state must keep the points for which it is one
+                break
+            before = dict(self.__dict__)
+            try:
+                self._follow(method, options, mixed, start)
+            except RuntimeError:
+                self.__dict__ = before
+                for c, x in zip(shell._contacts, self._levels):
+                    c.use(*x)
+                break
+        for c in shell._contacts:
+            for d in self.d:
+                c.check(d)
+        tell(shell, errors, STATIC, 5)
+
+    def _judge(self):
+        """Errors of the contacts by their points, the largest of the state with the largest pressures and, if it has few points across a zone, the last."""
+        self._errors = {}
+        press = [pressed(self.shell, d) for d in self.d]
+        i, last = int(np.argmax(press)), len(self.d) - 1
+        return worst([self._error_at(k) for k in ([i, last] if i != last and coarse(self.shell, self.d[last]) else [i])], STATIC)
+
+    def _error_at(self, i):
+        i %= len(self.d)
+        if i not in self._errors:
+            self._errors[i] = state_errors(self.shell, self.d[i], self.load_factors[i])
+        return self._errors[i]
+
+    @own_points
+    def contact_results(self, i=-1):
+        """Pressures and gaps of the contacts at a step.
+
+        Parameters
+        ----------
+        i : int, optional
+            Number of the step, the last by default.
+
+        Returns
+        -------
+        list of dict
+            As from ``contact_results`` of the model, and with ``error``, the estimated error by the distance of the watched points relative to the force or to the largest displacement, see :mod:`structiga.resolution`.
+        """
+        r = [c.results(self.d[i]) for c in self.shell._contacts]
+        for x, e in zip(r, self._error_at(i)):
+            x["error"] = e["error"]
+        return r
+
+    def _follow(self, method, options, mixed, start):
+        shell = self.shell
+        self._levels = [c.level for c in shell._contacts]
         slides, accepted = shell._slides(), [0]
-        self.shell, self._start, self._kept = shell, start, None        # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
+        self._kept = None                                       # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
         Z, d0 = shell.reduction
         ref = shell.calc_fext()
         full = lambda c, lbd: Z @ c + lbd * d0
@@ -1281,10 +1340,6 @@ class Nonlinear:
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
 
-        for c in shell._contacts:
-            for d in self.d:
-                c.check(d)
-
     def _rate(self, d, lam):
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""
         s, (Z, d0) = self.shell, self.shell.reduction
@@ -1319,6 +1374,7 @@ class Nonlinear:
             self._kept = key, J - lam * s.calc_KL(d) if s.follower else J
         return self._kept[1]
 
+    @own_points
     def residual(self, i=-1):
         """Relative residual of a step.
 
@@ -1339,6 +1395,7 @@ class Nonlinear:
             s = np.where(k > 0, 1 / np.sqrt(np.where(k > 0, k, 1)), 0)
         return float(np.linalg.norm(Z.T @ (a - b)) / max(np.linalg.norm(s * a), np.linalg.norm(s * b), 1e-300))
 
+    @own_points
     def gradient(self, l, i=-1):
         """Derivative of a linear function of the displacements at a fixed load factor.
 
@@ -1379,6 +1436,7 @@ class Nonlinear:
         g.value, g.d = float(np.dot(l, self.d[i])), None
         return g
 
+    @own_points
     def displacement_gradient(self, uv, direction, i=-1, shell=0):
         """Derivative of the displacement of a point at a fixed load factor.
 
@@ -1401,6 +1459,7 @@ class Nonlinear:
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
 
+    @own_points
     def measure_value(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
         """Value of :meth:`measure_gradient` alone, without the solution of an adjoint equation.
 
@@ -1418,6 +1477,7 @@ class Nonlinear:
         """
         return _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False, True, self.load_factors[i])
 
+    @own_points
     def measure_gradient(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
         """Value and derivative of a strain, resultant, stress or failure index at a fixed load factor.
 
@@ -1444,6 +1504,7 @@ class Nonlinear:
         e.value, e.d = v, None
         return e
 
+    @own_points
     def strength(self, criterion, i=-1, how="pnorm", parameter=None, shell=None):
         """Largest failure index, reserve factor, and a smooth bound with gradients.
 
@@ -1468,6 +1529,7 @@ class Nonlinear:
         from .strength import Strength
         return Strength(self, criterion, i, how, parameter, shell)
 
+    @own_points
     def first_failure(self, criterion, how="largest", parameter=None, shell=None):
         """Load factor at which the path first reaches the failure index 1.
 
@@ -1488,6 +1550,7 @@ class Nonlinear:
         from .strength import FirstFailure
         return FirstFailure(self, criterion, how, parameter, shell)
 
+    @own_points
     def critical_points(self, most=None, last=None):
         """Limit points and branch points on the path, told from each other and found exactly.
 
@@ -1506,6 +1569,7 @@ class Nonlinear:
         from .postbuckling import critical_points
         return critical_points(self, most, last)
 
+    @own_points
     def frequencies(self, k=1, rotary=None):
         """Frequencies about all stable states of the path, from the unloaded shell on.
 
@@ -1533,6 +1597,7 @@ class Nonlinear:
             lam.append(float(self.load_factors[i]))
         return np.array(lam), r
 
+    @own_points
     def limit_point(self, number=0):
         """Limit point near which the path turns, found exactly.
 

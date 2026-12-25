@@ -559,7 +559,7 @@ class Shell(Model):
         self._vector = self._vector + np.reshape(np.asarray(f, float), self.n)
 
     @recorded
-    def add_contact(self, body, sliding=False, friction=0.0, shear_limit=None, density=1):
+    def add_contact(self, body, sliding=False, friction=0.0, shear_limit=None, density="auto"):
         """Let the shell touch a rigid body or itself in the nonlinear analysis and in time.
 
         Parameters
@@ -572,8 +572,9 @@ class Shell(Model):
             Coefficient of friction. The analysis must then follow the steps: ``quasistatic`` or ``transient``.
         shear_limit : float or structiga.Value, optional
             Largest traction by friction. No limit by default.
-        density : int or tuple of int, optional
-            Factor of the number of watched points along u and v, for sliding contact. More points help where the contact is narrower than an element, as at a small support, since the force can only act at the points.
+        density : str, int or tuple of int, optional
+            Factor of the number of watched points along u and v. ``"auto"``, the default, starts with those of the stiffness, estimates the error in the analysis, and solves again with more points near the contact where it is above 2 % (5 % for the force in a time step), as at a small
+            support where the contact is narrower than an element; the model then keeps the points. With numbers they stay as they are, and the analysis warns. See :mod:`structiga.resolution`.
 
         Raises
         ------
@@ -587,13 +588,13 @@ class Shell(Model):
         """
         from .contact import Contact, _Body
         from .sliding import Sliding
-        if sliding or np.any(friction != 0.0) or shear_limit is not None or np.any(np.asarray(density) != 1) or isinstance(body, str):
+        if sliding or np.any(friction != 0.0) or shear_limit is not None or isinstance(body, str):
             if isinstance(body, str) and body != "self" or not isinstance(body, (str, _Body)):
                 raise ValueError(f"contact with {body!r}: a Plane, Sphere, Cylinder or another shell is needed, or 'self'")
             c = Sliding(self, 0, [0] if isinstance(body, str) else body, friction, shear_limit, density)
             self._names = tuple(dict.fromkeys(self._names + tuple(n for r in c.rates.values() for n in r)))
         else:
-            c = Contact(self, 0, body)
+            c = Contact(self, 0, body, density)
         self._contacts.append(c)
 
     # -- supports

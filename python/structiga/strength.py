@@ -806,6 +806,7 @@ class FirstFailure:
             raise ValueError(f"the state of first failure was found at the load factor {lam:.6g}, not between the steps {i - 1} and {i} of the path: use smaller steps")
         self.load_factor, self.d, self._rate = float(lam), Z @ q + lam * d0, float(rate)
         one.d, one.load_factors, one._kept = self.d[None], np.array([lam]), None
+        one._errors = {}
         self.path = one
 
     @staticmethod

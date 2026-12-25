@@ -260,7 +260,7 @@ def test_imperfections_and_contact():
     load = lambda s: s.nonlinear().d[-1] @ q
     assert np.isclose((load(b) - load(shell(1. - h))) / 2 / h, a.nonlinear().gradient(q).parameters["am"], rtol=1e-6)
     s = si.Shell(rect(1., .2, 3, 6, 2), si.isotropic(E, 0., .01))
-    s.clamp("u0"), s.add_edge_force("u1", (0, 0, -60.)), s.add_contact(ct.Plane((0, 0, -.007), (0, 0, 1)))
+    s.clamp("u0"), s.add_edge_force("u1", (0, 0, -60.)), s.add_contact(ct.Plane((0, 0, -.007), (0, 0, 1)), density=1)
     t = s.refined((1., .1, 0), .3)
     force = [np.sum(x["pressure"] * x["area"]) for q in (s, t) for x in q.contact_results(q.nonlinear().d[-1])]
     assert t.n > s.n and np.allclose(force, 5, rtol=.01) and abs(force[1] - 5) < abs(force[0] - 5)      # beam theory: 12 N less those of 2 mm, 3 E I w / L^3 = 7 N
