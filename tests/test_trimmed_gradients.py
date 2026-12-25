@@ -149,9 +149,9 @@ HIGH = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), d
 
 @functools.lru_cache(1)
 def high_means():
-    s = wing()
-    r = s.static()
-    return s, r, [r.measure_gradient(STRESS, **k) for k in HIGH], results(s, False, None, static=r)[0]
+    s, exact, _ = start(wing, False, 8)
+    r, first = s.static(), exact["stress"]                      # the mean of HIGH[0]
+    return s, r, [first] + [(g.value, g.parameters) for g in (r.measure_gradient(STRESS, **k) for k in HIGH[1:])], {k: x for k, x in exact.items() if k != "stress"}
 
 
 @pytest.mark.parametrize("name, value", [("xs", .4537), ("sw", .2)])
@@ -160,12 +160,12 @@ def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
     The same wings confirm the other linear results, as in the test above."""
     s, r, g, exact = high_means()
     peak = np.max([STRESS.values(x, q, x.points[0], True).max() for x, q in zip(s.shells, s.split(r.d))])
-    assert g[0].value < g[1].value < 1.05 * peak
+    assert g[0][0] < g[1][0] < 1.05 * peak
     errors, others = [], []
     for h in (1e-3, 1e-4):
         wings = [wing(elements=s.elements, **{name: value * (1 + e)}) for e in (h, -h)]
         a, b = (x.static() for x in wings)
-        errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(HIGH, g)])
+        errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x[name] - 1) for k, (_, x) in zip(HIGH, g)])
         if others and max(others[0]) < 1e-3:                    # the better step counts, as above
             continue
         u, v = (results(x, False, None, r.d, y) for x, y in zip(wings, (a, b)))

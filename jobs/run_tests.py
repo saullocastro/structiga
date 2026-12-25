@@ -15,11 +15,10 @@ G, C, P = "tests/test_trimmed_gradients.py", "tests/test_contact.py", "tests/tes
 NAMED = [G, C, P] + [f"tests/test_{n}.py" for n in ("nonlinear", "imperfect", "structure_gradients", "shear_gradients", "structure_nonlinear", "varying", "critical_points", "strength", "flutter", "interlaminar_varying", "refinement", "dynamics", "vibration", "panel_flutter", "transfer")]
 PARTS = [
     ["tests"] + [f"--ignore={f}" for f in NAMED],
-    [G, "-k", "built_again and wing"],
+    [G, "-k", "built_again and wing or high_order"],
     [P, "tests/test_imperfect.py", "-k", "not cylinder_structfea"],
     ["tests/test_structure_gradients.py", "tests/test_shear_gradients.py"],
     ["tests/test_varying.py", "-k", "not gradients"],
-    [G, "-k", "high_order"],
     [G, "-k", "nonlinear_wing"],
     ["tests/test_structure_nonlinear.py", C],
     [G, "-k", "built_again and not wing"],
