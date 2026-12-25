@@ -1207,7 +1207,8 @@ class Nonlinear:
                 break
             before = dict(self.__dict__)
             try:
-                self._follow(method, options, mixed, start)
+                if not self._correct(method):
+                    self._follow(method, options, mixed, start)
             except RuntimeError:
                 self.__dict__ = before
                 for c, x in zip(shell._contacts, self._levels):
@@ -1219,6 +1220,44 @@ class Nonlinear:
         for c in self._bodies:
             c.release()
         tell(shell, errors, STATIC, 5)
+
+    def _correct(self, method):
+        """Bring the states of the path to equilibrium after the watched points of the contacts have changed, each from where it is, by Newton's method at its load factor. Returns False, and changes nothing, if the
+        states are not determined by the loads alone (sliding contacts remember their sides, other methods choose the load factors) or if one of them does not converge or moves far: then the path has to be followed again."""
+        s = self.shell
+        if method != "NR" or s._slides() or self.analysis.stop_criterion is not None:
+            return False
+        Z, d0 = s.reduction
+        new, free, top = [], [], max(np.linalg.norm(q) for q in self._free)
+        least = max(1e-2 * self.analysis.relTOL, 1e-11)
+        for q0, lam in zip(self._free, self.load_factors):
+            def out(q, lam=lam):
+                d = Z @ q + lam * d0
+                inner = s.calc_fint(d)
+                return d, Z.T @ (lam * s.calc_fext(d) - inner)
+            q = q0.copy()
+            d, r = out(q)
+            size, scale = np.linalg.norm(r), np.linalg.norm(Z.T @ (lam * s.calc_fext(d) - (s.calc_K0() @ (lam * d0) if np.any(d0) else 0.0)))
+            for _ in range(12):
+                if size <= least * scale:
+                    break
+                K = s.calc_KT(d)
+                self.tangents += 1
+                step = _lu(Z.T @ (K - lam * s.calc_KL(d) if s.follower else K) @ Z).solve(r)
+                for part in (1.0, 0.5, 0.25, 0.125):
+                    d_new, r_new = out(q + part * step)
+                    if np.linalg.norm(r_new) < size:
+                        break
+                else:
+                    break
+                q, d, r, size = q + part * step, d_new, r_new, np.linalg.norm(r_new)
+            if not size <= self.analysis.relTOL * scale or np.linalg.norm(q - q0) > 0.2 * top:
+                return False
+            new.append(d)
+            free.append(q)
+        self.d, self._free, self._kept, self._levels = np.array(new), free, None, [c.level for c in s._contacts]
+        self.analysis.cs = [q.copy() for q in free]
+        return True
 
     def _carry(self, lam):
         """Move the bodies to where they are at a load factor."""
