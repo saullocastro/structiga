@@ -418,6 +418,10 @@ class LocalPatch(Patch):
         on = np.flatnonzero(at[:, k] == (row if name[1] == "0" else size - 1 - row))
         return on[np.lexsort((level[on], self.centres()[on, 1 - k]))]
 
+    def _slopes(self, side):
+        """Slope of the functions beside an edge across it, over that of the first level; side: numbers of control points."""
+        return 2.0**self._of[0][side]
+
     def _edge_points(self, name):
         k, side = "uv".index(name[0]), self.edge(name)
         end = (self.U, self.V)[k][0 if name[1] == "0" else -1]

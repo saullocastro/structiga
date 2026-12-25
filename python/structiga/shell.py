@@ -657,7 +657,7 @@ class Shell(Model):
         -----
         The edge stays in its plane, and the second row of control points moves with the first one within the plane. Then the tangent across the
         edge stays normal to the plane for displacements of any size. This is exact if the second row lies across the plane from the first one and the weights
-        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them. With transverse shear the strain
+        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them. With local refinement the ratio less 1, times the slope of the functions of its level, is the same on all levels. With transverse shear the strain
         :math:`\gamma` across the edge is held as well, so that the director stays in the plane.
         """
         a, b = self.patch.edge(edge), self.patch.edge(edge, 1)
@@ -665,7 +665,7 @@ class Shell(Model):
         t = X[b] - X[a]
         n = t.sum(0) / np.linalg.norm(t.sum(0))
         L = np.linalg.norm(t, axis=1).max()
-        if np.linalg.norm(t - (t @ n)[:, None] * n, axis=1).max() > 1e-7 * L or np.ptp(X[a] @ n) > 1e-7 * np.ptp(X, 0).max() or np.ptp(w[b] / w[a]) > 1e-7:
+        if np.linalg.norm(t - (t @ n)[:, None] * n, axis=1).max() > 1e-7 * L or np.ptp(X[a] @ n) > 1e-7 * np.ptp(X, 0).max() or np.ptp((w[b] / w[a] - 1) * self.patch._slopes(a)) > 1e-7:
             raise ValueError(f"the surface does not meet a plane of symmetry at a right angle at the edge {edge}, or the first two rows of weights are not proportional")
         i, m = np.arange(len(a)), len(a)
         C = [sp.csr_matrix((np.tile(n, m), (np.repeat(i, 3), (3 * a[:, None] + np.arange(3)).ravel())), shape=(m, self.n))]

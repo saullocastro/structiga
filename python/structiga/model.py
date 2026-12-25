@@ -1,6 +1,7 @@
 """What a single shell and a structure of several have in common: matrices, constraints and analyses."""
 import contextlib
 import functools
+import inspect
 
 import numpy as np
 import scipy.sparse as sp
@@ -28,21 +29,42 @@ def _force(f):
 _building = [False]                                             # inside a recorded method, or while a model is built: calls belong to that and are not recorded
 
 
+def _kept(x):
+    """Copy of arrays and lists, which the user may change after the call."""
+    if isinstance(x, np.ndarray):
+        return x.copy()
+    return type(x)(_kept(y) for y in x) if type(x) in (list, tuple, set) else x
+
+
 def recorded(f):
-    """Note calls that define supports, loads and joints, so that :meth:`Model.refined` can repeat them on another mesh."""
+    """Note calls that define supports, loads and joints, so that :meth:`Model.refined` can repeat them on another mesh.
+
+    Parameters
+    ----------
+    f : callable
+        Method of a model.
+
+    Returns
+    -------
+    callable
+        The method that also notes its call, with copies of the arrays and with the edges and faces in the place of the rules that choose them: a rule may give something else when it is asked again.
+    """
+    names = list(inspect.signature(f).parameters)[1:]
+
     @functools.wraps(f)
     def call(self, *args, **kwargs):
         if _building[0]:
             return f(self, *args, **kwargs)
         with unrecorded():
             r = f(self, *args, **kwargs)
-        self._log.append((f.__name__, args, kwargs))
+        self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
         return r
     return call
 
 
 @contextlib.contextmanager
 def unrecorded():
+    """Do not note the calls inside this block."""
     before, _building[0] = _building[0], True
     try:
         yield
@@ -69,6 +91,9 @@ class Model:
         self._warm = {}                                         # temperatures that the tables of varying sections contain
         self._curves, self._links, self._contacts, self._K0, self._ext = [], [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
+
+    def _chosen(self, method, key, x):
+        return x
 
     def _start_outline(self):
         """Kernel with the points of the moving outlines, for the terms of the gradients that belong to them."""

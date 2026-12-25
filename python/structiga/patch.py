@@ -172,6 +172,9 @@ class Patch:
         """
         return np.stack(np.meshgrid(*self.greville(), indexing="ij"), -1).reshape(-1, 2)
 
+    def _slopes(self, side):
+        return 1.0
+
     def _edge_points(self, name):
         """As many points on an edge as it has control points, at which its functions are independent."""
         k = "uv".index(name[0])

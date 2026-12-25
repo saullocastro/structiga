@@ -561,6 +561,18 @@ class CadStructure(Structure):
                         r.append((i, n))
         return r
 
+    def _chosen(self, method, key, x):
+        """Edges or faces in the place of a rule that chooses them."""
+        if key not in ("where", "faces") or not (callable(x) or isinstance(x, list) and any(callable(y) for y in x)):
+            return x
+        faces = lambda: [self.faces[i] for i in self.shells_at(x)]
+        if key == "faces" or method in ("add_surface_force", "add_pressure"):
+            return faces()
+        try:
+            return self.edges_at(x)
+        except ValueError:
+            return faces()
+
     # -- supports
     @recorded
     def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None):
