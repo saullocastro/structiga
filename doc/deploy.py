@@ -3,7 +3,7 @@
     python doc/deploy.py doc/build/html main            # after every push to the main branch
     python doc/deploy.py doc/build/html 1.2.0           # after the tag 1.2.0
 
-The site has one folder for each release, which stays as it is, and the folder `main`, which is replaced. At its root are
+The site has one folder for each release, which stays as it is unless its tag is built again, and the folder `main`, which is replaced. At its root are
 
 - ``versions.json``, from which the menu of versions on every page is made, also on the pages of old releases;
 - ``index.html``, which leads to the latest release, or to `main` as long as there is none;
@@ -42,7 +42,7 @@ def order(name):
         return None
     n = tuple(map(int, m[1].split(".")))
     final = not m[2] or m[2].startswith((".post", "-post", "post"))
-    return n + (0,) * (6 - len(n)), final, m[2]
+    return n + (0,) * (6 - len(n)), final, tuple((1, int(x), "") if x.isdigit() else (0, 0, x) for x in re.findall(r"\d+|[a-z]+", m[2]))
 
 
 def arrange(site, html, version, base, first=None):
