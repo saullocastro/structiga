@@ -1,10 +1,13 @@
 """Patches used by several tests."""
+import glob
 import os
 import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
+SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python")
+if glob.glob(os.path.join(SOURCE, "structiga", "_core*")):        # built in place; else the installed package
+    sys.path.insert(0, SOURCE)
 for path in ("~/repos/structsolve", "~/structCAD/python"):       # only on the development machine; else the installed packages
     if os.path.isdir(os.path.expanduser(path)):
         sys.path.append(os.path.expanduser(path))

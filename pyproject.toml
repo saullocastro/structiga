@@ -7,18 +7,71 @@ name = "structiga"
 version = "0.1.0.dev0"
 description = "Isogeometric shell analysis with exact shape gradients for structural design"
 readme = "README.md"
-requires-python = ">=3.9"
-license = { text = "BSD-3-Clause" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Saullo G. P. Castro", email = "S.G.P.Castro@tudelft.nl" },
+]
+keywords = [
+    "isogeometric analysis", "shells", "NURBS", "composites", "buckling", "post-buckling", "panel flutter", "vibration",
+    "structural design", "structural optimization", "shape optimization", "sensitivity analysis",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
 dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
 analysis = ["structsolve"]
+cad = ["structcad"]
 test = ["pytest", "structsolve"]
 doc = ["sphinx", "myst-nb", "numpydoc", "pydata-sphinx-theme", "matplotlib"]
+
+[project.urls]
+Homepage = "https://github.com/saullocastro/structiga"
+Documentation = "https://saullocastro.github.io/structiga/"
+Repository = "https://github.com/saullocastro/structiga"
+Changelog = "https://github.com/saullocastro/structiga/blob/master/CHANGELOG.md"
 
 [tool.scikit-build]
 wheel.packages = ["python/structiga"]
 cmake.version = ">=3.18"
+sdist.include = ["/README.md", "/CHANGELOG.md", "/CITATION.cff"]
+sdist.exclude = ["/.github", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "/verification", "*.so"]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux_* *_i686 *-win32 cp314t-*"
+build-frontend = "build"
+test-extras = ["analysis"]
+test-command = "python {project}/verification/smoke.py"
+
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "11.0"
+
+[tool.cibuildwheel.windows.environment]
+CMAKE_GENERATOR_TOOLSET = "ClangCL"
+# MSBuild compiles the files of one library in parallel
+UseMultiToolTask = "true"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

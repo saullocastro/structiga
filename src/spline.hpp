@@ -26,7 +26,7 @@ inline void basis(const Knots &U, int p, int s, double u, double N[3][16]) {
 
 inline void gauss(int n, std::vector<double> &x, std::vector<double> &w) {
   x.resize(n); w.resize(n);
-  for (int i = 0; i < n; i++) { double z = std::cos(M_PI * (i + 0.75) / (n + 0.5)), dp = 1;
+  for (int i = 0; i < n; i++) { double z = std::cos(3.14159265358979323846 * (i + 0.75) / (n + 0.5)), dp = 1;
     for (int it = 0; it < 100; it++) { double a = 1, b = 0; for (int k = 1; k <= n; k++) { const double c = ((2 * k - 1) * z * a - (k - 1) * b) / k; b = a; a = c; }
       dp = n * (z * a - b) / (z * z - 1); const double dz = a / dp; z -= dz; if (std::fabs(dz) < 1e-16) break; }
     x[n - 1 - i] = z; w[n - 1 - i] = 2 / ((1 - z * z) * dp * dp); } }

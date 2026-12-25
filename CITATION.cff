@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: "structiga: isogeometric shell analysis with exact shape gradients for structural design"
+type: software
+abstract: >-
+  structiga analyses shells for structural design on the spline surfaces of the CAD model: static, buckling, post-buckling,
+  vibration, dynamics and flutter, for laminates and sandwiches, with exact gradients with respect to geometry and layup.
+message: "Please cite this software using the metadata of this file."
+authors:
+  - given-names: Saullo G. P.
+    family-names: Castro
+    email: S.G.P.Castro@tudelft.nl
+    affiliation: Delft University of Technology
+    orcid: 'https://orcid.org/0000-0001-9711-0991'
+repository-code: 'https://github.com/saullocastro/structiga'
+url: 'https://saullocastro.github.io/structiga/'
+license: BSD-3-Clause
