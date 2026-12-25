@@ -319,21 +319,27 @@ class Structure(Model):
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
     @recorded
-    def add_contact(self, a, b):
-        """Let shells touch a rigid body or other shells in the nonlinear analysis, without friction.
+    def add_contact(self, a, b, sliding=False, friction=0.0, shear_limit=None):
+        """Let shells touch a rigid body, other shells or themselves in the nonlinear analysis and in time.
 
         Parameters
         ----------
         a : int or list of int
             Numbers of the shells whose quadrature points are watched. In a structure of ``from_shape`` also tags or rules for the faces, as in ``shells_at``.
         b : structiga.contact.Plane, Sphere, Cylinder, int or list of int
-            Rigid body, or the other shells, given as `a`. The shells `a` should be the smaller ones, or those with the finer mesh. The opponent of every point is the closest point of the other shell before the
-            load, and stays the same: the shells may move and turn as far as they like together, but slide little.
+            Rigid body, or the other shells, given as `a`. The shells `a` should be the smaller ones, or those with the finer mesh. 
+        sliding : bool, optional
+            True to find the closest points again in every state, with the forces of :mod:`structiga.sliding`. Then `a` and `b` may contain the same shells, for contact of a shell with itself. With False the opponent of every point is the closest
+            point of the other shell before the load, and stays the same: the shells may move and turn as far as they like together, but slide little.
+        friction : float or structiga.Value, optional
+            Coefficient of friction. The shells then slide (`sliding` is not needed), and the analysis must follow the steps: ``quasistatic`` or ``transient``.
+        shear_limit : float or structiga.Value, optional
+            Largest traction by friction. No limit by default.
 
         Raises
         ------
         ValueError
-            If a shell does not exist, the faces overlap before any load, or no point of a shell has an opponent.
+            If a shell does not exist, the faces overlap before any load, or without `sliding` no point of a shell has an opponent.
 
         See Also
         --------
@@ -341,13 +347,18 @@ class Structure(Model):
         structiga.contact : How the pressure follows from the distance.
         """
         from .contact import Contact, _Body
+        from .sliding import Sliding, groups
         a = self._numbers(a)
-        if isinstance(b, _Body):
+        if sliding or np.any(friction != 0.0) or shear_limit is not None:
+            if not isinstance(b, _Body) and not isinstance(b, (int, np.integer, str, list, tuple)) and not callable(b):
+                raise ValueError(f"contact with {b!r}: a Plane, Sphere, Cylinder or other shells are needed")
+            new = [Sliding(self, i, g, friction, shear_limit) for g in ([b] if isinstance(b, _Body) else groups(self, self._numbers(b))) for i in a]
+        elif isinstance(b, _Body):
             new = [Contact(self, i, b) for i in a]
         else:
             b, new, why = self._numbers(b), [], None
             if set(a) & set(b):
-                raise ValueError(f"the shells {sorted(set(a) & set(b))} are on both sides of the contact")
+                raise ValueError(f"the shells {sorted(set(a) & set(b))} are on both sides of the contact: use sliding=True")
             for i in a:
                 found = 0
                 for k in b:
@@ -361,7 +372,7 @@ class Structure(Model):
                 if not found:
                     raise why
         self._contacts += new
-        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in new if c.body is not None for n in c.body.rates)))
+        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in new if c.body is not None for n in c.body.rates) + tuple(n for c in new if isinstance(c, Sliding) for r in c.rates.values() for n in r)))
 
     def _numbers(self, where):
         if isinstance(where, (int, np.integer)) or (isinstance(where, (list, tuple)) and all(isinstance(i, (int, np.integer)) for i in where)):

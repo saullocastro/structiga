@@ -533,7 +533,17 @@ class Model:
             deformed state, the ``gap`` between the faces, the ``pressure``, the ``area`` of the reference that belongs to the point, and between shells the ``slip`` along the surface.
             ``force`` is the resultant on the shell.
         """
+        if self._rubs():
+            raise ValueError("the contact forces with friction depend on the steps before: use contact_results of the path, from quasistatic() or transient()")
         return [c.results(_flat(d)) for c in self._contacts]
+
+    def _rubs(self):
+        """Whether a contact has friction, so that its forces depend on the last state."""
+        return any(getattr(c, "mu", 0) for c in self._contacts)
+
+    def _slides(self):
+        """Contacts whose closest points move: they remember the last state of a path."""
+        return [c for c in self._contacts if hasattr(c, "accept")]
 
     def imperfect(self, shapes, amplitudes=1.0, names=None, normalize=None):
         r"""The same model with an imperfect surface that has no stress without load.
@@ -784,6 +794,24 @@ class Model:
         """
         from .dynamics import Transient
         return Transient(self, times, **options)
+
+    def quasistatic(self, times=(0.0, 1.0), **options):
+        """Equilibrium states along a history of loads and prescribed displacements, for contact with friction.
+
+        Parameters
+        ----------
+        times : array_like, optional
+            Increasing numbers at which states are wanted, the first for the unloaded model. (0, 1) by default.
+        **options
+            Loads and prescribed displacements as functions of the time, and steps: see :class:`structiga.quasistatic.Quasistatic`.
+
+        Returns
+        -------
+        structiga.quasistatic.Quasistatic
+            States, contact forces, energies, and gradients of results through all steps.
+        """
+        from .quasistatic import Quasistatic
+        return Quasistatic(self, times, **options)
 
     def harmonic(self, frequencies, loads=None, **options):
         """Steady vibration under loads that are harmonic in time.

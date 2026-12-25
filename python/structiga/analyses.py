@@ -1181,6 +1181,9 @@ class Nonlinear:
 
     def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
+        if shell._rubs():
+            raise ValueError("a contact has friction, and the forces depend on the way of the loads: use quasistatic()")
+        slides, accepted = shell._slides(), [0]
         self.shell, self._start, self._kept = shell, start, None        # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
         Z, d0 = shell.reduction
         ref = shell.calc_fext()
@@ -1191,6 +1194,10 @@ class Nonlinear:
 
         def calc_fint(c, silent=False, inc=1.0):
             d = full(c, inc)
+            if slides and len(an.cs) != accepted[0]:            # the sides of the shells on which the points are, from the last state of the path
+                accepted[0] = len(an.cs)
+                for x in slides:
+                    x.accept(full(an.cs[-1], an.increments[-1]), x.slip0)
             r = shell.calc_fint(d)
             if shell.follower:                                  # the loads change with the displacements: their change belongs to the left side
                 r = r - inc * (shell.calc_fext(d) - ref)
@@ -1249,7 +1256,11 @@ class Nonlinear:
             an.restart_state = dict(method=method.removeprefix("arc_length_"), c=q, lbd=float(lam), dc_last=dq, dlbd_last=float(dl), arc_length=size, arc_length_last=size,
                                     max_arc_length_inc=float((options or {}).get("maxInc", 10 * size)), total_arc_length=0.0, s_tan_prev=1.0, dq_first=None, dq_prev=None, gdc_sign=1.0, ctrl_sign=1.0, switches_left=0, step_num=2)
             an.minInc = float((options or {}).get("minInc", 1e-6 * size))
+        for x in slides:
+            x.accept(np.zeros(shell.n), 0 * x.slip0)
         an.static(NLgeom=True, silent=True)
+        for x in slides:
+            x.release()
         if start is not None:                                   # the state itself is the first of the path
             an.increments.insert(0, float(lam)), an.cs.insert(0, np.array(q))
         self.analysis = an

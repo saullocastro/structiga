@@ -255,7 +255,7 @@ class _Side:
         box = P.boxes[P.element_at(self.uv)]
         self.spans = box[:, 2:] - box[:, :2]
         self.size = self.spans.prod(1)
-        self.fd = SOFT * d
+        self.stiff, self.fd = (a, b, d), SOFT * d
         self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
         self.by_J = 2 * self.J * self.size**2 / self.fd
         self.by_C = 12 * (3 * b**2 / a**4 - 2 * d / a**3), -24 * b / a**3, 12 / a**2 - (self.J * self.size)**2 / self.fd / d        # by a, b, d
@@ -570,12 +570,15 @@ def _partners(a, b, uv):
     return c, there
 
 
-def _closest(P, X):
-    """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge."""
-    x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
-    g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
-    c = g[cKDTree(P.evaluate(g)).query(X)[1]].copy()
-    lo, hi, B = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]]), P.P.reshape(-1, 3)
+def _closest(P, X, B=None, start=None):
+    """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge. B: other control points, start: places next to the closest ones."""
+    B = P.P.reshape(-1, 3) if B is None else B
+    if start is None:
+        x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
+        g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
+        start = g[cKDTree(P.evaluate(g)).query(X)[1]]
+    c = start.copy()
+    lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
     for _ in range(50):
         R = [r @ B for r in P.functions(c)]
         r = X - R[0]
@@ -638,7 +641,9 @@ def d_contact(model, d, v):
         c.points.add_force(d, f)
         value += f @ v
         K = K + c.points.stiffness(d, model.n)
-        c.gradient(d, v, total)
+        back = c.gradient(d, v, total, c.bar) if hasattr(c, "bar") else c.gradient(d, v, total)
+        if back is not None:
+            c.back = back
     first = model._first
     parts = [gr.ShapeGradient(s, 0.0, total["P"][first[i]:first[i + 1]], total["w"][first[i]:first[i + 1]], C=total["C"][i], own=total["own"][i], fields=total["fields"][i]) for i, s in enumerate(model.shells)]
     if model.shells[0] is model:

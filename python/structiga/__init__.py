@@ -13,7 +13,7 @@ from .joints import Curve, Joint
 from .section import Laminate, Ply, Section, Value, isotropic
 from .shell import Shell
 from .structure import Structure
-from . import dynamics, flutter, postbuckling, refinement, strength, vibration
+from . import dynamics, flutter, postbuckling, quasistatic, refinement, sliding, strength, vibration
 
 
 def threads(n=None):
@@ -45,4 +45,4 @@ def threads(n=None):
 
 
 __version__ = "0.1.0.dev0"
-__all__ = ["Curve", "CylinderChart", "FunctionField", "Joint", "Laminate", "LocalPatch", "Patch", "PlaneChart", "Ply", "Section", "Shell", "SplineField", "Structure", "RepeatedEigenvalueError", "Value", "cad", "contact", "dynamics", "fields", "flutter", "gradients", "isotropic", "joints", "measures", "postbuckling", "refinement", "steered_thickness", "strength", "threads", "transfer", "varying", "vibration"]
+__all__ = ["Curve", "CylinderChart", "FunctionField", "Joint", "Laminate", "LocalPatch", "Patch", "PlaneChart", "Ply", "Section", "Shell", "SplineField", "Structure", "RepeatedEigenvalueError", "Value", "cad", "contact", "dynamics", "fields", "flutter", "gradients", "isotropic", "joints", "measures", "postbuckling", "quasistatic", "refinement", "sliding", "steered_thickness", "strength", "threads", "transfer", "varying", "vibration"]
