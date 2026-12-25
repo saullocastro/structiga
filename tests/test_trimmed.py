@@ -1,6 +1,8 @@
 """Shells from CAD shapes with trimmed faces: closed solutions, untrimmed models, slivers, joints, supports, refusals."""
 import numpy as np
 import pytest
+from scipy.optimize import brentq
+from scipy.special import iv, ivp, jv, jvp
 
 import shapes  # noqa: F401  sets the paths
 
@@ -8,6 +10,7 @@ sc = pytest.importorskip("structcad")
 import cad_shapes as cs  # noqa: E402
 import structiga as si  # noqa: E402
 from cad_shapes import E, NU, RHO  # noqa: E402
+from structcad.structural import section_properties, stiffened_panel  # noqa: E402
 from structiga import gradients as gr  # noqa: E402
 from structiga.supports import Extension  # noqa: E402
 
@@ -21,7 +24,7 @@ every = lambda e: True
 # ---- closed solutions
 @pytest.mark.parametrize("p, n, tol", [(3, 16, 1e-3), (4, 12, 1e-3)])
 def test_clamped_circular_plate(p, n, tol):
-    """w = q R^4 / (64 D); omega R^2 sqrt(rho h / D) = 10.2158, 21.26 (twice). The disk is a trimmed square, held by the penalty alone."""
+    """w = q R^4 / (64 D). Frequencies omega R^2 sqrt(rho h / D) = k^2 from w = J_n(k r) I_n(k) - I_n(k r) J_n(k) and w' = 0 at r = 1. The disk is a trimmed square, held by the penalty alone."""
     m = sc.Model()
     s = si.Structure.from_shape(m.disk((0, 0, 0), 1.), SEC, elements=n, degree=p)
     s.clamp(every)
@@ -29,7 +32,8 @@ def test_clamped_circular_plate(p, n, tol):
     assert np.isclose(s.mass(), np.pi * RHO * H, rtol=1e-9)
     assert np.isclose(s.shells[0].displacement(s.static().d, [(.5, .5)])[0, 2], 1 / 64 / D, rtol=tol)
     f = s.frequencies(3).values * np.sqrt(RHO * H / D)
-    assert np.allclose(f, [10.2158, 21.26, 21.26], rtol=1e-3)
+    k = [brentq(lambda k: jvp(n, k) * iv(n, k) - ivp(n, k) * jv(n, k), a, a + 1) for n, a in ((0, 2.7), (1, 4.1), (1, 4.1))]
+    assert np.allclose(f, np.square(k), rtol=1e-3)
 
 
 def kirsch(x, y, a):
@@ -67,15 +71,22 @@ def test_plate_with_a_hole():
     assert e < 1e-3 and np.isclose(peak, 3, rtol=.01)
 
 
-def test_square_cut_from_a_larger_patch():
-    """A square cut obliquely from a larger patch and held by penalties, against the exact values of the simply supported plate, as those of the untrimmed one."""
+def oblique_square(n, p=3, penalty=1e3):
+    """Simply supported square of side 1 cut from a patch 2 x 2 at 0.3 rad, under a pressure and a compressive load."""
     c, s_, m = np.cos(.3), np.sin(.3), sc.Model()
     X = lambda x, y: (c * x - s_ * y, s_ * x + c * y, 0)
-    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1, 1).common(m.polygon([X(-.5, -.5), X(.5, -.5), X(.5, .5), X(-.5, .5)]).translate(0, 0, -.5).extrude((0, 0, 1))), SEC, elements=32)
-    assert (s.status[0] == 2).sum() > 40 and np.isclose(s.mass(), RHO * H, rtol=1e-12)
+    cut = m.polygon([X(-.5, -.5), X(.5, -.5), X(.5, .5), X(-.5, .5)]).translate(0, 0, -.5).extrude((0, 0, 1))
+    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1, 1).common(cut), SEC, elements=n, degree=p, penalty=penalty)
     s.fix(every, "z"), s.fix(X(-.5, -.5), "xy"), s.fix(X(.5, -.5), (-s_, c, 0))
     on = lambda v: lambda e: abs(np.array(e.midpoint)[:2] @ (c, s_) - v) < 1e-9
     s.add_edge_force(on(.5), (-c, -s_, 0)), s.add_edge_force(on(-.5), (c, s_, 0)), s.add_surface_force(every, (0, 0, 1.))
+    return s
+
+
+def test_square_cut_from_a_larger_patch():
+    """The exact values of the simply supported plate, as those of the untrimmed one."""
+    s = oblique_square(32)
+    assert (s.status[0] == 2).sum() > 40 and np.isclose(s.mass(), RHO * H, rtol=1e-12)
     f = np.sort(s.frequencies(3).values) * np.sqrt(RHO * H / D) / np.pi**2
     assert np.allclose(f, (2, 5, 5), rtol=3e-4)
     assert np.isclose(s.buckling(1).values[0], 4 * np.pi**2 * D, rtol=5e-4)
@@ -248,6 +259,21 @@ def test_loads_and_supports_by_place():
     p.clamp(near(0, 0.)), p.fix(near(0, 2.), "z", .01)
     side = p._edges[p.edges_at(near(0, 2.))[0].index][1][0]
     assert np.allclose(p.shells[side.n].displacement(p.static().d[p._places(side.n)], side.uv)[:, 2], .01, rtol=1e-12)
+
+
+@pytest.mark.parametrize("kind, dims", [("blade", dict(tw=.004)), ("T", dict(tw=.004, b=.04, tb=.003)), ("hat", dict(tw=.003, b=.03, tb=.003, f=.02, tf=.003, c=.05))])
+def test_stiffened_panel_of_structcad(kind, dims):
+    """Shell model with the offsets of structCAD as a slender cantilever, against q L^4 / (8 E I) with the section of skin and stiffener. The web overlaps with half the skin, which the solid does not."""
+    m, L, b, h = sc.Model(), 1.2, .1, .004
+    p, q = (stiffened_panel(m, L, b, h, [.05], kind=kind, idealisation=i, h=.05, **dims) for i in ("shell", "beam"))
+    s = si.Structure.from_shape(p["shape"], si.cad.panel_sections(m, p, E, 0., RHO), size=.1)
+    s.clamp(near(0, 0.)), s.add_surface_force("skin", (0, 0, -1.))
+    g = section_properties(q["section"], warping=False)
+    A, z, I = (np.array([b * h, float(g["area"])]), np.array([-h / 2, float(g["centroid"][2])]), np.array([b * h**3 / 12, float(g["Iyy"])]))
+    I = np.sum(I + A * (z - A @ z / A.sum())**2)
+    assert np.isclose(s.mass(), RHO * L * A.sum(), rtol=.02)
+    w = [s.shells[side.n].displacement(s.static().d[s._places(side.n)], side.uv)[:, 2] for e in s.edges_at(lambda e: near(0, L)(e) and near(2, -h / 2)(e)) for side in s._edges[e.index][1]]
+    assert np.isclose(np.mean(np.concatenate(w)), -b * L**4 / (8 * E * I), rtol=.03)
 
 
 @pytest.mark.parametrize("call, message", [
