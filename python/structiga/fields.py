@@ -61,6 +61,8 @@ class Field:
 
     parts, spatial = (), False                                  # spatial: depends on the position, not on (u, v) alone
 
+    _by_user = False                                             # contains a function of the user, whose derivative may be refused
+
     def __add__(self, o):
         return _Expression((self, _constant(o)), lambda a, b: a + b, lambda a, b: (np.ones_like(a), np.ones_like(b)), "({} + {})")
 
@@ -174,6 +176,10 @@ class _Expression(Field):
 
     def __repr__(self):
         return self.form.format(*self.parts)
+
+    @property
+    def _by_user(self):
+        return any(p._by_user for p in self.parts)
 
     def _new(self, values, done):
         return _Expression([p._replaced(values, done) for p in self.parts], self.f, self.df, self.form, self.check, self.steering)
@@ -553,6 +559,8 @@ class FunctionField(Field):
     """
 
     spatial = True
+
+    _by_user = True
 
     def __init__(self, f, derivative=None, **numbers):
         self.f, self.derivative, self.given = f, derivative, dict(numbers)

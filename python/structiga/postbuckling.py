@@ -102,7 +102,7 @@ def _near_null(J, K, m, seed=0, tol=1e-8):
     lu, X = _lu(J), np.random.default_rng(seed).standard_normal((J.shape[0], m + 4))
     last = None
     for _ in range(60):
-        X = np.linalg.qr(lu.solve(K @ X))[0]                    # first apart from each other: close to the singular point they are nearly parallel
+        X = np.linalg.qr(lu.once(K @ X))[0]                    # first apart from each other: close to the singular point they are nearly parallel
         X = X @ np.linalg.inv(np.linalg.cholesky(X.T @ (K @ X))).T
         e, V = np.linalg.eigh(X.T @ (J @ X))
         o = np.argsort(np.abs(e))

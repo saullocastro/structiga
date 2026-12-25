@@ -227,6 +227,7 @@ class Laminates:
     """
 
     def __init__(self, section, place, shear=True):
+        self._matrices = {}
         self.section, self.place, n = section, place, len(section.plies)
         v, self._back = zip(*[f._at(place) for f in section._parts])
         self.h, self.angle, self.offset = np.stack(v[:-1:2], 1), np.stack(v[1:-1:2], 1), v[-1]
@@ -307,14 +308,14 @@ class Laminates:
             B = G[:, :3, :3], G[:, :3, 3:] + G[:, 3:, :3], G[:, 3:, 3:]
             interfaces([np.einsum("mij,mkij->mk", x, self._Q) for x in B])
             M = sum(p[:, :, None, None] * x[:, None] for p, x in zip(powers, B)) + N
-            ga = ga + np.einsum("mkij,mkij->mk", _turned(self.angle, True) @ (M + np.swapaxes(M, 2, 3)), self._qturn())
+            ga = ga + np.einsum("mkij,mkij->mk", self._turn(True) @ (M + np.swapaxes(M, 2, 3)), self._qturn())
         if I is not None:
             rho = np.array([p.rho for p in plies])
             interfaces([I[:, k:k + 1] * rho for k in range(3)])
         if E is not None:
             free = np.array([p._Q() @ (p.alpha1, p.alpha2, 0) for p in plies])
             B = E[:, :3, 0], E[:, 3:, 0] + E[:, :3, 1], E[:, 3:, 1]
-            t, dt = (np.einsum("mkji,kj->mki", x, free) for x in (_turned(self.angle), _turned(self.angle, True)))
+            t, dt = (np.einsum("mkji,kj->mki", x, free) for x in (_turned(self.angle), self._turn(True)))
             interfaces([np.einsum("mi,mki->mk", x, t) for x in B])
             ga = ga + sum(p * np.einsum("mi,mki->mk", x, dt) for p, x in zip(powers, B))
         return self._to_fields(self._heights(gz), ga, gz.sum(1), sink)
@@ -419,7 +420,14 @@ class Laminates:
         return np.stack([z[:, :-1], (z[:, :-1] + z[:, 1:]) / 2, z[:, 1:]], 2)          # (m, plies, 3)
 
     def _qturn(self, d=False):
-        return np.array([p._Q() for p in self.section.plies]) @ _turned(self.angle, d)
+        if ("q", d) not in self._matrices:
+            self._matrices["q", d] = np.array([p._Q() for p in self.section.plies]) @ self._turn(d)
+        return self._matrices["q", d]
+
+    def _turn(self, d=False):
+        if d not in self._matrices:                             # every gradient needs them
+            self._matrices[d] = _turned(self.angle, d)
+        return self._matrices[d]
 
     def _plane(self, S, e, T):
         a, b = np.einsum("mkij,mj->mki", S, e[:, :3]), np.einsum("mkij,mj->mki", S, e[:, 3:6])
