@@ -481,6 +481,8 @@ class Transient:
             i += m
 
     def _slip(self, d):
+        if not all(c.follows(d) for c in self._slides):
+            raise _Step("a shell in contact with itself moves too far in the step to see what it passes")
         return np.concatenate([c.advance(d).ravel() for c in self._slides])
 
     def _bars(self, bar):

@@ -250,29 +250,28 @@ class _Group:
         best, near, now = np.full(m, np.inf), np.zeros(m, bool), np.zeros(m)
         S, seeds = [R[0] @ Y[p] for R, p in zip(self.R, self.part)], []
         for j, s in enumerate(S):
-            if self.own is None:
-                d, at = cKDTree(s).query(x)
-            else:
-                d, at = self._others(j, s, x, who, min(reach + self.wide[j], self.far))
-            seeds.append(at)
-            ok = np.isfinite(d)
-            at0 = np.where(ok, at, 0)
             R, p = self.R[j], self.part[j]
-            n = self.turned[j] * np.cross(R[1][at0] @ Y[p], R[2][at0] @ Y[p])
-            r = x - s[at0]
-            c = _dot(r, n) / np.maximum(_norm(r) * _norm(n), 1e-300)
-            closer = ok & (d < best)
-            now[closer] = np.where(np.abs(c) > 0.5, np.sign(c), 0)[closer]
-            best = np.where(closer, d, best)
-            near |= ok & (d < reach + self.wide[j])
-        near |= (now * side < 0) & np.isfinite(best)
+            n = self.turned[j] * np.cross(R[1] @ Y[p], R[2] @ Y[p])
+            # a shell that touches itself: the closest place that lies above or below, and the closest one at all; the sides belong to the first, since the second may be beside the point
+            for d, at in [cKDTree(s).query(x)] if self.own is None else self._others(j, s, x, who, _unit(n)):
+                seeds.append((j, at))
+                ok = np.isfinite(d)
+                at0 = np.where(ok, at, 0)
+                r = x - s[at0]
+                c = _dot(r, n[at0]) / np.maximum(_norm(r) * _norm(n[at0]), 1e-300)
+                closer = ok & (d < best) & ((np.abs(c) > 0.5) | (self.own is None))
+                now[closer] = np.where(np.abs(c) > 0.5, np.sign(c), 0)[closer]
+                best = np.where(closer, d, best)
+                near |= ok & (d < reach + self.wide[j])
+        near |= now * side < 0
         on = np.flatnonzero(near)
         feet, dist = _Feet(len(on)), np.full(len(on), np.inf)
-        for j, s in enumerate(S):
-            ok = np.isfinite(best[on]) & (seeds[j][on] < len(s)) & (_norm(x[on] - s[np.minimum(seeds[j][on], len(s) - 1)]) < np.maximum(best[on], reach) + 2 * self.wide[j])
+        for j, at in seeds:
+            to = np.where(at[on] < len(S[j]), _norm(x[on] - S[j][np.minimum(at[on], len(S[j]) - 1)]), np.inf)
+            ok = to < np.maximum(np.where(np.isfinite(best[on]), best[on], 0), reach) + 2 * self.wide[j]
             if ok.any():
                 q = np.flatnonzero(ok)
-                f, d = self._project(j, x[on[q]], Y, seeds[j][on[q]])
+                f, d = self._project(j, x[on[q]], Y, at[on[q]])
                 if self.own is not None:                        # the search came back to the point itself
                     d = np.where(self._same(who[on[q]], self.model.shells[self.shells[j]].patch.evaluate(f.uv)), np.inf, d)
                 better = d < dist[q] * (1 - 1e-12)
@@ -294,17 +293,19 @@ class _Group:
         l = _norm(r)
         return (l < reach) & (np.abs(_dot(r, n[i])) < 0.7 * l + 1e-9 * reach)
 
-    def _others(self, j, s, x, who, far):
-        """Closest points of the search that are no neighbours in the reference: those within `far`, else none."""
-        d, at = np.full(len(x), np.inf), np.full(len(x), len(s))
-        near = cKDTree(x).sparse_distance_matrix(cKDTree(s), far, output_type="coo_matrix")
+    def _others(self, j, s, x, who, normals):
+        """Closest points of the search within the distance `far` that are no neighbours in the reference: first those that lie above or below the shell, then any."""
+        near = cKDTree(x).sparse_distance_matrix(cKDTree(s), self.far, output_type="coo_matrix")
         i, k, v = near.row, near.col, near.data
         good = ~self._same(who[i], self.S0[j][k])
         i, k, v = i[good], k[good], v[good]
-        o = np.lexsort((v, i))
-        i, first = np.unique(i[o], return_index=True)
-        d[i], at[i] = v[o][first], k[o][first]
-        return d, at
+        for use in np.abs(_dot(x[i] - s[k], normals[k])) > 0.5 * v, slice(None):
+            a, b, c = i[use], k[use], v[use]
+            d, at = np.full(len(x), np.inf), np.full(len(x), len(s))
+            o = np.lexsort((c, a))
+            q, first = np.unique(a[o], return_index=True)
+            d[q], at[q] = c[o][first], b[o][first]
+            yield d, at
 
     def _project(self, j, x, Y, seed):
         i = self.shells[j]
@@ -388,6 +389,8 @@ class Sliding:
         Coefficient of friction.
     shear_limit : float, structiga.Value or None
         Largest shear traction.
+    density : int or tuple of int
+        Factor of the number of watched points along u and v.
 
     Raises
     ------
@@ -395,7 +398,7 @@ class Sliding:
         If the faces overlap before any load, or a number is not possible.
     """
 
-    def __init__(self, model, a, other, friction=0.0, shear_limit=None):
+    def __init__(self, model, a, other, friction=0.0, shear_limit=None, density=1):
         self.model, self.a = model, a
         self.body, self.b = (other, None) if isinstance(other, _Body) else (None, list(other))
         self.mu, self.limit = float(friction), np.inf if shear_limit is None else float(shear_limit)
@@ -403,12 +406,15 @@ class Sliding:
             raise ValueError(f"friction {friction}, shear_limit {shear_limit}: the coefficient must not be negative and the limit must be positive")
         self.rates = {"mu": _rates(friction), "limit": {} if shear_limit is None else _rates(shear_limit)}
         s = model.shells[a]
-        uv, w = s.points
+        m = tuple(np.broadcast_to(density, 2).tolist())
+        if min(m) < 1 or any(x != int(x) for x in m):
+            raise ValueError(f"density {density}: one or two positive whole numbers are needed")
+        uv, w = s.points if max(m) == 1 or s.trimmed else _finer_rule(s.patch, m)
         self.moving = np.zeros((len(w), 0))
         if s.outline is not None and len(s.outline[0]):
             if getattr(s, "_spline", None) is None:
                 raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
-            uv, w, self.moving = s.cells()
+            uv, w, self.moving = s.cells() if max(m) == 1 else s._cells(m)[:3]
         self.w, side = w, _Side(s, uv)
         self.side, self.points = side, self
         self.k = 0.5 / side.spring
@@ -452,6 +458,25 @@ class Sliding:
         self._kept = {}
         if self.group is not None:
             self.sides = self._search(self.last, 0 * self.sides)[2]
+
+    def follows(self, d):
+        """Whether a step from the last state to the displacements d is short enough to notice opponents of a shell that touches itself: they are only searched up to a distance.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements at the end of the step, shape (n,).
+
+        Returns
+        -------
+        bool
+            False if two points could have passed each other unseen.
+        """
+        if self.group is None or self.group.own is None:
+            return True
+        i = np.r_[tuple(self.group.part)]
+        x = (d - self.last)[:self.X.size].reshape(-1, 3)[i]
+        return 2 * _norm(x - x.mean(0)).max() < self.group.far - self.reach
 
     def release(self):
         """Forget the last state: every point is on the side where it is."""
@@ -832,6 +857,20 @@ class Sliding:
         d : numpy.ndarray
             Displacements, shape (n,).
         """
+
+
+def _finer_rule(P, m):
+    """Gauss points of a whole patch whose elements are divided into m[0] by m[1] parts."""
+    if hasattr(P, "leaves"):
+        raise ValueError("a density of watched points is not possible on a shell with elements divided in some places")
+    r = []
+    for U, p, k in ((P.U, P.p, m[0]), (P.V, P.q, m[1])):
+        a = np.unique(U)
+        a = np.append((a[:-1, None] + np.diff(a)[:, None] * np.arange(k) / k).ravel(), a[-1])
+        x, w = np.polynomial.legendre.leggauss(p + 1)
+        r.append((((a[:-1] + a[1:])[:, None] / 2 + np.diff(a)[:, None] / 2 * x).ravel(), (np.diff(a)[:, None] / 2 * w).ravel()))
+    (u, a), (v, b) = r
+    return np.stack(np.meshgrid(u, v, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
 
 def _faces(shell, i):

@@ -44,13 +44,14 @@ class _Part(Shell):
         uv, w, rates, full = self._cells()
         return uv, w / full, rates / full[:, None]
 
-    def _cells(self):
-        P, k = self.patch, (self.patch.p + 1, self.patch.q + 1)
+    def _cells(self, density=None):
+        """density: factors of the numbers of cells along u and v; then all elements have cells."""
+        P, k = self.patch, tuple(n * m for n, m in zip((self.patch.p + 1, self.patch.q + 1), density or (1, 1)))
         lines = [np.append((a[:-1, None] + np.diff(a)[:, None] * np.arange(n) / n).ravel(), a[-1]) for a, n in zip(self._lines, k)]
         r = self._spline.trimmed_quadrature(1, *lines)
         shape = r.status.shape
         part = r.status.reshape(shape[0] // k[0], k[0], shape[1] // k[1], k[1])
-        cut = np.any(part != 1, (1, 3)) & np.any(part != 0, (1, 3))
+        cut = np.any(part != 1, (1, 3)) & np.any(part != 0, (1, 3)) if density is None else np.any(part != 0, (1, 3))
         if isinstance(P, LocalPatch):                           # the rule of a cut element is that of all rectangles between the lines that it contains
             x = [(np.array(a)[:-1] + np.array(a)[1:]) / 2 for a in self._lines]
             e = P.element_at(np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2))

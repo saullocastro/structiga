@@ -1197,6 +1197,8 @@ class Nonlinear:
             if slides and len(an.cs) != accepted[0]:            # the sides of the shells on which the points are, from the last state of the path
                 accepted[0] = len(an.cs)
                 for x in slides:
+                    if not x.follows(full(an.cs[-1], an.increments[-1])):
+                        raise RuntimeError("a shell in contact with itself moves too far in a step to see what it passes: use a smaller maxInc, or quasistatic()")
                     x.accept(full(an.cs[-1], an.increments[-1]), x.slip0)
             r = shell.calc_fint(d)
             if shell.follower:                                  # the loads change with the displacements: their change belongs to the left side

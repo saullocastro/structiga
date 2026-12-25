@@ -102,7 +102,7 @@ class Quasistatic(Transient):
 
     Notes
     -----
-    Each step solves :math:`f(d_n, d_{n-1}, g_{n-1}) = F(t_n, d_n)` by Newton's method with a line search. The forces of friction depend on the last state :math:`d_{n-1}` and on the elastic slip :math:`g_{n-1}` left from it.
+    Each step solves :math:`f(d_n, d_{n-1}, g_{n-1}) = F(t_n, d_n)` by Newton's method, with a line search where the unbalanced force along a step grows. The forces of friction depend on the last state :math:`d_{n-1}` and on the elastic slip :math:`g_{n-1}` left from it.
 
     With the multipliers :math:`\psi_n` of the equilibrium and :math:`\mu_n` of the elastic slip :math:`g_n = U(d_n, d_{n-1}, g_{n-1})`, the derivative of a result J goes back through the steps,
 
@@ -129,7 +129,8 @@ class Quasistatic(Transient):
         ramp = lambda t: t
         cases = cases_of(model, [(model, ramp)] if loads is None else loads)
         self._eq = _Still(model, cases)
-        self._held = []
+        self._held, Z = [], self._eq.Z
+        self._least = _lu(Z.T @ Z)
         C = model._constraints()[0]
         for other, f in [(model, ramp)] if moves is None else moves:
             D = other._constraints()[0]
@@ -147,7 +148,7 @@ class Quasistatic(Transient):
 
     def _first(self):
         slip = np.zeros(sum(c.slip0.size for c in self._slides))
-        return np.zeros(self.model.n), slip, self._place(self.times[0]) * 0
+        return np.zeros(self.model.n), slip, np.zeros(self.model.n), np.zeros(self.model.n)
 
     def _accept(self, y):
         super()._accept(y[:2])
@@ -155,10 +156,19 @@ class Quasistatic(Transient):
     def _advance(self, y, h, f):
         self._accept(y)
         *f, held = f
-        d = self._solve(y[0] + held - y[2], f)
-        return d, self._slip(d) if self._slides else y[1], held
+        move = held - y[2]
+        try:                                                    # first from the last state, moved on as in the step before
+            d = self._solve(y[0] + move + self._free(h * y[3]), f, move)
+        except _Step:
+            d = self._solve(y[0] + move, f, move)
+        return d, self._slip(d) if self._slides else y[1], held, (d - y[0]) / h
 
-    def _solve(self, d, f):
+    def _free(self, d):
+        """Part of displacements that the supports leave."""
+        Z = self._eq.Z
+        return Z @ self._least.solve(Z.T @ d)
+
+    def _solve(self, d, f, move=None):
         eq, Z = self._eq, self._eq.Z
 
         def out(d):
@@ -175,7 +185,7 @@ class Quasistatic(Transient):
             step, slope, a = Z @ x, x @ r, 1.0
             new, size = out(d + step)
             now = x @ new
-            if self.model._contacts and abs(now) > 0.8 * abs(slope):        # a point of a contact opened, closed or began to slide: find where the force along the step vanishes
+            if self.model._contacts and abs(now) > 10 * abs(slope):        # a point of a contact opened, closed or began to slide; smaller growth is left alone, since thin shells need full steps: find where the force along the step vanishes
                 lo, hi, s0, s1 = 0.0, 1.0, slope, now
                 for _ in range(6):
                     a = np.clip(lo - s0 * (hi - lo) / (s1 - s0) if s0 * s1 < 0 else 0.5 * hi, lo + 0.1 * (hi - lo), hi - 0.1 * (hi - lo))
@@ -282,7 +292,7 @@ class Quasistatic(Transient):
             self.nearest = min(self.nearest, c.nearest)
         if self._slides:
             slip -= np.concatenate([c.back[2].ravel() for c in self._slides])
-        return [first, slip, bar[2]]
+        return [first, slip, bar[2], bar[3]]
 
     def _contact_part(self, c, d, v):
         """Derivatives of v . (forces of one contact): of the model, of the displacements now, of the last ones and of the last elastic slip."""
