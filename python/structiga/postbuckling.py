@@ -2,16 +2,18 @@ r"""Post-buckling: critical points on nonlinear paths, branches, Koiter's initia
 
 All functions use the derivatives of the discrete equations :math:`R(d, \lambda) = f_{int}(d) - \lambda f_{ext}(d)`, exact up to the fourth derivative of the energy; no difference quotients and no simplified strains.
 """
+import warnings
+
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import gradients as gr
-from .analyses import Buckling, LimitPoint, Nonlinear, Static, _tilts
+from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _modes, _tilts
 from .imperfect import largest
 
-__all__ = ["BranchPoint", "MultiplePoint", "Branch", "Koiter", "Knockdown", "critical_points", "knockdown"]
+__all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "StateBuckling", "critical_points", "knockdown"]
 
 
 # ---- derivatives of the residual ----
@@ -44,8 +46,14 @@ def _fourth(model, d, lam, a, b, c):
     return r - lam * np.asarray(model._k.adjoint(4, d, a, b, c, heat=True)[3]) if model._heated() else r
 
 
-def _symmetric(J):
-    return abs(J - J.T).max() <= 1e-9 * abs(J).max()
+def _conservative(model, d, what):
+    """Refuse loads whose stiffness is not symmetric. The load stiffness is judged alone, as it can be 1e-8 of the elastic one; the quadrature of a rational surface leaves up to 1e-5 of it."""
+    if model.follower:
+        Z = model.reduction[0]
+        A = sp.csr_matrix(Z.T @ model.calc_KL(d) @ Z)
+        big, e = abs(A).max(), abs(A - A.T).max()
+        if e > 1e-4 * big:
+            raise ValueError(f"{what}: the loads that follow the shell are not conservative, their stiffness differs by {e / big:.2g} from its transpose")
 
 
 def _negative(J):
@@ -73,7 +81,7 @@ def _near_null(J, K, m, seed=0):
     lu, X = splu(sp.csc_matrix(J)), np.random.default_rng(seed).standard_normal((J.shape[0], m + 4))
     last = None
     for _ in range(60):
-        X = lu.solve(K @ X)
+        X = np.linalg.qr(lu.solve(K @ X))[0]                    # first apart from each other: close to the singular point they are nearly parallel
         X = X @ np.linalg.inv(np.linalg.cholesky(X.T @ (K @ X))).T
         e, V = np.linalg.eigh(X.T @ (J @ X))
         o = np.argsort(np.abs(e))
@@ -253,8 +261,7 @@ class BranchPoint:
         .. [2] B. Budiansky, "Theory of buckling and post-buckling behavior of elastic structures", *Advances in Applied Mechanics* 14 (1974) 1-65. doi:10.1016/S0065-2156(08)70030-9
         """
         s, (Z, d0), lam = self.shell, self.shell.reduction, self.load_factor
-        if s.follower and not _symmetric(sp.csr_matrix(Z.T @ s.calc_KL(self.d) @ Z)):
-            raise ValueError("the loads that follow the shell are not conservative: the expansion is not available")
+        _conservative(s, self.d, "the expansion of a branch")
         w, phi, K = self.left, float(unit) * self.mode, s.calc_K0()
         t, m = (self.tangent, 1.0), (phi, 0.0)
         A, B, C = w @ self._second(m, m), w @ self._second(m, t), w @ self._second(t, t)
@@ -482,7 +489,7 @@ def _between(model, a, b, t):
     raise RuntimeError(f"no state was found on the path between the load factors {a[1]:.6g} and {b[1]:.6g}: use smaller steps")
 
 
-def critical_points(path, most=None, last=None):
+def critical_points(path, most=None, last=None, again=False):
     r"""Limit points and branch points on a nonlinear path, in their order.
 
     Parameters
@@ -493,6 +500,8 @@ def critical_points(path, most=None, last=None):
         Stop after so many points. By default all.
     last : int, optional
         Number of the last step that is looked at, by default the last one of the path.
+    again : bool, optional
+        True where the function calls itself for a part of the path with shorter steps.
 
     Returns
     -------
@@ -502,24 +511,29 @@ def critical_points(path, most=None, last=None):
     Raises
     ------
     ValueError
-        If the tangent stiffness is not symmetric.
+        If the loads that follow the shell are not conservative.
+
+    Warns
+    -----
+    RuntimeWarning
+        If the solver has jumped from the path to another one beyond a limit point.
 
     Notes
     -----
     Between two states the number of negative eigenvalues of the tangent stiffness changes by the number of critical points that the path passes. It is the number of negative pivots of the factorised matrix. The
     load factor turns at a limit point and goes on at a branch point: the signs of its derivative along the path at both states tell which one it is. If more than one point lies between two states, the
-    interval is halved. Two points of opposite effect in one step cancel, and are missed if the load factor does not turn: use steps that are not too long.
+    interval is halved. An imperfection opens a small gap between two paths next to a branch point, and an arc length step can jump over it: the load then rises beyond a limit point. The function warns, and ends with this
+    limit point, as the later steps belong to another path. Two points of opposite effect in one step cancel, and are missed if the load factor does not turn: use steps that are not too long.
     """
     model = path.shell
     gr._no_contact(model, "critical points")
+    _conservative(model, path.d[-1], "critical points")
     Z, d0 = model.reduction
 
     def state(q, lam):
         d = Z @ q + lam * d0
         J = _tangent(model, d, lam)
         A = sp.csc_matrix(Z.T @ J @ Z)
-        if not _symmetric(A):
-            raise ValueError("critical points: the tangent stiffness is not symmetric, because the loads that follow the shell are not conservative")
         return dict(q=q, lam=lam, d=d, J=A, n=_negative(A), f=Z.T @ (model.calc_fext(d) - J @ d0), rate=None)
 
     def rate(s):
@@ -535,14 +549,22 @@ def critical_points(path, most=None, last=None):
             return []
         s = [np.sign(rate(x) @ c) for x in (a, b)]
         if abs(change) == 1:
-            near = min((a, b), key=lambda x: abs(_near_null(x["J"], K, 1)[0][0]))
-            if s[0] != s[1]:
-                return [LimitPoint(model, near["d"], near["lam"])]
-            p = BranchPoint(model, near["d"], near["lam"])
+            e, V = crossing(max((a, b), key=lambda x: x["n"]))
+            near = min((a, b), key=lambda x: abs(V @ (x["J"] @ V)))
             lo, hi = sorted((a["lam"], b["lam"]))
-            if lo - 0.05 * (hi - lo) <= p.load_factor <= hi + 0.05 * (hi - lo) or depth > 20:
-                return [p]
-        elif abs(change) > 1 and np.linalg.norm(c) <= 1e-6 * np.linalg.norm(b["q"]) or depth > 24:
+            try:                                                # Newton's method may run to another point close by: then the interval is halved
+                if s[0] != s[1]:
+                    p = LimitPoint(model, near["d"], near["lam"])
+                    if np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - near["q"]) <= 1.5 * np.linalg.norm(c):
+                        return [p]
+                else:
+                    p = BranchPoint(model, near["d"], near["lam"], Z @ V)
+                    if lo - 0.05 * (hi - lo) <= p.load_factor <= hi + 0.05 * (hi - lo):
+                        return [p]
+            except (ValueError, RuntimeError):
+                if depth > 12:
+                    raise
+        if abs(change) > 1 and np.linalg.norm(c) <= 1e-6 * np.linalg.norm(b["q"]) or depth > 24:
             return [MultiplePoint(model, a["d"], a["lam"], abs(change))]
         m = state(*_between(model, (a["q"], a["lam"]), (b["q"], b["lam"]), 0.4837))      # not at a round part, where symmetric steps would meet the point itself
         if turned:
@@ -550,15 +572,57 @@ def critical_points(path, most=None, last=None):
         r = points(a, m, depth + 1)
         return r + points(m, b, depth + 1)
 
-    K = sp.csr_matrix(Z.T @ model.calc_K0() @ Z)
+    def crossing(s):
+        """The negative eigenvalue next to zero, which is the one that has changed its sign, and its mode."""
+        for m in (3, 8, 20):
+            e, V = _near_null(s["J"], K, min(m, len(s["q"]) - 5))
+            if np.any(e < 0):
+                k = np.flatnonzero(e < 0)[0]
+                return e[k], V[:, k]
+        raise ValueError(f"the mode of the critical point next to the load factor {s['lam']:.6g} was not found: use smaller steps")
+
+    K, back = sp.csr_matrix(Z.T @ model.calc_K0() @ Z), splu(sp.csc_matrix(Z.T @ Z)).solve
     q, lam = list(path._free), list(path.load_factors)
     if path._start is None:
         q, lam = [np.zeros(Z.shape[1])] + q, [0.0] + lam
+    def jumped(a, b):
+        """Limit point next to the state a, if the solver went on from there to a state b of another path; else None."""
+        try:
+            p = LimitPoint(model, a["d"], a["lam"])
+        except (ValueError, RuntimeError):                      # too far: short steps from there
+            dl = 0.1 * (b["lam"] - a["lam"])
+            if again or not dl > 0:
+                return None
+            v = rate(a)
+            o = dict(final_load_factor=None, maxArcLength=1e30, stop_criterion=lambda an: len(an.cs) > 40 or an.increments[-1] > b["lam"] or an.increments[-1] < max([a["lam"]] + an.increments[:-1]))
+            try:
+                p = critical_points(Nonlinear(model, "arc_length_crisfield", o, start=(a["q"], a["lam"], dl * v, dl)), 1, again=True)
+            except (ValueError, RuntimeError):
+                return None
+            if not p or p[0].kind != "limit":
+                return None
+            p = p[0]
+        near = np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - a["q"]) <= 1.5 * np.linalg.norm(b["q"] - a["q"])
+        return p if near and a["lam"] < p.load_factor < b["lam"] else None
+
     last = len(q) if last is None else last + 1 + (path._start is None)
     a, r = state(q[0], lam[0]), []
     for k in range(1, last):
         b = state(q[k], lam[k])
-        r += points(a, b)
+        gap = None
+        try:
+            new = points(a, b)
+            if len(new) == 1 and new[0].kind == "limit" and a["lam"] < new[0].load_factor < b["lam"] and (b["lam"] - new[0].load_factor) > 1e-6 * abs(b["lam"]):
+                gap = new[0]
+        except (ValueError, RuntimeError):
+            gap = jumped(a, b)
+            if gap is None:
+                raise
+        if gap is not None:                                     # the load rises beyond a limit point: both states are not on one path
+            warnings.warn(f"the path turns at the load factor {gap.load_factor:.6g}, but the solver went on to another path, on which the load rises to {b['lam']:.6g}: the steps after it do not belong to this path. "
+                          "Use smaller steps", RuntimeWarning, stacklevel=2)
+            return r + [gap]
+        r += new
         if most is not None and len(r) >= most:
             return r[:most]
         a = b
@@ -731,14 +795,13 @@ class Koiter:
         _expandable(model, "Koiter's analysis")
         self.model, self.unit, self.state = model, float(unit), state
         Z, d0 = model.reduction
+        _conservative(model, None if state is None else np.asarray(state[0], float), "Koiter's analysis")
         pick = list(range(modes)) if pick is None else [int(i) for i in pick]
         if not pick or min(pick) < 0:
             raise ValueError(f"modes {pick}: at least one is needed")
         m = len(pick)
         if state is None:
             b = Buckling(model, max(pick) + 1)
-            if b._left is not None:
-                raise ValueError("the loads that follow the shell are not conservative: there is no energy to expand")
             if len(b.values) <= max(pick) or not np.all(b.values[pick] > 0):
                 raise ValueError(f"load factors {b.values}: the modes {pick} are not all there with positive load factors")
             self.linear, lam, X = b.prebuckling, b.values[pick], b.modes[:, pick]
@@ -750,8 +813,6 @@ class Koiter:
             at, base = np.asarray(state[0], float).ravel(), float(state[1])
             J = _tangent(model, at, base)
             A = sp.csc_matrix(Z.T @ J @ Z)
-            if not _symmetric(A):
-                raise ValueError("the loads that follow the shell are not conservative: there is no energy to expand")
             rate = Z @ splu(A).solve(Z.T @ (model.calc_fext(at) - J @ d0)) + d0
             slope = _slope(model, at, base, rate)
             mu, V = _pencil(A, sp.csr_matrix(Z.T @ slope @ Z), max(pick) + 1)
@@ -967,6 +1028,93 @@ def _pencil(J, S, k):
     return mu, V
 
 
+class StateBuckling(Eigenvalues):
+    r"""Buckling load factors estimated from a loaded state of a nonlinear path.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model with its loads.
+    k : int
+        Number of load factors.
+    path : Nonlinear
+        A path of the same model.
+    step : int, optional
+        Number of the step, by default the last one.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        Load factors :math:`\lambda + \mu` in increasing order, those above the state first, shape (k,).
+    modes : numpy.ndarray
+        Modes in the columns, shape (n, k), with :math:`\phi^T J \phi = 1`.
+    load_factor : float
+        Load factor :math:`\lambda` of the state.
+
+    Raises
+    ------
+    ValueError
+        If the state is not stable, or the loads are not conservative.
+
+    See Also
+    --------
+    structiga.analyses.Buckling : The estimate from the unloaded shell.
+    critical_points : The critical points themselves.
+
+    Notes
+    -----
+    The tangent stiffness :math:`J` of the state is continued along the tangent of the path, with the exact derivative :math:`J'` with respect to the load factor:
+
+    .. math::
+
+        (J + \mu J')\, \phi = 0, \qquad J' = f_{int}''[\dot d] - K_L - \lambda K_L'[\dot d], \qquad J \dot d = f_{ext} .
+
+    It contains the rotations of the state, unlike linear buckling. The error falls with the square of the distance to the critical load at a branch point. Before a limit point :math:`\dot d` grows without bound and the
+    estimate is always below twice the distance. The derivative is that at a fixed load factor of the state, and contains the change of the state and of its tangent by adjoint solutions.
+    """
+
+    def __init__(self, shell, k, path, step=-1):
+        if not isinstance(path, Nonlinear) or path.shell is not shell:
+            raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself")
+        _expandable(shell, "buckling about a loaded state")
+        self.shell, self.path, self._step = shell, path, step
+        self.load_factor, self.d = lam, d = float(path.load_factors[step]), path.d[step]
+        Z, d0 = shell.reduction
+        self._J = J = _tangent(shell, d, lam)
+        A = sp.csc_matrix(Z.T @ J @ Z)
+        _conservative(shell, d, "buckling about a loaded state")
+        if _negative(A):
+            raise ValueError(f"the state with the load factor {lam:.6g} is not stable: use a state before the first critical point")
+        self._lu = splu(A)
+        self.rate = Z @ self._lu.solve(Z.T @ (shell.calc_fext(d) - J @ d0)) + d0
+        self._S = _slope(shell, d, lam, self.rate)
+        mu, V = _pencil(A, sp.csr_matrix(Z.T @ self._S @ Z), k)
+        self._eig, self._all = mu, lam + mu
+        self._zero, self._complete = 0.0, len(mu) < k + 3
+        self.modes, self.values = _modes(shell, V), self._all[:k]
+
+    def _pair(self, i, j, mean=None):
+        s, a, b, mu, lam, d, rate = self.shell, self.modes[:, i], self.modes[:, j], self._eig[i] if mean is None else mean, self.load_factor, self.d, self.rate
+        if any(l[1] == "follower" for l in s._load_list()):
+            raise ValueError("gradients of the buckling load about a loaded state are not available with a pressure that follows the shell; use critical_points(), whose gradients contain it")
+        v = _third(s, d, lam, a, b)
+        psi = s.reduction[0] @ self._lu.solve(s.reduction[0].T @ v)
+        g = gr.d_KT(s, d, a, b) + mu * gr.d_KT_along(s, d, a, b, rate) - mu * (gr.d_KT(s, d, psi, rate) - gr.d_fext(s, psi, d))
+        if s.follower:                                          # a temperature
+            g = g - (lam + mu) * gr.d_KL(s, d, a, b) - (mu * lam) * gr._temperature(s, 4, d, a, b, rate) + (mu * lam) * gr.d_KL(s, d, psi, rate)
+        g = g + self.path.gradient(g.d, self._step)
+        J, H = self._J, self._J + mu * self._S
+        t = _tilts(s, [(-(H @ b), a), (-(H @ a), b), (-mu * (v - J @ psi), rate), (mu * (J @ rate - s.calc_fext(d)), psi)])
+        g = g if t is None else g + t
+        g.d = None
+        return g
+
+    def _scale(self, i, g):
+        g = g * self._eig[i]
+        g.value = self._all[i]
+        return g
+
+
 # ---- load-carrying capacity ----
 class Knockdown:
     r"""Load-carrying capacity against the amplitude of an imperfection.
@@ -1078,21 +1226,30 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
         if last is not None:
             p = _again(m, last)
         if p is None:
-            stop = lambda an: len(an.increments) > 1 and (an.increments[-1] < an.increments[-2] or an.increments[-1] >= most * reference)
-            opt = dict(final_load_factor=None, maxArcLength=1e30)
-            opt.update(options)
-            K = stop
-            if "stop_criterion" in opt:
-                own = opt.pop("stop_criterion")
-                stop = lambda an: K(an) or own(an)
+            opt = {**dict(final_load_factor=None, maxArcLength=1e30), **options}
+            stop = _until_unstable(m, most * reference, opt.pop("stop_criterion", None))
             path = Nonlinear(m, method, dict(opt, initialInc=initialInc * reference, maxInc=_arc(m, maxInc * reference), stop_criterion=stop))
-            found = critical_points(path, 1)
+            with warnings.catch_warnings():                     # only the first critical point counts, not where the solver went after it
+                warnings.filterwarnings("ignore", "the path turns", RuntimeWarning)
+                found = critical_points(path, 1)
             p = found[0] if found else None
             if isinstance(p, MultiplePoint):
                 raise ValueError(f"amplitude {a:.6g}: {p.count} modes buckle together at the load factor {p.load_factor:.6g} on the path of the imperfect shell. Use a model of one symmetric part, or an imperfection that chooses a mode")
         points.append(p), models.append(m)
         last = p
     return Knockdown(amplitudes, reference, points, models, name)
+
+
+def _until_unstable(model, most, own):
+    """Stop criterion of structsolve: only the first critical point is wanted, and the path behind it can be long."""
+    Z, d0 = model.reduction
+
+    def stop(an):
+        lam = an.increments[-1]
+        if lam >= most or len(an.cs) > 1 and lam < an.increments[-2] or len(an.cs) > 500 or own is not None and own(an):
+            return True
+        return _negative(sp.csc_matrix(Z.T @ _tangent(model, Z @ an.cs[-1] + lam * d0, lam) @ Z)) > 0
+    return stop
 
 
 def _arc(model, inc):

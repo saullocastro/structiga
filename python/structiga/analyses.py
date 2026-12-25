@@ -1301,11 +1301,10 @@ class Nonlinear:
         Returns
         -------
         tuple
-            Load factors, shape (m,), with 0 first; and a list of m :class:`Frequencies`, each with values, modes and gradients. The list ends before the first state that is not stable.
+            Load factors, shape (m,), with 0 first if no displacements are prescribed; and a list of m :class:`Frequencies`, each with values, modes and gradients. The list ends before the first state that is not stable.
         """
-        path = self._start is None
-        lam, r = [0.0] if path else [], [Frequencies(self.shell, k, rotary, None if not np.any(self.shell.reduction[1]) else (self, 0))] if path and not np.any(self.shell.reduction[1]) else []
-        lam = lam[:len(r)]
+        start = self._start is None and not np.any(self.shell.reduction[1])          # prescribed displacements have no unloaded state here
+        lam, r = ([0.0], [Frequencies(self.shell, k, rotary)]) if start else ([], [])
         for i in range(len(self.d)):
             try:
                 r.append(Frequencies(self.shell, k, rotary, (self, i)))

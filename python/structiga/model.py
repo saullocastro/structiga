@@ -396,7 +396,7 @@ class Model:
         from .analyses import InertiaRelief, Static
         return InertiaRelief(self) if inertia_relief else Static(self)
 
-    def buckling(self, k=5, displacements=False):
+    def buckling(self, k=5, displacements=False, state=None):
         """Linear buckling analysis for the loads and prescribed displacements of the model.
 
         Parameters
@@ -406,12 +406,17 @@ class Model:
         displacements : bool, optional
             Include the linear effect of the prebuckling displacements. False by default, as it is wrong where the shell bends before it buckles, see
             :class:`structiga.analyses.Buckling`.
+        state : Nonlinear or tuple, optional
+            Loaded state from which the load factors are estimated: a path of :meth:`nonlinear`, there the last step or, as ``(path, i)``, the step i. By default the unloaded shell.
 
         Returns
         -------
-        structiga.analyses.Buckling
+        structiga.analyses.Buckling or structiga.postbuckling.StateBuckling
             Load factors, modes, and gradients of the load factors.
         """
+        if state is not None:
+            from .postbuckling import StateBuckling
+            return StateBuckling(self, k, *(state if isinstance(state, tuple) else (state,)))
         from .analyses import Buckling
         return Buckling(self, k, displacements)
 

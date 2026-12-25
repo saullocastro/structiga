@@ -1,5 +1,5 @@
 """Reference values of flat shell elements (Quad4 of structfea) for the folded plates and the stiffened panel of tests/test_structure_linear.py and
-tests/test_structure_nonlinear.py, and for the thick plates of tests/test_shear.py: python verification/structfea_reference.py fold | buckling [n] | post | plate
+tests/test_structure_nonlinear.py, for the thick plates of tests/test_shear.py, and for inertia relief and loaded states in tests/test_thermal_relief.py: python verification/structfea_reference.py fold | buckling [n] | post | plate | relief | state
 
 structfea must be importable, e.g. by PYTHONPATH. The meshes have 24 x 24 elements (fold), 20 n x 18 n (buckling, n = 2, 3 or 4) and 40 x 36 (post) for the skin."""
 import sys
@@ -132,5 +132,48 @@ def plate():
                   f" w = {u[2::DOF].max():.5g}, omega = {np.sqrt(eigsh(m.K[free][:, free], 1, m.M[free][:, free], sigma=0.)[0][0]):.5g}")
 
 
+def relief():
+    """Free folded plate of 60 degrees, pushed at one end by a force per length (3, 1, 2) kN/m: work of loads and inertia forces, linear acceleration of the centre of mass."""
+    from structfea.solver import apply_inertia_relief
+    a, h, b = .6, .01, np.radians(60)
+    for n in (12, 24, 48):
+        m = FE([((0, 0, 0), (a, 0, 0), (0, a / 2, 0), n, n // 2, h), ((0, a / 2, 0), (a, 0, 0), (0, a / 2 * np.cos(b), a / 2 * np.sin(b)), n, n // 2, h)])
+        x, y, z = m.X.T
+        end = np.flatnonzero(x < 1e-9)
+        end = end[np.argsort(y[end])]
+        f, L, ref = np.zeros(m.n), a / n, np.zeros(m.n, bool)
+        for k, q in enumerate((3e3, 1e3, 2e3)):
+            f[DOF * end + k] = q * L
+            f[DOF * end[[0, -1]] + k] = q * L / 2
+        ref[DOF * int(np.argmin(x + y)) + np.arange(6)] = True
+        u, acc, Phi = apply_inertia_relief(m.K, m.M, f, ref)[:3]
+        t = Phi @ acc
+        rigid = np.zeros((m.n, 3))
+        for k in range(3):
+            rigid[k::DOF, k] = 1
+        print(f"relief {n} x {n}: work {(f - m.M @ t) @ u:.7g}, force / mass {(rigid.T @ f) / (rigid[:, 0] @ (m.M @ rigid[:, 0]))}, mean acceleration {(rigid.T @ (m.M @ t)) / (rigid[:, 0] @ (m.M @ rigid[:, 0]))}")
+
+
+def state():
+    """Square plate 0.6 x 0.6 x 0.01 with held edges that can rotate, under a constant force per area: deflection and first frequencies about the deformed state, omega a^2 sqrt(12 rho / E) / h."""
+    a, h = .6, .01
+    for n in (16, 32, 64):
+        m = FE([((0, 0, 0), (a, 0, 0), (0, a, 0), n, n, h)])
+        x, y, _ = m.X.T
+        edge = np.flatnonzero((x < 1e-9) | (x > a - 1e-9) | (y < 1e-9) | (y > a - 1e-9))
+        free, f, u = np.setdiff1d(np.arange(m.n), np.concatenate([DOF * edge, DOF * edge + 1, DOF * edge + 2])), np.zeros(m.n), np.zeros(m.n)          # drilling rotations stay free: held, they stiffen the modes with in-plane rotation by 1 %
+        f[2::DOF] = 4e5 * (a / n)**2
+        for t in (.25, .5, .75, 1.0):
+            for i in range(25):
+                g, KG, KN = m.update(u)
+                r = (t * f - g)[free]
+                if i and np.linalg.norm(r) < 1e-9 * np.linalg.norm(f):
+                    break
+                u = u.copy()
+                u[free] += splu((m.K + KG + KN)[free][:, free].tocsc()).solve(r)
+        w = np.sqrt(np.sort(eigsh((m.K + KG + KN)[free][:, free], 4, m.M[free][:, free], sigma=0.)[0]))
+        print(f"state {n} x {n}: w / h = {u[2::DOF].max() / h:.6f}, omega:", (w * a * a * np.sqrt(12 * RHO / E) / h).round(4))
+
+
 if __name__ == "__main__":
-    dict(plate=plate, fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))
+    dict(relief=relief, state=state, plate=plate, fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))
