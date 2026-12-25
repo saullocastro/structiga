@@ -184,6 +184,13 @@
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
     Post-buckling and imperfections
   </a>
@@ -365,6 +372,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="analyses.html">
     Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="refinement.html">
+    Local refinement and error estimates
   </a>
 </li>
 
@@ -640,6 +654,7 @@ approximation that this mesh can give, in the norm of the energy.</p>
 joints that turn by any amount.</p>
 <p>The displacements are held by springs in series, one for each side, and each side is as soft as its shell: <span class="math notranslate nohighlight">\(A / h\)</span> in the plane of the shell and <span class="math notranslate nohighlight">\(D / h^3\)</span> along its normal, with <span class="math notranslate nohighlight">\(h\)</span> the size of the elements. This removes the locking of
 oblique lines: functions that vanish along such a line vanish nearly everywhere, so a support with the stiffness <span class="math notranslate nohighlight">\(A / h\)</span> along the normal takes the bending from the elements.</p>
+<p>At a pole the elements have no width, and <span class="math notranslate nohighlight">\(D / h^3\)</span> would have no limit along a joint that ends there. There <span class="math notranslate nohighlight">\(h\)</span> stops falling inside the first row of elements. The factor depends only on the place in the patch, so the derivatives stay exact. A dome of degree 4 whose equations could not be solved to the needed accuracy before is now solved with an estimated rounding error of 3e-5.</p>
 <p>The soft spring must not lie in the way of forces that another shell carries in its plane. A rib that ends at a skin which goes on as a web would hand its load over by the bending of the skin. So at a line where several shells meet</p>
 <ul class="simple">
 <li><p>shells that continue each other are joined directly, the others to the first shell;</p></li>

@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Local refinement and error estimates &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'refinement';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Post-buckling and imperfections" href="postbuckling.html" />
+    <link rel="prev" title="Analyses" href="analyses.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Local refinement and error estimates</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="local-refinement-and-error-estimates">
+<h1>Local refinement and error estimates<a class="headerlink" href="#local-refinement-and-error-estimates" title="Link to this heading">#</a></h1>
+<p>Stresses at the edge of a hole, at a joint or beside a single force need small elements, the rest of the shell does not. <a class="reference internal" href="api.html#structiga.Shell.refined" title="structiga.Shell.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a> halves elements in some places only. The geometry does not change, and sections, supports, joints and loads are repeated on the new mesh:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">fine</span> <span class="o">=</span> <span class="n">panel</span><span class="o">.</span><span class="n">refined</span><span class="p">(</span><span class="s2">"holes"</span><span class="p">,</span> <span class="n">distance</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">levels</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>          <span class="c1"># also "joints", "supports", "corners", "forces", "outline"; points; tags or rules of CAD edges</span>
+<span class="n">fine</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">refined</span><span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">distance</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>   <span class="c1"># until no side is longer than 0.01</span>
+<span class="n">fine</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">refined</span><span class="p">(</span><span class="n">elements</span><span class="o">=</span><span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">15</span><span class="p">])</span>                         <span class="c1"># the numbers of shell.patch.boxes</span>
+<span class="n">other</span> <span class="o">=</span> <span class="n">panel_of_next_design</span><span class="o">.</span><span class="n">refined</span><span class="p">(</span><span class="n">like</span><span class="o">=</span><span class="n">fine</span><span class="p">)</span>                 <span class="c1"># the same division, for an optimisation or a difference</span>
+<span class="n">d</span> <span class="o">=</span> <span class="n">panel</span><span class="o">.</span><span class="n">transfer</span><span class="p">(</span><span class="n">panel</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">fine</span><span class="p">)</span>                      <span class="c1"># exact: the coarse displacements are contained in the finer mesh</span>
+</pre></div>
+</div>
+<p>A refined model is a model like any other. All analyses, joints, contacts, imperfections, varying laminates and gradients work on it, for thin shells and for shells with transverse shear, whole or trimmed.</p>
+<section id="which-splines">
+<h2>Which splines<a class="headerlink" href="#which-splines" title="Link to this heading">#</a></h2>
+<p>The basis are truncated hierarchical B-splines, see <a class="reference internal" href="api.html#structiga.LocalPatch" title="structiga.LocalPatch"><code class="xref py py-class docutils literal notranslate"><span class="pre">LocalPatch</span></code></a>: the sum of the functions is 1, they are not negative and are linearly independent, and the control points of an unrefined region stay as they are. The division spreads a little beyond the chosen elements:</p>
+<ul class="simple">
+<li><p>the neighbours of a divided element are divided too, since a single small element contains no new function of degree 3;</p></li>
+<li><p>between two sizes that differ by a factor of four there are at least p elements of the size between them, so that no element carries functions of more than two levels;</p></li>
+<li><p>at holes, elements without material can be divided as well.</p></li>
+</ul>
+<p>Doing it again with the same elements changes nothing.</p>
+</section>
+<section id="what-it-brings">
+<h2>What it brings<a class="headerlink" href="#what-it-brings" title="Link to this heading">#</a></h2>
+<p>Square plate with a hole of a tenth of its width under tension, stress at the rim over the applied stress. Airy’s series gives 3.08609:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Mesh, degree 3</p></th>
+<th class="head"><p>Unknowns</p></th>
+<th class="head"><p>Stress</p></th>
+<th class="head"><p>Error</p></th>
+<th class="head"><p>Solution</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>uniform, 40 x 40</p></td>
+<td><p>5547</p></td>
+<td><p>2.672</p></td>
+<td><p>-13 %</p></td>
+<td><p>0.27 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>uniform, 80 x 80</p></td>
+<td><p>20667</p></td>
+<td><p>3.054</p></td>
+<td><p>-1.0 %</p></td>
+<td><p>1.57 s</p></td>
+</tr>
+<tr class="row-even"><td><p>10 x 10, halved 3 times at the hole</p></td>
+<td><p>2091</p></td>
+<td><p>3.054</p></td>
+<td><p>-1.0 %</p></td>
+<td><p>0.43 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>10 x 10, halved 4 times at the hole</p></td>
+<td><p>4431</p></td>
+<td><p>3.0858</p></td>
+<td><p>-0.01 %</p></td>
+<td><p>0.86 s</p></td>
+</tr>
+<tr class="row-even"><td><p>found by <a class="reference internal" href="api.html#structiga.refinement.adapt" title="structiga.refinement.adapt"><code class="xref py py-func docutils literal notranslate"><span class="pre">adapt()</span></code></a></p></td>
+<td><p>1839</p></td>
+<td><p>3.0838</p></td>
+<td><p>-0.07 %</p></td>
+<td><p>5.5 s for all 5 meshes with their estimates</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>An element costs the same as in a uniform mesh. On one thread the stiffness matrix takes 0.59 s for 8080 elements of three levels and 0.70 s for 10000 of a uniform mesh.</p>
+<p>It does not help everywhere. The work of the loads of a plate with clamped corners gains little from refinement at a hole. For edges that cross the mesh at 45 degrees with degree 2 the error is spread along the edge and over the bending inside: with equal unknowns, refinement at the edge is not better than a uniform mesh. Degree 3 is, by a factor of a
+hundred: 8e-5 against 1.8e-2 for the deflection of a supported square on 16 elements.</p>
+</section>
+<section id="how-large-is-the-error">
+<h2>How large is the error?<a class="headerlink" href="#how-large-is-the-error" title="Link to this heading">#</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="kn">import</span> <span class="n">refinement</span> <span class="k">as</span> <span class="n">rf</span>
+
+<span class="n">e</span> <span class="o">=</span> <span class="n">rf</span><span class="o">.</span><span class="n">estimate</span><span class="p">(</span><span class="n">panel</span><span class="p">,</span> <span class="n">rf</span><span class="o">.</span><span class="n">StrengthBound</span><span class="p">(</span><span class="n">strength</span><span class="o">.</span><span class="n">tsai_wu</span><span class="p">()</span><span class="o">.</span><span class="n">away_from</span><span class="p">(</span><span class="s2">"joints"</span><span class="p">,</span> <span class="s2">"supports"</span><span class="p">,</span> <span class="n">distance</span><span class="o">=</span><span class="mf">8e-3</span><span class="p">)))</span>
+<span class="n">e</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">error</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">corrected</span>                                   <span class="c1"># the result, its estimated error with the sign, and the better value</span>
+<span class="n">e</span><span class="o">.</span><span class="n">elements</span><span class="p">(</span><span class="mf">0.6</span><span class="p">)</span>                                                 <span class="c1"># the elements that make 60 % of it</span>
+<span class="n">a</span> <span class="o">=</span> <span class="n">rf</span><span class="o">.</span><span class="n">adapt</span><span class="p">(</span><span class="n">panel</span><span class="p">,</span> <span class="n">rf</span><span class="o">.</span><span class="n">BucklingLoad</span><span class="p">(),</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">)</span>          <span class="c1"># refines until twice the estimated error is below the tolerance</span>
+<span class="n">a</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">reached</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">history</span>
+</pre></div>
+</div>
+<p>Results are <a class="reference internal" href="api.html#structiga.refinement.Compliance" title="structiga.refinement.Compliance"><code class="xref py py-class docutils literal notranslate"><span class="pre">Compliance</span></code></a>, <a class="reference internal" href="api.html#structiga.refinement.Displacement" title="structiga.refinement.Displacement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Displacement</span></code></a>, <a class="reference internal" href="api.html#structiga.refinement.StrengthBound" title="structiga.refinement.StrengthBound"><code class="xref py py-class docutils literal notranslate"><span class="pre">StrengthBound</span></code></a>, <a class="reference internal" href="api.html#structiga.refinement.BucklingLoad" title="structiga.refinement.BucklingLoad"><code class="xref py py-class docutils literal notranslate"><span class="pre">BucklingLoad</span></code></a> and <a class="reference internal" href="api.html#structiga.refinement.Frequency" title="structiga.refinement.Frequency"><code class="xref py py-class docutils literal notranslate"><span class="pre">Frequency</span></code></a>. The model is solved once more with all elements halved, about four times the unknowns. The residual
+of the coarse solution on this mesh, weighted with the adjoint state of the result, says which elements cause the error. The equations are in <a class="reference internal" href="api.html#structiga.refinement.Estimate" title="structiga.refinement.Estimate"><code class="xref py py-class docutils literal notranslate"><span class="pre">Estimate</span></code></a>.</p>
+<p>Estimate over true error, against closed solutions (for the strength against meshes eight times as fine, for the plate held at one side against degree 4 extrapolated):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>p = 2</p></th>
+<th class="head"><p>p = 3</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Frequency and buckling load of a supported plate</p></td>
+<td><p>0.75 to 0.76</p></td>
+<td><p>0.94</p></td>
+</tr>
+<tr class="row-odd"><td><p>Deflection under a single force</p></td>
+<td><p>0.59 to 0.70</p></td>
+<td><p>0.75 to 0.91</p></td>
+</tr>
+<tr class="row-even"><td><p>Work of a plate held at one side, singular corners</p></td>
+<td><p>0.66 to 0.69</p></td>
+<td><p>0.64 to 0.67</p></td>
+</tr>
+<tr class="row-odd"><td><p>Bound of the failure index, 8 and 16 elements</p></td>
+<td><p>0.75, 0.88</p></td>
+<td><p>0.79, 1.25</p></td>
+</tr>
+<tr class="row-even"><td><p>The same, 4 elements</p></td>
+<td><p>-2.0</p></td>
+<td><p>0.73</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>The estimate is not a bound.</strong> It is the distance to the finer mesh, which is the share <span class="math notranslate nohighlight">\(1 - 1/q\)</span> of the error if halved elements divide the error by q. So it is always somewhat too small, half of the error where the convergence is of the first order; the factor <code class="docutils literal notranslate"><span class="pre">safety=2</span></code> of <code class="docutils literal notranslate"><span class="pre">adapt</span></code> is meant for that. It fails if
+neither mesh sees the solution: the row with 4 elements has even the wrong sign. The bound of the failure index is estimated at fixed points, so a peak between them is not seen. At re-entrant corners and under single forces stresses have no limit, and no mesh is fine enough: leave these places out with <code class="docutils literal notranslate"><span class="pre">away_from</span></code>. The errors of the shell theory
+are not contained.</p>
+</section>
+<section id="what-is-refused">
+<h2>What is refused<a class="headerlink" href="#what-is-refused" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Supports by numbers of control points, <code class="docutils literal notranslate"><span class="pre">constrain</span></code> and <code class="docutils literal notranslate"><span class="pre">add_load_vector</span></code>: a finer mesh has other unknowns. Refine first, or use edges, curves and points.</p></li>
+<li><p>Joints and loads along curves given with too few points for the finer elements.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refine</span></code> and <code class="docutils literal notranslate"><span class="pre">greville</span></code> of a locally refined patch, which has no rows and columns. <a class="reference internal" href="api.html#structiga.LocalPatch.as_tensor" title="structiga.LocalPatch.as_tensor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">as_tensor()</span></code></a> gives the same surface with all lines for other programs.</p></li>
+<li><p>Estimates with contacts and for buckling under loads that follow the shell without a potential.</p></li>
+<li><p>More levels than the finest one can have elements (about 3e7 over the whole patch).</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="analyses.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Analyses</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="postbuckling.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Post-buckling and imperfections</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-splines">Which splines</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-it-brings">What it brings</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-large-is-the-error">How large is the error?</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-refused">What is refused</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/refinement.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

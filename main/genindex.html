@@ -179,6 +179,13 @@
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
     Post-buckling and imperfections
   </a>
@@ -363,6 +370,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="postbuckling.html">
     Post-buckling and imperfections
   </a>
@@ -518,6 +532,10 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.postbuckling.Koiter.a">a (structiga.postbuckling.Koiter property)</a>
 </li>
+      <li><a href="api.html#structiga.refinement.adapt">adapt() (in module structiga.refinement)</a>
+</li>
+      <li><a href="api.html#structiga.refinement.Adapted">Adapted (class in structiga.refinement)</a>
+</li>
       <li><a href="api.html#structiga.Shell.add_contact">add_contact() (structiga.Shell method)</a>
 
       <ul>
@@ -582,6 +600,8 @@
       </ul></li>
       <li><a href="api.html#structiga.Patch.area">area() (structiga.Patch method)</a>
 </li>
+      <li><a href="api.html#structiga.LocalPatch.as_tensor">as_tensor() (structiga.LocalPatch method)</a>
+</li>
       <li><a href="api.html#structiga.fields.Field.at">at() (structiga.fields.Field method)</a>
 
       <ul>
@@ -610,16 +630,22 @@
         <li><a href="api.html#structiga.SplineField.bases">(structiga.SplineField method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.LocalPatch.boxes">boxes (structiga.LocalPatch attribute)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.boxes">(structiga.Patch property)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#structiga.postbuckling.Branch">Branch (class in structiga.postbuckling)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.postbuckling.BranchPoint.branch">branch() (structiga.postbuckling.BranchPoint method)</a>
 
       <ul>
         <li><a href="api.html#structiga.postbuckling.MultiplePoint.branch">(structiga.postbuckling.MultiplePoint method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.postbuckling.BranchPoint">BranchPoint (class in structiga.postbuckling)</a>
 </li>
       <li><a href="api.html#structiga.analyses.Buckling">Buckling (class in structiga.analyses)</a>
@@ -630,6 +656,8 @@
         <li><a href="api.html#structiga.Structure.buckling">(structiga.Structure method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.refinement.BucklingLoad">BucklingLoad (class in structiga.refinement)</a>
+</li>
       <li><a href="api.html#structiga.strength.Strength.by_ply">by_ply() (structiga.strength.Strength method)</a>
 </li>
   </ul></td>
@@ -682,19 +710,27 @@
         <li><a href="api.html#structiga.Structure.calc_M">(structiga.Structure method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.LocalPatch.centres">centres() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.centres">(structiga.Patch method)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#structiga.Patch.chain">chain() (structiga.Patch method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.cad.CadStructure.clamp">clamp() (structiga.cad.CadStructure method)</a>
 
       <ul>
         <li><a href="api.html#structiga.Shell.clamp">(structiga.Shell method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.analyses.Eigenvalues.cluster">cluster() (structiga.analyses.Eigenvalues method)</a>
 </li>
       <li><a href="api.html#structiga.analyses.Eigenvalues.cluster_gradient">cluster_gradient() (structiga.analyses.Eigenvalues method)</a>
+</li>
+      <li><a href="api.html#structiga.refinement.Compliance">Compliance (class in structiga.refinement)</a>
 </li>
       <li><a href="api.html#structiga.analyses.Static.compliance">compliance (structiga.analyses.Static property)</a>
 </li>
@@ -760,17 +796,19 @@
 </li>
       <li><a href="api.html#structiga.measures.delamination">delamination() (in module structiga.measures)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.CylinderChart.derivative">derivative() (structiga.CylinderChart method)</a>
 
       <ul>
         <li><a href="api.html#structiga.PlaneChart.derivative">(structiga.PlaneChart method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.gradients.dfext_dp">dfext_dp() (in module structiga.gradients)</a>
 </li>
       <li><a href="api.html#structiga.gradients.dfint_dp">dfint_dp() (in module structiga.gradients)</a>
+</li>
+      <li><a href="api.html#structiga.refinement.Displacement">Displacement (class in structiga.refinement)</a>
 </li>
       <li><a href="api.html#structiga.Shell.displacement">displacement() (structiga.Shell method)</a>
 
@@ -798,20 +836,36 @@
 <h2 id="E">E</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#structiga.Patch.edge">edge() (structiga.Patch method)</a>
+      <li><a href="api.html#structiga.LocalPatch.edge">edge() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.edge">(structiga.Patch method)</a>
 </li>
+      </ul></li>
       <li><a href="api.html#structiga.cad.CadStructure.edges_at">edges_at() (structiga.cad.CadStructure method)</a>
 </li>
       <li><a href="api.html#structiga.analyses.Eigenvalues">Eigenvalues (class in structiga.analyses)</a>
 </li>
+      <li><a href="api.html#structiga.LocalPatch.element_at">element_at() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.element_at">(structiga.Patch method)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#structiga.refinement.Estimate.elements">elements() (structiga.refinement.Estimate method)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.Shell.energy">energy() (structiga.Shell method)</a>
 
       <ul>
         <li><a href="api.html#structiga.Structure.energy">(structiga.Structure method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#structiga.refinement.Estimate">Estimate (class in structiga.refinement)</a>
+</li>
+      <li><a href="api.html#structiga.refinement.estimate">estimate() (in module structiga.refinement)</a>
+</li>
       <li><a href="api.html#structiga.Patch.evaluate">evaluate() (structiga.Patch method)</a>
 </li>
       <li><a href="api.html#structiga.postbuckling.BranchPoint.expansion">expansion() (structiga.postbuckling.BranchPoint method)</a>
@@ -860,10 +914,10 @@
       </ul></li>
       <li><a href="api.html#structiga.Shell.fix_shear">fix_shear() (structiga.Shell method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.flutter.Flutter">Flutter (class in structiga.flutter)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.Shell.flutter">flutter() (structiga.Shell method)</a>
 
       <ul>
@@ -886,6 +940,8 @@
         <li><a href="api.html#structiga.Structure.frequencies">(structiga.Structure method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.refinement.Frequency">Frequency (class in structiga.refinement)</a>
+</li>
       <li><a href="api.html#structiga.Patch.from_face">from_face() (structiga.Patch class method)</a>
 </li>
       <li><a href="api.html#structiga.Structure.from_shape">from_shape() (structiga.Structure class method)</a>
@@ -894,8 +950,12 @@
 </li>
       <li><a href="api.html#structiga.FunctionField">FunctionField (class in structiga)</a>
 </li>
-      <li><a href="api.html#structiga.Patch.functions">functions() (structiga.Patch method)</a>
+      <li><a href="api.html#structiga.LocalPatch.functions">functions() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.functions">(structiga.Patch method)</a>
 </li>
+      </ul></li>
   </ul></td>
 </tr></table>
 
@@ -940,8 +1000,12 @@
       </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#structiga.Patch.greville">greville() (structiga.Patch method)</a>
+      <li><a href="api.html#structiga.LocalPatch.greville">greville() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.greville">(structiga.Patch method)</a>
 </li>
+      </ul></li>
       <li><a href="api.html#structiga.shell.greville_rule">greville_rule() (in module structiga.shell)</a>
 </li>
   </ul></td>
@@ -1030,6 +1094,8 @@
 </li>
       <li><a href="api.html#structiga.analyses.LimitPoint">LimitPoint (class in structiga.analyses)</a>
 </li>
+      <li><a href="api.html#structiga.LocalPatch">LocalPatch (class in structiga)</a>
+</li>
   </ul></td>
 </tr></table>
 
@@ -1081,6 +1147,8 @@
         <li><a href="api.html#module-structiga.measures">structiga.measures</a>
 </li>
         <li><a href="api.html#module-structiga.postbuckling">structiga.postbuckling</a>
+</li>
+        <li><a href="api.html#module-structiga.refinement">structiga.refinement</a>
 </li>
         <li><a href="api.html#module-structiga.strength">structiga.strength</a>
 </li>
@@ -1163,10 +1231,22 @@
         <li><a href="api.html#structiga.Structure.reduction">(structiga.Structure property)</a>
 </li>
       </ul></li>
-      <li><a href="api.html#structiga.Patch.refine">refine() (structiga.Patch method)</a>
+      <li><a href="api.html#structiga.LocalPatch.refine">refine() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.refine">(structiga.Patch method)</a>
 </li>
+      </ul></li>
+      <li><a href="api.html#structiga.Shell.refined">refined() (structiga.Shell method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Structure.refined">(structiga.Structure method)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#structiga.RepeatedEigenvalueError">RepeatedEigenvalueError</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.fields.Field.replaced">replaced() (structiga.fields.Field method)</a>
 
       <ul>
@@ -1175,8 +1255,6 @@
         <li><a href="api.html#structiga.varying.VaryingLaminate.replaced">(structiga.varying.VaryingLaminate method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.analyses.Static.reserve_factor">reserve_factor() (structiga.analyses.Static method)</a>
 </li>
       <li><a href="api.html#structiga.strength.Strength.reserve_gradient">reserve_gradient() (structiga.strength.Strength method)</a>
@@ -1219,8 +1297,12 @@
 </li>
       <li><a href="api.html#structiga.SplineField">SplineField (class in structiga)</a>
 </li>
-      <li><a href="api.html#structiga.Structure.split">split() (structiga.Structure method)</a>
+      <li><a href="api.html#structiga.Patch.split">split() (structiga.Patch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Structure.split">(structiga.Structure method)</a>
 </li>
+      </ul></li>
       <li><a href="api.html#structiga.postbuckling.StateBuckling">StateBuckling (class in structiga.postbuckling)</a>
 </li>
       <li><a href="api.html#structiga.analyses.Static">Static (class in structiga.analyses)</a>
@@ -1245,6 +1327,8 @@
         <li><a href="api.html#structiga.analyses.Static.strength">(structiga.analyses.Static method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.refinement.StrengthBound">StrengthBound (class in structiga.refinement)</a>
+</li>
       <li><a href="api.html#structiga.measures.stress">stress() (in module structiga.measures)</a>
 </li>
       <li><a href="api.html#structiga.Laminate.stresses">stresses() (structiga.Laminate method)</a>
@@ -1323,6 +1407,13 @@
 </li>
       </ul></li>
       <li>
+    structiga.refinement
+
+      <ul>
+        <li><a href="api.html#module-structiga.refinement">module</a>
+</li>
+      </ul></li>
+      <li>
     structiga.strength
 
       <ul>
@@ -1353,10 +1444,22 @@
 </li>
       <li><a href="api.html#structiga.supports.Tilt">Tilt (class in structiga.supports)</a>
 </li>
+      <li><a href="api.html#structiga.LocalPatch.to_structcad">to_structcad() (structiga.LocalPatch method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Patch.to_structcad">(structiga.Patch method)</a>
+</li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#structiga.Patch.to_structcad">to_structcad() (structiga.Patch method)</a>
+      <li><a href="api.html#structiga.refinement.transfer">transfer() (in module structiga.refinement)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Shell.transfer">(structiga.Shell method)</a>
 </li>
+        <li><a href="api.html#structiga.Structure.transfer">(structiga.Structure method)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#structiga.strength.tsai_hill">tsai_hill() (in module structiga.strength)</a>
 </li>
       <li><a href="api.html#structiga.strength.tsai_wu">tsai_wu() (in module structiga.strength)</a>
