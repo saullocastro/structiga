@@ -1,4 +1,6 @@
 """Derivatives of the results of trimmed structures with respect to CAD parameters, against structures built again for other values, on the same knot lines."""
+import functools
+
 import numpy as np
 import pytest
 
@@ -83,21 +85,29 @@ def results(s, nonlinear, order, gradients):
     return {k: (x, y.parameters) for (k, x), y in zip(v.items(), g)}
 
 
+@functools.lru_cache(1)
+def start(build, nonlinear, order):
+    """The structure that is not changed and its results with gradients, once for all parameters."""
+    s = build()
+    return s, results(s, nonlinear, order, True)
+
+
 @pytest.mark.parametrize("build, values, nonlinear, order, tol", [
     (plate, dict(r=.12, x=.47, t=.01), True, 6, 1e-4), (slide, dict(y=.17, a=.115, x=.42), True, 6, 1e-3), (tied, dict(y=.17, t=.01, h=.05, x=.3), True, 6, 3e-4),
     (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 8, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 8, 1e-3)])
 def test_against_structures_built_again(build, values, nonlinear, order, tol):
     """The solutions are exact to about 1e-9, which hides very small derivatives: these are measured by the value itself.
     The derivative of an integral over a moving part assumes an exact quadrature, which the mean of the stresses reaches by dividing the elements."""
-    s = build()
-    exact = results(s, nonlinear, order, True)
+    s, exact = start(build, nonlinear, order)
     for name, v in values.items():
         errors = {k: [] for k in exact}
-        for h in (3e-3 * v, 3e-4 * v):
+        for h in (3e-4 * v, 3e-3 * v):
             a, b = (results(build(elements=s.elements, **{name: v + e}), nonlinear, order, False) for e in (h, -h))
             for k, (x, g) in exact.items():
                 g = g.get(name, 0)
                 errors[k].append(abs((a[k] - b[k]) / (2 * h) - g) / max(abs(g), 1e-2 * abs(x / v)))
+            if all(min(e) < tol for e in errors.values()):      # the smallest error of both steps counts: the second step cannot change the verdict
+                break
         for k, e in errors.items():
             assert min(e) < tol, (name, k, e)
 
@@ -128,38 +138,55 @@ def test_stiffness_of_the_stresses(theory):
     assert np.isclose(a @ gr.dKG_dp(s, (dP, dw), u, du, False) @ b, np.sum(g.P * dP) + np.sum(g.w * dw) + g.d @ du, rtol=1e-8)
 
 
+HIGH = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), dict(how="ks_integral", parameter=2.)]
+
+
+@functools.lru_cache(1)
+def high_means():
+    s = wing()
+    r = s.static()
+    return s, r, [r.measure_gradient(STRESS, **k) for k in HIGH]
+
+
 @pytest.mark.parametrize("name, value", [("xs", .4537), ("sw", .2)])
 def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
     """Means that weigh the peaks, on a wing of 2424 unknowns, against wings built again with two steps. With the points of the stiffness the derivative of order 8 was wrong by 490 % for the spar."""
-    s = wing()
-    r = s.static()
-    kinds = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), dict(how="ks_integral", parameter=2.)]
-    g = [r.measure_gradient(STRESS, **k) for k in kinds]
+    s, r, g = high_means()
     peak = np.max([STRESS.values(x, q, x.points[0], True).max() for x, q in zip(s.shells, s.split(r.d))])
     assert g[0].value < g[1].value < 1.05 * peak
     errors = []
     for h in (1e-3, 1e-4):
         a, b = (wing(elements=s.elements, **{name: value * (1 + e)}).static() for e in (h, -h))
-        errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(kinds, g)])
+        errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(HIGH, g)])
     assert np.max(errors[-1]) < 3e-6 and np.max(errors[0]) < 1e-3
+
+
+MEAN, TIP = dict(how="integral", parameter=8), ((.99, .5), (0, 0, 1.))
+
+
+def wing_path(s):
+    return s.nonlinear(initialInc=1., maxInc=1., relTOL=1e-10)
+
+
+@functools.lru_cache(1)
+def loaded_wing():
+    s = wing(load=10.)
+    n = wing_path(s)
+    d = n.d[-1]
+    linear = s.static().d
+    assert np.abs(d - linear).max() > .5 * np.abs(linear).max()
+    return s, d, [n.displacement_gradient(*TIP), n.measure_gradient(STRESS, **MEAN), n.gradient(s.calc_fext()) + gr.d_fext(s, d)]
 
 
 @pytest.mark.parametrize("name, value", [("xs", .4537), ("ch", 1.), ("r", .03)])
 def test_nonlinear_wing(name, value):
     """Ten times the load of the other tests, near the buckling load of the linear analysis, where a panel moves by more than half of the largest deflection against the linear result: displacement, mean stress of order 8 and work of the loads, against wings built again."""
-    kind, tip = dict(how="integral", parameter=8), ((.99, .5), (0, 0, 1.))
-    path = lambda s: s.nonlinear(initialInc=1., maxInc=1., relTOL=1e-10)
+    s, d, g = loaded_wing()
 
     def values(e):
-        s = wing(elements, 10., **{name: value * (1 + e)})
-        n = path(s)
-        return np.array([s.shells[0].displacement(s.split(n.d[-1])[0], tip[0])[0, 2], n.measure_value(STRESS, **kind), n.d[-1] @ s.calc_fext()])
-    s = wing(load=10.)
-    elements, n = s.elements, path(s)
-    d = n.d[-1]
-    linear = s.static().d
-    assert np.abs(d - linear).max() > .5 * np.abs(linear).max()
-    g = [n.displacement_gradient(*tip), n.measure_gradient(STRESS, **kind), n.gradient(s.calc_fext()) + gr.d_fext(s, d)]
+        q = wing(s.elements, 10., **{name: value * (1 + e)})
+        n = wing_path(q)
+        return np.array([q.shells[0].displacement(q.split(n.d[-1])[0], TIP[0])[0, 2], n.measure_value(STRESS, **MEAN), n.d[-1] @ q.calc_fext()])
     v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])
     size = np.maximum(np.abs(g), 1e-2 * np.abs(v / value))
     e = [np.abs((values(h) - values(-h)) / (2 * h * value) - g) / size for h in (3e-3, 3e-4)]

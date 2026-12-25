@@ -562,7 +562,7 @@ def critical_points(path, most=None, last=None, again=False):
             close = lambda p: np.linalg.norm(back(Z.T @ (p.d - p.load_factor * d0)) - near["q"]) <= 1.5 * np.linalg.norm(c) + 1e-9 * _length(model)
             try:                                                # Newton's method may run to another point close by: then the interval is halved
                 if s[0] != s[1]:
-                    p = LimitPoint(model, near["d"], near["lam"])
+                    p = LimitPoint(model, near["d"], near["lam"], 20 * np.linalg.norm(c) + 1e-6 * _length(model))
                     top = p.load_factor >= hi if s[0] > 0 else p.load_factor <= lo          # a maximum between two states is not below them
                     if (top or abs(p.load_factor - near["lam"]) <= 1e-9 * abs(near["lam"])) and close(p):
                         return [p]

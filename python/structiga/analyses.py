@@ -1043,7 +1043,7 @@ class Nonlinear:
 
     def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
-        self.shell, self._start = shell, start                  # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
+        self.shell, self._start, self._kept = shell, start, None        # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
         Z, d0 = shell.reduction
         ref = shell.calc_fext()
         full = lambda c, lbd: Z @ c + lbd * d0
@@ -1137,7 +1137,7 @@ class Nonlinear:
     def _rate(self, d, lam):
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""
         s, (Z, d0) = self.shell, self.shell.reduction
-        J = s.calc_KT(d) - lam * s.calc_KL(d) if s.follower else s.calc_KT(d)
+        J = self._tangent(d, lam)
         return _lu(Z.T @ J @ Z).solve(Z.T @ (s.calc_fext(d) - J @ d0))
 
     def _jumps(self):
@@ -1157,9 +1157,16 @@ class Nonlinear:
         return r
 
     def _jacobian(self, i):
-        s, lam = self.shell, self.load_factors[i]
-        J = s.calc_KT(self.d[i])
-        return J - lam * s.calc_KL(self.d[i]) if s.follower else J
+        return self._tangent(self.d[i], self.load_factors[i])
+
+    def _tangent(self, d, lam):
+        """Tangent stiffness with that of the loads; the last one is kept, as several gradients follow each other at one state."""
+        s = self.shell
+        key = s._state(), float(lam), np.array(d)
+        if self._kept is None or self._kept[0][:2] != key[:2] or not np.array_equal(self._kept[0][2], key[2]):
+            J = s.calc_KT(d) if np.any(d) or s._contacts else s.calc_K0()
+            self._kept = key, J - lam * s.calc_KL(d) if s.follower else J
+        return self._kept[1]
 
     def residual(self, i=-1):
         """Relative residual of a step.
@@ -1367,6 +1374,8 @@ class LimitPoint:
         Displacements close to the limit point, shape (n,).
     load_factor : float
         Load factor of this state.
+    reach : float, optional
+        Largest distance from the start, as the norm of the free displacements, after which the search is given up. No limit by default.
 
     Attributes
     ----------
@@ -1416,12 +1425,12 @@ class LimitPoint:
 
     kind = "limit"
 
-    def __init__(self, shell, d, load_factor):
+    def __init__(self, shell, d, load_factor, reach=np.inf):
         self.shell = s = shell
         Z, d0 = s.reduction
         lam, d = float(load_factor), np.array(d, float).ravel()
         q = _lu(Z.T @ Z).solve(Z.T @ (d - lam * d0))
-        n, b = len(q), None
+        n, b, first, steps = len(q), None, q, []
         for self.iterations in range(1, 31):
             d = Z @ q + lam * d0
             full, f = s.calc_KT(d), s.calc_fext(d)
@@ -1450,9 +1459,12 @@ class LimitPoint:
             A = sp.csc_matrix(sp.diags(np.r_[np.ones(n), 1 / scale]) @ A)
             step = _lu(A, True).solve(-np.r_[R, g / scale])
             q, lam = q + step[:-1], lam + step[-1]
-            if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300):
+            steps.append(np.linalg.norm(step[:-1]))
+            stalled = len(steps) > 9 and min(steps[-4:]) > 0.1 * min(steps[:-4])        # next to a second singular point the steps no longer fall
+            if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300) or np.linalg.norm(q - first) > reach or stalled:
+                lam = np.nan
                 break
-            if abs(step[-1]) <= 1e-10 * abs(lam) and np.linalg.norm(step[:-1]) <= 1e-7 * np.linalg.norm(q):
+            if abs(step[-1]) <= 1e-10 * abs(lam) and steps[-1] <= 1e-7 * np.linalg.norm(q):
                 break
         else:
             lam = np.nan
