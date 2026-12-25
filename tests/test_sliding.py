@@ -4,6 +4,7 @@ import pytest
 
 from shapes import rect, roof, si
 from structiga import contact as ct
+from structiga import sliding as sl
 from structiga.dynamics import Point
 from structiga.gradients import ShapeGradient
 from structiga.quasistatic import ContactForce
@@ -335,3 +336,21 @@ def test_refused():
     with pytest.raises(ValueError, match="different derivatives on both sides"):
         for e in np.linspace(-1e-15, 3e-15, 9):
             ct.d_contact(s, d - np.tile([0, 0, e], len(at)), np.ones(s.n))
+
+
+@pytest.mark.parametrize("below", [0., 1e-17])
+def test_a_point_that_just_touches_and_did_not_move(below):
+    """Other compilers round a depth of zero to one side or the other: the part of the motion in contact is then 0 / 0, and nothing may become nan."""
+    s = drum(4, .01)
+    s.add_contact(ct.Plane((0, 0, 0), (0, 0, 1)), friction=.3)
+    c = s._contacts[1]
+    Z = np.zeros((2, sl.BODY + len(c.body.par)))
+    Z[:, :9] = Z[:, sl.NOW0:sl.NOW0 + 9] = 0, 0, .005 - below, 1, 0, 0, 0, 1, 0
+    Z[1, 0] = 1e-3                                              # the second one slides without pressure
+    Z[:, [sl.K, sl.MU, sl.LIMIT, sl.MA, sl.EB0, sl.KT]], Z[:, sl.BODY:] = (1e10, .3, np.inf, .005 - 2 * below, 0, 1e12), c.body.par
+    f, slip, _ = sl._law(Z, None, None, c.body, True)
+    assert np.allclose(f, 0, atol=1e-6) and np.all(slip == 0)
+    for i in range(9):
+        y = Z.astype(complex)
+        y[:, i] += 1e-30j
+        assert all(np.all(np.isfinite(q)) for q in sl._law(y, None, None, c.body, True)[:2])

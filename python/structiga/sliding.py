@@ -152,9 +152,9 @@ def _law(Z, feet, feet0, body, friction):
         G = pa - pb
         G = G - _v(_dot(G, n)) * n
         with np.errstate(all="ignore"):
-            G = G * _v(np.where(depth0.real > 0, 1.0, depth / (depth - depth0)))
+            G = G * _v(np.where(depth0.real > 0, 1.0, np.where(depth.real > 0, depth / (depth - depth0), 0.0)))      # 0/0 for a point that just touches, now and before
         size = np.where(_dot(G, G).real > 0, np.sqrt(np.where(_dot(G, G).real > 0, _dot(G, G), 1)), 0)
-        cone = mu * k * depth
+        cone = np.where(depth.real > 0, mu * k * depth, 0)      # rounding can put a touching point outside
         limit_now = np.where(cone.real < limit.real, cone, limit)
         slides = (kt * size).real > limit_now.real
         t = -_v(np.where(slides, limit_now / np.where(slides, size, 1), kt)) * G
