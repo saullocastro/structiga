@@ -60,11 +60,11 @@ def shear(**p):
     return curved(theory="shear", **p)
 
 
-def wing(elements=None, **p):
+def wing(elements=None, load=1., **p):
     """Wing box: ribs and spar that move between ruled skins, with a hole in a rib."""
     shape, t = cs.wing(**p)
     s = si.Structure.from_shape(shape, sections(shape, t), elements=elements, size=None if elements else .5)
-    s.fix(at(1, 0.)), s.add_edge_force(at(1, 2.), (0, 0, 300.)), s.add_pressure("rib", 800.)
+    s.fix(at(1, 0.)), s.add_edge_force(at(1, 2.), (0, 0, 300. * load)), s.add_pressure("rib", 800. * load)
     return s
 
 
@@ -85,7 +85,7 @@ def results(s, nonlinear, order, gradients):
 
 @pytest.mark.parametrize("build, values, nonlinear, order, tol", [
     (plate, dict(r=.12, x=.47, t=.01), True, 6, 1e-4), (slide, dict(y=.17, a=.115, x=.42), True, 6, 1e-3), (tied, dict(y=.17, t=.01, h=.05, x=.3), True, 6, 3e-4),
-    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), False, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 8, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 8, 1e-3)])
+    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 8, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 8, 1e-3)])
 def test_against_structures_built_again(build, values, nonlinear, order, tol):
     """The solutions are exact to about 1e-9, which hides very small derivatives: these are measured by the value itself.
     The derivative of an integral over a moving part assumes an exact quadrature, which the mean of the stresses reaches by dividing the elements."""
@@ -142,6 +142,53 @@ def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
         a, b = (wing(elements=s.elements, **{name: value * (1 + e)}).static() for e in (h, -h))
         errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(kinds, g)])
     assert np.max(errors[-1]) < 3e-6 and np.max(errors[0]) < 1e-3
+
+
+@pytest.mark.parametrize("name, value", [("xs", .4537), ("ch", 1.), ("r", .03)])
+def test_nonlinear_wing(name, value):
+    """Ten times the load of the other tests, two thirds of the limit load, where the deflection is 8 % larger than the linear one: displacement, mean stress of order 8 and work of the loads, against wings built again."""
+    kind, tip = dict(how="integral", parameter=8), ((.99, .5), (0, 0, 1.))
+    path = lambda s: s.nonlinear(initialInc=1., maxInc=1., relTOL=1e-10)
+
+    def values(e):
+        s = wing(elements, 10., **{name: value * (1 + e)})
+        n = path(s)
+        return np.array([s.shells[0].displacement(s.split(n.d[-1])[0], tip[0])[0, 2], n.measure_value(STRESS, **kind), n.d[-1] @ s.calc_fext()])
+    s = wing(load=10.)
+    elements, n = s.elements, path(s)
+    d = n.d[-1]
+    assert np.abs(d).max() > 1.05 * np.abs(s.static().d).max()
+    g = [n.displacement_gradient(*tip), n.measure_gradient(STRESS, **kind), n.gradient(s.calc_fext()) + gr.d_fext(s, d)]
+    v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])
+    size = np.maximum(np.abs(g), 1e-2 * np.abs(v / value))
+    e = [np.abs((values(h) - values(-h)) / (2 * h * value) - g) / size for h in (3e-3, 3e-4)]
+    assert np.max(e[0]) < 1e-3 and np.max(e[1]) < 1e-4, e
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_interlaminar_stresses_with_a_moving_hole(theory):
+    """Mean of the index of the stresses between the plies over a trimmed laminate, and a stress at a point near the hole: the points of the interpolation lie also in the hole and outside of the shell."""
+    ply = lambda t, a: si.Ply(t, 140e9, 10e9, .3, 5e9, 5e9, 3.5e9, angle=a)
+    index = si.measures.delamination(60e6, 40e6)
+
+    def build(elements=6, **p):
+        m = sc.Model(**{**dict(R=.5, r=.06, z=.21), **p})
+        arc = m.arc((0, 0, 0), m["R"], np.pi / 2 - .6, np.pi / 2 + .6, normal=(0, -1, 0), xdir=(1, 0, 0))
+        shape = arc.extrude((0, .5, 0)) - m.cylinder(m["r"], 1., origin=(.03, m["z"], 0))
+        s = si.Structure.from_shape(shape, si.Laminate([ply(.001, 0), ply(.001, 45), ply(.001, 90)], (0, 1, 0)), elements=elements, theory=theory)
+        s.clamp(at(1, 0.)), s.add_edge_force(at(1, .5), (30., -2e4, -300.)), s.add_surface_force(lambda f: True, (0, 0, -2000.))
+        return s
+    s = build()
+    uv = [(.62, .45)]
+    kinds = [(index, dict(how="integral", parameter=6)), (si.measures.interlaminar("13", 1, "bottom"), dict(uv=uv))]
+    r = s.static()
+    g = [r.measure_gradient(m, **k) for m, k in kinds]
+    for name, value in dict(R=.5, r=.06, z=.21).items():
+        e = []
+        for h in (3e-3 * value, 3e-4 * value):
+            a, b = (build(s.elements, **{name: value + x}).static() for x in (h, -h))
+            e.append([abs((a.measure_value(m, **k) - b.measure_value(m, **k)) / (2 * h) / x.parameters[name] - 1) for (m, k), x in zip(kinds, g)])
+        assert np.max(np.min(e, 0)) < 1e-4, (name, e)
 
 
 def test_mean_that_does_not_converge_is_refused():

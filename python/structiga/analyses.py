@@ -408,14 +408,13 @@ def _converged(shell, field, f, tol=1e-9, most=8):
 def _integral(model, measure, d, use, how, p, linear, only=False):
     """Mean of order p, or of Kreisselmeier and Steinhauser, of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
     r, I, A, error = [], 0.0, 0.0, 0.0
-    value_at = lambda s, q, X, at: measure._value(np.einsum("lci,mi->mlc", X, s.strains(q, at, linear)[0]))
+    value_at = lambda s, q, at: measure._value(measure._at(s, q, at, linear)[0])
     top = -np.inf
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
-        X, dX = measure._matrix(s)
-        v = value_at(s, q, X, s.points[0])[0]
+        v = value_at(s, q, s.points[0])[0]
         top = max(top, (np.abs(v) if how == "integral" else v).max())
-        r.append((i, s, q, X, dX))
+        r.append((i, s, q))
     if how == "integral":
         if top == 0:
             raise ValueError("the measure is zero everywhere: its mean has no derivative")
@@ -425,9 +424,8 @@ def _integral(model, measure, d, use, how, p, linear, only=False):
         f = np.errstate(over="ignore")(lambda v: np.exp(p * (v - top)))
         df = lambda v: p * f(v)
     rules = []
-    for i, s, q, X, dX in r:
-        measure._matrix(s)                                      # a failure index keeps the strengths of the last shell
-        field = lambda at: (_area(s, at, np.ones(len(at)))[0], value_at(s, q, X, at)[0])
+    for i, s, q in r:
+        field = lambda at: (_area(s, at, np.ones(len(at)))[0], value_at(s, q, at)[0])
         if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is not None:      # points that move with the outline
             at, w, outline, J, v, e = _converged(s, field, f)
             error = max(error, e)
@@ -442,19 +440,17 @@ def _integral(model, measure, d, use, how, p, linear, only=False):
     if only:
         return value
     total = None
-    for (i, s, q, X, dX), (at, w, outline) in zip(r, rules):    # d value = factor (dI / I - dA / A)
-        measure._matrix(s)
-        e = s.strains(q, at, linear)[0]
-        v, dv = measure._value(np.einsum("lci,mi->mlc", X, e))
+    for (i, s, q), (at, w, outline) in zip(r, rules):           # d value = factor (dI / I - dA / A)
+        x, back = measure._at(s, q, at, linear)
+        v, dv = measure._value(x)
         J, gP, gw = _area(s, at, factor * w * (np.sum(f(v), 1) / I - 1 / A))
         k = (factor / I * (w * J)[:, None] * df(v))[..., None] * dv
-        a = gr.d_strains(s, q, at, np.einsum("mlc,lci->mi", k, X), linear)
-        moved = {}
+        a, moved = back(k), {}
         if outline is not None and len(outline[0]):
             uv, rates = outline
-            v = value_at(s, q, X, uv)[0]
+            v = value_at(s, q, uv)[0]
             moved = dict(zip(s.patch.names, ((factor * _area(s, uv, np.ones(len(uv)))[0] * (np.sum(f(v), 1) / I - 1 / A)) @ rates).tolist()))
-        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}, moved)
+        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, moved)
         total = g if total is None else total + g
     total.value = value
     return total
@@ -480,19 +476,18 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False):
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
         at = s.points[0] if uv is None else np.atleast_2d(np.asarray(uv, float))
-        e = s.strains(q, at, linear)[0]
-        X, dX = measure._matrix(s)
-        r.append((i, s, q, at, e, X, dX) + measure._value(np.einsum("lci,mi->mlc", X, e)))
-    v = np.concatenate([x[7].ravel() for x in r])
+        x, back = measure._at(s, q, at, linear)
+        r.append((i, back) + measure._value(x))
+    v = np.concatenate([x[2].ravel() for x in r])
     value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
     if only:
         return value
     total, first = None, 0
-    for i, s, q, at, e, X, dX, v, dv in r:
+    for i, back, v, dv in r:
         k = c[first:first + v.size].reshape(v.shape)[..., None] * dv
         first += v.size
-        a = gr.d_strains(s, q, at, np.einsum("mlc,lci->mi", k, X), linear)
-        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()})
+        a = back(k)
+        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, a._own)
         total = g if total is None else total + g
     total.value = value
     return total

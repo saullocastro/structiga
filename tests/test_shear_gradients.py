@@ -109,6 +109,10 @@ RESULTS = {
     "frequency": lambda s: s.frequencies(2, True).gradient(1),
     "buckling": lambda s: s.buckling(2).gradient(0),
     "loaded frequency": lambda s: s.frequencies(2, state=s.static()).gradient(0),
+    "interlaminar": lambda s: s.static().measure_gradient(me.interlaminar("13", 1, "bottom"), (.3, .4)),
+    "interlaminar, two points": lambda s: s.static().measure_gradient(me.interlaminar("23", 0), [(.3, .4), (.9, .7)], parameter=6),
+    "delamination": lambda s: s.static().measure_gradient(me.delamination(80, 60), how="integral"),
+    "nonlinear delamination": lambda s: s.nonlinear(**PATH).measure_gradient(me.delamination(80, 60), how="ks", parameter=8),
     "nonlinear p-norm": lambda s: s.nonlinear(**PATH).measure_gradient(TSAI_WU[s.theory]),
     "nonlinear frequency": lambda s: s.frequencies(2, state=s.nonlinear(**PATH)).gradient(0)}
 

@@ -105,6 +105,24 @@ def test_thin_limit_with_large_displacements(shape):
     assert np.abs(r[0]).max() > .03 and np.abs(linear - r[1]).max() > .1 * np.abs(r[1]).max() and np.allclose(*r, atol=2e-4 * np.abs(r[0]).max())
 
 
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_stresses_between_the_plies_at_a_pole(theory):
+    """Clamped circular plate under constant pressure: the parabola 3 q r / 4 h over the thickness, for any point but the pole itself; its derivative with respect to the size is that of the formula."""
+    h, q = .02, 1000.
+    s = si.Shell(disc(4, 6), si.isotropic(E, NU, h), theory=theory)
+    s.pole("u0"), s.clamp("u1", "exact"), s.symmetry("v0"), s.symmetry("v1"), s.add_pressure(q)
+    r = s.static()
+    at = np.array([(.05, .5), (.4, .2), (.9, .7)])
+    t = s.interlaminar(r.d, at, True)
+    size = np.hypot(*s.patch.evaluate(at)[:, :2].T)
+    assert np.allclose(np.abs(t[:, 0, 1, 0]), .75 * q * size / h, rtol=3e-5) and np.allclose(t[:, 0, 1, 1], 0, atol=1e-3 * q)
+    assert np.allclose(t[:, 0, [0, 2]], 0, atol=1e-6 * q / h)
+    g = r.measure_gradient(si.measures.interlaminar("13", 0, "middle"), at[1:2])
+    assert np.isclose(np.sum(g.P * s.patch.P), g.value, rtol=1e-5)
+    with pytest.raises(ValueError, match="is a pole, where the material axes have no direction"):
+        s.interlaminar(r.d, (0, .5))
+
+
 def test_refused():
     b = disc(3, 2)
     for theory in ("thin", "shear"):

@@ -7,7 +7,7 @@ import numpy as np
 
 from .section import Laminate
 
-__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises"]
+__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination"]
 
 NAMES = ("11", "22", "12", "k11", "k22", "k12", "13", "23")
 RESULTANTS = ("N11", "N22", "N12", "M11", "M22", "M12", "Q13", "Q23")
@@ -111,6 +111,18 @@ class Measure:
     def _value(self, x):
         return x[..., 0], np.ones_like(x)
 
+    def _at(self, shell, d, uv, linear):
+        """Components at points, shape (m, places, components), and the way back: factors of them -> gradient of their sum at a fixed state."""
+        from .gradients import d_strains
+        X, dX = self._matrix(shell)
+        e = shell.strains(d, uv, linear)[0]
+
+        def back(k):
+            g = d_strains(shell, d, uv, np.einsum("mlc,lci->mi", k, X), linear)
+            g._own = {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}
+            return g
+        return np.einsum("lci,mi->mlc", X, e), back
+
     def values(self, shell, d, uv, linear=False):
         """Values at points of a shell.
 
@@ -130,7 +142,7 @@ class Measure:
         numpy.ndarray
             Shape (m, places): one place for a component, all plies with three positions each for a failure index.
         """
-        return self._value(np.einsum("lci,mi->mlc", self._matrix(shell)[0], shell.strains(d, uv, linear)[0]))[0]
+        return self._value(self._at(shell, d, uv, linear)[0])[0]
 
 
 def _plies(shell):
@@ -138,6 +150,34 @@ def _plies(shell):
         raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
     n = 6 if shell.theory == "thin" else 8
     return shell.section._r["X"][..., :n], {a: x["X"][..., :n] for a, x in zip(shell.section.names, shell.section._d)}
+
+
+class _Interlaminar(Measure):
+    """Transverse shear stresses from the equilibrium of the plies: one of them, or an index of both at all heights."""
+
+    def __init__(self, row=None, ply=None, position=None, strengths=None):
+        self.row, self.ply, self.position, self.strengths = row, ply, position, strengths
+
+    def _at(self, shell, d, uv, linear):
+        from .interlaminar import _Recovery
+        r = _Recovery(shell, d, uv, linear)
+        v = r.value
+        if self.strengths is None:
+            if not 0 <= self.ply < v.shape[1]:
+                raise ValueError(f"ply {self.ply} does not exist: there are {v.shape[1]}")
+
+            def back(k):
+                a = np.zeros_like(v)
+                a[:, self.ply, self.position, self.row] = k[:, 0, 0]
+                return r.gradient(a)
+            return v[:, self.ply, self.position, self.row][:, None, None], back
+        return v.reshape(len(v), -1, 2) / self.strengths, lambda k: r.gradient((k / self.strengths).reshape(v.shape))
+
+    def _value(self, x):
+        if self.strengths is None:
+            return super()._value(x)
+        r = np.sqrt(np.sum(x * x, -1))
+        return r, x / np.where(r > 0, r, np.inf)[..., None]
 
 
 class FailureIndex(Measure):
@@ -331,3 +371,59 @@ def stress(name, ply=0, position="top"):
         If a name is unknown.
     """
     return Measure("stress", _row(name, ("11", "22", "12", "13", "23")), int(ply), _row(position, POSITIONS))
+
+
+def interlaminar(name, ply=0, position="top"):
+    """Transverse shear stress from the equilibrium of the plies, as from ``Shell.interlaminar``.
+
+    Parameters
+    ----------
+    name : str
+        ``"13"`` or ``"23"``, in the axes of the ply.
+    ply : int, optional
+        Number of the ply from the bottom, 0 by default. The interface to the next ply is its top.
+    position : str, optional
+        ``"bottom"``, ``"middle"`` or ``"top"`` of the ply; the top by default.
+
+    Returns
+    -------
+    Measure
+        The component, for thin shells and shells with transverse shear.
+
+    Raises
+    ------
+    ValueError
+        If a name is unknown.
+
+    See Also
+    --------
+    stress : The same from the transverse shear forces alone, without the derivatives of the strains.
+    """
+    return _Interlaminar(_row(name, ("13", "23")), int(ply), _row(position, POSITIONS))
+
+
+def delamination(S13, S23):
+    r"""Index of the transverse shear stresses from the equilibrium of the plies, at the bottom, the middle and the top of all plies.
+
+    Parameters
+    ----------
+    S13, S23 : float
+        Strengths, positive.
+
+    Returns
+    -------
+    Measure
+        :math:`\sqrt{(\tau_{13} / S_{13})^2 + (\tau_{23} / S_{23})^2}`, proportional to the load, with failure at 1. Normal stresses between the plies are not computed and not contained.
+
+    Raises
+    ------
+    ValueError
+        If a strength is not positive.
+
+    Notes
+    -----
+    For its mean over a trimmed shell take ``how="integral"``. With ``"ks_integral"`` the integrand has a sharp minimum where both stresses vanish, and the integration takes many times longer.
+    """
+    if not min(S13, S23) > 0:
+        raise ValueError(f"strengths S13 = {S13}, S23 = {S23}: they must be positive")
+    return _Interlaminar(strengths=np.array([S13, S23], float))
