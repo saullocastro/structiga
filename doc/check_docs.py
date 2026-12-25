@@ -15,7 +15,7 @@ try:
     import structiga  # noqa: F401
 except ImportError:                             # not installed: the extension built in place by jobs/dev_build.sh
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-MODULES = ["patch", "section", "supports", "measures", "model", "shell", "joints", "structure", "cad", "analyses", "gradients", "strength", "flutter", "contact", "fields", "postbuckling", "varying", "imperfect", "interlaminar"]
+MODULES = ["patch", "section", "supports", "measures", "model", "shell", "joints", "structure", "cad", "analyses", "gradients", "strength", "flutter", "linearized", "dynamics", "vibration", "transfer", "contact", "fields", "postbuckling", "varying", "imperfect", "interlaminar"]
 SECTIONS = ["Parameters", "Attributes", "Returns", "Raises", "Warns", "See Also", "Notes", "References", "Examples"]
 
 

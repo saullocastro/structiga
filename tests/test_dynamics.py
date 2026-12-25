@@ -245,17 +245,33 @@ def test_trimmed_structure():
         s.clamp(at(0, 0.)), s.fix(at(0, .6), "z"), s.add_pressure("skin", 2e3)
         return s
     s, f = make(), lambda t: np.sin(np.pi * t / .004)
-    r = s.transient([0, .004], loads=[(s, f)], step=.0005)
-    skin = next(i for i, x in enumerate(s.shells) if s.tags[i] == "skin") if hasattr(s, "tags") else 0
+    o = dict(scheme=EM, damping=(0., 1e-5))
+    r = s.transient([0, .004], loads=[(s, f)], step=.0005, **o)
+    skin = next(i for i, x in enumerate(s.shells) if np.ptp(x.patch.P[..., 2]) < 1e-9)
     q = Point((.8, .5), (0, 0, 1), skin)
     g = r.gradient(q, time=.004).parameters
     for n, x in (("x", .3), ("y", .13), ("h", .03)):
         v = []
         for h in (1e-5, -1e-5):
             b = make(**{n: x + h})
-            v.append(b.transient([0, .004], loads=[(b, f)], step=r.steps).value(q, time=.004))
+            v.append(b.transient([0, .004], loads=[(b, f)], step=r.steps, **o).value(q, time=.004))
         e = (v[0] - v[1]) / 2e-5
         assert np.isclose(e, g[n], rtol=1e-4, atol=1e-6 * abs(g["h"])), (n, e, g[n])
+
+
+@pytest.mark.parametrize("scheme", ["generalised-alpha", EM])
+def test_steered(scheme):
+    """Curved strip of a steered laminate without symmetry under a force that turns with its end: the control values of the angle and a thickness, and the force of the strain rates."""
+    from test_flutter import DA, blade
+    end = .02
+    run = lambda steps, *x: (lambda s: s.transient([0, end], loads=[(s, lambda t: .1 * np.sin(np.pi * t / end))], step=steps, scheme=scheme, damping=(1., 1e-4)))(blade((0, *x)))
+    r = run(end / 8, 0, 0)
+    q = Point((1, .3), (0, 0, 1))
+    g = r.gradient(q, how="rms")
+    assert np.abs(r.d).max() > .2
+    for i, x in enumerate((np.sum(g.fields["angle"].ravel() * DA), .001 * g.parameters["t"])):
+        e = [(run(r.steps, *(h * np.eye(2)[i])).value(q, how="rms") - run(r.steps, *(-h * np.eye(2)[i])).value(q, how="rms")) / 2 / h for h in (2e-3, 1e-3)]
+        assert np.isclose((4 * e[1] - e[0]) / 3, x, rtol=1e-5), (i, x, e)
 
 
 def test_bounce():
