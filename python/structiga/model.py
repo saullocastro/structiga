@@ -10,6 +10,18 @@ def _flat(d):
     return [] if d is None else np.asarray(d, float).ravel()
 
 
+TURNING = "moment", "turned", "turned edge"                     # loads that turn with the shell
+FOLLOWING = "follower", *TURNING                                # loads that depend on the displacements
+
+
+def _force(f):
+    """Three numbers of a force that turns with the shell."""
+    f = np.reshape(np.array(f, float), 3)
+    if not np.any(f):
+        raise ValueError("a force that turns with the shell must not be zero: it has no direction")
+    return f
+
+
 class Model:
     """Equations of one or more patches. Not used directly: see :class:`Shell` and :class:`Structure`.
 
@@ -269,9 +281,9 @@ class Model:
         Returns
         -------
         bool
-            True with a follower pressure, an edge moment or a temperature.
+            True with a follower pressure, forces or moments that turn with the shell, or a temperature.
         """
-        return self._heated() or any(l[1] in ("follower", "moment") for l in self._load_list())
+        return self._heated() or any(l[1] in FOLLOWING for l in self._load_list())
 
     def _heated(self):
         """Whether there is a temperature; its resultants are handed to the kernel."""
@@ -317,7 +329,7 @@ class Model:
         scipy.sparse.csr_matrix
             Shape (n, n), not symmetric in general; to be subtracted from the tangent stiffness.
         """
-        follow = [l for l in self._load_list() if l[1] in ("follower", "moment")]
+        follow = [l for l in self._load_list() if l[1] in FOLLOWING]
         K = self._csr(self._k.load_tangent(follow, _flat(d))) if follow else sp.csr_matrix((self.n, self.n))
         return K + self._csr(self._k.tangent(_flat(d), [], True)) if self._heated() else K
 
@@ -515,6 +527,28 @@ class Model:
         """
         from .analyses import Frequencies
         return Frequencies(self, k, rotary, state)
+
+    def flutter(self, damping=(0.0, 0.0), most=None, modes=20, rotary=None):
+        """Stability under loads without a potential, such as forces that turn with the shell: the load factor at which vibrations grow, or at which the shell gives way without vibrating.
+
+        Parameters
+        ----------
+        damping : tuple of float, optional
+            Factors (a, b) of the damping matrix a M + b K. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see :class:`structiga.flutter.Flutter`.
+        most : float, optional
+            Largest load factor that is searched.
+        modes : int, optional
+            Number of natural modes in the search, 20 by default. The result itself is that of the whole model.
+        rotary : bool, optional
+            Include rotary inertia. By default only in shells with transverse shear.
+
+        Returns
+        -------
+        structiga.flutter.Flutter
+            Load factor, frequency, mode, and the gradient of the load factor.
+        """
+        from .flutter import Flutter
+        return Flutter(self, damping, most, modes, rotary)
 
     def nonlinear(self, method="NR", mixed=True, **options):
         """Geometrically nonlinear static analysis with structsolve.

@@ -6,7 +6,7 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from . import _core
-from .model import Model, _flat
+from .model import Model, _flat, _force
 from .patch import EDGES
 from .section import Laminate, Value, _rates
 from .supports import Pole, Tilt
@@ -351,8 +351,8 @@ class Shell(Model):
             raise ValueError(f"the edge {_edge(edge)!r} of a trimmed patch: a load along the outline is given by a Curve, or by a tag in Structure.from_shape")
         return _edge(edge)
 
-    def add_edge_force(self, edge, f):
-        """Force of constant direction along an edge.
+    def add_edge_force(self, edge, f, follower=False):
+        r"""Force along an edge, of constant direction or turning with the shell.
 
         Parameters
         ----------
@@ -360,8 +360,26 @@ class Shell(Model):
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
         f : array_like
             Force per reference length, shape (3,).
+        follower : bool, optional
+            If True, the force turns with the shell. False by default.
+
+        Raises
+        ------
+        ValueError
+            If a force that turns is zero.
+
+        Notes
+        -----
+        With the base vectors :math:`A_1, A_2` and the normal :math:`A_3` of the reference surface at the point, and :math:`a_1, a_2, a_3` of the deformed one, the force :math:`f = f^1 A_1 + f^2 A_2 + f^3 A_3` becomes
+
+        .. math::
+
+            f(d) = |f| \, \frac{f^1 a_1 + f^2 a_2 + f^3 a_3}{|f^1 a_1 + f^2 a_2 + f^3 a_3|} .
+
+        It keeps its size, a force in the surface stays along the same material line, and one along the normal stays normal. Such a force has no potential in general: its load stiffness is not symmetric, and the shell can lose its stability by vibrations that grow, see
+        :meth:`structiga.Shell.flutter`.
         """
-        self._add("edge", self._load_edge(edge), np.reshape(f, 3))
+        self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(f) if follower else np.reshape(f, 3))
 
     def add_edge_moment(self, edge, m):
         r"""Moment about an edge that turns with the shell.
@@ -380,15 +398,22 @@ class Shell(Model):
         """
         self._add("moment", self._load_edge(edge), m)
 
-    def add_surface_force(self, f):
-        """Force of constant direction on the whole surface.
+    def add_surface_force(self, f, follower=False):
+        """Force on the whole surface, of constant direction or turning with the shell.
 
         Parameters
         ----------
         f : array_like
             Force per reference area, shape (3,).
+        follower : bool, optional
+            If True, the force turns with the shell, see :meth:`add_edge_force`. False by default.
+
+        Raises
+        ------
+        ValueError
+            If a force that turns is zero.
         """
-        self._add("surface", "surface", np.reshape(f, 3))
+        self._add("turned" if follower else "surface", "surface", _force(f) if follower else np.reshape(f, 3))
 
     def add_gravity(self, g):
         """Weight.

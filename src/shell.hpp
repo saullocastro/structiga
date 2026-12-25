@@ -167,7 +167,7 @@ template <int N, class T> inline void mass(const V<T> &A1, const V<T> &A2, const
   for (int k = 0; k < N - 3; k++) for (int l = 0; l < N - 3; l++) { T s(0.0); for (int r = 0; r < 3; r++) s += L[r][k] * L[r][l]; M[3 + k][3 + l] = s * J * I[2]; } }
 
 // Loads: virtual work per du dv (surface), per dt along an edge, or at a point:  c[0].dx + c[1].dx_1 + c[2].dx_2 + cy . dy.
-enum class Load { Surface, Follower, Pressure, Edge, Moment, Point };
+enum class Load { Surface, Follower, Pressure, Edge, Moment, Point, Turned, TurnedEdge };
 // r: derivatives of (u, v) with respect to t along the curve on which the load acts
 template <class T> inline void load(Load k, const double *p, const T *r, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3], T cy[2]) {
   const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); cy[0] = cy[1] = T(0.0); const V<T> At = A1 * r[0] + A2 * r[1];
@@ -180,5 +180,9 @@ template <class T> inline void load(Load k, const double *p, const T *r, const V
       const V<T> at = a1 * r[0] + a2 * r[1], n = cross(a1, a2); const T i = inv(sqrt(dot(n, n))); const V<T> a3 = n * i, nu = cross(at, a3) * inv(sqrt(dot(at, at)));
       const V<T> w = nu * (i * sqrt(dot(At, At)) * p[0]); c[1] = cross(a2, w); c[2] = cross(w, a1);
       const V<T> A[2] = {A1, A2}, N = cross(A1, A2); const T I = inv(sqrt(dot(N, N))); raise_y(A, N * I, I, V<T>(), cross(At, N * I) * p[0], cy); break; }      // and the turn of the director against the surface, of the first order in y
+    case Load::Turned: case Load::TurnedEdge: {                                                              // the force keeps its size and its components along the material lines and the normal
+      const V<T> N = cross(A1, A2), n = cross(a1, a2); const T I = inv(dot(N, N)), J = sqrt(dot(N, N));
+      const V<T> f = a1 * (dot(F, cross(A2, N)) * I) + a2 * (dot(F, cross(N, A1)) * I) + n * (dot(F, N) * inv(J * sqrt(dot(n, n))));
+      c[0] = f * (sqrt(dot(F, F)) * inv(sqrt(dot(f, f))) * (k == Load::Turned ? J : sqrt(dot(At, At)))); break; }
     case Load::Point: c[0] = F; } }
 }  // namespace iga

@@ -4,7 +4,7 @@ import scipy.sparse as sp
 
 from . import _core
 from .joints import Curve, Joint, _Line, _normals, _size, _soft, _tree, find_joint, find_joints
-from .model import Model
+from .model import Model, _force
 from .patch import EDGES
 from .shell import Shell
 
@@ -423,8 +423,8 @@ class Structure(Model):
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 
-    def add_curve_force(self, curve, f):
-        """Force of constant direction along a curve, or at single points.
+    def add_curve_force(self, curve, f, follower=False):
+        """Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.
 
         Parameters
         ----------
@@ -432,14 +432,18 @@ class Structure(Model):
             Points on the patch of a shell.
         f : array_like
             Force per reference length, or at every single point the force, shape (3,).
+        follower : bool, optional
+            If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
 
         Raises
         ------
         ValueError
-            If the shell does not exist.
+            If the shell does not exist, or a force that turns is zero or acts at single points.
         """
         if isinstance(curve, Curve) and curve.single and not np.all(curve.weights == 1):
             raise ValueError("single points have the weight 1")
+        if follower:
+            return self._load_curve(curve, "turned edge", _force(f))
         self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
 
     def add_curve_moment(self, curve, m):

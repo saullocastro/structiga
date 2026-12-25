@@ -13,6 +13,7 @@ from scipy.sparse.linalg import splu
 from . import gradients as gr
 from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
 from .imperfect import largest
+from .model import TURNING
 
 __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "StateBuckling", "critical_points", "knockdown"]
 
@@ -20,8 +21,8 @@ __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "Sta
 # ---- derivatives of the residual ----
 def _expandable(model, what):
     gr._no_contact(model, what)
-    if any(l[1] == "moment" for l in model._load_list()):
-        raise ValueError(f"{what}: the higher derivatives of edge moments, which turn with the shell, are not available; use forces")
+    if any(l[1] in TURNING for l in model._load_list()):
+        raise ValueError(f"{what}: the higher derivatives of edge moments and forces that turn with the shell are not available; use forces of constant direction, or flutter() for the stability under loads without a potential")
 
 
 def _third(model, d, lam, a, b):

@@ -590,8 +590,8 @@ class CadStructure(Structure):
         self.fix(where, normal, rotation="plane", penalty=penalty)
 
     # -- loads
-    def add_edge_force(self, where, f):
-        """Force of constant direction along edges.
+    def add_edge_force(self, where, f, follower=False):
+        """Force along edges, of constant direction or turning with the shell.
 
         Parameters
         ----------
@@ -599,9 +599,11 @@ class CadStructure(Structure):
             Edges as in :meth:`edges_at`.
         f : array_like
             Force per reference length, shape (3,).
+        follower : bool, optional
+            If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
         """
         for c in self._curves_at(where, False, np.reshape(np.array(f, float), 3)):
-            self.add_curve_force(c, f)
+            self.add_curve_force(c, f, follower)
 
     def add_edge_moment(self, where, m):
         """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
@@ -633,8 +635,8 @@ class CadStructure(Structure):
         """
         self.add_curve_force(self._vertex(where), F)
 
-    def add_surface_force(self, where, f):
-        """Force of constant direction on faces.
+    def add_surface_force(self, where, f, follower=False):
+        """Force on faces, of constant direction or turning with the shell.
 
         Parameters
         ----------
@@ -642,9 +644,11 @@ class CadStructure(Structure):
             Faces as in :meth:`shells_at`.
         f : array_like
             Force per reference area, shape (3,).
+        follower : bool, optional
+            If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
         """
         for i in self.shells_at(where):
-            self.shells[i].add_surface_force(f)
+            self.shells[i].add_surface_force(f, follower)
 
     def add_pressure(self, where, p, follower=False):
         """Pressure on faces, positive along the normal of the face.

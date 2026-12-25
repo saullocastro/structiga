@@ -1009,7 +1009,7 @@ class Buckling(Eigenvalues):
     Raises
     ------
     ValueError
-        If the load factors are complex, as they can be with loads that follow the shell.
+        If the load factors are complex, as they can be with loads that follow the shell: then ``flutter`` of the model finds the critical load.
 
     Notes
     -----
@@ -1046,7 +1046,7 @@ class Buckling(Eigenvalues):
         lam, V = _structsolve().lb(K, KG, num_eigvalues=m, silent=True)
         if np.iscomplexobj(lam):
             if np.abs(np.imag(lam)).max() > 1e-8 * np.abs(lam).max():
-                raise ValueError(f"complex load factors {lam}: the loads that follow the shell are not conservative")
+                raise ValueError(f"complex load factors {lam}: the loads that follow the shell are not conservative; flutter() finds the critical load by the vibrations")
             lam, V = np.real(lam), np.real(V)
         keep = np.isfinite(lam)
         lam, V = lam[keep][:m], V[:, keep][:, :m]

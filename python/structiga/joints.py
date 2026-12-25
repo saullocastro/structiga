@@ -535,7 +535,7 @@ def _seats(model):
         for kind, where, par, u, v in s._loads:
             if kind == "point":
                 F.append((_Seat(model.shells, i, np.array([[u, v]]), True), par))
-            elif where != "surface" and kind == "edge":
+            elif where != "surface" and kind in ("edge", "turned edge"):
                 x = _Line(s.patch, where)
                 F.append((_Seat(model.shells, i, x.uv(np.linspace(x.a, x.b, 4 * len(x.knots)))), par))
     return S, F
