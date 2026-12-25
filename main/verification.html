@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Verification &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'verification';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Worked examples" href="examples.html" />
+    <link rel="prev" title="Gradients with respect to the shape" href="gradients.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Verification</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="verification">
+<h1>Verification<a class="headerlink" href="#verification" title="Link to this heading">#</a></h1>
+<p>Each value below is computed by a test in <code class="docutils literal notranslate"><span class="pre">tests/</span></code>, whose docstring gives the source. Properties that must hold are tested as well: six rigid motions and no other
+modes of zero energy, no strain for a rotation by 200 degrees, constant strain states, force = derivative of the energy, tangent = derivative of the force, quadratic convergence of
+Newton’s method, orders of convergence, and all gradients against central differences with several steps.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>Reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Scordelis-Lo roof, deflection of the free edge</p></td>
+<td><p>0.30059</p></td>
+<td><p>0.3024 (deep shell theory, includes other terms)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pinched cylinder, deflection under the load</p></td>
+<td><p>1.8249e-5</p></td>
+<td><p>1.8248e-5</p></td>
+</tr>
+<tr class="row-even"><td><p>Pinched hemisphere, linear</p></td>
+<td><p>0.0935</p></td>
+<td><p>0.0924 and 0.094 in the literature</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cylinder between diaphragms, R/h = 20, frequencies n = 2, 3</p></td>
+<td><p>0.12111, 0.12998</p></td>
+<td><p>0.121249, 0.129881 (three-dimensional)</p></td>
+</tr>
+<tr class="row-even"><td><p>[0/90] plate, frequencies</p></td>
+<td><p>within 4e-6</p></td>
+<td><p>Navier solution</p></td>
+</tr>
+<tr class="row-odd"><td><p>Slit ring, lifted end, points A, B</p></td>
+<td><p>13.833, 17.468</p></td>
+<td><p>13.835, 17.473 (Kirchhoff-Love, PENGoLINS)</p></td>
+</tr>
+<tr class="row-even"><td><p>Hemisphere, forces 200, outwards, inwards</p></td>
+<td><p>3.407, 5.863</p></td>
+<td><p>3.427, 5.952, within 2 % (NAFEMS R0024)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hinged roof, h = 12.7, limits / 3000</p></td>
+<td><p>0.7415, 0.1703</p></td>
+<td><p>0.7421, 0.1729 (S4R, Sze et al.); 0.7425, 0.1706 (structfea)</p></td>
+</tr>
+<tr class="row-even"><td><p>Hinged roof, h = 6.35, limits / 3000</p></td>
+<td><p>0.1948, -0.1284</p></td>
+<td><p>0.1953, -0.1288 (S4R, Sze et al.)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Structures of several patches, with different meshes on the two sides of each joint:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>Reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Scordelis-Lo roof, 2 x 2 patches</p></td>
+<td><p>error 5e-5</p></td>
+<td><p>0.300592, one patch</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pinched cylinder, 2 x 2 patches</p></td>
+<td><p>1.8252e-5</p></td>
+<td><p>1.8248e-5; one patch 1.8249e-5</p></td>
+</tr>
+<tr class="row-even"><td><p>Slit ring, 4 patches, points A, B</p></td>
+<td><p>13.812, 17.448</p></td>
+<td><p>13.833, 17.468, one patch</p></td>
+</tr>
+<tr class="row-odd"><td><p>Box beam, twist</p></td>
+<td><p>0.9995</p></td>
+<td><p>Bredt with the torsion of the walls = 1</p></td>
+</tr>
+<tr class="row-even"><td><p>Box beam and T beam, bending</p></td>
+<td><p>0.9992, 1.0050</p></td>
+<td><p>beam with shear of the web = 1; T beam: without shear, whose share is 0.0055</p></td>
+</tr>
+<tr class="row-odd"><td><p>Right angle frame, corner turned by 110 degrees, end</p></td>
+<td><p>-1.15295, -16.81335</p></td>
+<td><p>-1.15253, -16.81109 (two elasticas)</p></td>
+</tr>
+<tr class="row-even"><td><p>Frame of Lee, limit load and deflection</p></td>
+<td><p>1.8543, 48.69</p></td>
+<td><p>1.8559, 48.74 (elastica)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Folded plate, 90 degrees, first two frequencies</p></td>
+<td><p>8.911, 17.752</p></td>
+<td><p>8.884, 17.725 (Quad4, structfea)</p></td>
+</tr>
+<tr class="row-even"><td><p>Panel with three blades, buckling (N)</p></td>
+<td><p>72172, 2316 unknowns</p></td>
+<td><p>71923, 44226 unknowns (Quad4, still falling)</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same at twice the buckling shortening, load (N), deflection (mm)</p></td>
+<td><p>128448, 3.042</p></td>
+<td><p>128931, 3.035 (Quad4)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The values of Quad4 come from <code class="docutils literal notranslate"><span class="pre">verification/structfea_reference.py</span></code>.</p>
+<p>Shells with transverse shear, laminates and sandwiches (<code class="docutils literal notranslate"><span class="pre">tests/test_shear.py</span></code>, closed solutions in <code class="docutils literal notranslate"><span class="pre">tests/exact.py</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>Reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Square plates, four sections, a / h = 4 to 1000, deflection and frequency</p></td>
+<td><p>within 1e-4 for all</p></td>
+<td><p>Navier solution with shear</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same, 0/90/0 and sandwich, a / h = 4 and 10</p></td>
+<td><p>within 2e-4</p></td>
+<td><p>Quad4 (structfea), extrapolated</p></td>
+</tr>
+<tr class="row-even"><td><p>Thin plate, a / h = 1e4, against the thin theory</p></td>
+<td><p>5e-8, falls with h^2</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cylindrical roof, R / h = 2e4, hinged; clamped, 32 x 32 elements of degree 5</p></td>
+<td><p>2e-11; 1.2e-6</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p>Isotropic plate, a / h = 5, frequency</p></td>
+<td><p>-0.4 %; thin theory +13 %</p></td>
+<td><p>three-dimensional elasticity</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cylinder between diaphragms, L = 2 R, three waves, R / h = 10 and 5</p></td>
+<td><p>-0.6 %, -2.1 %</p></td>
+<td><p>three-dimensional elasticity</p></td>
+</tr>
+<tr class="row-even"><td><p>Interlaminar stresses of 0/90/0 and sandwich, a / h = 100</p></td>
+<td><p>within 0.05 %; from the thin theory within 1 %</p></td>
+<td><p>three-dimensional elasticity</p></td>
+</tr>
+<tr class="row-odd"><td><p>Sandwich cantilever bent by a third of its length, shear angle 0.2</p></td>
+<td><p>within 1e-10</p></td>
+<td><p>beam with the same strains, integrated numerically</p></td>
+</tr>
+<tr class="row-even"><td><p>Sandwich column, buckling</p></td>
+<td><p>within 1e-7</p></td>
+<td><p><span class="math notranslate nohighlight">\(N_E / (1 + N_E / H)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Hinged roof, h = 12.7, limits / 3000 with shear</p></td>
+<td><p>0.7405, 0.1687</p></td>
+<td><p>0.7421, 0.1729 (S4R, Sze et al.)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The three-dimensional solutions transfer the state through the layers, as Pagano (1970) and Srinivas, Joga Rao and Rao (1970) did for plates. The one for the cylinder returns the values of Leissa above to six digits.</p>
+<p>Trimmed shells (<code class="docutils literal notranslate"><span class="pre">tests/test_trimmed.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span></code>). The first four are closed solutions:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>Reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Plate with a hole (Kirsch), stresses, error in the norm of the energy, 8, 16, 32 elements per side</p></td>
+<td><p>p = 3: 16 %, 4.0 %, 0.18 %; p = 4: 11 %, 3.6 %, 0.08 %</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same, largest stress</p></td>
+<td><p>2.970, 3.022</p></td>
+<td><p>3</p></td>
+</tr>
+<tr class="row-even"><td><p>Clamped disk cut from a square, 16 elements: deflection, frequencies</p></td>
+<td><p>0.99995, 10.216, 21.269</p></td>
+<td><p>1, 10.2158, 21.2604</p></td>
+</tr>
+<tr class="row-odd"><td><p>Supported square cut obliquely, 16 elements, degree 3: deflection, frequency, buckling</p></td>
+<td><p>2e-5, -9e-6, -6e-5</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p>Thick circular plate with a pole, load x, degree 4, 8 elements, deflection</p></td>
+<td><p>6e-8</p></td>
+<td><p>closed Reissner-Mindlin solution</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cantilever 4 m long with an I section of 50 mm, compliance</p></td>
+<td><p>4.70174e-5</p></td>
+<td><p>beam: 4.6999e-5 without, 4.7032e-5 with shear of the web</p></td>
+</tr>
+<tr class="row-even"><td><p>Strip pressed on a floor by contact, 32 elements</p></td>
+<td><p>2e-5</p></td>
+<td><p>beam with one free contact length</p></td>
+</tr>
+<tr class="row-odd"><td><p>Strip wrapped around a cylinder, tip</p></td>
+<td><p>-0.09428611</p></td>
+<td><p>elastica, equal digits</p></td>
+</tr>
+<tr class="row-even"><td><p>Cone up to its tip under its weight, both membrane forces</p></td>
+<td><p>within 1e-4</p></td>
+<td><p>membrane theory</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cantilevers with blade, T and hat stiffeners of structCAD, deflection</p></td>
+<td><p>within 3 %</p></td>
+<td><p>beam theory; the webs overlap with the skin</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Shapes with cutouts against Quad4 elements of structfea on the structCAD mesh of the same shape (<code class="docutils literal notranslate"><span class="pre">verification/trimmed_reference.py</span></code>). The finite elements contain transverse shear, so <code class="docutils literal notranslate"><span class="pre">theory=&quot;shear&quot;</span></code> is the one to compare. Their values are
+extrapolated from two meshes with the error <span class="math notranslate nohighlight">\(h^2\)</span>; for the wing the two extrapolations differ as shown. Work means the work of the loads:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Shape</p></th>
+<th class="head"><p></p></th>
+<th class="head"><p>work</p></th>
+<th class="head"><p>frequencies</p></th>
+<th class="head"><p>load factors</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Perforated plate</p></td>
+<td><p>finite elements</p></td>
+<td><p>0.23288</p></td>
+<td><p>313.12, 671.13</p></td>
+<td><p>18.963, 32.97</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>shear</p></td>
+<td><p>0.232885</p></td>
+<td><p>312.98, 670.36</p></td>
+<td><p>18.944, 32.905</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>thin</p></td>
+<td><p>0.232885</p></td>
+<td><p>314.88, 676.78</p></td>
+<td><p>19.167, 33.485</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pinched cylinder with windows</p></td>
+<td><p>finite elements</p></td>
+<td><p>1.59118</p></td>
+<td><p>1794.6, 1916.6</p></td>
+<td><p>16.173, 16.177</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>shear</p></td>
+<td><p>1.59357</p></td>
+<td><p>1793.8, 1899.7</p></td>
+<td><p>16.166, 16.173</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>thin</p></td>
+<td><p>1.57117</p></td>
+<td><p>1794.9, 1900.9</p></td>
+<td><p>16.268, 16.276</p></td>
+</tr>
+<tr class="row-even"><td><p>Panel with cutout and three blades</p></td>
+<td><p>finite elements</p></td>
+<td><p>0.99921</p></td>
+<td><p>578.85, 971.87</p></td>
+<td><p>2.3828, 2.7439</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>shear</p></td>
+<td><p>0.99908</p></td>
+<td><p>578.84, 972.09</p></td>
+<td><p>2.3693, 2.7137</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>thin</p></td>
+<td><p>0.99873</p></td>
+<td><p>581.48, 975.81</p></td>
+<td><p>2.3933, 2.7361</p></td>
+</tr>
+<tr class="row-odd"><td><p>Wing box with two ribs and a spar</p></td>
+<td><p>finite elements</p></td>
+<td><p>0.7354 to 0.7357</p></td>
+<td><p>212.14, 488.33</p></td>
+<td><p>11.78 to 11.85, 14.05</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>shear</p></td>
+<td><p>0.73604</p></td>
+<td><p>212.10, 487.74</p></td>
+<td><p>11.843, 14.028</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>thin</p></td>
+<td><p>0.73571</p></td>
+<td><p>212.12, 488.04</p></td>
+<td><p>11.875, 14.038</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The largest open differences are 1.1 % in the second load factor of the panel and 0.9 % in the second frequency of the cylinder; the finest meshes of both programs still move there.</p>
+<p>A cut line that wanders through the elements: clamped plate, degree 3, whose loaded side lies at different places inside a row of elements (<code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span> <span class="pre">cut</span></code>). All results change smoothly with the length of the plate. Without the
+remedies of <a class="reference internal" href="api.html#structiga.supports.condition" title="structiga.supports.condition"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.supports.condition()</span></code></a> the condition number has no limit, and scaling alone leaves false buckling modes:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Part of the elements inside</p></th>
+<th class="head"><p>condition number</p></th>
+<th class="head"><p>frequency 1, 2</p></th>
+<th class="head"><p>load factor</p></th>
+<th class="head"><p>condition number without scaling</p></th>
+<th class="head"><p>load factor without extension</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1e-7</p></td>
+<td><p>2.1e4</p></td>
+<td><p>80.416, 190.40</p></td>
+<td><p>31700</p></td>
+<td><p>&gt; 1e15</p></td>
+<td><p>356</p></td>
+</tr>
+<tr class="row-odd"><td><p>1e-5</p></td>
+<td><p>2.1e4</p></td>
+<td><p>80.416, 190.40</p></td>
+<td><p>31700</p></td>
+<td><p>&gt; 1e15</p></td>
+<td><p>3550</p></td>
+</tr>
+<tr class="row-even"><td><p>1e-3</p></td>
+<td><p>2.1e4</p></td>
+<td><p>80.414, 190.36</p></td>
+<td><p>31692</p></td>
+<td><p>&gt; 1e15</p></td>
+<td><p>31363</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.01</p></td>
+<td><p>2.1e4</p></td>
+<td><p>80.399, 189.95</p></td>
+<td><p>31614</p></td>
+<td><p>7e13</p></td>
+<td><p>31605</p></td>
+</tr>
+<tr class="row-even"><td><p>0.1</p></td>
+<td><p>1.5e4</p></td>
+<td><p>80.207, 186.00</p></td>
+<td><p>30846</p></td>
+<td><p>8e8</p></td>
+<td><p>30846</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.5</p></td>
+<td><p>1.5e4</p></td>
+<td><p>78.652, 171.77</p></td>
+<td><p>27727</p></td>
+<td><p>5e6</p></td>
+<td><p>27727</p></td>
+</tr>
+<tr class="row-even"><td><p>0.999</p></td>
+<td><p>1.4e4</p></td>
+<td><p>74.957, 159.24</p></td>
+<td><p>24432</p></td>
+<td><p>5e6</p></td>
+<td><p>24432</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All gradients are compared with structures built again (<code class="docutils literal notranslate"><span class="pre">tests/test_trimmed_gradients.py</span></code>): a hole that moves and grows, a blade that slides over a skin, a blade on arms, a curved panel whose weights change, and a wing box with moving ribs, spar and
+hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of the linear equations.</p>
+<p>Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
+by the moment <span class="math notranslate nohighlight">\(2 \pi EI/L\)</span> does not close exactly with Green strains: the axis shortens by <span class="math notranslate nohighlight">\((h k)^2/12\)</span>, and the end stays
+0.0055 away from the clamp for <span class="math notranslate nohighlight">\(L = 12\)</span>, <span class="math notranslate nohighlight">\(h = 0.1\)</span>. The test compares with this closed solution, not with the ideal circle.</p>
+<p>Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from <code class="docutils literal notranslate"><span class="pre">verification/timing.py</span></code>: <span class="math notranslate nohighlight">\(f_{int}\)</span> 0.07 s, <span class="math notranslate nohighlight">\(K\)</span> 0.74 s,
+<span class="math notranslate nohighlight">\(K_G\)</span> 0.95 s, <span class="math notranslate nohighlight">\(M\)</span> 0.38 s, <span class="math notranslate nohighlight">\(a^T (\partial K/\partial P)\, b\)</span> for all control points 0.45 s, the same for <span class="math notranslate nohighlight">\(K_G\)</span> 0.75 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> for one parameter 1.0 s. With three threads
+all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.</p>
+<p>The same mesh with transverse shear has 53045 unknowns: <span class="math notranslate nohighlight">\(f_{int}\)</span> 0.10 s, <span class="math notranslate nohighlight">\(K\)</span> 1.9 s, <span class="math notranslate nohighlight">\(K_G\)</span> 2.6 s, <span class="math notranslate nohighlight">\(M\)</span> 0.70 s, <span class="math notranslate nohighlight">\(a^T (\partial K/\partial P)\, b\)</span> 0.64 s, the same for
+<span class="math notranslate nohighlight">\(K_G\)</span> 1.1 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> 2.6 s. With the Greville points <span class="math notranslate nohighlight">\(K\)</span> takes 0.22 s.</p>
+<p>The wing box with 36699 unknowns (<code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span> <span class="pre">times</span></code>): the model from the CAD shape with all derivatives 0.54 s, <span class="math notranslate nohighlight">\(K\)</span> with the rule for the joints 0.89 s (0.62 s when repeated), <span class="math notranslate nohighlight">\(K_G\)</span> 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
+<span class="math notranslate nohighlight">\(a^T (\partial K/\partial p)\, b\)</span> for all six parameters 0.38 s.</p>
+<section id="post-buckling-loaded-states-temperature">
+<h2>Post-buckling, loaded states, temperature<a class="headerlink" href="#post-buckling-loaded-states-temperature" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Hinged strip, b for the deflection in lengths</p></td>
+<td><p>1.23369</p></td>
+<td><p>1.23370, <span class="math notranslate nohighlight">\(\pi^2 / 8\)</span> (elastica)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hinged square plate, straight edges that can move, <span class="math notranslate nohighlight">\(\nu = 0.3\)</span>, b for thicknesses, a / h = 500</p></td>
+<td><p>0.34124</p></td>
+<td><p>0.34125, <span class="math notranslate nohighlight">\(3 (1 - \nu^2) / 8\)</span>, derived from the equations of von Karman; the nonlinear branch gives the same</p></td>
+</tr>
+<tr class="row-even"><td><p>Ring under pressure that follows it, b for radii</p></td>
+<td><p>0.84376</p></td>
+<td><p>0.84375 = 27/32, confirmed by a boundary value problem for the elastica</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cylinder R / t = 4000, axisymmetric imperfection t / 1000, knock-down factor</p></td>
+<td><p>0.9505 (path), 0.9514 (two modes)</p></td>
+<td><p>0.9514, <span class="math notranslate nohighlight">\((1 - \Lambda)^2 = \tfrac32 \sqrt{3 (1 - \nu^2)}\, \lvert \delta / t \rvert\, \Lambda\)</span> [1]</p></td>
+</tr>
+<tr class="row-even"><td><p>The same, t / 100</p></td>
+<td><p>0.848, 0.855</p></td>
+<td><p>0.854</p></td>
+</tr>
+<tr class="row-odd"><td><p>Held plate, temperature at buckling</p></td>
+<td><p>within 1e-6</p></td>
+<td><p><span class="math notranslate nohighlight">\(\alpha T = \pi^2 h^2 / (6 (1 + \nu) a^2)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Free strip of two metals, curvature</p></td>
+<td><p>within 1e-8</p></td>
+<td><p>Timoshenko’s formula</p></td>
+</tr>
+<tr class="row-odd"><td><p>Closed cylinder R / t = 100, eighth, pattern of buckles of 0.3 t, limit</p></td>
+<td><p>0.4284, 0.4280 (both signs)</p></td>
+<td><p>0.4287 (Quad4, structfea, extrapolated)</p></td>
+</tr>
+<tr class="row-even"><td><p>The same with windows of 50 mm</p></td>
+<td><p>0.351, 0.288</p></td>
+<td><p>0.355 to 0.359, 0.288 to 0.292 (Quad4)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate bent by 1.12 h, frequencies about this state</p></td>
+<td><p>52.83, 74.36, 101.43</p></td>
+<td><p>52.81, 74.32, 101.40 (Quad4, extrapolated)</p></td>
+</tr>
+<tr class="row-even"><td><p>Free folded plate with inertia relief, work</p></td>
+<td><p>0.1589, rising</p></td>
+<td><p>0.1594 (Quad4, extrapolated)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>[1] J. W. Hutchinson and W. T. Koiter, <a class="reference external" href="https://groups.seas.harvard.edu/hutchinson/papers/317.pdf">“Postbuckling theory”</a>, 1970, equation (7), asymptotic for small imperfections. The path leaves the law with growing amplitude, as it must; the two modes follow it longer because they are the same approximation.</p>
+<p>With windows the finite elements converge only in proportion to their size, as the buckle sits at the edge of the window; the two numbers are extrapolations with h and with <span class="math notranslate nohighlight">\(h^2\)</span>. Their agreement is not better than 1 to 2 %.
+Values of the finite elements: <code class="docutils literal notranslate"><span class="pre">verification/knockdown_reference.py</span></code> and <code class="docutils literal notranslate"><span class="pre">verification/structfea_reference.py</span> <span class="pre">relief</span> <span class="pre">|</span> <span class="pre">state</span></code>. structfea has no thermal loads, so these are compared with closed solutions only.</p>
+<p>Derivatives of limit points, branch points, buckling loads and frequencies about loaded states, with and without temperature, in both theories, agree with shells built again for several step sizes to 1e-7 or better (<code class="docutils literal notranslate"><span class="pre">tests/test_postbuckling.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_thermal_relief.py</span></code>).</p>
+<p>Times on the same computer with one thread: on 100 x 100 cubic elements the third and fourth derivatives of the energy along three vectors with the derivatives for all control points 0.9 s, against 0.7 s for one tangent stiffness; an imperfect copy of the shell 0.1 s. For a plate with 5547 unknowns: a branch point
+4 s, its coefficients a and b 0.8 s, its gradient 0.8 s, Koiter’s method with one mode 2.4 s and with three 4.2 s.</p>
+</section>
+<section id="laminates-that-vary-loads-without-a-potential-symmetry-classes">
+<h2>Laminates that vary, loads without a potential, symmetry classes<a class="headerlink" href="#laminates-that-vary-loads-without-a-potential-symmetry-classes" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Square plate <code class="docutils literal notranslate"><span class="pre">[90</span> <span class="pre">+-</span> <span class="pre">&lt;0/75&gt;]3s</span></code>, side to side, buckling coefficient</p></td>
+<td><p>3.071</p></td>
+<td><p>3.067 (finite elements), 3.077 (differential quadrature) [2]</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same with the ratio of the sides 4, coefficient of [2]</p></td>
+<td><p>45.57</p></td>
+<td><p>45.33, 45.64 [2]</p></td>
+</tr>
+<tr class="row-even"><td><p>The same plate with transverse shear</p></td>
+<td><p>3.0675</p></td>
+<td><p>3.0674 (Quad4 of structfea, one property per element, extrapolated)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Its first frequency, rad/s</p></td>
+<td><p>945.09</p></td>
+<td><p>945.08 (the same)</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate with the thickness of steered tows, buckling, frequency</p></td>
+<td><p>21.747, 1710.38</p></td>
+<td><p>21.746, 1710.38 (the same)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Long plates with one free side, angles 45 and from 80 at the free side to 10, <code class="docutils literal notranslate"><span class="pre">[+-T]2s</span></code>, N</p></td>
+<td><p>168.08, 308.83</p></td>
+<td><p>168.47 and 168.32, 309.78 and 309.53 [3]</p></td>
+</tr>
+<tr class="row-even"><td><p>Segment of a ring on two hinges with free ends, pressure that follows it, branch point</p></td>
+<td><p>14.9763</p></td>
+<td><p>14.9766 (differential equations of the rod, <code class="docutils literal notranslate"><span class="pre">verification/overhang_ring.py</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same with one free end, limit point</p></td>
+<td><p>10.0835</p></td>
+<td><p>10.0837 (the same)</p></td>
+</tr>
+<tr class="row-even"><td><p>Flat arch pushed through at its middle, thrust at both branch points</p></td>
+<td><p>within 2e-4</p></td>
+<td><p><span class="math notranslate nohighlight">\(4 \pi^2 E I / L^2\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Closed cylinder R / t = 100, lowest modes with an odd and an even number of waves</p></td>
+<td><p>0.928, 0.975</p></td>
+<td><p>0.929, 0.972 (Fourier solution, Sanders’ strains, no bending before buckling)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>[2] G. Raju, Z. Wu, B. C. Kim, P. M. Weaver, “Prebuckling and buckling analysis of variable angle tow plates with general boundary conditions”, <em>Composite Structures</em> 94 (2012) 2961-2970, doi:10.1016/j.compstruct.2012.04.002, Table 1.
+[3] Z. Wu, P. M. Weaver, G. Raju, B. C. Kim, “Buckling analysis and optimisation of variable angle tow composite plates”, <em>Thin-Walled Structures</em> 60 (2012) 163-172, doi:10.1016/j.tws.2012.07.008, Table 3: the published method and finite elements.</p>
+<p>The finite elements of structfea give 0.970 for the first of the two modes of the cylinder, on all meshes: their geometric stiffness leaves out the displacements in the surface. The Fourier solution without them gives 0.968.
+The effect grows as the number of waves m around falls, with the factor <span class="math notranslate nohighlight">\(1 + 1 / m^2\)</span>. A long tube that buckles as a column (m = 1, <code class="docutils literal notranslate"><span class="pre">verification/tube_column.py</span></code>) gives 0.988 of Euler’s load with structiga, as the Fourier solution, and 1.98 with structfea.
+With hard simple supports, where the rotation along the edge is held, both programs agree to 3e-5; with soft ones a boundary layer slows down the convergence of both.</p>
+<p>Constant fields give the matrices of constant laminates to 1e-16 and all results to 1e-8 or better. Gradients of 17 results with respect to the geometry, the control values and the numbers of functions agree with differences of several step sizes in both theories, also for trimmed structures with
+a moving hole and a moving blade (<code class="docutils literal notranslate"><span class="pre">tests/test_varying.py</span></code>).</p>
+</section>
+<section id="strength-stresses-between-plies-flutter">
+<h2>Strength, stresses between plies, flutter<a class="headerlink" href="#strength-stresses-between-plies-flutter" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Laminate of T300/5208, worked example of a university course, reserve factors of Tsai and Wu</p></td>
+<td><p>7.2765598, 13.3944173; 4.2787623 with cooling</p></td>
+<td><p>7.276559802, 13.39441731; 4.278762324 [4]</p></td>
+</tr>
+<tr class="row-odd"><td><p>All criteria, 200 random plane stresses each, and the laminate of [4]</p></td>
+<td><p>index 1 on the surface of failure to 1e-12 and 1e-7</p></td>
+<td><p>the conditions as they are written in the sources, with laminate theory written out for the test</p></td>
+</tr>
+<tr class="row-even"><td><p>Simply supported plate, sinusoidal pressure, largest stresses</p></td>
+<td><p>within 4.3e-4, third order</p></td>
+<td><p>closed solution</p></td>
+</tr>
+<tr class="row-odd"><td><p>Clamped laminate [30/-45/90/0], stresses at three points</p></td>
+<td><p>within 1.5e-3 of the largest</p></td>
+<td><p>Quad4 of structfea on 16, 32 and 64 elements a side, extrapolated</p></td>
+</tr>
+<tr class="row-even"><td><p>Means over a disk and values outside a zone, bent plate</p></td>
+<td><p>within 3e-3 and 1e-2</p></td>
+<td><p>integrals of the closed solution</p></td>
+</tr>
+<tr class="row-odd"><td><p>Reserve factor with loads that stay</p></td>
+<td><p>index of the combined state 1 to 1e-9</p></td>
+<td><p>definition</p></td>
+</tr>
+<tr class="row-even"><td><p>First failure on a path with different steps</p></td>
+<td><p>the same to 1e-13</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wedge with a force and a moment at its tip, stresses between the plies</p></td>
+<td><p>within the square of the angle</p></td>
+<td><p>exact solution of Michell</p></td>
+</tr>
+<tr class="row-even"><td><p>One laminate written in constant and in polar axes</p></td>
+<td><p>difference 0.29, 0.027, 4e-4 with 6, 12 and 24 elements</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p>Beck’s column, critical load, frequency</p></td>
+<td><p>20.05096, 11.0156</p></td>
+<td><p>20.050954, 11.015558</p></td>
+</tr>
+<tr class="row-even"><td><p>Leipholz’ column</p></td>
+<td><p>40.05385</p></td>
+<td><p>40.053737</p></td>
+</tr>
+<tr class="row-odd"><td><p>Beck’s column with b = 1e-4</p></td>
+<td><p>10.93894</p></td>
+<td><p>10.938852</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: <code class="docutils literal notranslate"><span class="pre">verification/follower_columns.py</span></code>, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
+(references in <a class="reference internal" href="api.html#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">Flutter</span></code></a>). With transverse shear and a length of 100 thicknesses, the load of Beck’s column is lower by 7e-4.</p>
+<p>Published first ply failure loads of plates that could be read in full were all for a force at a point. The stress of plate theory is infinite there, so such a load depends on the mesh, and none is used here.</p>
+<p>Largest indices next to corners and joints on finer and finer meshes: <a class="reference internal" href="strength.html"><span class="std std-doc">Strength of laminates</span></a>.</p>
+<p>Gradients agree with central differences of several step sizes: reserve factors to 2e-6 (whole shells) and 2e-5 (moving outlines), means over disks to 2e-3, first failure on a path to 1e-5, stresses between plies of laminates that vary to 3e-6, contact with such laminates on a path to 1e-4, critical loads of flutter to 1e-5 and of a structure to
+1e-4 (<code class="docutils literal notranslate"><span class="pre">tests/test_strength.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_interlaminar_varying.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_contact.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_flutter.py</span></code>).</p>
+<p>Times with one thread, 60 x 60 cubic elements with four plies, 11907 unknowns, 57600 points with three heights in each ply (static analysis 0.8 s):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Bound over all places with its gradient</p></th>
+<th class="head"><p>constant laminate</p></th>
+<th class="head"><p>with fields</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Tsai and Wu</p></td>
+<td><p>0.6 s</p></td>
+<td><p>1.2 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hashin, four modes</p></td>
+<td><p>0.7 s</p></td>
+<td><p>1.3 s</p></td>
+</tr>
+<tr class="row-even"><td><p>Tsai and Wu without the neighbourhood of the supports</p></td>
+<td><p>0.8 s</p></td>
+<td><p>1.2 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tsai and Wu, means over disks</p></td>
+<td><p>4.9 s</p></td>
+<td><p>5.6 s</p></td>
+</tr>
+<tr class="row-even"><td><p>stresses between the plies</p></td>
+<td><p>1.0 s</p></td>
+<td><p>3.1 s</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The critical load of a column by flutter takes 0.1 s.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="gradients.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Gradients with respect to the shape</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="examples.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Worked examples</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#post-buckling-loaded-states-temperature">Post-buckling, loaded states, temperature</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#laminates-that-vary-loads-without-a-potential-symmetry-classes">Laminates that vary, loads without a potential, symmetry classes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strength-stresses-between-plies-flutter">Strength, stresses between plies, flutter</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/verification.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

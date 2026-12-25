@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Structures of several patches &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'structures';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Analyses" href="analyses.html" />
+    <link rel="prev" title="The shell" href="shell.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Structures of several patches</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="structures-of-several-patches">
+<h1>Structures of several patches<a class="headerlink" href="#structures-of-several-patches" title="Link to this heading">#</a></h1>
+<p>A <a class="reference internal" href="api.html#structiga.Structure" title="structiga.Structure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code></a> joins several shells along curves. It has the same analyses, results and gradients as one shell, and each shell keeps its own
+mesh, section, loads and supports:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">panel</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="p">([</span><span class="n">skin</span><span class="p">,</span> <span class="n">blade_1</span><span class="p">,</span> <span class="n">blade_2</span><span class="p">])</span>       <span class="c1"># finds the common curves</span>
+<span class="n">d</span> <span class="o">=</span> <span class="n">panel</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">d</span>
+<span class="n">panel</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="n">shell</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">panel</span><span class="o">.</span><span class="n">shells</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">resultants</span><span class="p">(</span><span class="n">panel</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">d</span><span class="p">)[</span><span class="mi">1</span><span class="p">],</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
+</pre></div>
+</div>
+<section id="from-a-cad-shape">
+<h2>From a CAD shape<a class="headerlink" href="#from-a-cad-shape" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="api.html#structiga.Structure.from_shape" title="structiga.Structure.from_shape"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Structure.from_shape()</span></code></a> makes the whole model from a structCAD shape:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="o">.</span><span class="n">from_shape</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="p">{</span><span class="s2">"skin"</span><span class="p">:</span> <span class="n">skin_section</span><span class="p">,</span> <span class="s2">"rib"</span><span class="p">:</span> <span class="n">rib_section</span><span class="p">},</span> <span class="n">size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="s2">"root"</span><span class="p">)</span>                                          <span class="c1"># edges by tag</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">((</span><span class="s2">"skin"</span><span class="p">,</span> <span class="s2">"rib"</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">))</span>          <span class="c1"># the edges at which the two meet</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="s2">"skin"</span><span class="p">,</span> <span class="mf">1e3</span><span class="p">)</span>                              <span class="c1"># faces by tag</span>
+<span class="n">s</span><span class="o">.</span><span class="n">fix</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">"xyz"</span><span class="p">)</span>                                  <span class="c1"># a vertex</span>
+</pre></div>
+</div>
+<p>Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use <code class="docutils literal notranslate"><span class="pre">Shape.fragment</span></code> in
+structCAD to cut parts at their intersections. Parts that only touch are not connected. <a class="reference internal" href="api.html#structiga.cad.CadStructure" title="structiga.cad.CadStructure"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.cad.CadStructure</span></code></a> lists the options and all methods.</p>
+<section id="supports-on-trimmed-edges">
+<h3>Supports on trimmed edges<a class="headerlink" href="#supports-on-trimmed-edges" title="Link to this heading">#</a></h3>
+<p>An edge that covers a whole side of a patch is held exactly, by its control points. Every other edge is held by the same penalty as a joint. Errors of a simply supported square, cut at an angle of 17 degrees from a larger patch,
+with <span class="math notranslate nohighlight">\(n\)</span> elements over its side (<code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span> <span class="pre">square</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Degree, n</p></th>
+<th class="head"><p>Deflection, <span class="math notranslate nohighlight">\(\alpha = 10^2\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^3\)</span> (default)</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^4\)</span></p></th>
+<th class="head"><p>Buckling load, <span class="math notranslate nohighlight">\(\alpha = 10^2\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^3\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^4\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>2, 8</p></td>
+<td><p>3.0e-2</p></td>
+<td><p>-5.3e-3</p></td>
+<td><p>-1.1e-2</p></td>
+<td><p>-2.2e-2</p></td>
+<td><p>7.1e-3</p></td>
+<td><p>1.2e-2</p></td>
+</tr>
+<tr class="row-odd"><td><p>2, 16</p></td>
+<td><p>4.6e-3</p></td>
+<td><p>-1.7e-3</p></td>
+<td><p>-2.7e-3</p></td>
+<td><p>-3.3e-3</p></td>
+<td><p>2.1e-3</p></td>
+<td><p>3.0e-3</p></td>
+</tr>
+<tr class="row-even"><td><p>3, 8</p></td>
+<td><p>8.2e-4</p></td>
+<td><p>9.5e-5</p></td>
+<td><p>-9.9e-5</p></td>
+<td><p>-7.0e-4</p></td>
+<td><p>-3.1e-5</p></td>
+<td><p>2.1e-4</p></td>
+</tr>
+<tr class="row-odd"><td><p>3, 16</p></td>
+<td><p>1.7e-4</p></td>
+<td><p>2.3e-5</p></td>
+<td><p>-4e-7</p></td>
+<td><p>-2.0e-4</p></td>
+<td><p>-6.2e-5</p></td>
+<td><p>-3.7e-5</p></td>
+</tr>
+<tr class="row-even"><td><p>4, 8</p></td>
+<td><p>2.3e-5</p></td>
+<td><p>1.2e-6</p></td>
+<td><p>-3.6e-5</p></td>
+<td><p>-6.6e-5</p></td>
+<td><p>-3.9e-5</p></td>
+<td><p>9e-6</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>An untrimmed mesh of degree 2 has the errors 4.7e-3 and 1.2e-3 for 8 and 16 elements. The factor needs no tuning, because a joint is softer across the shell than along it, see below. With one stiffness for all directions the
+deflection was 34 % too small for degree 2 and 8 elements.</p>
+<p>The direction of the mesh against the edge has its own price, also without any support. At 45 degrees the error of degree 2 is up to 4.6 times that of a mesh along the edges. There the solution is still within 1.35 times the best
+approximation that this mesh can give, in the norm of the energy.</p>
+</section>
+<section id="eccentric-joints">
+<h3>Eccentric joints<a class="headerlink" href="#eccentric-joints" title="Link to this heading">#</a></h3>
+<p>Shells are modelled at their middle surface, or anywhere else with the <code class="docutils literal notranslate"><span class="pre">offset</span></code> of a section. There are three ways to place a blade on a skin:</p>
+<ul class="simple">
+<li><p>the blade starts at the middle of the skin: a common edge, nothing else is needed. The material overlaps by half the thickness;</p></li>
+<li><p>the skin is modelled at its face with an offset section, and the blade starts there;</p></li>
+<li><p>the blade starts at the face of the skin while the skin is modelled at its middle: <a class="reference internal" href="api.html#structiga.cad.CadStructure.tie" title="structiga.cad.CadStructure.tie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">tie()</span></code></a> joins them by rigid arms along the normal of the skin.</p></li>
+</ul>
+<p>The arms turn with the skin, so a rigid rotation of any size strains nothing. The length of the arms comes from the CAD shape with its derivatives. The second and the third way describe the same structure; a test compares them.
+<a class="reference internal" href="api.html#structiga.cad.panel_sections" title="structiga.cad.panel_sections"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.cad.panel_sections()</span></code></a> takes thicknesses and offsets from <code class="docutils literal notranslate"><span class="pre">structcad.structural.stiffened_panel</span></code>.</p>
+</section>
+</section>
+<section id="what-a-joint-does">
+<h2>What a joint does<a class="headerlink" href="#what-a-joint-does" title="Link to this heading">#</a></h2>
+<p>Two sides are kept together (displacement), and the angle between their normals is kept (rotation). The energy and the factors are in the Notes of
+<a class="reference internal" href="api.html#structiga.Structure" title="structiga.Structure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code></a>. The angle is compared through its cosine and sine, so the same formula serves smooth joints, kinks of any angle and
+joints that turn by any amount.</p>
+<p>The displacements are held by springs in series, one for each side, and each side is as soft as its shell: <span class="math notranslate nohighlight">\(A / h\)</span> in the plane of the shell and <span class="math notranslate nohighlight">\(D / h^3\)</span> along its normal, with <span class="math notranslate nohighlight">\(h\)</span> the size of the elements. This removes the locking of
+oblique lines: functions that vanish along such a line vanish nearly everywhere, so a support with the stiffness <span class="math notranslate nohighlight">\(A / h\)</span> along the normal takes the bending from the elements.</p>
+<p>The soft spring must not lie in the way of forces that another shell carries in its plane. A rib that ends at a skin which goes on as a web would hand its load over by the bending of the skin. So at a line where several shells meet</p>
+<ul class="simple">
+<li><p>shells that continue each other are joined directly, the others to the first shell;</p></li>
+<li><p>a side is soft along its normal only if every shell connected behind it continues it. Otherwise it has the stiffness of the plane in all directions;</p></li>
+<li><p>the same holds if only this shell is supported there while others hang at it, or if a force acts on it that the others carry in their planes.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">add_edge_force</span></code> of a CAD structure puts the force on the shell that carries it best in its plane. A coarse wing box with degree 2 (elements of 0.1 for a chord of 1) is 0.6 % off the converged work.</p>
+<p>The knots of the sides need not match. The points of a joint are Gauss points between all places where the curve crosses a knot line of either side.</p>
+<p>With <a class="reference internal" href="shell.html"><span class="std std-doc">transverse shear</span></a> the directors are kept together and not the normals: the surface may form a small kink where the shear force jumps. Thin shells and shells with transverse shear can
+be joined to each other.</p>
+</section>
+<section id="penalty-factor-and-why-there-is-no-nitsche-term">
+<h2>Penalty factor, and why there is no Nitsche term<a class="headerlink" href="#penalty-factor-and-why-there-is-no-nitsche-term" title="Link to this heading">#</a></h2>
+<p>The factor <span class="math notranslate nohighlight">\(\alpha\)</span> has no unit, because stiffness, thickness and element size are already in the formula. Error of the deflection of the Scordelis-Lo roof,
+divided into 2 x 2 patches with four different meshes (<code class="docutils literal notranslate"><span class="pre">verification/convergence.py</span> <span class="pre">penalty</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Degree, unknowns</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\alpha = 10\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^2\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^3\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^4\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(10^5\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>3, 1668</p></td>
+<td><p>6.3e-3</p></td>
+<td><p>6.7e-4</p></td>
+<td><p>-5.9e-6</p></td>
+<td><p>-6.2e-4</p></td>
+<td><p>-3.3e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>3, 3132</p></td>
+<td><p>4.1e-3</p></td>
+<td><p>4.4e-4</p></td>
+<td><p>4.4e-5</p></td>
+<td><p>-1.7e-5</p></td>
+<td><p>-1.3e-4</p></td>
+</tr>
+<tr class="row-even"><td><p>4, 1968</p></td>
+<td><p>5.6e-3</p></td>
+<td><p>5.7e-4</p></td>
+<td><p>5.8e-5</p></td>
+<td><p>9.9e-6</p></td>
+<td><p>3.0e-5</p></td>
+</tr>
+<tr class="row-odd"><td><p>4, 3540</p></td>
+<td><p>3.8e-3</p></td>
+<td><p>3.8e-4</p></td>
+<td><p>3.8e-5</p></td>
+<td><p>3.6e-6</p></td>
+<td><p>-1.3e-6</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The error falls like <span class="math notranslate nohighlight">\(1/\alpha\)</span>. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. A Nitsche term would remove the part <span class="math notranslate nohighlight">\(1/\alpha\)</span>,
+but it needs the forces of the shell at the joint, thus third derivatives of the displacements, and their derivatives for finite rotations and for the
+gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.</p>
+</section>
+<section id="contact">
+<h2>Contact<a class="headerlink" href="#contact" title="Link to this heading">#</a></h2>
+<p>In the nonlinear analysis shells may touch rigid bodies or each other, without friction:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">s</span><span class="o">.</span><span class="n">add_contact</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">contact</span><span class="o">.</span><span class="n">Cylinder</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">))</span>      <span class="c1"># shell 0 and a rigid body</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add_contact</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>                                               <span class="c1"># shells 1 and 2 above or below shell 0</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">nonlinear</span><span class="p">(</span><span class="n">initialInc</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+<span class="n">s</span><span class="o">.</span><span class="n">contact_results</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">d</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>                                          <span class="c1"># pressures, gaps and forces</span>
+</pre></div>
+</div>
+<p>The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see <a class="reference internal" href="api.html#module-structiga.contact" title="structiga.contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.contact</span></code></a>. Rigid bodies allow any sliding. Between
+shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.</p>
+<p>With laminates that vary, the face follows the thickness and the offset at every point, and the stiffness of the contact those of the sections there. The gradients contain both.</p>
+<p>Gradients of nonlinear results contain the contact, also for the numbers of the rigid body and for moving outlines. The linear analyses do not know the contact, and refuse gradients in a structure that has one. A strip pressed on a floor and
+a strip wrapped around a cylinder agree with the beam solutions to 2e-5 and 1e-8 (<code class="docutils literal notranslate"><span class="pre">tests/test_contact.py</span></code>). The <a class="reference internal" href="notebooks/contact.html"><span class="doc std std-doc">example</span></a> shows both kinds.</p>
+</section>
+<section id="other-joints">
+<h2>Other joints<a class="headerlink" href="#other-joints" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Common control points</strong>: <code class="docutils literal notranslate"><span class="pre">join(a,</span> <span class="pre">b,</span> <span class="pre">displacement=&quot;shared&quot;)</span></code> makes the control points of two equal edges move together, exactly. The angle is still kept by the
+penalty.</p></li>
+<li><p><strong>Hinge</strong>: <code class="docutils literal notranslate"><span class="pre">join(a,</span> <span class="pre">b,</span> <span class="pre">rotation=False)</span></code>.</p></li>
+<li><p><strong>Inside a patch</strong>: a blade may stand on any parameter line of the skin, for example <code class="docutils literal notranslate"><span class="pre">join((1,</span> <span class="pre">&quot;v0&quot;),</span> <span class="pre">0)</span></code> or <code class="docutils literal notranslate"><span class="pre">join((0,</span> <span class="pre">(&quot;v&quot;,</span> <span class="pre">0.4)),</span> <span class="pre">1)</span></code>.</p></li>
+<li><p><strong>Any curve</strong>: <a class="reference internal" href="api.html#structiga.joints.Joint" title="structiga.joints.Joint"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.joints.Joint</span></code></a> takes the points of the curve on each patch, the tangents and the weights as plain arrays, and
+<a class="reference internal" href="api.html#structiga.Structure.add_joint" title="structiga.Structure.add_joint"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_joint()</span></code></a> joins the shells there. This is the only interface between geometry and coupling.</p></li>
+</ul>
+<p>The finder joins every pair of edges that coincide, so it also closes a slit. For such models use <code class="docutils literal notranslate"><span class="pre">joints=&quot;none&quot;</span></code> and <a class="reference internal" href="api.html#structiga.Structure.join" title="structiga.Structure.join"><code class="xref py py-meth docutils literal notranslate"><span class="pre">join()</span></code></a>.</p>
+</section>
+<section id="meshes-at-stiffeners">
+<h2>Meshes at stiffeners<a class="headerlink" href="#meshes-at-stiffeners" title="Link to this heading">#</a></h2>
+<p>At a blade the bending moment of the skin jumps. Smooth splines cannot follow this, and the convergence becomes slow. Knots of multiplicity <span class="math notranslate nohighlight">\(p - 1\)</span> on the
+line of the blade allow the jump, or the skin is divided there into two patches. Lowest buckling load of a skin with three blades, degree 4; the finest finite element model, 80 x 72
+elements with 44226 unknowns, gives 71923 N:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Skin</p></th>
+<th class="head"><p>Elements</p></th>
+<th class="head"><p>Unknowns</p></th>
+<th class="head"><p>Load (N)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>smooth at the blades</p></td>
+<td><p>8 x 9</p></td>
+<td><p>1224</p></td>
+<td><p>75675</p></td>
+</tr>
+<tr class="row-odd"><td><p>smooth at the blades</p></td>
+<td><p>16 x 36</p></td>
+<td><p>3588</p></td>
+<td><p>72648</p></td>
+</tr>
+<tr class="row-even"><td><p>knots of multiplicity <span class="math notranslate nohighlight">\(p - 1\)</span></p></td>
+<td><p>8 x 12</p></td>
+<td><p>1548</p></td>
+<td><p>72296</p></td>
+</tr>
+<tr class="row-odd"><td><p>knots of multiplicity <span class="math notranslate nohighlight">\(p - 1\)</span></p></td>
+<td><p>12 x 18</p></td>
+<td><p>2316</p></td>
+<td><p>72172</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="gradients">
+<h2>Gradients<a class="headerlink" href="#gradients" title="Link to this heading">#</a></h2>
+<p>All terms of the joints are contained in the gradients: their factors change with the shape and with the sections. The gradient of a structure has one part for each shell, and
+<code class="docutils literal notranslate"><span class="pre">parameters</span></code> sums the shells that share a name.</p>
+<p>In a structure from a CAD shape the points of a joint move over the patches when the design changes, and the gradients contain this motion: a blade may slide over an undivided skin.</p>
+<p>Joints that structiga finds between patches keep their parameters <span class="math notranslate nohighlight">\((u, v)\)</span>. A design parameter must then move both sides alike. The height of a blade does. A blade that slides over
+an undivided skin does not, and <code class="docutils literal notranslate"><span class="pre">parameters</span></code> refuses it with the distance by which the sides part. Divide the skin at the blade, as the <a class="reference internal" href="notebooks/stiffened_panel.html"><span class="doc std std-doc">example of the stiffened panel</span></a> does, or use a CAD shape.</p>
+</section>
+<section id="threads">
+<h2>Threads<a class="headerlink" href="#threads" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="api.html#structiga.threads" title="structiga.threads"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.threads()</span></code></a> sets the number of threads for the assembly, 1 by default. The results are equal to the last bit for any number.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="shell.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">The shell</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="analyses.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Analyses</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#from-a-cad-shape">From a CAD shape</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#supports-on-trimmed-edges">Supports on trimmed edges</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eccentric-joints">Eccentric joints</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-a-joint-does">What a joint does</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#penalty-factor-and-why-there-is-no-nitsche-term">Penalty factor, and why there is no Nitsche term</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contact">Contact</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#other-joints">Other joints</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#meshes-at-stiffeners">Meshes at stiffeners</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gradients">Gradients</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#threads">Threads</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/structures.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

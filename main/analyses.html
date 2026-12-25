@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Analyses &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'analyses';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Post-buckling and imperfections" href="postbuckling.html" />
+    <link rel="prev" title="Structures of several patches" href="structures.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Analyses
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Analyses</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="analyses">
+<h1>Analyses<a class="headerlink" href="#analyses" title="Link to this heading">#</a></h1>
+<p>One shell and a structure of several shells have the same analyses. All solvers come from structsolve. structiga gives them the matrices on the free displacements and turns the results back.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Problem</p></th>
+<th class="head"><p>Result</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#structiga.Shell.static" title="structiga.Shell.static"><code class="xref py py-meth docutils literal notranslate"><span class="pre">static()</span></code></a></p></td>
+<td><p><span class="math notranslate nohighlight">\(K d = f\)</span></p></td>
+<td><p><a class="reference internal" href="api.html#structiga.analyses.Static" title="structiga.analyses.Static"><code class="xref py py-class docutils literal notranslate"><span class="pre">Static</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api.html#structiga.Shell.buckling" title="structiga.Shell.buckling"><code class="xref py py-meth docutils literal notranslate"><span class="pre">buckling()</span></code></a></p></td>
+<td><p><span class="math notranslate nohighlight">\((K + \lambda K_G)\,\phi = 0\)</span></p></td>
+<td><p><a class="reference internal" href="api.html#structiga.analyses.Buckling" title="structiga.analyses.Buckling"><code class="xref py py-class docutils literal notranslate"><span class="pre">Buckling</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#structiga.Shell.flutter" title="structiga.Shell.flutter"><code class="xref py py-meth docutils literal notranslate"><span class="pre">flutter()</span></code></a></p></td>
+<td><p><span class="math notranslate nohighlight">\((K + \lambda S)\,\phi + s\, C \phi + s^2 M \phi = 0\)</span>, with <span class="math notranslate nohighlight">\(S = K_G - K_L\)</span> not symmetric</p></td>
+<td><p><a class="reference internal" href="api.html#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">Flutter</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api.html#structiga.Shell.frequencies" title="structiga.Shell.frequencies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">frequencies()</span></code></a></p></td>
+<td><p><span class="math notranslate nohighlight">\(K \phi = \omega^2 M \phi\)</span></p></td>
+<td><p><a class="reference internal" href="api.html#structiga.analyses.Frequencies" title="structiga.analyses.Frequencies"><code class="xref py py-class docutils literal notranslate"><span class="pre">Frequencies</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#structiga.Shell.nonlinear" title="structiga.Shell.nonlinear"><code class="xref py py-meth docutils literal notranslate"><span class="pre">nonlinear()</span></code></a></p></td>
+<td><p><span class="math notranslate nohighlight">\(f_{int}(d) = \lambda f_{ext}(d)\)</span></p></td>
+<td><p><a class="reference internal" href="api.html#structiga.analyses.Nonlinear" title="structiga.analyses.Nonlinear"><code class="xref py py-class docutils literal notranslate"><span class="pre">Nonlinear</span></code></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>What comes after buckling, and what imperfections do, has its own page: <a class="reference internal" href="postbuckling.html"><span class="std std-doc">Post-buckling and imperfections</span></a>.</p>
+<section id="accuracy-of-the-linear-equations">
+<h2>Accuracy of the linear equations<a class="headerlink" href="#accuracy-of-the-linear-equations" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">static()</span></code> reports two numbers. <code class="docutils literal notranslate"><span class="pre">backward_error</span></code> says how well the solution fulfils the equations, against the size of the terms in each row; iterative refinement brings it to rounding, else the analysis is refused. <code class="docutils literal notranslate"><span class="pre">accuracy</span></code>
+estimates the relative error of the displacements that rounding in the stiffness matrix causes. It solves again with entries changed in the last place. A slender structure is sensitive although its equations are solved well: a cantilever 4 m long
+with a section of 50 mm, modelled as shells, has a backward error of 1e-14 and an accuracy of 2e-5, and agrees with beam theory. If <code class="docutils literal notranslate"><span class="pre">accuracy</span></code> is not small enough, use fewer or larger elements of a higher degree.</p>
+</section>
+<section id="linear-buckling">
+<h2>Linear buckling<a class="headerlink" href="#linear-buckling" title="Link to this heading">#</a></h2>
+<p>The geometric stiffness contains the stresses of the linear solution and not its displacements. This is the classical definition, also used by finite element programs. With <code class="docutils literal notranslate"><span class="pre">displacements=True</span></code> the derivative of the complete
+tangent along the linear solution is taken instead. For flat plates loaded in their plane both agree up to the strain at buckling. Where the shell bends before it buckles, the second is misleading, because it contains the linear
+part of an effect whose quadratic part is as large:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Lowest load factor (<code class="docutils literal notranslate"><span class="pre">tests/cad_shapes.py</span></code>)</p></th>
+<th class="head"><p>stresses only</p></th>
+<th class="head"><p>with displacements</p></th>
+<th class="head"><p>Quad4</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Panel with cutout and blades</p></td>
+<td><p>2.395</p></td>
+<td><p>0.71</p></td>
+<td><p>2.389</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pinched cylinder with windows</p></td>
+<td><p>16.27</p></td>
+<td><p>3.05</p></td>
+<td><p>16.41</p></td>
+</tr>
+<tr class="row-even"><td><p>Wing box</p></td>
+<td><p>11.89</p></td>
+<td><p>1.43</p></td>
+<td><p>11.95</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.</p>
+</section>
+<section id="nonlinear-paths">
+<h2>Nonlinear paths<a class="headerlink" href="#nonlinear-paths" title="Link to this heading">#</a></h2>
+<p>Load control (<code class="docutils literal notranslate"><span class="pre">&quot;NR&quot;</span></code>) is enough while the load grows. At a limit point it stops, and the message says where; the arc length methods go through:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">path</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">nonlinear</span><span class="p">(</span><span class="s2">"arc_length_crisfield"</span><span class="p">,</span> <span class="n">initialInc</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">maxInc</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">maxArcLength</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Near a limit point, load control may also jump to a distant state. That state is in equilibrium, but it is not on the path. The mixed iteration below converges from farther
+away, so it jumps where the plain one stops: it passes the limit point of the hinged roof. Use an arc length method when the load can have a limit.</p>
+<section id="limit-loads">
+<h3>Limit loads<a class="headerlink" href="#limit-loads" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="api.html#structiga.analyses.Nonlinear.limit_point" title="structiga.analyses.Nonlinear.limit_point"><code class="xref py py-meth docutils literal notranslate"><span class="pre">limit_point()</span></code></a> finds the limit points of a path exactly, not only to the size of a step:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">limit</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">limit_point</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>          <span class="c1"># the first change between growing and falling load</span>
+<span class="n">limit</span><span class="o">.</span><span class="n">load_factor</span><span class="p">,</span> <span class="n">limit</span><span class="o">.</span><span class="n">gradient</span><span class="p">()</span><span class="o">.</span><span class="n">parameters</span>
+</pre></div>
+</div>
+<p>The equilibrium and the condition that the tangent is singular are solved together, in 3 or 4 iterations. A bifurcation is refused here: there the load does no work on the mode.
+<a class="reference internal" href="api.html#structiga.analyses.Nonlinear.critical_points" title="structiga.analyses.Nonlinear.critical_points"><code class="xref py py-meth docutils literal notranslate"><span class="pre">critical_points()</span></code></a> finds both kinds and tells them apart.</p>
+</section>
+<section id="iterations-in-thin-shells">
+<h3>Iterations in thin shells<a class="headerlink" href="#iterations-in-thin-shells" title="Link to this heading">#</a></h3>
+<p>A correction moves the control points along straight lines, while the surface rotates. It therefore stretches the surface, and the stiff membrane answers with large forces that the
+next iterations remove. The default <code class="docutils literal notranslate"><span class="pre">mixed=True</span></code> takes the forces in the geometric stiffness from the strains linearised at the last iterate, as if the
+stresses were unknowns at the integration points; the Notes of <a class="reference internal" href="api.html#structiga.analyses.Nonlinear" title="structiga.analyses.Nonlinear"><code class="xref py py-class docutils literal notranslate"><span class="pre">Nonlinear</span></code></a> give the source. The equilibrium equations are not changed, and neither are
+the results. Tangent matrices until the final load (<code class="docutils literal notranslate"><span class="pre">verification/convergence.py</span> <span class="pre">newton</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>Increment</p></th>
+<th class="head"><p>plain</p></th>
+<th class="head"><p>mixed</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Cantilever, large deflection</p></td>
+<td><p>0.1</p></td>
+<td><p>64</p></td>
+<td><p>48</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>1</p></td>
+<td><p>15</p></td>
+<td><p>8</p></td>
+</tr>
+<tr class="row-even"><td><p>Cantilever rolled up to a circle</p></td>
+<td><p>0.1</p></td>
+<td><p>125</p></td>
+<td><p>69</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>0.25</p></td>
+<td><p>111</p></td>
+<td><p>101</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>1</p></td>
+<td><p>67</p></td>
+<td><p>145</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hemisphere</p></td>
+<td><p>0.1</p></td>
+<td><p>72</p></td>
+<td><p>50</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>1</p></td>
+<td><p>94</p></td>
+<td><p>39</p></td>
+</tr>
+<tr class="row-odd"><td><p>Slit ring</p></td>
+<td><p>0.1</p></td>
+<td><p>162</p></td>
+<td><p>61</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>0.25</p></td>
+<td><p>233</p></td>
+<td><p>126</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>1</p></td>
+<td><p>393</p></td>
+<td><p>144</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try <code class="docutils literal notranslate"><span class="pre">mixed=False</span></code>.
+structsolve also takes a residual that goes up and down for a failure; <code class="docutils literal notranslate"><span class="pre">too_slow_TOL=-1e9</span></code> together with <code class="docutils literal notranslate"><span class="pre">maxNumIter=80</span></code> lets the iterations go on, as in this table.</p>
+</section>
+</section>
+<section id="vibration-of-a-loaded-shell">
+<h2>Vibration of a loaded shell<a class="headerlink" href="#vibration-of-a-loaded-shell" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">shell.frequencies(k,</span> <span class="pre">state=path)</span></code> gives the frequencies about the last state of a nonlinear path, <code class="docutils literal notranslate"><span class="pre">state=(path,</span> <span class="pre">i)</span></code> about step i, and <code class="docutils literal notranslate"><span class="pre">state=shell.static()</span></code> about a linear state, for loads far below
+buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
+<code class="docutils literal notranslate"><span class="pre">path.frequencies(k)</span></code> returns the frequencies of all stable states of a path. <code class="docutils literal notranslate"><span class="pre">shell.buckling(k,</span> <span class="pre">state=(path,</span> <span class="pre">i))</span></code> estimates the buckling load from such a state: the rotations up to there are in it, and the estimate becomes better the closer the state is. All have gradients,
+which contain the change of the state.</p>
+<p>With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.</p>
+</section>
+<section id="loads-that-follow-the-shell">
+<h2>Loads that follow the shell<a class="headerlink" href="#loads-that-follow-the-shell" title="Link to this heading">#</a></h2>
+<p>Pressures with <code class="docutils literal notranslate"><span class="pre">follower=True</span></code> and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
+the load is conservative, for example for a pressure on a shell whose edges are fixed. Buckling loads of other cases come from a matrix that is not symmetric,
+and their gradients use the left modes as well. Nonlinear paths, critical points, the branches from them and their gradients take such loads too. Koiter’s method and buckling about a loaded state need a symmetric matrix and refuse them.</p>
+<p>Forces along edges, on surfaces and along curves turn with the shell too: <code class="docutils literal notranslate"><span class="pre">add_edge_force(...,</span> <span class="pre">follower=True)</span></code>, <code class="docutils literal notranslate"><span class="pre">add_surface_force(...,</span> <span class="pre">follower=True)</span></code>, <code class="docutils literal notranslate"><span class="pre">add_curve_force(...,</span> <span class="pre">follower=True)</span></code>. The force keeps its size per undeformed length or area and its components along the tangents and the normal of the shell. Forces at single points
+cannot do this here, because a thin shell has no rotation of its own at a point.</p>
+</section>
+<section id="flutter">
+<h2>Flutter<a class="headerlink" href="#flutter" title="Link to this heading">#</a></h2>
+<p>Under loads without a potential a structure can lose its stability by a vibration that grows, while its stiffness is not singular. A static analysis then finds nothing or a wrong load:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">column</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">(</span><span class="s2">"u1"</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">follower</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">f</span> <span class="o">=</span> <span class="n">column</span><span class="o">.</span><span class="n">flutter</span><span class="p">()</span>                                 <span class="c1"># no damping</span>
+<span class="n">f</span><span class="o">.</span><span class="n">load_factor</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">frequency</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">kind</span>                   <span class="c1"># kind: "flutter" or "divergence"</span>
+<span class="n">f</span><span class="o">.</span><span class="n">gradient</span><span class="p">()</span><span class="o">.</span><span class="n">parameters</span>
+<span class="n">column</span><span class="o">.</span><span class="n">flutter</span><span class="p">(</span><span class="n">damping</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1e-4</span><span class="p">))</span><span class="o">.</span><span class="n">load_factor</span>        <span class="c1"># C = a M + b K</span>
+</pre></div>
+</div>
+<p>Without damping two frequencies meet at the critical load and become a pair of complex numbers. With damping a pair of roots crosses the imaginary axis. The load factor is refined with the matrices of the whole model, and its gradient uses the left and the right mode at the critical point.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Column</p></th>
+<th class="head"><p>no damping</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(b = 10^{-4}\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(b = 10^{-2}\)</span></p></th>
+<th class="head"><p>a = 0.1, <span class="math notranslate nohighlight">\(b = 10^{-3}\)</span></p></th>
+<th class="head"><p>a = 0.1, b = 0</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Beck, force at the end, <span class="math notranslate nohighlight">\(P L^2 / EI\)</span></p></td>
+<td><p>20.051</p></td>
+<td><p>10.939</p></td>
+<td><p>10.966</p></td>
+<td><p>17.550</p></td>
+<td><p>20.051</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>A small damping of the material halves the critical load.</strong> This is a property of the equations, known since Ziegler, and no error of the solution: as b falls to zero the load tends to 10.94 and not to 20.05. A damping proportional to the mass works against it, and their ratio decides. The value without damping is not on the safe side. If the
+damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet or a flow brings its own mass and damping, which are not modelled.</p>
+<p>The state before the instability is linear, as in linear buckling. If the load has a potential, <code class="docutils literal notranslate"><span class="pre">flutter</span></code> finds divergence at the buckling load, and <code class="docutils literal notranslate"><span class="pre">buckling</span></code> is faster.</p>
+</section>
+<section id="temperature">
+<h2>Temperature<a class="headerlink" href="#temperature" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">shell.add_temperature(change,</span> <span class="pre">slope)</span></code> heats a shell by <code class="docutils literal notranslate"><span class="pre">change</span></code> at its reference surface and by <code class="docutils literal notranslate"><span class="pre">slope</span></code> per length along the normal. Like every load it is multiplied by the load factor. The plies need coefficients of expansion:
+<code class="docutils literal notranslate"><span class="pre">isotropic(...,</span> <span class="pre">alpha=)</span></code>, <code class="docutils literal notranslate"><span class="pre">Ply(...,</span> <span class="pre">alpha1=,</span> <span class="pre">alpha2=)</span></code>. The strains that the temperature would cause in a free ply are taken off before the stresses are computed. Integrated over the thickness this is a load made of six resultants,</p>
+<div class="math notranslate nohighlight">
+\[\Pi_T = -\lambda \int (N_T \cdot \varepsilon + M_T \cdot \kappa)\, dA, \qquad (N_T, M_T) = \int \bar Q\, \alpha\, (1, z)\,(T_0 + z T_1)\, dz .\]</div>
+<p>In a laminate that is not symmetric a constant temperature bends the shell. The strains depend on the displacements, so <span class="math notranslate nohighlight">\(\Pi_T\)</span> has second derivatives: a load stiffness, which is exact and symmetric. Linear buckling therefore gives the
+temperature at which a held plate buckles. Stresses, resultants and failure indices contain the free strains; a function that is called with displacements alone takes the load factor 1, <code class="docutils literal notranslate"><span class="pre">load_factor=</span></code> changes it. Interlaminar stresses with a temperature are refused.
+All results have gradients with respect to the geometry, the thicknesses, the angles and the temperatures. Material constants do not depend on the temperature.</p>
+</section>
+<section id="inertia-relief">
+<h2>Inertia relief<a class="headerlink" href="#inertia-relief" title="Link to this heading">#</a></h2>
+<p>An aircraft in flight has no supports. <code class="docutils literal notranslate"><span class="pre">shell.static(inertia_relief=True)</span></code> balances the loads by the inertia forces of the acceleration that they cause:</p>
+<div class="math notranslate nohighlight">
+\[K d = f - M R\, a, \qquad (R^T M R)\, a = R^T f, \qquad R^T M d = 0,\]</div>
+<p>with the six rigid motions <span class="math notranslate nohighlight">\(R\)</span>. The last equation fixes the displacements, which are then those relative to the mean motion; no point has to be chosen. The result gives the linear and angular acceleration, and gradients that contain the
+change of the mass. Supports may hold some of the motions, as planes of symmetry do. If they hold all, or if displacements are prescribed, the analysis is refused.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="structures.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Structures of several patches</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="postbuckling.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Post-buckling and imperfections</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#accuracy-of-the-linear-equations">Accuracy of the linear equations</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-buckling">Linear buckling</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nonlinear-paths">Nonlinear paths</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#limit-loads">Limit loads</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#iterations-in-thin-shells">Iterations in thin shells</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#vibration-of-a-loaded-shell">Vibration of a loaded shell</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-follow-the-shell">Loads that follow the shell</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flutter">Flutter</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#temperature">Temperature</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#inertia-relief">Inertia relief</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/analyses.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

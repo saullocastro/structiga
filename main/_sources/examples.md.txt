@@ -1,0 +1,16 @@
+# Worked examples
+
+```{toctree}
+:maxdepth: 1
+
+notebooks/linear_analyses
+notebooks/large_rotations
+notebooks/shape_gradients
+notebooks/stiffened_panel
+notebooks/sandwich_panel
+notebooks/trimmed_panel
+notebooks/contact
+notebooks/knockdown_cylinder
+notebooks/steered_panel
+notebooks/sized_panel
+```

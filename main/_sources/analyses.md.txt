@@ -1,0 +1,144 @@
+# Analyses
+
+One shell and a structure of several shells have the same analyses. All solvers come from structsolve. structiga gives them the matrices on the free displacements and turns the results back.
+
+| Method | Problem | Result |
+|---|---|---|
+| {meth}`~structiga.Shell.static` | {math}`K d = f` | {class}`~structiga.analyses.Static` |
+| {meth}`~structiga.Shell.buckling` | {math}`(K + \lambda K_G)\,\phi = 0` | {class}`~structiga.analyses.Buckling` |
+| {meth}`~structiga.Shell.flutter` | {math}`(K + \lambda S)\,\phi + s\, C \phi + s^2 M \phi = 0`, with {math}`S = K_G - K_L` not symmetric | {class}`~structiga.flutter.Flutter` |
+| {meth}`~structiga.Shell.frequencies` | {math}`K \phi = \omega^2 M \phi` | {class}`~structiga.analyses.Frequencies` |
+| {meth}`~structiga.Shell.nonlinear` | {math}`f_{int}(d) = \lambda f_{ext}(d)` | {class}`~structiga.analyses.Nonlinear` |
+
+What comes after buckling, and what imperfections do, has its own page: [](postbuckling.md).
+
+## Accuracy of the linear equations
+
+`static()` reports two numbers. `backward_error` says how well the solution fulfils the equations, against the size of the terms in each row; iterative refinement brings it to rounding, else the analysis is refused. `accuracy`
+estimates the relative error of the displacements that rounding in the stiffness matrix causes. It solves again with entries changed in the last place. A slender structure is sensitive although its equations are solved well: a cantilever 4 m long
+with a section of 50 mm, modelled as shells, has a backward error of 1e-14 and an accuracy of 2e-5, and agrees with beam theory. If `accuracy` is not small enough, use fewer or larger elements of a higher degree.
+
+## Linear buckling
+
+The geometric stiffness contains the stresses of the linear solution and not its displacements. This is the classical definition, also used by finite element programs. With `displacements=True` the derivative of the complete
+tangent along the linear solution is taken instead. For flat plates loaded in their plane both agree up to the strain at buckling. Where the shell bends before it buckles, the second is misleading, because it contains the linear
+part of an effect whose quadratic part is as large:
+
+| Lowest load factor (`tests/cad_shapes.py`) | stresses only | with displacements | Quad4 |
+|---|---|---|---|
+| Panel with cutout and blades | 2.395 | 0.71 | 2.389 |
+| Pinched cylinder with windows | 16.27 | 3.05 | 16.41 |
+| Wing box | 11.89 | 1.43 | 11.95 |
+
+If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.
+
+## Nonlinear paths
+
+Load control (`"NR"`) is enough while the load grows. At a limit point it stops, and the message says where; the arc length methods go through:
+
+```python
+path = shell.nonlinear("arc_length_crisfield", initialInc=0.02, maxInc=0.1, maxArcLength=60)
+```
+
+Near a limit point, load control may also jump to a distant state. That state is in equilibrium, but it is not on the path. The mixed iteration below converges from farther
+away, so it jumps where the plain one stops: it passes the limit point of the hinged roof. Use an arc length method when the load can have a limit.
+
+### Limit loads
+
+{meth}`~structiga.analyses.Nonlinear.limit_point` finds the limit points of a path exactly, not only to the size of a step:
+
+```python
+limit = path.limit_point(0)          # the first change between growing and falling load
+limit.load_factor, limit.gradient().parameters
+```
+
+The equilibrium and the condition that the tangent is singular are solved together, in 3 or 4 iterations. A bifurcation is refused here: there the load does no work on the mode.
+{meth}`~structiga.analyses.Nonlinear.critical_points` finds both kinds and tells them apart.
+
+### Iterations in thin shells
+
+A correction moves the control points along straight lines, while the surface rotates. It therefore stretches the surface, and the stiff membrane answers with large forces that the
+next iterations remove. The default `mixed=True` takes the forces in the geometric stiffness from the strains linearised at the last iterate, as if the
+stresses were unknowns at the integration points; the Notes of {class}`~structiga.analyses.Nonlinear` give the source. The equilibrium equations are not changed, and neither are
+the results. Tangent matrices until the final load (`verification/convergence.py newton`):
+
+| Problem | Increment | plain | mixed |
+|---|---|---|---|
+| Cantilever, large deflection | 0.1 | 64 | 48 |
+| | 1 | 15 | 8 |
+| Cantilever rolled up to a circle | 0.1 | 125 | 69 |
+| | 0.25 | 111 | 101 |
+| | 1 | 67 | 145 |
+| Hemisphere | 0.1 | 72 | 50 |
+| | 1 | 94 | 39 |
+| Slit ring | 0.1 | 162 | 61 |
+| | 0.25 | 233 | 126 |
+| | 1 | 393 | 144 |
+
+The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try `mixed=False`.
+structsolve also takes a residual that goes up and down for a failure; `too_slow_TOL=-1e9` together with `maxNumIter=80` lets the iterations go on, as in this table.
+
+## Vibration of a loaded shell
+
+`shell.frequencies(k, state=path)` gives the frequencies about the last state of a nonlinear path, `state=(path, i)` about step i, and `state=shell.static()` about a linear state, for loads far below
+buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
+`path.frequencies(k)` returns the frequencies of all stable states of a path. `shell.buckling(k, state=(path, i))` estimates the buckling load from such a state: the rotations up to there are in it, and the estimate becomes better the closer the state is. All have gradients,
+which contain the change of the state.
+
+With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.
+
+## Loads that follow the shell
+
+Pressures with `follower=True` and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
+the load is conservative, for example for a pressure on a shell whose edges are fixed. Buckling loads of other cases come from a matrix that is not symmetric,
+and their gradients use the left modes as well. Nonlinear paths, critical points, the branches from them and their gradients take such loads too. Koiter's method and buckling about a loaded state need a symmetric matrix and refuse them.
+
+Forces along edges, on surfaces and along curves turn with the shell too: `add_edge_force(..., follower=True)`, `add_surface_force(..., follower=True)`, `add_curve_force(..., follower=True)`. The force keeps its size per undeformed length or area and its components along the tangents and the normal of the shell. Forces at single points
+cannot do this here, because a thin shell has no rotation of its own at a point.
+
+## Flutter
+
+Under loads without a potential a structure can lose its stability by a vibration that grows, while its stiffness is not singular. A static analysis then finds nothing or a wrong load:
+
+```python
+column.add_edge_force("u1", (-1, 0, 0), follower=True)
+f = column.flutter()                                 # no damping
+f.load_factor, f.frequency, f.kind                   # kind: "flutter" or "divergence"
+f.gradient().parameters
+column.flutter(damping=(0, 1e-4)).load_factor        # C = a M + b K
+```
+
+Without damping two frequencies meet at the critical load and become a pair of complex numbers. With damping a pair of roots crosses the imaginary axis. The load factor is refined with the matrices of the whole model, and its gradient uses the left and the right mode at the critical point.
+
+| Column | no damping | {math}`b = 10^{-4}` | {math}`b = 10^{-2}` | a = 0.1, {math}`b = 10^{-3}` | a = 0.1, b = 0 |
+|---|---|---|---|---|---|
+| Beck, force at the end, {math}`P L^2 / EI` | 20.051 | 10.939 | 10.966 | 17.550 | 20.051 |
+
+**A small damping of the material halves the critical load.** This is a property of the equations, known since Ziegler, and no error of the solution: as b falls to zero the load tends to 10.94 and not to 20.05. A damping proportional to the mass works against it, and their ratio decides. The value without damping is not on the safe side. If the
+damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet or a flow brings its own mass and damping, which are not modelled.
+
+The state before the instability is linear, as in linear buckling. If the load has a potential, `flutter` finds divergence at the buckling load, and `buckling` is faster.
+
+## Temperature
+
+`shell.add_temperature(change, slope)` heats a shell by `change` at its reference surface and by `slope` per length along the normal. Like every load it is multiplied by the load factor. The plies need coefficients of expansion:
+`isotropic(..., alpha=)`, `Ply(..., alpha1=, alpha2=)`. The strains that the temperature would cause in a free ply are taken off before the stresses are computed. Integrated over the thickness this is a load made of six resultants,
+
+```{math}
+\Pi_T = -\lambda \int (N_T \cdot \varepsilon + M_T \cdot \kappa)\, dA, \qquad (N_T, M_T) = \int \bar Q\, \alpha\, (1, z)\,(T_0 + z T_1)\, dz .
+```
+
+In a laminate that is not symmetric a constant temperature bends the shell. The strains depend on the displacements, so {math}`\Pi_T` has second derivatives: a load stiffness, which is exact and symmetric. Linear buckling therefore gives the
+temperature at which a held plate buckles. Stresses, resultants and failure indices contain the free strains; a function that is called with displacements alone takes the load factor 1, `load_factor=` changes it. Interlaminar stresses with a temperature are refused.
+All results have gradients with respect to the geometry, the thicknesses, the angles and the temperatures. Material constants do not depend on the temperature.
+
+## Inertia relief
+
+An aircraft in flight has no supports. `shell.static(inertia_relief=True)` balances the loads by the inertia forces of the acceleration that they cause:
+
+```{math}
+K d = f - M R\, a, \qquad (R^T M R)\, a = R^T f, \qquad R^T M d = 0,
+```
+
+with the six rigid motions {math}`R`. The last equation fixes the displacements, which are then those relative to the mean motion; no point has to be chosen. The result gives the linear and angular acceleration, and gradients that contain the
+change of the mass. Supports may hold some of the motions, as planes of symmetry do. If they hold all, or if displacements are prescribed, the analysis is refused.

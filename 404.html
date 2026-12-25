@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Page not found</title>
+<script>
+  // addresses without a version belong to the latest release
+  var base = new URL("https://saullocastro.github.io/structiga/").pathname, path = location.pathname, versions = ["main"];
+  var rest = path.indexOf(base) === 0 ? path.slice(base.length) : "";
+  if (rest && versions.indexOf(rest.split("/")[0]) < 0) location.replace(base + "main" + "/" + rest + location.search + location.hash);
+</script></head>
+<body><p>This page does not exist in this version. <a href="https://saullocastro.github.io/structiga/main/">Start page of the documentation</a></p></body></html>
