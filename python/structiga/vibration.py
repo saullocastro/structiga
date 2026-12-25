@@ -404,10 +404,12 @@ class Random:
         Load cases, by default the model with its loads.
     band : tuple of float or array_like
         Lowest and highest angular frequency of the integrals. Or more than two increasing frequencies, between which the trapezoidal rule is used.
-    state, damping, structural, rotary, flow : optional
+    state, damping, structural : optional
         As for :class:`Harmonic`. A damping is needed.
     modes : int, optional
         Number of natural modes, 20 by default. None: direct solutions at every frequency.
+    rotary, flow : optional
+        As for :class:`Harmonic`.
 
     Attributes
     ----------

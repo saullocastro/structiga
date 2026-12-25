@@ -1,5 +1,4 @@
-r"""Stability under loads that have no potential, forces that turn with the shell and the pressure of a supersonic flow: vibrations that grow, called flutter, and divergence, with gradients of the critical load. Used through ``flutter`` and
-``panel_flutter`` of the models."""
+r"""Stability under forces that turn with the shell and in a supersonic flow: vibrations that grow, called flutter, and divergence, with gradients of the critical load. Used through ``flutter`` and ``panel_flutter`` of the models."""
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
