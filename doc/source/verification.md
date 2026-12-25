@@ -183,7 +183,7 @@ a moving hole and a moving blade (`tests/test_varying.py`).
 | Leipholz' column | 40.05385 | 40.053737 |
 | Beck's column with b = 1e-4 | 10.93894 | 10.938852 |
 
-[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree in all digits given. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
+[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
 (references in {class}`~structiga.flutter.Flutter`). With transverse shear and a length of 100 thicknesses, the load of Beck's column is lower by 7e-4.
 
 Published first ply failure loads of plates that could be read in full were all for a force at a point. The stress of plate theory is infinite there, so such a load depends on the mesh, and none is used here.
