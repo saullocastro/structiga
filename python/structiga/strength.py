@@ -323,7 +323,7 @@ class _Zone:
         X = [s.X for s in self.seat] + self.fixed
         self.first = np.cumsum([0] + [len(x) for x in X])
         self.X = np.concatenate(X)
-        self.tree = cKDTree(self.X)
+        self.tree, self._found = cKDTree(self.X), {}
 
     def _add(self, i, uv, D=None, names=()):
         self.of.append((i, np.atleast_2d(uv), D, tuple(names)))
@@ -376,9 +376,13 @@ class _Zone:
                 self._add(c.patch, c.uv, c.d_uv, c.names)
 
     def _near(self, X):
-        r, k = self.tree.query(X)
-        s = np.clip((r - self.distance) / self.width, 0, 1)
-        return r, k, s
+        key = X.tobytes()                                       # an iteration asks for the same points again and again
+        if key not in self._found:
+            if len(self._found) > 16:
+                self._found.clear()
+            r, k = self.tree.query(X)
+            self._found[key] = r, k, np.clip((r - self.distance) / self.width, 0, 1)
+        return self._found[key]
 
     def factor(self, X):
         s = self._near(X)[2]
