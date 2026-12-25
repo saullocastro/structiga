@@ -198,6 +198,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="strength.html">
     Strength of laminates
   </a>
@@ -386,6 +393,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="postbuckling.html">
     Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="dynamics.html">
+    Dynamics
   </a>
 </li>
 
@@ -583,7 +597,7 @@
 </tbody>
 </table>
 </div>
-<p>What comes after buckling, and what imperfections do, has its own page: <a class="reference internal" href="postbuckling.html"><span class="std std-doc">Post-buckling and imperfections</span></a>.</p>
+<p>What comes after buckling, and what imperfections do, has its own page: <a class="reference internal" href="postbuckling.html"><span class="std std-doc">Post-buckling and imperfections</span></a>. So have loads that change in time, vibrations and panels in a supersonic flow: <a class="reference internal" href="dynamics.html"><span class="std std-doc">Dynamics</span></a>.</p>
 <section id="accuracy-of-the-linear-equations">
 <h2>Accuracy of the linear equations<a class="headerlink" href="#accuracy-of-the-linear-equations" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">static()</span></code> reports two numbers. <code class="docutils literal notranslate"><span class="pre">backward_error</span></code> says how well the solution fulfils the equations, against the size of the terms in each row; iterative refinement brings it to rounding, else the analysis is refused. <code class="docutils literal notranslate"><span class="pre">accuracy</span></code>
@@ -763,7 +777,7 @@ cannot do this here, because a thin shell has no rotation of its own at a point.
 </table>
 </div>
 <p><strong>A small damping of the material halves the critical load.</strong> This is a property of the equations, known since Ziegler, and no error of the solution: as b falls to zero the load tends to 10.94 and not to 20.05. A damping proportional to the mass works against it, and their ratio decides. The value without damping is not on the safe side. If the
-damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet or a flow brings its own mass and damping, which are not modelled.</p>
+damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet brings its own mass and damping, which are not modelled. For the pressure of a supersonic flow along a panel see <a class="reference internal" href="dynamics.html"><span class="std std-doc">Dynamics</span></a>.</p>
 <p>The state before the instability is linear, as in linear buckling. If the load has a potential, <code class="docutils literal notranslate"><span class="pre">flutter</span></code> finds divergence at the buckling load, and <code class="docutils literal notranslate"><span class="pre">buckling</span></code> is faster.</p>
 </section>
 <section id="temperature">

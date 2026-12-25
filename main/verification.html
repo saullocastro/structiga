@@ -198,6 +198,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="strength.html">
     Strength of laminates
   </a>
@@ -386,6 +393,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="postbuckling.html">
     Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="dynamics.html">
+    Dynamics
   </a>
 </li>
 
@@ -1198,6 +1212,107 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
 </div>
 <p>The critical load of a column by flutter takes 0.1 s.</p>
 </section>
+<section id="dynamics">
+<h2>Dynamics<a class="headerlink" href="#dynamics" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>structiga</p></th>
+<th class="head"><p>reference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Square plate under a pulse, deflection</p></td>
+<td><p>second order in the step, down to 1.2e-4 of the mesh</p></td>
+<td><p>Navier’s series with the exact solution in time</p></td>
+</tr>
+<tr class="row-odd"><td><p>Free piece of a tube, some turns: momentum, angular momentum, energy (energy-momentum scheme)</p></td>
+<td><p>constant to 1e-12</p></td>
+<td><p>conservation laws</p></td>
+</tr>
+<tr class="row-even"><td><p>Tumbling flexible cylinder: total energy after the loads</p></td>
+<td><p>438.6 to 438.9</p></td>
+<td><p>438.660 (Fourier and Legendre series, explicit steps, <code class="docutils literal notranslate"><span class="pre">verification/tumbling_cylinder.py</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Its strain energy at 0.83 s, 1 s, 1.25 s</p></td>
+<td><p>93.7, and within 1 %</p></td>
+<td><p>93.614, 73.626, 4.322 (the same)</p></td>
+</tr>
+<tr class="row-even"><td><p>The same on 32 x 3 cubic elements: total and strain energy at 0.83 s</p></td>
+<td><p>434.1, 88.3</p></td>
+<td><p>about 435 and 88, read from a figure [5]</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate under a harmonic pressure, direct and with 8 modes</p></td>
+<td><p>within 2.4e-5 and 1.5e-4</p></td>
+<td><p>Navier’s series</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate under white noise, root mean square</p></td>
+<td><p>within 4e-5</p></td>
+<td><p><span class="math notranslate nohighlight">\(\pi S / (2 c k)\)</span> for each mode</p></td>
+</tr>
+<tr class="row-odd"><td><p>Square panel, simple supports, <span class="math notranslate nohighlight">\(\Lambda a^3 / D\)</span> and frequency at flutter</p></td>
+<td><p>512.64, 42.99</p></td>
+<td><p>512.633, 42.990 (Galerkin, <code class="docutils literal notranslate"><span class="pre">verification/panel_flutter.py</span></code>); 512.651, 42.99 [6]</p></td>
+</tr>
+<tr class="row-even"><td><p>Square panel, clamped</p></td>
+<td><p>851.11, 65.50</p></td>
+<td><p>851.149, 65.499 (Galerkin); 850.418, 65.43 and 853.80, 65.504 [6]</p></td>
+</tr>
+<tr class="row-odd"><td><p>Very long panel across the flow, simple supports and clamped</p></td>
+<td><p>343.13, 636.6</p></td>
+<td><p>342, 639 [7]</p></td>
+</tr>
+<tr class="row-even"><td><p>Limit cycle of a strip at <span class="math notranslate nohighlight">\(\Lambda\)</span> = 420, deflection by thickness</p></td>
+<td><p>0.4263 and 0.4269 (two schemes)</p></td>
+<td><p>0.4268 (Galerkin with 8 modes)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pressures on a mesh that does not fit, resultant and moment</p></td>
+<td><p>within 1e-12</p></td>
+<td><p>sums over the source</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>[5] Y. Guo, M. Pan, X. Wei, F. Luo, F. Sun and M. Ruess, “Implicit dynamic buckling analysis of thin-shell isogeometric structures considering geometric imperfections”, <em>International Journal for Numerical Methods in Engineering</em> 124 (2023) 1055-1088, doi:10.1002/nme.7150. Its mesh bends too stiffly by about 5 %, a case of membrane locking
+(see <a class="reference internal" href="shell.html"><span class="std std-doc">The shell</span></a>); on finer meshes and with a higher degree the energies go to those of the own solution.
+[6] C. Pany, “Panel flutter numerical study of thin isotropic flat plates and curved plates with various edge boundary conditions”, <em>Politeknik Dergisi</em> 26 (2023) 1467-1473, doi:10.2339/politeknik.1139958, Table 1. For the ratio of the sides 0.5 it gives 387 to 392, and the Galerkin solution 384.17.
+[7] C. L. Woolley and J. T. Batina, “User’s guide to a system of finite-element supersonic panel flutter programs”, NASA Technical Memorandum 104109, 1991.</p>
+<p>Derivatives agree with central differences of several step sizes: response in time to 1e-7 or better for shells and to 1e-4 for a trimmed stiffened panel, for both schemes, thin and thick shells, with heat, flow, contact, lumped mass, and from loaded states; harmonic response to 1e-8; random response and flutter to 2e-6 or better
+(<code class="docutils literal notranslate"><span class="pre">tests/test_dynamics.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_vibration.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_panel_flutter.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_transfer.py</span></code>).</p>
+<p>Times with one thread, plate with 60 x 60 cubic elements and 11907 unknowns, on a shared computer:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Part</p></th>
+<th class="head"><p>Time</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mass matrix, forces, tangent stiffness</p></td>
+<td><p>0.14 s, 0.02 s, 0.23 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>mean forces and their matrix (energy-momentum)</p></td>
+<td><p>0.03 s, 0.28 s</p></td>
+</tr>
+<tr class="row-even"><td><p>ten steps with large displacements, 38 iterations</p></td>
+<td><p>16 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>gradient of a displacement or of a bound of the stresses over all steps</p></td>
+<td><p>12 s, 14 s</p></td>
+</tr>
+<tr class="row-even"><td><p>harmonic response, for each frequency</p></td>
+<td><p>0.45 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>random response with 20 modes; bound of the stresses with its gradient</p></td>
+<td><p>4.2 s, 4.9 s</p></td>
+</tr>
+<tr class="row-even"><td><p>flutter of the panel, its gradient</p></td>
+<td><p>9 s, 2.7 s</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Most of the time goes into the factors of the matrices.</p>
+</section>
 </section>
 
 
@@ -1250,6 +1365,7 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#post-buckling-loaded-states-temperature">Post-buckling, loaded states, temperature</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#laminates-that-vary-loads-without-a-potential-symmetry-classes">Laminates that vary, loads without a potential, symmetry classes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strength-stresses-between-plies-flutter">Strength, stresses between plies, flutter</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#dynamics">Dynamics</a></li>
 </ul>
   </nav></div>
 

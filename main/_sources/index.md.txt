@@ -18,6 +18,7 @@ structures
 analyses
 refinement
 postbuckling
+dynamics
 strength
 gradients
 verification
