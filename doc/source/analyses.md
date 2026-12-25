@@ -10,7 +10,7 @@ One shell and a structure of several shells have the same analyses. All solvers 
 | {meth}`~structiga.Shell.frequencies` | {math}`K \phi = \omega^2 M \phi` | {class}`~structiga.analyses.Frequencies` |
 | {meth}`~structiga.Shell.nonlinear` | {math}`f_{int}(d) = \lambda f_{ext}(d)` | {class}`~structiga.analyses.Nonlinear` |
 
-What comes after buckling, and what imperfections do, has its own page: [](postbuckling.md).
+What comes after buckling, and what imperfections do, has its own page: [](postbuckling.md). So have loads that change in time, vibrations and panels in a supersonic flow: [](dynamics.md).
 
 ## Accuracy of the linear equations
 
@@ -115,7 +115,7 @@ Without damping two frequencies meet at the critical load and become a pair of c
 | Beck, force at the end, {math}`P L^2 / EI` | 20.051 | 10.939 | 10.966 | 17.550 | 20.051 |
 
 **A small damping of the material halves the critical load.** This is a property of the equations, known since Ziegler, and no error of the solution: as b falls to zero the load tends to 10.94 and not to 20.05. A damping proportional to the mass works against it, and their ratio decides. The value without damping is not on the safe side. If the
-damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet or a flow brings its own mass and damping, which are not modelled.
+damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet brings its own mass and damping, which are not modelled. For the pressure of a supersonic flow along a panel see [](dynamics.md).
 
 The state before the instability is linear, as in linear buckling. If the load has a potential, `flutter` finds divergence at the buckling load, and `buckling` is faster.
 

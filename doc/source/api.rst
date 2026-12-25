@@ -182,6 +182,46 @@ Results of the analyses
 .. autoclass:: structiga.flutter.Flutter
    :members:
 
+.. autoclass:: structiga.flutter.PanelFlutter
+   :members:
+
+.. autofunction:: structiga.flutter.piston_theory
+
+Dynamics
+--------
+
+.. automodule:: structiga.dynamics
+
+.. autoclass:: structiga.dynamics.Transient
+   :members:
+
+.. autoclass:: structiga.dynamics.Point
+
+.. autoclass:: structiga.dynamics.Bound
+
+.. automodule:: structiga.vibration
+
+.. autoclass:: structiga.vibration.Harmonic
+   :members:
+
+.. autoclass:: structiga.vibration.Random
+   :members:
+
+.. automodule:: structiga.linearized
+
+Loads from measurements and other programs
+------------------------------------------
+
+.. automodule:: structiga.transfer
+
+.. autoclass:: structiga.transfer.PressurePoints
+
+.. autoclass:: structiga.transfer.PressureMesh
+
+.. autoclass:: structiga.transfer.ForcePoints
+
+.. autofunction:: structiga.transfer.d_values
+
 Post-buckling
 -------------
 

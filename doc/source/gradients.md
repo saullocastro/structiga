@@ -53,7 +53,9 @@ of {math}`K`. Nothing of third order is stored. All results below use it. For on
 - strains, resultants, stresses and failure indices of linear and nonlinear states: below
 - limit loads: {class}`~structiga.analyses.LimitPoint`
 - reserve factors and the load of first ply failure on a nonlinear path: [](strength.md)
-- critical loads of flutter: {class}`~structiga.flutter.Flutter`
+- critical loads of flutter: {class}`~structiga.flutter.Flutter`, and critical densities of a supersonic flow: {class}`~structiga.flutter.PanelFlutter`
+- displacements, velocities and stresses at given times, and their integrals and bounds over time: {class}`~structiga.dynamics.Transient`
+- amplitudes under harmonic loads and root mean squares under random loads: {class}`~structiga.vibration.Harmonic`, {class}`~structiga.vibration.Random`
 - mass and area: {func}`structiga.gradients.d_mass`
 
 ## Stresses and strength

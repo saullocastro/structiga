@@ -13,4 +13,5 @@ notebooks/contact
 notebooks/knockdown_cylinder
 notebooks/steered_panel
 notebooks/sized_panel
+notebooks/flutter_and_blast_panel
 ```

@@ -10,6 +10,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
 - stresses, limit loads and the strength of laminates (Tsai-Wu, Tsai-Hill, Hashin, largest stress and strain): reserve factors, first ply failure on nonlinear paths, one bound for all plies and points, zones and means where stresses have no limit, with gradients as well
 - stability under forces that turn with the shell: flutter and divergence, with damping
+- response in time with large displacements, with a scheme that conserves momentum and energy; harmonic and random vibration of loaded shells; flutter of panels in supersonic flow; pressures and forces from measurements or from another mesh; all with gradients
 - post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
 - laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
 - local refinement at holes, joints, supports or anywhere else without a change of the geometry, error estimates for displacements, buckling loads, frequencies and the failure index, and refinement to a tolerance

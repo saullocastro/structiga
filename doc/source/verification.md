@@ -219,3 +219,42 @@ Times with one thread, 60 x 60 cubic elements with four plies, 11907 unknowns, 5
 | stresses between the plies | 1.0 s | 3.1 s |
 
 The critical load of a column by flutter takes 0.1 s.
+
+## Dynamics
+
+| Problem | structiga | reference |
+|---|---|---|
+| Square plate under a pulse, deflection | second order in the step, down to 1.2e-4 of the mesh | Navier's series with the exact solution in time |
+| Free piece of a tube, some turns: momentum, angular momentum, energy (energy-momentum scheme) | constant to 1e-12 | conservation laws |
+| Tumbling flexible cylinder: total energy after the loads | 438.6 to 438.9 | 438.660 (Fourier and Legendre series, explicit steps, `verification/tumbling_cylinder.py`) |
+| Its strain energy at 0.83 s, 1 s, 1.25 s | 93.7, and within 1 % | 93.614, 73.626, 4.322 (the same) |
+| The same on 32 x 3 cubic elements: total and strain energy at 0.83 s | 434.1, 88.3 | about 435 and 88, read from a figure [5] |
+| Plate under a harmonic pressure, direct and with 8 modes | within 2.4e-5 and 1.5e-4 | Navier's series |
+| Plate under white noise, root mean square | within 4e-5 | {math}`\pi S / (2 c k)` for each mode |
+| Square panel, simple supports, {math}`\Lambda a^3 / D` and frequency at flutter | 512.64, 42.99 | 512.633, 42.990 (Galerkin, `verification/panel_flutter.py`); 512.651, 42.99 [6] |
+| Square panel, clamped | 851.11, 65.50 | 851.149, 65.499 (Galerkin); 850.418, 65.43 and 853.80, 65.504 [6] |
+| Very long panel across the flow, simple supports and clamped | 343.13, 636.6 | 342, 639 [7] |
+| Limit cycle of a strip at {math}`\Lambda` = 420, deflection by thickness | 0.4263 and 0.4269 (two schemes) | 0.4268 (Galerkin with 8 modes) |
+| Pressures on a mesh that does not fit, resultant and moment | within 1e-12 | sums over the source |
+
+[5] Y. Guo, M. Pan, X. Wei, F. Luo, F. Sun and M. Ruess, "Implicit dynamic buckling analysis of thin-shell isogeometric structures considering geometric imperfections", *International Journal for Numerical Methods in Engineering* 124 (2023) 1055-1088, doi:10.1002/nme.7150. Its mesh bends too stiffly by about 5 %, a case of membrane locking
+(see [](shell.md)); on finer meshes and with a higher degree the energies go to those of the own solution.
+[6] C. Pany, "Panel flutter numerical study of thin isotropic flat plates and curved plates with various edge boundary conditions", *Politeknik Dergisi* 26 (2023) 1467-1473, doi:10.2339/politeknik.1139958, Table 1. For the ratio of the sides 0.5 it gives 387 to 392, and the Galerkin solution 384.17.
+[7] C. L. Woolley and J. T. Batina, "User's guide to a system of finite-element supersonic panel flutter programs", NASA Technical Memorandum 104109, 1991.
+
+Derivatives agree with central differences of several step sizes: response in time to 1e-7 or better for shells and to 1e-4 for a trimmed stiffened panel, for both schemes, thin and thick shells, with heat, flow, contact, lumped mass, and from loaded states; harmonic response to 1e-8; random response and flutter to 2e-6 or better
+(`tests/test_dynamics.py`, `tests/test_vibration.py`, `tests/test_panel_flutter.py`, `tests/test_transfer.py`).
+
+Times with one thread, plate with 60 x 60 cubic elements and 11907 unknowns, on a shared computer:
+
+| Part | Time |
+|---|---|
+| mass matrix, forces, tangent stiffness | 0.14 s, 0.02 s, 0.23 s |
+| mean forces and their matrix (energy-momentum) | 0.03 s, 0.28 s |
+| ten steps with large displacements, 38 iterations | 16 s |
+| gradient of a displacement or of a bound of the stresses over all steps | 12 s, 14 s |
+| harmonic response, for each frequency | 0.45 s |
+| random response with 20 modes; bound of the stresses with its gradient | 4.2 s, 4.9 s |
+| flutter of the panel, its gradient | 9 s, 2.7 s |
+
+Most of the time goes into the factors of the matrices.

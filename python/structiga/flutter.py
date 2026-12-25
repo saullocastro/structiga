@@ -163,7 +163,7 @@ class Flutter:
     def _border(self, A, i, j):
         n = A.shape[0]
         e = lambda k: sp.csc_matrix((np.ones(1), ([k], [0])), shape=(n, 1))
-        return _lu(sp.bmat([[A, e(i)], [e(j).T, None]]), True)
+        return _lu(sp.bmat([[A, e(i)], [e(j).T, None]]))
 
     def _refine(self, lam, unstable, V):
         K, S, M = self._K, self._Sr, self._M
@@ -242,7 +242,7 @@ class Flutter:
             exponent -1 / b, which cannot be separated. The imaginary part is an angular frequency, and a positive real part means that the vibration grows.
         """
         n, damped = self._K.shape[0], self._damps
-        lu, M = _lu(self._K + load_factor * self._Sr, True), self._M
+        lu, M = _lu(self._K + load_factor * self._Sr), self._M
         C, size = self._damping(load_factor)[0], 2 * n if damped else n
         # 1 / s of the first order system, or -1 / s^2
         back = (lambda x: np.r_[-lu.solve(C @ x[:n] + M @ x[n:]), x[:n]]) if damped else (lambda x: lu.solve(M @ x))

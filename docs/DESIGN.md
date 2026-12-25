@@ -148,3 +148,17 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Error estimate by a finer model**, not by residuals and jumps inside the elements: it needs no strong form of the shell equations, holds for joints, supports and transverse shear, and gives a better value besides. It costs one larger solution, and it is no bound.
 - **Joints at poles**: see `Structure._grow`.
 - **Left out**: coarsening, different division along u and v, other degrees in some places, estimates for nonlinear paths.
+
+## How the tenth step is built (`iga_dynamics`)
+- **Two schemes in time.** Generalised-alpha is the default because it damps what the steps cannot follow and needs no new force. It is written with equilibrium at the end of the step and an auxiliary acceleration, so stresses, contact and adjoint need no state between the steps. The energy-momentum scheme is for free and tumbling shells.
+- **Discrete gradient of the normal**: the known idea of mean stresses is exact for strains that are quadratic in the displacements. The curvature of a thin shell contains the unit normal and is not. The change of the normal over a step is a linear function of the changes of the base vectors with mean vectors as coefficients, and its transpose gives the force (`src/motion.*`).
+  Quotients of the energy difference along the step, the other known way, were not taken: they divide by the size of the step and spoil the last digits of small steps.
+- **Steps are pure functions** of the last state, so states that were dropped are computed again with the same bits, and the adjoint does not know whether a state was kept.
+- **Start of an iteration**: the state predicted from the acceleration can stretch a thin skin, which cost up to 13 iterations and divided steps. The last state or the prediction is taken, by the smaller unbalanced force.
+- **Many outer products, one gradient**: the derivative of a sum over the steps of x' M' y is a low rank matrix product. `linearized.Pairs` keeps few columns by a singular value decomposition, so the kernel is called a few times and not once per step. The nonlinear forces need one call for each step.
+- **One linear model about a state** (`linearized.Linear`): harmonic and random vibration and panel flutter share its matrices and the adjoint of the state. The third derivatives of the energy come from the kernel as for the frequencies of loaded shells.
+- **Random vibration** by the covariance as a product Q Q' and not by a spectrum of every result. The root mean square of von Mises stresses is a norm of a few displacement vectors, so the measures and bounds of the static analysis serve it.
+- **Flow as a load**: piston theory gives a load stiffness and a load damping without symmetry, and `flutter` was generalised for the damping. So trimmed, stiffened and heated panels needed nothing of their own, and limit cycles come from the integration in time.
+- **Transfer by rigid arms** and not by the shape functions of the source: the resultant, the moment and the work are exact for any two meshes. Measured pressures have no areas; they get a smooth function through the points instead.
+- **Quadrature rules for means of stresses are kept** (`analyses._finer`): the states of a motion ask for the same divided rules again and again.
+- **Left out**: friction and energy conservation in contact, prescribed motions in time, derivatives by the size of the steps, loss factors that depend on the frequency, linear potential flow around Mach 1.

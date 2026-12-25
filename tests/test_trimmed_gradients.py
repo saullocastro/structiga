@@ -226,7 +226,9 @@ def test_interlaminar_stresses_with_a_moving_hole(theory):
     g = [r.measure_gradient(m, **k) for m, k in kinds]
     for name, value in dict(R=.5, r=.06, z=.21).items():
         e = []
-        for h in (3e-3 * value, 3e-4 * value):
+        for h in (3e-4 * value, 3e-3 * value):
+            if e and max(e[0]) < 1e-4:                          # the better step counts
+                break
             a, b = (build(s.elements, **{name: value + x}).static() for x in (h, -h))
             e.append([abs((a.measure_value(m, **k) - b.measure_value(m, **k)) / (2 * h) / x.parameters[name] - 1) for (m, k), x in zip(kinds, g)])
         assert np.max(np.min(e, 0)) < 1e-4, (name, e)

@@ -62,7 +62,7 @@ def test_limit_cycle():
     f.add_flow((1, 0, 0), 420., 8.)
     r = s.panel_flutter(f, vary="slope")
     d = np.real(r.mode) / (p._vector(s) @ np.real(r.mode)) * 4e-3
-    grown = s.transient([0, 1.2, 1.5], loads=[(f, 1.)], start=d, step=.006).value(p, window=(1.2, 1.5), how="largest")
+    grown = s.transient([0, .9, 1.1], loads=[(f, 1.)], start=d, step=.006).value(p, window=(.9, 1.1), how="largest")
     assert np.isclose(grown, limit_cycle(420, 8., 12e4, 8, 3.), rtol=.01), grown / .01
     small = s.transient([0, .6, .8], loads=[(f, .9 * r.load_factor)], start=d, step=.01).value(p, window=(.6, .8), how="largest")
     assert small < 2e-3
@@ -109,8 +109,9 @@ def test_stiffened_panel():
     r = run()
     g = r.gradient().parameters
     for n, x in (("x", .3), ("y", .13), ("t", .002)):
-        e = [(run(**{n: x + h}).load_factor - run(**{n: x - h}).load_factor) / 2 / h for h in (2e-3 * x, 1e-3 * x)]
-        assert np.isclose((4 * e[1] - e[0]) / 3, g[n], rtol=2e-4), (n, r.kind, g[n], e)
+        h = 1e-4 * x
+        e = (run(**{n: x + h}).load_factor - run(**{n: x - h}).load_factor) / 2 / h
+        assert np.isclose(e, g[n], rtol=2e-4), (n, r.kind, g[n], e)
 
 
 def test_piston_theory_and_refusals():
