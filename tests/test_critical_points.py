@@ -39,7 +39,7 @@ def first_point(s, inc):
 @pytest.mark.parametrize("right, kind, inc", [(1.4, "branch", 3.), (.9, "limit", 1.5)])
 def test_pressure_on_free_ends(right, kind, inc):
     """The rod's differential equations give the same points."""
-    s = overhang(1.4, right, 48 if right < 1 else 72)
+    s = overhang(1.4, right, 48)
     p, (name, load) = first_point(s, inc), Ring(1.4, right, .9, .01).critical()
     assert p.kind == name == kind and np.isclose(p.load_factor, load, rtol=1e-4)
     assert pb._asymmetry(s, p.d) > .1

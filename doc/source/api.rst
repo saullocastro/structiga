@@ -17,6 +17,12 @@ Model
 
 .. autofunction:: structiga.isotropic
 
+.. autoclass:: structiga.varying.VaryingLaminate
+   :members:
+
+.. autoclass:: structiga.varying.Laminates
+   :members:
+
 .. autoclass:: structiga.Shell
    :members:
    :inherited-members:
@@ -36,6 +42,29 @@ Model
 
 .. autofunction:: structiga.shell.greville_rule
 
+Fields for laminates that vary
+------------------------------
+
+.. automodule:: structiga.fields
+
+.. autoclass:: structiga.SplineField
+   :members:
+   :inherited-members:
+
+.. autoclass:: structiga.FunctionField
+   :members:
+
+.. autoclass:: structiga.fields.Field
+   :members:
+
+.. autoclass:: structiga.PlaneChart
+   :members:
+
+.. autoclass:: structiga.CylinderChart
+   :members:
+
+.. autofunction:: structiga.steered_thickness
+
 Stresses and strength
 ---------------------
 
@@ -47,6 +76,7 @@ Stresses and strength
 .. autofunction:: structiga.measures.von_mises
 .. autofunction:: structiga.measures.interlaminar
 .. autofunction:: structiga.measures.delamination
+.. autofunction:: structiga.measures.fibre_curvature
 .. autofunction:: structiga.measures.smooth_maximum
 
 .. autoclass:: structiga.measures.FailureIndex

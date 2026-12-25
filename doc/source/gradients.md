@@ -19,6 +19,12 @@ The same objects hold the derivatives with respect to the stiffness and mass of 
 name, `si.isotropic(..., name="h")` or `si.Ply(..., h_name="t", angle_name="a")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.
 
+### Fields
+
+The derivatives with respect to the control values of a {class}`~structiga.SplineField` are in `g.fields["theta"]`, in the shape of the values. The kernel gives the derivatives of a result with respect to the stiffness at every quadrature point, and these
+are led back through the laminate once for all plies. So their number does not matter: for a plate with 5547 unknowns the gradient of a buckling load takes 0.49 s for 800 control values, 0.53 s for 50, and 0.31 s without fields.
+The gradient for the shape contains the slope of fields that stay in space. {meth}`~structiga.Shell.fibre_curvature_gradient` differentiates the curvature of the fibre paths. The [steered panel](notebooks/steered_panel) uses all of this in an optimisation.
+
 ## Trimmed shells
 
 Three things move when a parameter of a CAD shape changes, and the gradients contain all of them:
@@ -80,6 +86,9 @@ The failure index is the inverse of the factor by which the stresses can grow, s
 *Repeated eigenvalues.* The modes of a repeated eigenvalue are not unique, and its branches cross with different slopes. A single one is refused with a
 {class}`~structiga.RepeatedEigenvalueError`. {meth}`~structiga.analyses.Eigenvalues.cluster_gradient` gives what does exist: the gradient of the mean of the group and the slopes of
 all branches along a given direction. Optimised shells often have such eigenvalues, so this is not a rare case.
+
+For an optimisation, a smooth function of several eigenvalues that does not depend on their order, such as {math}`-\ln \sum_i e^{-\rho \lambda_i} / \rho`, has a gradient also where they are equal: add the gradients of the single ones, `gradient(i, gap=0)`, with
+the derivatives of this function. The sum must contain the whole group.
 
 *Limit points.* At a limit point the displacements at a fixed load have no derivative; the tangent is checked and the state refused. The limit load itself has a gradient.
 

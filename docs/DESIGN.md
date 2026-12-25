@@ -108,3 +108,18 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Inertia relief**: orthogonality to the rigid motions in the mass instead of a chosen support.
 - **Plane of symmetry**: the penalty of a clamp also held the turn of the normal in the plane, with an energy of the fourth order. Linear results did not show it; limit loads were 3 to 4 % too high and grew with the penalty. The comparison with finite elements found it.
 - **Left out**: edge moments in the expansions, gradients of the buckling load about a loaded state with a follower pressure, laminates whose angle or thickness varies along the shell (this needs a material per integration point in the kernel).
+
+## How the seventh step is built (`iga_tailored`)
+- **A law at every point**: a table of 33 numbers for each quadrature point (21 of A, B, D, 3 of the transverse shear, 3 of the density, 6 of the temperature) takes the place of the one law of a patch; without a table nothing changes. The kernel does not know fields.
+- **Gradients**: the adjoint forms return the derivatives with respect to the numbers of the table. `varying.Laminates` leads them back through the laminate, once for all plies, and `fields` through the matrix of the functions. The transverse shear stiffness, an inverse of an integral over the
+  thickness, has a derivative written backwards. The number of control values does not enter the time. Fields with a chart depend on the position, so they add to the derivative of the shape.
+- **Fields are functions of (u, v) or of the position**, not values at quadrature points: joints, outlines, measures and other meshes evaluate the same field at their own points.
+- **Curvature of the paths** is a measure without displacements; its derivative needs the slope of the field and the second derivatives of the surface.
+- **Loads without a potential** (a pressure that follows a free edge): no law of inertia. The negative real eigenvalues are counted; the symmetric part of the tangent bounds how far from zero they can lie (theorem of Bendixson), so the count is complete. The systems for critical points had left and right vectors from the start.
+- **Two opposite points in one step**: the quotient w . J v for the three lowest modes of the later state with its exact slope at both ends. Matching the modes of both ends does not work at the first state of a path, where all eigenvalues are 1.
+- **DTRSV**: a Newton iteration for a limit point that diverges gives a matrix with NaN. SuperLU finds no pivot in it, goes on with a supernode of more columns than rows, and calls BLAS with a negative size. Its error was caught, so results were never wrong. `analyses._lu` refuses such matrices before
+  SuperLU sees them.
+- **Contact with line search**: full Newton steps wander while points close and open. A change of a thickness by 1e-13 decided whether they arrive. The line search is now the default with contacts.
+- **`knockdown`** stops at the first critical point and does not compute the others in the same step.
+- **Tests**: a queue of independent parts for three processes. Models that are built again for a difference start from the state of the model itself (`tests/cad_shapes.py`, `state_next_to`).
+- **Left out**: changes of the laminate in steps (ply drops) inside an element, stresses between the plies from the change of the stiffness, flutter, Koiter's method for loads without a potential.

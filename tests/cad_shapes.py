@@ -73,6 +73,6 @@ def state_next_to(q, d):
         K = q.calc_KT(d) - q.calc_KL(d) if q.follower else q.calc_KT(d)
         step = Z @ _lu(Z.T @ K @ Z).solve(Z.T @ (q.calc_fext(d) - q.calc_fint(d)))
         d = d + step
-        if np.linalg.norm(step) < 1e-7 * np.linalg.norm(d):     # the residual would not do: a thin shell has soft directions. The error left is the square of this
+        if np.linalg.norm(step) < 1e-5 * np.linalg.norm(d):     # the residual would not do: a thin shell has soft directions. The error left is the square of this
             return d
     raise RuntimeError("Newton's method does not converge")

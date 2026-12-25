@@ -140,3 +140,27 @@ Derivatives of limit points, branch points, buckling loads and frequencies about
 
 Times on the same computer with one thread: on 100 x 100 cubic elements the third and fourth derivatives of the energy along three vectors with the derivatives for all control points 0.9 s, against 0.7 s for one tangent stiffness; an imperfect copy of the shell 0.1 s. For a plate with 5547 unknowns: a branch point
 4 s, its coefficients a and b 0.8 s, its gradient 0.8 s, Koiter's method with one mode 2.4 s and with three 4.2 s.
+
+## Laminates that vary, loads without a potential, symmetry classes
+
+| Problem | structiga | reference |
+|---|---|---|
+| Square plate `[90 +- <0/75>]3s`, side to side, buckling coefficient | 3.071 | 3.067 (finite elements), 3.077 (differential quadrature) [2] |
+| The same with the ratio of the sides 4, coefficient of [2] | 45.57 | 45.33, 45.64 [2] |
+| The same plate with transverse shear | 3.0675 | 3.0674 (Quad4 of structfea, one property per element, extrapolated) |
+| Its first frequency, rad/s | 945.09 | 945.08 (the same) |
+| Plate with the thickness of steered tows, buckling, frequency | 21.747, 1710.38 | 21.746, 1710.38 (the same) |
+| Long plates with one free side, angles 45 and from 80 at the free side to 10, `[+-T]2s`, N | 168.08, 308.83 | 168.47 and 168.32, 309.78 and 309.53 [3] |
+| Segment of a ring on two hinges with free ends, pressure that follows it, branch point | 14.9763 | 14.9766 (differential equations of the rod, `verification/overhang_ring.py`) |
+| The same with one free end, limit point | 10.0835 | 10.0837 (the same) |
+| Flat arch pushed through at its middle, thrust at both branch points | within 2e-4 | {math}`4 \pi^2 E I / L^2` |
+| Closed cylinder R / t = 100, lowest modes with an odd and an even number of waves | 0.928, 0.975 | 0.929, 0.972 (Fourier solution, Sanders' strains, no bending before buckling) |
+
+[2] G. Raju, Z. Wu, B. C. Kim, P. M. Weaver, "Prebuckling and buckling analysis of variable angle tow plates with general boundary conditions", *Composite Structures* 94 (2012) 2961-2970, doi:10.1016/j.compstruct.2012.04.002, Table 1.
+[3] Z. Wu, P. M. Weaver, G. Raju, B. C. Kim, "Buckling analysis and optimisation of variable angle tow composite plates", *Thin-Walled Structures* 60 (2012) 163-172, doi:10.1016/j.tws.2012.07.008, Table 3: the published method and finite elements.
+
+The finite elements of structfea give 0.970 for the first of the two modes of the cylinder, on all meshes: their geometric stiffness leaves out the displacements in the surface. The Fourier solution without them gives 0.968.
+With hard simple supports, where the rotation along the edge is held, both programs agree to 3e-5; with soft ones a boundary layer slows down the convergence of both.
+
+Constant fields give the matrices of constant laminates to 1e-16 and all results to 1e-8 or better. Gradients of 17 results with respect to the geometry, the control values and the numbers of functions agree with differences of several step sizes in both theories, also for trimmed structures with
+a moving hole and a moving blade (`tests/test_varying.py`).

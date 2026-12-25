@@ -10,6 +10,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
 - stresses, failure indices and limit loads, with gradients as well
 - post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
+- laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
 - frequencies and buckling about loaded states, temperatures, inertia relief
 - contact without friction in the nonlinear analysis, with rigid bodies and between shells
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels

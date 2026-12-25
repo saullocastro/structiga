@@ -79,6 +79,31 @@ Error of the first-order theory against three-dimensional elasticity, simply sup
 | 20 | +0.2 % | +0.1 % | -0.07 % | +10 % |
 | 100 | < 0.01 % | < 0.01 % | | |
 
+## Laminates that vary over the shell
+
+An angle, a thickness or the offset can be a field in the place of a number:
+
+```python
+theta = si.SplineField("theta", np.full((5, 5), 45.0), chart=si.PlaneChart(), domain=((0, a), (0, b)))
+t = si.SplineField("t", np.full((4, 4), 0.2e-3))
+plies = [si.Ply(t, angle=x, **carbon) for x in (theta, -theta, -theta, theta)]
+shell = si.Shell(patch, si.Laminate(plies))
+shell = shell.with_fields(theta=new_values)                # the next design, without building the model again
+```
+
+- {class}`~structiga.SplineField` has control values and functions of its own, usually far fewer than the displacements. Without a chart it lies on the parameters (u, v) of the patch and moves with the surface. With a chart,
+  such as {class}`~structiga.PlaneChart` or {class}`~structiga.CylinderChart`, it lies in space and one field covers many shells, also trimmed ones.
+- {class}`~structiga.FunctionField` is a formula of the position with named numbers.
+- Fields can be added and multiplied, so plies share them.
+
+Every quadrature point then has its own stiffness, mass and thermal forces. All analyses work as before, and a constant field gives the numbers of a constant laminate to rounding. Joints take the stiffness at their own points.
+
+A steered tow has a constant width. Where neighbouring paths are shifted copies along an axis, they come closer by the cosine of the angle, and the overlaps, taken as smeared, make the ply thicker: {func}`~structiga.steered_thickness` gives
+{math}`t = t_0 / \lvert \cos(\theta - \varphi) \rvert` as a field. It warns if the angle changes across that axis, where the formula does not hold.
+{meth}`~structiga.Shell.fibre_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
+
+What is not in the theory: the stresses between the plies that come from the change of the stiffness itself. `interlaminar` is therefore refused for such laminates, and the direct form of the gradients for fields with a chart.
+
 ## Membrane locking
 
 A thin curved shell bends almost without stretching. Splines of low degree cannot do this on a coarse mesh, and are far too stiff. This has nothing to do with transverse shear, and both theories

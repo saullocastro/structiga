@@ -90,7 +90,7 @@ With transverse shear the rotary inertia is included by default, because the she
 
 Pressures with `follower=True` and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
 the load is conservative, for example for a pressure on a shell whose edges are fixed. Buckling loads of other cases come from a matrix that is not symmetric,
-and their gradients use the left modes as well.
+and their gradients use the left modes as well. Nonlinear paths, critical points, the branches from them and their gradients take such loads too. Koiter's method and buckling about a loaded state need a symmetric matrix and refuse them.
 
 ## Temperature
 

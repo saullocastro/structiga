@@ -32,6 +32,8 @@ Along a stable path all eigenvalues of the tangent stiffness {math}`J` are posit
 `critical_points()` counts the negative eigenvalues at each step by the signs of the pivots, halves the intervals where the count changes, tells the two cases by the direction of the load, and computes the point with a quadratically convergent iteration. A few remarks from experience:
 
 - An imperfection dissolves a branch point: two paths come close and do not touch. A long arc length step jumps over the gap, and the solver goes on along a path that the shell never reaches. This is detected and told with a warning.
+- Two points in one step can undo each other, as in an arch that buckles sideways and comes back. The number of negative eigenvalues is then the same at both ends. The lowest eigenvalues and their exact slopes at both ends show it, and the step is divided.
+- A pressure that follows a free edge has no potential, and {math}`J` is not symmetric. Then the real negative eigenvalues are counted themselves. A stability loss by growing oscillations (flutter) is not a point of this kind and is not looked for: check `path.frequencies` if the load is of this type.
 - Several limit points can lie close together. A point is accepted only if it fits between the two states where the count changed.
 - If several modes become unstable together, as in a perfect cylinder, there are many branches. The point is reported as {class}`~structiga.postbuckling.MultiplePoint` and no branch is chosen. Use a model of one symmetric part, an imperfection, or Koiter's method with all modes.
 
@@ -65,7 +67,16 @@ k.factors                                    # parts of the linear buckling load
 k.gradient(1).parameters                     # derivatives, also {"imperfection": ...}
 ```
 
-The sign of an imperfection matters if the shell has a preferred direction, so try both. The first mode is a usual choice for the shape, not the worst one. A model of a symmetric part contains only symmetric buckles: check with linear buckling of the whole shell that the lowest modes belong to them.
+The sign of an imperfection matters if the shell has a preferred direction, so try both. The first mode is a usual choice for the shape, not the worst one. A model of a symmetric part contains only symmetric buckles. This can be on the unsafe side:
+
+| Cylinder of the [example](notebooks/knockdown_cylinder), R / t = 100 | one eighth | whole shell |
+|---|---|---|
+| closed, linear buckling | 0.975 | 0.928, five waves around |
+| closed, imperfection 0.02 t in the shape of the first mode of the eighth | 0.786 | 0.771, branches into another class |
+| two windows, linear buckling | 0.3175 | 0.304, antisymmetric about two planes |
+| two windows, first mode, 0.1 t, 0.3 t, 1 t | 0.323, 0.282, 0.244 | 0.286, 0.253, 0.208 |
+
+All modes of a shell with planes of symmetry can be found on the part, with symmetric or antisymmetric supports at each plane for the mode and symmetric ones for the state before buckling (`verification/symmetry_classes.py`). An imperfection in the shape of an unsymmetric mode needs the larger model.
 
 ## Supports in a plane of symmetry
 
