@@ -96,9 +96,22 @@ def faults(name, o):
     return bad + [f"{e} is raised but not documented" for e in sorted(raised - set(names(sec.get("Raises", []))))]
 
 
+class Numbers(doctest.OutputChecker):
+    """Compares the numbers of an output as numbers, to 1e-12: the last digit and the sign of a zero depend on the system."""
+
+    number = re.compile(r"(?<![\w.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])")
+
+    def check_output(self, want, got, optionflags):
+        if super().check_output(want, got, optionflags):
+            return True
+        a, b = ([float(x) for x in self.number.findall(t)] for t in (want, got))
+        text = [" ".join(self.number.sub("#", t).split()) for t in (want, got)]
+        return len(a) == len(b) and all(abs(x - y) <= 1e-12 * max(1, abs(x)) for x, y in zip(a, b)) and super().check_output(text[0], text[1], optionflags)
+
+
 def check():
     """(number of objects, faults, number of examples, number of failed examples)."""
-    n, bad, runner = 0, [], doctest.DocTestRunner()
+    n, bad, runner = 0, [], doctest.DocTestRunner(checker=Numbers())
     for name, o in public():
         n += 1
         bad += [f"{name}: {b}" for b in faults(name, o)]
