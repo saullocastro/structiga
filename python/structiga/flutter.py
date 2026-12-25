@@ -1,12 +1,14 @@
-r"""Stability under loads that have no potential: vibrations that grow, called flutter, and divergence, with gradients of the critical load. Used through ``Model.flutter``."""
+r"""Stability under loads that have no potential, forces that turn with the shell and the pressure of a supersonic flow: vibrations that grow, called flutter, and divergence, with gradients of the critical load. Used through ``flutter`` and
+``panel_flutter`` of the models."""
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import gradients as gr
 from .analyses import Frequencies, _lu, _tilts
+from .linearized import Linear, Pairs, cases_of, constraints_gradient, plus
 
-__all__ = ["Flutter"]
+__all__ = ["Flutter", "PanelFlutter", "piston_theory"]
 
 
 class Flutter:
@@ -102,25 +104,35 @@ class Flutter:
         free = Frequencies(shell, modes, rotary)
         self._full = free._K, self._S, free._M
         self._K, self._Sr, self._M = (sp.csr_matrix(Z.T @ x @ Z) for x in self._full)
+        self._C, self._D, self._rate = a * self._M + b * self._K, None, 0.0
+        self._solve(free, most, Z)
+
+    def _solve(self, free, most, Z):
         lam, unstable = self._search(free, most)
         V = _lu(Z.T @ Z).solve(Z.T @ free._modes)
         self._refine(lam, unstable, V)
         self._confirm()
 
+    def _damping(self, lam):
+        """Damping matrix at a load factor, and its derivative: the part of a flow grows with the power `_rate` of the factor."""
+        if self._D is None:
+            return self._C, 0 * self._C
+        return self._C + lam**self._rate * self._D, self._rate * self._D * (lam**(self._rate - 1) if self._rate else 0.0)
+
     # -- where to look: the eigenvalues in the space of the natural modes
     def _reduced(self, lam):
         """Exponents s of exp(s t) with their vectors at load factors, shape (m, k)."""
-        n, (a, b) = len(self._w2), self.damping
+        n = len(self._w2)
         A = np.zeros((len(lam), 2 * n, 2 * n))
         A[:, :n, n:] = np.eye(n)
         A[:, n:, :n] = -np.diag(self._w2) - lam[:, None, None] * self._R
-        A[:, n:, n:] = -np.diag(a + b * self._w2)
+        A[:, n:, n:] = -self._small[0] - lam[:, None, None]**self._rate * self._small[1]
         return A
 
     def _growth(self, lam):
         """Whether vibrations grow, at several load factors."""
         lam = np.atleast_1d(lam)
-        if any(self.damping):
+        if self._damps:
             s = np.linalg.eigvals(self._reduced(lam))
             return s.real.max(1) > 1e-11 * np.abs(s).max(1)
         mu = np.linalg.eigvals(np.diag(self._w2) + lam[:, None, None] * self._R)
@@ -129,6 +141,8 @@ class Flutter:
     def _search(self, free, most):
         self._w2, V = free._eig, free._modes
         self._R = V.T @ (self._S @ V)
+        T = _lu(self.shell.reduction[0].T @ self.shell.reduction[0]).solve(self.shell.reduction[0].T @ V)
+        self._small = [T.T @ (C @ T) if C is not None else np.zeros(self._R.shape) for C in (self._C, self._D)]
         i = 1 / np.sqrt(self._w2)
         size = np.linalg.norm(i[:, None] * self._R * i, 2)
         if not size > 0:
@@ -153,7 +167,7 @@ class Flutter:
         return _lu(sp.bmat([[A, e(i)], [e(j).T, None]]), True)
 
     def _refine(self, lam, unstable, V):
-        (a, b), K, S, M = self.damping, self._K, self._Sr, self._M
+        K, S, M = self._K, self._Sr, self._M
         s, right = np.linalg.eig(self._reduced(np.array([unstable]))[0])
         grow = s.real.argmax()
         n = len(self._w2)
@@ -162,21 +176,22 @@ class Flutter:
         if self.kind == "divergence":
             w = 0.0
         # an entry of the right and of the left mode that is not small
-        t, left = np.linalg.eig(np.diag(self._w2 + 1j * w * (a + b * self._w2)) + unstable * self._R.T)
+        t, left = np.linalg.eig(np.diag(self._w2) + 1j * w * (self._small[0] + unstable**self._rate * self._small[1]).T + unstable * self._R.T)
         j = np.abs(V @ right[:n, grow]).argmax()
         i = np.abs(M @ (V @ left[:, np.abs(t - w * w).argmin()])).argmax()
-        flutter, damped = self.kind == "flutter", any(self.damping) and self.kind == "flutter"
+        flutter, damped = self.kind == "flutter", self._damps and self.kind == "flutter"
         x = np.array([w if damped else w * w, lam])            # omega or mu, and the load factor
         for k in range(30):
             if damped:
-                A, dA = K + x[1] * S + 1j * x[0] * (a * M + b * K) - x[0]**2 * M, 1j * (a * M + b * K) - 2 * x[0] * M
+                C, dC = self._damping(x[1])
+                A, dA, Sl = K + x[1] * S + 1j * x[0] * C - x[0]**2 * M, 1j * C - 2 * x[0] * M, S + 1j * x[0] * dC
             else:
-                A, dA = K + x[1] * S - x[0] * M, -M
+                A, dA, Sl = K + x[1] * S - x[0] * M, -M, S
             lu = self._border(sp.csc_matrix(A), i, j)
             solve = lambda r, g=0.0: np.split(lu.solve(np.append(r, g).astype(A.dtype)), [len(r)])
             v, g = solve(np.zeros(A.shape[0]), 1.0)
             y = lu.solve(np.append(np.zeros(A.shape[0]), 1.0).astype(A.dtype), "T")[:-1]
-            ga, gl = -(y @ (dA @ v)), -(y @ (S @ v))
+            ga, gl = -(y @ (dA @ v)), -(y @ (Sl @ v))
             if damped:
                 step = np.linalg.solve([[ga.real, gl.real], [ga.imag, gl.imag]], [-g[0].real, -g[0].imag])
             elif flutter:                                       # g and its derivative by mu vanish: the frequencies meet
@@ -199,6 +214,10 @@ class Flutter:
         v, y = Z @ v, Z @ y
         v = v / v[np.abs(v).argmax()]
         self.mode, self._left = v, y / np.linalg.norm(y)
+
+    @property
+    def _damps(self):
+        return any(self.damping) or self._D is not None
 
     def _confirm(self):
         """The whole model must be stable just below the critical load."""
@@ -223,10 +242,9 @@ class Flutter:
             Exponents :math:`s` of :math:`e^{s t}` with the smallest absolute values, complex; one of every pair of conjugate ones, and about k of them: with a strong damping by the stiffness fewer, as the many overdamped vibrations have nearly the same
             exponent -1 / b, which cannot be separated. The imaginary part is an angular frequency, and a positive real part means that the vibration grows.
         """
-        n, (a, b) = self._K.shape[0], self.damping
-        damped = any(self.damping)
+        n, damped = self._K.shape[0], self._damps
         lu, M = _lu(self._K + load_factor * self._Sr, True), self._M
-        C, size = a * M + b * self._K, 2 * n if damped else n
+        C, size = self._damping(load_factor)[0], 2 * n if damped else n
         # 1 / s of the first order system, or -1 / s^2
         back = (lambda x: np.r_[-lu.solve(C @ x[:n] + M @ x[n:]), x[:n]]) if damped else (lambda x: lu.solve(M @ x))
         try:
@@ -280,5 +298,158 @@ class Flutter:
         g = g + self.prebuckling._propagate(l)
         t = _tilts(s, tilt)
         g = (g if t is None else g + t) * (-1 / bottom)
+        g.value, g.d = lam, None
+        return g
+
+
+def piston_theory(pressure, mach, speed=None):
+    r"""Factors of the pressure of a supersonic flow for ``add_flow``.
+
+    Parameters
+    ----------
+    pressure : float
+        Dynamic pressure :math:`q = \rho U^2 / 2`.
+    mach : float
+        Mach number :math:`M`, larger than 1.
+    speed : float, optional
+        Speed :math:`U` of the flow, for the damping.
+
+    Returns
+    -------
+    tuple of float
+        Pressure per slope :math:`\Lambda` and pressure per velocity :math:`g`, 0 without a speed.
+
+    Raises
+    ------
+    ValueError
+        If the Mach number is not above 1, the speed is not positive, or the factor of the damping would be negative.
+
+    Notes
+    -----
+    From the linear theory of a plane supersonic flow for slow vibrations [1]_
+
+    .. math::
+
+        \Lambda = \frac{2 q}{\sqrt{M^2 - 1}}, \qquad g = \frac{\Lambda}{U}\, \frac{M^2 - 2}{M^2 - 1} .
+
+    For large Mach numbers these tend to :math:`2 q / M` and :math:`\Lambda / U` of piston theory. Below :math:`M = \sqrt 2` the damping would be negative; the theory is no longer valid there.
+
+    References
+    ----------
+    .. [1] C. Pany, "Panel flutter numerical study of thin isotropic flat plates and curved plates with various edge boundary conditions", *Politeknik Dergisi* 26 (2023) 1467-1473. doi:10.2339/politeknik.1139958
+    """
+    if not (pressure >= 0 and mach > 1 and (speed is None or speed > 0)):
+        raise ValueError(f"dynamic pressure {pressure}, Mach number {mach}, speed {speed}: a supersonic flow is needed")
+    if speed is not None and mach < np.sqrt(2):
+        raise ValueError(f"Mach number {mach}: below 1.414 the factor of the damping is negative and the theory not valid")
+    slope = 2 * pressure / np.sqrt(mach**2 - 1)
+    return slope, 0.0 if speed is None else slope / speed * (mach**2 - 2) / (mach**2 - 1)
+
+
+class PanelFlutter(Flutter):
+    r"""Smallest factor of a supersonic flow at which small vibrations of the shell grow, about a loaded state that does not change with the flow. Made by ``panel_flutter`` of the models.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model with a mass. Its loads act only through the `state`.
+    flow : Shell or Structure
+        Load case whose only loads are flows, from ``without_loads`` and ``add_flow``.
+    state : Static, Nonlinear or tuple, optional
+        Loaded state, as in ``Shell.frequencies``: stresses by loads in the plane or a temperature, or a curved or buckled shape under pressure.
+    damping : tuple of float, optional
+        Factors (a, b) of the damping of the structure: of the mass, and of the stiffness of the material.
+    vary : str, optional
+        ``"density"``: the slope and the damping of the flow are both multiplied by the factor, as for a flow of a given speed and Mach number. ``"slope"``: the damping of the flow is kept.
+    most, modes, rotary : optional
+        As for :class:`Flutter`.
+
+    Attributes
+    ----------
+    load_factor : float
+        The critical factor of the flow. The critical dynamic pressure is this factor times the one from which the flow was made.
+    frequency, kind, mode : optional
+        As for :class:`Flutter`.
+
+    Raises
+    ------
+    ValueError
+        As for :class:`Flutter`, or if the case has no flow or other loads, or the state is not stable without the flow.
+
+    See Also
+    --------
+    piston_theory : The factors of the pressure.
+    structiga.dynamics.Transient : Vibrations beyond the critical pressure, which stretching limits to a cycle.
+
+    Notes
+    -----
+    Small vibrations obey
+
+    .. math::
+
+        M \ddot u + (a M + b S - \lambda C_L) \dot u + (K - \lambda K_L)\, u = 0
+
+    with the tangent stiffness :math:`K` of the state. The pressure per slope gives a matrix :math:`K_L` without symmetry, and two frequencies meet as under forces that turn with the shell. The solution is that of :class:`Flutter`. The damping by the flow
+    raises the critical factor of flat panels only a little, but that of structures may lower it.
+
+    The steady pressure of the flow on a curved or deflected shell is not contained: if it matters, it belongs to the loads of the state. In the *gradients* the change of the state is.
+    """
+
+    def __init__(self, shell, flow, state=None, damping=(0.0, 0.0), vary="density", most=None, modes=20, rotary=None):
+        a, b = self.damping = tuple(float(x) for x in damping)
+        if not (a >= 0 and b >= 0 and np.isfinite(a + b)):
+            raise ValueError(f"damping {damping}: two factors of the mass and of the stiffness are needed, not negative")
+        if most is not None and not most > 0:
+            raise ValueError(f"largest factor {most}: it must be positive")
+        if vary not in ("density", "slope"):
+            raise ValueError(f"vary={vary!r}: 'density' or 'slope' are possible")
+        self.shell, self.rotary, self._rate = shell, rotary, 1.0 if vary == "density" else 0.0
+        lin = self._lin = Linear(shell, state, rotary)
+        case, = self._case = cases_of(shell, [(flow, 1.0)])
+        if not case.flow or any(l[1] != "piston" for l in flow._load_list()) or flow._heated() or np.any(flow._nodal()):
+            raise ValueError("flow: a load case with flows alone is needed, model.without_loads() and then add_flow")
+        self._S, D = -flow.calc_KL(lin.at), -flow.calc_CL(lin.at)
+        free = Frequencies(shell, modes, rotary, None if state is None else (lin.state, lin.step))
+        self._full, Z = (lin.K, self._S, lin.M), lin.Z
+        self._K, self._Sr, self._M, S, D = (sp.csr_matrix(Z.T @ x @ Z) for x in (*self._full, lin.S, D))
+        self._C, self._D = a * self._M + b * S, D if D.nnz and abs(D).max() > 0 else None
+        self._solve(free, most, Z)
+
+    def gradient(self):
+        """Derivative of the critical factor of the flow.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient or StructureGradient
+            Derivatives with respect to geometry, sections and fields, with the change of the loaded state and the factor as the value.
+
+        Raises
+        ------
+        ValueError
+            As for :meth:`Flutter.gradient`.
+        """
+        lin, lam, w, (a, b), v, y, case = self._lin, self.load_factor, self.frequency, self.damping, self.mode, self._left, self._case[0]
+        K, S, M = self._full
+        L, power = -case.model.calc_CL(lin.at), lam**self._rate
+        C = a * M + b * lin.S + power * L
+        Sv = S @ v
+        if self._damped:                                        # the change of the frequency is eliminated with the factor conj(q)
+            Sv = Sv + 1j * w * self._rate * (L @ v) * lam**(self._rate - 1)
+            q = y @ (1j * (C @ v) - 2 * w * (M @ v))
+            W = y * np.conj(q)
+            bottom, size = np.imag(W @ Sv), abs(q) * np.linalg.norm(y) * np.linalg.norm(Sv)
+            real, imag = ((W.real, v.imag), (W.imag, v.real)), ((W.real, v.real), (-W.imag, v.imag))
+        else:
+            bottom, size = y @ Sv, np.linalg.norm(y) * np.linalg.norm(Sv)
+            real, imag = ((y, v),), ()
+        if not abs(bottom) > 1e-10 * size:
+            raise ValueError(f"the critical factor {lam:.6g} has no derivative: its mode is not the only one there")
+        g = lin.gradient(real, [(-w * w * x, z) for x, z in real] + [(w * a * x, z) for x, z in imag], [(w * b * x, z) for x, z in imag if b],
+                         [(case, -lam * x, z, False) for x, z in real] + [(case, -w * power * x, z, True) for x, z in imag if self._D is not None])
+        sup, J = Pairs(), K + lam * S - w * w * M
+        for A, p in ((J, real), (w * C, imag)):
+            for x, z in p:
+                sup.add(-(A.T @ x), z), sup.add(-(A @ z), x)
+        g = plus(g, constraints_gradient(self.shell, sup)) * (-1 / bottom)
         g.value, g.d = lam, None
         return g

@@ -438,7 +438,7 @@ class Random:
 
     References
     ----------
-    .. [1] D. J. Segalman, C. W. G. Fulcher, G. M. Reese and R. V. Field, "An efficient method for calculating RMS von Mises stress in a random vibration environment", *Journal of Sound and Vibration* 230 (2000) 393-410. doi:10.1006/jsvi.1999.2561
+    .. [1] D. J. Segalman, C. W. G. Fulcher, G. M. Reese and R. V. Field, "An efficient method for calculating RMS von Mises stress in a random vibration environment", *Journal of Sound and Vibration* 230 (2000) 393-410. doi:10.1006/jsvi.1999.2606
     """
 
     def __init__(self, model, spectrum, loads=None, band=None, state=None, damping=(0.0, 0.0), structural=0.0, modes=20, rotary=None, flow=None):
