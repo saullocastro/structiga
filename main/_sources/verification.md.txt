@@ -61,6 +61,9 @@ Trimmed shells (`tests/test_trimmed.py`, `verification/trimmed.py`). The first f
 | Thick circular plate with a pole, load x, degree 4, 8 elements, deflection | 6e-8 | closed Reissner-Mindlin solution |
 | Cantilever 4 m long with an I section of 50 mm, compliance | 4.70174e-5 | beam: 4.6999e-5 without, 4.7032e-5 with shear of the web |
 | Strip pressed on a floor by contact, 32 elements | 2e-5 | beam with one free contact length |
+| Belt on a drum, exponent of the tension, 32 elements, h/R = 0.01 and 0.04 | 6e-4, 1e-3 | exp(mu angle R / (R + h/2)), friction at the face |
+| Strip pressed between round supports to half the span, mu = 0 and 0.3, 80 elements | 2e-4 | own elastica (`verification/three_point_bending.py`), equal to table 1 of [arXiv:1408.3094](https://arxiv.org/abs/1408.3094) for sharp supports |
+| Block that slides down an incline, acceleration | 1e-5 | g (sin a - mu cos a) |
 | Strip wrapped around a cylinder, tip | -0.09428611 | elastica, equal digits |
 | Cone up to its tip under its weight, both membrane forces | within 1e-4 | membrane theory |
 | Cantilevers with blade, T and hat stiffeners of structCAD, deflection | within 3 % | beam theory; the webs overlap with the skin |

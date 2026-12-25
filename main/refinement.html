@@ -574,6 +574,15 @@
 </pre></div>
 </div>
 <p>A refined model is a model like any other. All analyses, joints, contacts, imperfections, varying laminates and gradients work on it, for thin shells and for shells with transverse shear, whole or trimmed.</p>
+<section id="knot-lines-along-one-direction">
+<h2>Knot lines along one direction<a class="headerlink" href="#knot-lines-along-one-direction" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">divided</span></code> puts new knot lines through whole shells, with different numbers along u and v and for each shell. Joints do not need equal meshes, so the neighbours keep theirs:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">finer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">divided</span><span class="p">({</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">)},</span> <span class="n">knots</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">((</span><span class="mf">0.02</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">),</span> <span class="p">())})</span>
+<span class="n">d</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">transfer</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">d</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">finer</span><span class="p">)</span>                                      <span class="c1"># the same state, without error</span>
+</pre></div>
+</div>
+<p>It suits states that change along one direction only, as beside a clamped edge or a line of contact. Afterwards elements can be divided in some places with <code class="docutils literal notranslate"><span class="pre">refined</span></code>, but not the other way round.</p>
+</section>
 <section id="which-splines">
 <h2>Which splines<a class="headerlink" href="#which-splines" title="Link to this heading">#</a></h2>
 <p>The basis are truncated hierarchical B-splines, see <a class="reference internal" href="api.html#structiga.LocalPatch" title="structiga.LocalPatch"><code class="xref py py-class docutils literal notranslate"><span class="pre">LocalPatch</span></code></a>: the sum of the functions is 1, they are not negative and are linearly independent, and the control points of an unrefined region stay as they are. The division spreads a little beyond the chosen elements:</p>
@@ -742,6 +751,7 @@ are not contained.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#knot-lines-along-one-direction">Knot lines along one direction</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-splines">Which splines</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-it-brings">What it brings</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-large-is-the-error">How large is the error?</a></li>

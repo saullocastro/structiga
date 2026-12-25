@@ -534,6 +534,7 @@
  | <a href="#M"><strong>M</strong></a>
  | <a href="#N"><strong>N</strong></a>
  | <a href="#P"><strong>P</strong></a>
+ | <a href="#Q"><strong>Q</strong></a>
  | <a href="#R"><strong>R</strong></a>
  | <a href="#S"><strong>S</strong></a>
  | <a href="#T"><strong>T</strong></a>
@@ -752,10 +753,10 @@
         <li><a href="api.html#structiga.Patch.centres">(structiga.Patch method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.Patch.chain">chain() (structiga.Patch method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.cad.CadStructure.clamp">clamp() (structiga.cad.CadStructure method)</a>
 
       <ul>
@@ -784,12 +785,16 @@
         <li><a href="api.html#structiga.Structure.constrain">(structiga.Structure method)</a>
 </li>
       </ul></li>
-      <li><a href="api.html#structiga.Shell.contact_results">contact_results() (structiga.Shell method)</a>
+      <li><a href="api.html#structiga.dynamics.Transient.contact_results">contact_results() (structiga.dynamics.Transient method)</a>
 
       <ul>
+        <li><a href="api.html#structiga.Shell.contact_results">(structiga.Shell method)</a>
+</li>
         <li><a href="api.html#structiga.Structure.contact_results">(structiga.Structure method)</a>
 </li>
       </ul></li>
+      <li><a href="api.html#structiga.quasistatic.ContactForce">ContactForce (class in structiga.quasistatic)</a>
+</li>
       <li><a href="api.html#structiga.strength.Criterion">Criterion (class in structiga.strength)</a>
 </li>
       <li><a href="api.html#structiga.postbuckling.critical_points">critical_points() (in module structiga.postbuckling)</a>
@@ -834,14 +839,14 @@
 </li>
       <li><a href="api.html#structiga.measures.delamination">delamination() (in module structiga.measures)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.CylinderChart.derivative">derivative() (structiga.CylinderChart method)</a>
 
       <ul>
         <li><a href="api.html#structiga.PlaneChart.derivative">(structiga.PlaneChart method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#structiga.gradients.dfext_dp">dfext_dp() (in module structiga.gradients)</a>
 </li>
       <li><a href="api.html#structiga.gradients.dfint_dp">dfint_dp() (in module structiga.gradients)</a>
@@ -862,6 +867,12 @@
       </ul></li>
       <li><a href="api.html#structiga.postbuckling.Koiter.displacements">displacements() (structiga.postbuckling.Koiter method)</a>
 </li>
+      <li><a href="api.html#structiga.Shell.divided">divided() (structiga.Shell method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Structure.divided">(structiga.Structure method)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#structiga.gradients.dK_dp">dK_dp() (in module structiga.gradients)</a>
 </li>
       <li><a href="api.html#structiga.gradients.dKG_dp">dKG_dp() (in module structiga.gradients)</a>
@@ -1058,6 +1069,8 @@
       </ul></li>
       <li><a href="api.html#structiga.shell.greville_rule">greville_rule() (in module structiga.shell)</a>
 </li>
+      <li><a href="api.html#structiga.sliding.groups">groups() (in module structiga.sliding)</a>
+</li>
   </ul></td>
 </tr></table>
 
@@ -1216,7 +1229,11 @@
 </li>
         <li><a href="api.html#module-structiga.postbuckling">structiga.postbuckling</a>
 </li>
+        <li><a href="api.html#module-structiga.quasistatic">structiga.quasistatic</a>
+</li>
         <li><a href="api.html#module-structiga.refinement">structiga.refinement</a>
+</li>
+        <li><a href="api.html#module-structiga.sliding">structiga.sliding</a>
 </li>
         <li><a href="api.html#module-structiga.strength">structiga.strength</a>
 </li>
@@ -1308,6 +1325,22 @@
   </ul></td>
 </tr></table>
 
+<h2 id="Q">Q</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#structiga.quasistatic.Quasistatic">Quasistatic (class in structiga.quasistatic)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#structiga.Shell.quasistatic">quasistatic() (structiga.Shell method)</a>
+
+      <ul>
+        <li><a href="api.html#structiga.Structure.quasistatic">(structiga.Structure method)</a>
+</li>
+      </ul></li>
+  </ul></td>
+</tr></table>
+
 <h2 id="R">R</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
@@ -1389,6 +1422,8 @@
 </li>
       <li><a href="api.html#structiga.cad.CadStructure.shells_at">shells_at() (structiga.cad.CadStructure method)</a>
 </li>
+      <li><a href="api.html#structiga.sliding.Sliding">Sliding (class in structiga.sliding)</a>
+</li>
       <li><a href="api.html#structiga.measures.smooth_maximum">smooth_maximum() (in module structiga.measures)</a>
 </li>
       <li><a href="api.html#structiga.contact.Sphere">Sphere (class in structiga.contact)</a>
@@ -1453,8 +1488,6 @@
         <li><a href="api.html#module-structiga.contact">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     structiga.dynamics
 
@@ -1462,6 +1495,8 @@
         <li><a href="api.html#module-structiga.dynamics">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     structiga.fields
 
@@ -1519,10 +1554,24 @@
 </li>
       </ul></li>
       <li>
+    structiga.quasistatic
+
+      <ul>
+        <li><a href="api.html#module-structiga.quasistatic">module</a>
+</li>
+      </ul></li>
+      <li>
     structiga.refinement
 
       <ul>
         <li><a href="api.html#module-structiga.refinement">module</a>
+</li>
+      </ul></li>
+      <li>
+    structiga.sliding
+
+      <ul>
+        <li><a href="api.html#module-structiga.sliding">module</a>
 </li>
       </ul></li>
       <li>

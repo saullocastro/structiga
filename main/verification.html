@@ -758,15 +758,27 @@ Newton’s method, orders of convergence, and all gradients against central diff
 <td><p>2e-5</p></td>
 <td><p>beam with one free contact length</p></td>
 </tr>
-<tr class="row-odd"><td><p>Strip wrapped around a cylinder, tip</p></td>
+<tr class="row-odd"><td><p>Belt on a drum, exponent of the tension, 32 elements, h/R = 0.01 and 0.04</p></td>
+<td><p>6e-4, 1e-3</p></td>
+<td><p>exp(mu angle R / (R + h/2)), friction at the face</p></td>
+</tr>
+<tr class="row-even"><td><p>Strip pressed between round supports to half the span, mu = 0 and 0.3, 80 elements</p></td>
+<td><p>2e-4</p></td>
+<td><p>own elastica (<code class="docutils literal notranslate"><span class="pre">verification/three_point_bending.py</span></code>), equal to table 1 of <a class="reference external" href="https://arxiv.org/abs/1408.3094">arXiv:1408.3094</a> for sharp supports</p></td>
+</tr>
+<tr class="row-odd"><td><p>Block that slides down an incline, acceleration</p></td>
+<td><p>1e-5</p></td>
+<td><p>g (sin a - mu cos a)</p></td>
+</tr>
+<tr class="row-even"><td><p>Strip wrapped around a cylinder, tip</p></td>
 <td><p>-0.09428611</p></td>
 <td><p>elastica, equal digits</p></td>
 </tr>
-<tr class="row-even"><td><p>Cone up to its tip under its weight, both membrane forces</p></td>
+<tr class="row-odd"><td><p>Cone up to its tip under its weight, both membrane forces</p></td>
 <td><p>within 1e-4</p></td>
 <td><p>membrane theory</p></td>
 </tr>
-<tr class="row-odd"><td><p>Cantilevers with blade, T and hat stiffeners of structCAD, deflection</p></td>
+<tr class="row-even"><td><p>Cantilevers with blade, T and hat stiffeners of structCAD, deflection</p></td>
 <td><p>within 3 %</p></td>
 <td><p>beam theory; the webs overlap with the skin</p></td>
 </tr>

@@ -98,7 +98,7 @@ gradients. It was not built, because the separate factors along and across the s
 
 ## Contact
 
-In the nonlinear analysis shells may touch rigid bodies or each other, without friction:
+In the nonlinear analysis shells may touch rigid bodies or each other. Without friction:
 
 ```python
 s.add_contact(0, si.contact.Cylinder((0, 0, -1), (0, 1, 0), 1.0))      # shell 0 and a rigid body
@@ -109,6 +109,35 @@ s.contact_results(path.d[-1])                                          # pressur
 
 The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see {mod}`structiga.contact`. Rigid bodies allow any sliding. Between
 shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.
+
+### Large sliding and friction
+
+With `sliding=True` the closest points are found again in every state, on all shells that are given as opponents. With `friction` they slide in any case:
+
+```python
+s.add_contact(0, [1, 2], sliding=True)                                 # over the joint of the shells 1 and 2
+s.add_contact([0], [0], sliding=True)                                  # a shell and itself; for a single Shell: add_contact("self")
+s.add_contact(0, body, friction=0.2, shear_limit=2e6)
+path = s.quasistatic((0, 1, 2), loads=[(s, press), (pull, drag)])      # factors as functions of the time
+path.gradient(Point((1, 0.5), (0, 0, 1)), time=2.0)                    # back through all steps
+path.contact_results(2.0)                                              # tractions, slip, places of the closest points
+```
+
+The distance to a surface with its borders is a continuous function of the place, so the force has no jump at the borders of elements, patches and trimmed faces; at a free edge it turns around the edge, as if this were round. Both sides of a shell can be touched.
+Opponents that are joined smoothly and have equal faces form one surface; others are touched one by one, so a point in a corner feels both walls.
+
+With friction the state depends on the way of the loads. `nonlinear` refuses it; `quasistatic` and `transient` follow the way. The slip is measured from step to step at the faces, not in the reference surfaces, and turns with the opponent. The formulas are in
+{mod}`structiga.sliding`.
+
+The gradients are those of the discrete path. Where a point opens, closes, sticks or starts to slip exactly at the end of a step, the result has a kink and no derivative: this is refused. The attribute `nearest` of the path tells how close a point came. A large
+change of the design crosses such kinks.
+
+The force can only act at the watched points. If the contact is narrower than an element, as at a small support, `density=(8, 1)` watches more points.
+
+Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
+Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses. If a motion starts in full contact, the first acceleration contains no friction yet; this error falls with the first step.
+
+Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction.
 
 With laminates that vary, the face follows the thickness and the offset at every point, and the stiffness of the contact those of the sections there. The gradients contain both.
 

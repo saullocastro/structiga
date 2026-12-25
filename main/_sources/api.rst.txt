@@ -126,6 +126,18 @@ Contact
 
 .. autoclass:: structiga.contact.Cylinder
 
+.. automodule:: structiga.sliding
+
+.. autoclass:: structiga.sliding.Sliding
+
+.. autofunction:: structiga.sliding.groups
+
+.. automodule:: structiga.quasistatic
+
+.. autoclass:: structiga.quasistatic.Quasistatic
+
+.. autoclass:: structiga.quasistatic.ContactForce
+
 Local refinement
 ----------------
 

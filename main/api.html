@@ -1881,12 +1881,20 @@ Stiffness and strength do not change with the temperature here.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_contact">
-<span class="sig-name descname"><span class="pre">add_contact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">body</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_contact" title="Link to this definition">#</a></dt>
-<dd><p>Let the shell touch a rigid body in the nonlinear analysis, without friction.</p>
+<span class="sig-name descname"><span class="pre">add_contact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">body</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sliding</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">friction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">density</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_contact" title="Link to this definition">#</a></dt>
+<dd><p>Let the shell touch a rigid body or itself in the nonlinear analysis and in time.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>body</strong><span class="classifier">structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder</span></dt><dd><p>The body. The shell may slide over it as far as it likes.</p>
+<dt><strong>body</strong><span class="classifier">structiga.contact.Plane, structiga.contact.Sphere, structiga.contact.Cylinder or str</span></dt><dd><p>The body, over which the shell may slide as far as it likes, or <code class="docutils literal notranslate"><span class="pre">&quot;self&quot;</span></code>.</p>
+</dd>
+<dt><strong>sliding</strong><span class="classifier">bool, optional</span></dt><dd><p>True for the forces of <a class="reference internal" href="#module-structiga.sliding" title="structiga.sliding"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.sliding</span></code></a>, which are used with friction and for contact of the shell with itself. Without friction both forms agree in the limit of fine meshes.</p>
+</dd>
+<dt><strong>friction</strong><span class="classifier">float or structiga.Value, optional</span></dt><dd><p>Coefficient of friction. The analysis must then follow the steps: <code class="docutils literal notranslate"><span class="pre">quasistatic</span></code> or <code class="docutils literal notranslate"><span class="pre">transient</span></code>.</p>
+</dd>
+<dt><strong>shear_limit</strong><span class="classifier">float or structiga.Value, optional</span></dt><dd><p>Largest traction by friction. No limit by default.</p>
+</dd>
+<dt><strong>density</strong><span class="classifier">int or tuple of int, optional</span></dt><dd><p>Factor of the number of watched points along u and v, for sliding contact. More points help where the contact is narrower than an element, as at a small support, since the force can only act at the points.</p>
 </dd>
 </dl>
 </dd>
@@ -2547,7 +2555,53 @@ deformed state, the <code class="docutils literal notranslate"><span class="pre"
 </dd>
 </dl>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a contact has friction, since its forces depend on the steps before.</p>
+</dd>
 </dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.Shell.divided">
+<span class="sig-name descname"><span class="pre">divided</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">knots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.divided" title="Link to this definition">#</a></dt>
+<dd><p>The same model with more knot lines along one direction, or different numbers along both: same geometry, sections, supports, joints, loads and contacts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>parts</strong><span class="classifier">tuple of int or dict, optional</span></dt><dd><p>Into how many equal parts every element is divided along u and v: (4, 1) for finer elements along u alone. A dict from the numbers of shells gives other parts for each, and leaves the shells that it does not name.</p>
+</dd>
+<dt><strong>knots</strong><span class="classifier">tuple of array_like or dict, optional</span></dt><dd><p>In addition, places of new knot lines along u and v: <code class="docutils literal notranslate"><span class="pre">((0.1,</span> <span class="pre">0.15),</span> <span class="pre">())</span></code>. A dict as for <span class="math notranslate nohighlight">\(parts\)</span>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Shell or Structure</dt><dd><p>A new model. It can be divided again, or refined near places with <a class="reference internal" href="#structiga.Shell.refined" title="structiga.Shell.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a knot exists already or lies outside, a shell has local refinement, or a support, load or joint is given by numbers of unknowns.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="#structiga.Shell.refined" title="structiga.Shell.refined"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refined</span></code></a></dt><dd><p>Smaller elements near places.</p>
+</dd>
+<dt><a class="reference internal" href="#module-structiga.transfer" title="structiga.transfer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">transfer</span></code></a></dt><dd><p>Displacements of this model on the divided one, without error.</p>
+</dd>
+</dl>
+</div>
+<p class="rubric">Notes</p>
+<p>The new knot lines run through the whole patch, so elements become slender. This is right where a state changes along one direction only, as at a clamped edge or beside a line of contact. The neighbours at joints keep their meshes: joints do not need equal
+ones.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2801,6 +2855,28 @@ solution is the same; in thin shells the iterations are far fewer. True by defau
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="structiga.Shell.quasistatic">
+<span class="sig-name descname"><span class="pre">quasistatic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">times</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.quasistatic" title="Link to this definition">#</a></dt>
+<dd><p>Equilibrium states along a history of loads and prescribed displacements, for contact with friction.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>times</strong><span class="classifier">array_like, optional</span></dt><dd><p>Increasing numbers at which states are wanted, the first for the unloaded model. (0, 1) by default.</p>
+</dd>
+<dt><strong>**options</strong></dt><dd><p>Loads and prescribed displacements as functions of the time, and steps: see <a class="reference internal" href="#structiga.quasistatic.Quasistatic" title="structiga.quasistatic.Quasistatic"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.quasistatic.Quasistatic</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>structiga.quasistatic.Quasistatic</dt><dd><p>States, contact forces, energies, and gradients of results through all steps.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.random">
 <span class="sig-name descname"><span class="pre">random</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spectrum</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.random" title="Link to this definition">#</a></dt>
 <dd><p>Stationary random vibration under loads with given spectra.</p>
@@ -2933,7 +3009,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Unknowns of this model.</p>
 </dd>
-<dt><strong>finer</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model made with <a class="reference internal" href="#structiga.Shell.refined" title="structiga.Shell.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a> from this one, once or several times.</p>
+<dt><strong>finer</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model made with <a class="reference internal" href="#structiga.Shell.refined" title="structiga.Shell.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a> or <a class="reference internal" href="#structiga.Shell.divided" title="structiga.Shell.divided"><code class="xref py py-meth docutils literal notranslate"><span class="pre">divided()</span></code></a> from this one, once or several times.</p>
 </dd>
 </dl>
 </dd>
@@ -3236,21 +3312,29 @@ the same knots, control points and weights. <code class="docutils literal notran
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.add_contact">
-<span class="sig-name descname"><span class="pre">add_contact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_contact" title="Link to this definition">#</a></dt>
-<dd><p>Let shells touch a rigid body or other shells in the nonlinear analysis, without friction.</p>
+<span class="sig-name descname"><span class="pre">add_contact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sliding</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">friction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">density</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_contact" title="Link to this definition">#</a></dt>
+<dd><p>Let shells touch a rigid body, other shells or themselves in the nonlinear analysis and in time.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>a</strong><span class="classifier">int or list of int</span></dt><dd><p>Numbers of the shells whose quadrature points are watched. In a structure of <code class="docutils literal notranslate"><span class="pre">from_shape</span></code> also tags or rules for the faces, as in <code class="docutils literal notranslate"><span class="pre">shells_at</span></code>.</p>
 </dd>
-<dt><strong>b</strong><span class="classifier">structiga.contact.Plane, Sphere, Cylinder, int or list of int</span></dt><dd><p>Rigid body, or the other shells, given as <span class="math notranslate nohighlight">\(a\)</span>. The shells <span class="math notranslate nohighlight">\(a\)</span> should be the smaller ones, or those with the finer mesh. The opponent of every point is the closest point of the other shell before the
-load, and stays the same: the shells may move and turn as far as they like together, but slide little.</p>
+<dt><strong>b</strong><span class="classifier">structiga.contact.Plane, Sphere, Cylinder, int or list of int</span></dt><dd><p>Rigid body, or the other shells, given as <span class="math notranslate nohighlight">\(a\)</span>. The shells <span class="math notranslate nohighlight">\(a\)</span> should be the smaller ones, or those with the finer mesh.</p>
+</dd>
+<dt><strong>sliding</strong><span class="classifier">bool, optional</span></dt><dd><p>True to find the closest points again in every state, with the forces of <a class="reference internal" href="#module-structiga.sliding" title="structiga.sliding"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.sliding</span></code></a>. Then <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span> may contain the same shells, for contact of a shell with itself. With False the opponent of every point is the closest
+point of the other shell before the load, and stays the same: the shells may move and turn as far as they like together, but slide little.</p>
+</dd>
+<dt><strong>friction</strong><span class="classifier">float or structiga.Value, optional</span></dt><dd><p>Coefficient of friction. The shells then slide (<span class="math notranslate nohighlight">\(sliding\)</span> is not needed), and the analysis must follow the steps: <code class="docutils literal notranslate"><span class="pre">quasistatic</span></code> or <code class="docutils literal notranslate"><span class="pre">transient</span></code>.</p>
+</dd>
+<dt><strong>shear_limit</strong><span class="classifier">float or structiga.Value, optional</span></dt><dd><p>Largest traction by friction. No limit by default.</p>
+</dd>
+<dt><strong>density</strong><span class="classifier">int or tuple of int, optional</span></dt><dd><p>Factor of the number of watched points along u and v, for sliding contact. More points help where the contact is narrower than an element, as at a small support, since the force can only act at the points.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>ValueError</dt><dd><p>If a shell does not exist, the faces overlap before any load, or no point of a shell has an opponent.</p>
+<dt>ValueError</dt><dd><p>If a shell does not exist, the faces overlap before any load, or without <span class="math notranslate nohighlight">\(sliding\)</span> no point of a shell has an opponent.</p>
 </dd>
 </dl>
 </dd>
@@ -3740,7 +3824,53 @@ deformed state, the <code class="docutils literal notranslate"><span class="pre"
 </dd>
 </dl>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a contact has friction, since its forces depend on the steps before.</p>
+</dd>
 </dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.divided">
+<span class="sig-name descname"><span class="pre">divided</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">knots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.divided" title="Link to this definition">#</a></dt>
+<dd><p>The same model with more knot lines along one direction, or different numbers along both: same geometry, sections, supports, joints, loads and contacts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>parts</strong><span class="classifier">tuple of int or dict, optional</span></dt><dd><p>Into how many equal parts every element is divided along u and v: (4, 1) for finer elements along u alone. A dict from the numbers of shells gives other parts for each, and leaves the shells that it does not name.</p>
+</dd>
+<dt><strong>knots</strong><span class="classifier">tuple of array_like or dict, optional</span></dt><dd><p>In addition, places of new knot lines along u and v: <code class="docutils literal notranslate"><span class="pre">((0.1,</span> <span class="pre">0.15),</span> <span class="pre">())</span></code>. A dict as for <span class="math notranslate nohighlight">\(parts\)</span>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>Shell or Structure</dt><dd><p>A new model. It can be divided again, or refined near places with <a class="reference internal" href="#structiga.Structure.refined" title="structiga.Structure.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a knot exists already or lies outside, a shell has local refinement, or a support, load or joint is given by numbers of unknowns.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="#structiga.Structure.refined" title="structiga.Structure.refined"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refined</span></code></a></dt><dd><p>Smaller elements near places.</p>
+</dd>
+<dt><a class="reference internal" href="#module-structiga.transfer" title="structiga.transfer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">transfer</span></code></a></dt><dd><p>Displacements of this model on the divided one, without error.</p>
+</dd>
+</dl>
+</div>
+<p class="rubric">Notes</p>
+<p>The new knot lines run through the whole patch, so elements become slender. This is right where a state changes along one direction only, as at a clamped edge or beside a line of contact. The neighbours at joints keep their meshes: joints do not need equal
+ones.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -3980,6 +4110,28 @@ solution is the same; in thin shells the iterations are far fewer. True by defau
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.quasistatic">
+<span class="sig-name descname"><span class="pre">quasistatic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">times</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.quasistatic" title="Link to this definition">#</a></dt>
+<dd><p>Equilibrium states along a history of loads and prescribed displacements, for contact with friction.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>times</strong><span class="classifier">array_like, optional</span></dt><dd><p>Increasing numbers at which states are wanted, the first for the unloaded model. (0, 1) by default.</p>
+</dd>
+<dt><strong>**options</strong></dt><dd><p>Loads and prescribed displacements as functions of the time, and steps: see <a class="reference internal" href="#structiga.quasistatic.Quasistatic" title="structiga.quasistatic.Quasistatic"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.quasistatic.Quasistatic</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>structiga.quasistatic.Quasistatic</dt><dd><p>States, contact forces, energies, and gradients of results through all steps.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.random">
 <span class="sig-name descname"><span class="pre">random</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spectrum</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.random" title="Link to this definition">#</a></dt>
 <dd><p>Stationary random vibration under loads with given spectra.</p>
@@ -4112,7 +4264,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Unknowns of this model.</p>
 </dd>
-<dt><strong>finer</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model made with <a class="reference internal" href="#structiga.Structure.refined" title="structiga.Structure.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a> from this one, once or several times.</p>
+<dt><strong>finer</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model made with <a class="reference internal" href="#structiga.Structure.refined" title="structiga.Structure.refined"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refined()</span></code></a> or <a class="reference internal" href="#structiga.Structure.divided" title="structiga.Structure.divided"><code class="xref py py-meth docutils literal notranslate"><span class="pre">divided()</span></code></a> from this one, once or several times.</p>
 </dd>
 </dl>
 </dd>
@@ -6159,6 +6311,165 @@ small number. It vanishes with the mesh. Without it the many points of one eleme
 </dl>
 </dd></dl>
 
+<p id="module-structiga.sliding">Contact with large sliding and friction: the closest points are found again in every state, on all shells of a group of opponents.</p>
+<section id="id29">
+<h3>Notes<a class="headerlink" href="#id29" title="Link to this heading">#</a></h3>
+<p>The points of the shell <span class="math notranslate nohighlight">\(a\)</span> (its quadrature points, or fixed cells where it is trimmed) are watched. The opponent of a point is the closest point of the deformed opponents, wherever it lies: inside an element, at an edge, at a corner or on
+the outline of a trimmed shell. The distance to a surface with its borders is a continuous function of the place, so the force has no jump where the closest point passes from an element or a shell to the next, or leaves the last one over
+its edge: there it turns around the edge, as if this were rounded with half the thickness. Both sides of a shell can be touched.</p>
+<p>With the unit vector n from the closest point y to the watched point x, half the thicknesses <span class="math notranslate nohighlight">\(m_a, m_b\)</span> and the pressure factor k of <a class="reference internal" href="#module-structiga.contact" title="structiga.contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.contact</span></code></a>, now from the shell a alone since that of a moving opponent would jump,</p>
+<div class="math notranslate nohighlight">
+\[\delta = m_a + m_b - n \cdot (x - y), \qquad p = k \max(\delta, 0) .\]</div>
+<p>The reference surface may lie outside the middle of the laminate: x is then the point in the middle of the faces, and <span class="math notranslate nohighlight">\(m_b\)</span> contains the distance of the middle.</p>
+<p>Friction follows Coulomb’s law with the limit <span class="math notranslate nohighlight">\(\tau_{max}\)</span> of the shear traction. The slip of a step is the motion between the two material points that touched at its start, projected on the tangent plane at its end. With the elastic slip
+<span class="math notranslate nohighlight">\(g_n\)</span> left from the steps before, which moves and turns with the opponent,</p>
+<div class="math notranslate nohighlight">
+\[G = (1 - n n^T)(\Delta u_a - \Delta u_b + g_n), \qquad t = -\min\Big(k_t,\ \frac{\min(\mu p, \tau_{max})}{|G|}\Big) G, \qquad g_{n+1} = -t / k_t,\]</div>
+<p>with a stiffness <span class="math notranslate nohighlight">\(k_t\)</span> of the same kind as k, where the deflection of an element is that in its plane. This is the return mapping of plasticity with one implicit step <a class="reference internal" href="#r358de74d4754-1" id="id30">[1]</a>. Both material points lie at the faces, not in the reference surfaces, so the friction also bends the shells. If a point starts to touch in the step, only the part of the
+motion after the contact counts, in proportion to the distances. The tractions act on both shells at the same place in space, so momentum and angular momentum are kept, and rigid motions of both together cause no slip, whatever their size.</p>
+<p>The tangent and all derivatives are exact, with the motion of the closest points. They are taken from the formulas at one point by complex steps, without errors of differences.</p>
+</section>
+<section id="references">
+<h3>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h3>
+<div role="list" class="citation-list">
+<div class="citation" id="r358de74d4754-1" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id30">1</a><span class="fn-bracket">]</span></span>
+<ol class="upperalpha simple" start="16">
+<li><p>Wriggers, <em>Computational Contact Mechanics</em>, 2nd ed., Springer, 2006. doi:10.1007/978-3-540-32609-0</p></li>
+</ol>
+</div>
+</div>
+</section>
+<dl class="py class">
+<dt class="sig sig-object py" id="structiga.sliding.Sliding">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.sliding.</span></span><span class="sig-name descname"><span class="pre">Sliding</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">friction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">density</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sliding.Sliding" title="Link to this definition">#</a></dt>
+<dd><p>Contact of one shell with a rigid body or with a group of shells, with large sliding and friction. Made by <code class="docutils literal notranslate"><span class="pre">add_contact</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>The model.</p>
+</dd>
+<dt><strong>a</strong><span class="classifier">int</span></dt><dd><p>Number of the shell whose points are watched.</p>
+</dd>
+<dt><strong>other</strong><span class="classifier">structiga.contact.Plane, structiga.contact.Sphere, structiga.contact.Cylinder or list of int</span></dt><dd><p>Rigid body, or the numbers of shells that are joined smoothly and have the same faces. The shell <span class="math notranslate nohighlight">\(a\)</span> itself may be among them.</p>
+</dd>
+<dt><strong>friction</strong><span class="classifier">float or structiga.Value</span></dt><dd><p>Coefficient of friction.</p>
+</dd>
+<dt><strong>shear_limit</strong><span class="classifier">float, structiga.Value or None</span></dt><dd><p>Largest shear traction.</p>
+</dd>
+<dt><strong>density</strong><span class="classifier">int or tuple of int</span></dt><dd><p>Factor of the number of watched points along u and v.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the faces overlap before any load, or a number is not possible.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="structiga.sliding.groups">
+<span class="sig-prename descclassname"><span class="pre">structiga.sliding.</span></span><span class="sig-name descname"><span class="pre">groups</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shells</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sliding.groups" title="Link to this definition">#</a></dt>
+<dd><p>Divide opponents into groups that are joined smoothly and have the same faces; for each group the closest point is searched as on one surface.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">Structure</span></dt><dd><p>The model.</p>
+</dd>
+<dt><strong>shells</strong><span class="classifier">list of int</span></dt><dd><p>Numbers of the opponents.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of list of int</dt><dd><p>The groups.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<p id="module-structiga.quasistatic">Equilibrium states along a history of loads and displacements, for contact with friction, where the state depends on the way. Used through <code class="docutils literal notranslate"><span class="pre">quasistatic</span></code> of the models.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="structiga.quasistatic.Quasistatic">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.quasistatic.</span></span><span class="sig-name descname"><span class="pre">Quasistatic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">times</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moves</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-09</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">memory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.quasistatic.Quasistatic" title="Link to this definition">#</a></dt>
+<dd><p>Equilibrium states along a history of loads and prescribed displacements, with gradients through all steps.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>The model, with supports against all rigid motions.</p>
+</dd>
+<dt><strong>times</strong><span class="classifier">array_like, optional</span></dt><dd><p>Increasing numbers at which states are wanted; they only order the steps. The first belongs to the unloaded shell. (0, 1) by default.</p>
+</dd>
+<dt><strong>loads</strong><span class="classifier">list, optional</span></dt><dd><p>Pairs of a model with loads and its factor, a number or a function of the time, as for <a class="reference internal" href="#structiga.dynamics.Transient" title="structiga.dynamics.Transient"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.dynamics.Transient</span></code></a>. By default the loads of the model times the time.</p>
+</dd>
+<dt><strong>moves</strong><span class="classifier">list, optional</span></dt><dd><p>The same for prescribed displacements: pairs of a model with the same supports but other values, and its factor. By default those of the model times the time.</p>
+</dd>
+<dt><strong>step</strong><span class="classifier">float or array_like, optional</span></dt><dd><p>Largest step, or the times of all steps, such as <span class="math notranslate nohighlight">\(steps\)</span> of another result. By default a twentieth of the whole time.</p>
+</dd>
+<dt><strong>tolerance</strong><span class="classifier">float, optional</span></dt><dd><p>Largest unbalanced force relative to the largest force at a control point.</p>
+</dd>
+<dt><strong>memory</strong><span class="classifier">float, optional</span></dt><dd><p>As for <a class="reference internal" href="#structiga.dynamics.Transient" title="structiga.dynamics.Transient"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.dynamics.Transient</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>times, steps, d, iterations, refused</strong><span class="classifier">numpy.ndarray or int</span></dt><dd><p>As for <a class="reference internal" href="#structiga.dynamics.Transient" title="structiga.dynamics.Transient"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.dynamics.Transient</span></code></a>.</p>
+</dd>
+<dt><strong>nearest</strong><span class="classifier">float</span></dt><dd><p>After a gradient: how close a point of a contact with sliding came, at the end of a step, to a change between open and closed (relative to the deepest point) or stick and slip (relative to the limit of the traction).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If an argument is outside its range, or a case has other supports.</p>
+</dd>
+<dt>RuntimeError</dt><dd><p>If a step is not solved even after it was divided many times: the structure may snap or slide away, use <code class="docutils literal notranslate"><span class="pre">transient</span></code> then.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="#module-structiga.sliding" title="structiga.sliding"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.sliding</span></code></a></dt><dd><p>The forces of the contact.</p>
+</dd>
+<dt><a class="reference internal" href="#structiga.dynamics.Transient" title="structiga.dynamics.Transient"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.dynamics.Transient</span></code></a></dt><dd><p>The same with inertia.</p>
+</dd>
+</dl>
+</div>
+<p class="rubric">Notes</p>
+<p>Each step solves <span class="math notranslate nohighlight">\(f(d_n, d_{n-1}, g_{n-1}) = F(t_n, d_n)\)</span> by Newton’s method, with a line search where the unbalanced force along a step grows. If that fails, the step is divided; if the steps are given, its loads are
+raised in eight parts instead, with the same last state. The forces of friction depend on the last state <span class="math notranslate nohighlight">\(d_{n-1}\)</span> and on the elastic slip <span class="math notranslate nohighlight">\(g_{n-1}\)</span> left from it.</p>
+<p>With the multipliers <span class="math notranslate nohighlight">\(\psi_n\)</span> of the equilibrium and <span class="math notranslate nohighlight">\(\mu_n\)</span> of the elastic slip <span class="math notranslate nohighlight">\(g_n = U(d_n, d_{n-1}, g_{n-1})\)</span>, the derivative of a result J goes back through the steps,</p>
+<div class="math notranslate nohighlight">
+\[\left(\frac{\partial r_n}{\partial d_n}\right)^T \psi_n = \frac{\partial J}{\partial d_n} + \left(\frac{\partial U_n}{\partial d_n}\right)^T \mu_n
++ \left(\frac{\partial U_{n+1}}{\partial d_n}\right)^T \mu_{n+1} - \left(\frac{\partial r_{n+1}}{\partial d_n}\right)^T \psi_{n+1}, \qquad
+\mu_n = \left(\frac{\partial U_{n+1}}{\partial g_n}\right)^T \mu_{n+1} - \left(\frac{\partial r_{n+1}}{\partial g_n}\right)^T \psi_{n+1} .\]</div>
+<p>It is the derivative of the discrete solution with its steps. The results are smooth between the changes of points from open to closed or from stick to slip, and have a kink where a point changes exactly at the end of a step. There the derivative
+does not exist and is refused. Differences across such a change differ from the derivative; the attribute <span class="math notranslate nohighlight">\(nearest\)</span> tells how close one is.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="structiga.quasistatic.ContactForce">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.quasistatic.</span></span><span class="sig-name descname"><span class="pre">ContactForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.quasistatic.ContactForce" title="Link to this definition">#</a></dt>
+<dd><p>Component of the force of a contact on the shell that is watched, with its friction, as a result of an analysis with steps.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction, shape (3,).</p>
+</dd>
+<dt><strong>contact</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the contact in the order of <code class="docutils literal notranslate"><span class="pre">contact_results</span></code>, the first by default.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 <section id="module-structiga.refinement">
 <span id="local-refinement"></span><h2>Local refinement<a class="headerlink" href="#module-structiga.refinement" title="Link to this heading">#</a></h2>
@@ -6208,32 +6519,32 @@ are to blame; <a class="reference internal" href="#structiga.refinement.adapt" t
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>Let <span class="math notranslate nohighlight">\(\Omega_l\)</span> be the union of the divided elements of the level <span class="math notranslate nohighlight">\(l - 1\)</span>. The basis <a class="reference internal" href="#r33ea760bd23e-1" id="id29">[1]</a> has the B-splines of the level l whose support lies in <span class="math notranslate nohighlight">\(\Omega_l\)</span>
+<p>Let <span class="math notranslate nohighlight">\(\Omega_l\)</span> be the union of the divided elements of the level <span class="math notranslate nohighlight">\(l - 1\)</span>. The basis <a class="reference internal" href="#r33ea760bd23e-1" id="id31">[1]</a> has the B-splines of the level l whose support lies in <span class="math notranslate nohighlight">\(\Omega_l\)</span>
 but not in <span class="math notranslate nohighlight">\(\Omega_{l+1}\)</span>. A function of a coarse level is written with the B-splines of the next level, and those that lie in the finer region are taken out (truncation), level by level.
 The functions are not negative, linearly independent, and their sum is 1.</p>
-<p>A spline of the coarse patch has, for an active function of the level l, the same coefficient as in the full basis of this level <a class="reference internal" href="#r33ea760bd23e-2" id="id30">[2]</a>. So the homogeneous control points <span class="math notranslate nohighlight">\((w P, w)\)</span>
+<p>A spline of the coarse patch has, for an active function of the level l, the same coefficient as in the full basis of this level <a class="reference internal" href="#r33ea760bd23e-2" id="id32">[2]</a>. So the homogeneous control points <span class="math notranslate nohighlight">\((w P, w)\)</span>
 are rows of those of a uniform refinement: the surface does not change, and the weights stay positive.</p>
 <p>Two rules extend the masks. A divided element has at least all its neighbours divided: a single divided element would not contain any function of degree 3 of the finer level, and the
 refinement would have no effect. The support of a B-spline that touches a divided element of the level l lies in <span class="math notranslate nohighlight">\(\Omega_l\)</span>: on every element only functions of
-two successive levels live, so the matrices stay sparse however deep the refinement goes <a class="reference internal" href="#r33ea760bd23e-3" id="id31">[3]</a>.</p>
+two successive levels live, so the matrices stay sparse however deep the refinement goes <a class="reference internal" href="#r33ea760bd23e-3" id="id33">[3]</a>.</p>
 <p>In a trimmed shell a third rule is needed. A coarse function could stay active because of an element in a hole that is not divided, although all of its support in the material is. On the material such functions are combinations of too few
 finer ones, and the stiffness matrix is singular. So elements without material are divided if a support reaches from them to a divided element. The basis is then the one that belongs to the material alone, and independent there.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r33ea760bd23e-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id29">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id31">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="3">
 <li><p>Giannelli, B. Juettler and H. Speleers, “THB-splines: The truncated basis for hierarchical splines”, <em>Computer Aided Geometric Design</em> 29 (2012) 485-498. doi:10.1016/j.cagd.2012.03.025</p></li>
 </ol>
 </div>
 <div class="citation" id="r33ea760bd23e-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id30">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id32">2</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="3">
 <li><p>Giannelli, B. Juettler and H. Speleers, “Strongly stable bases for adaptively refined multilevel spline spaces”, <em>Advances in Computational Mathematics</em> 40 (2014) 459-490. doi:10.1007/s10444-013-9315-2</p></li>
 </ol>
 </div>
 <div class="citation" id="r33ea760bd23e-3" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id31">3</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id33">3</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple">
 <li><p>Buffa and C. Giannelli, “Adaptive isogeometric methods with hierarchical splines: error estimator and convergence”, <em>Mathematical Models and Methods in Applied Sciences</em> 26 (2016) 1-25. doi:10.1142/S0218202516500019</p></li>
 </ol>
@@ -6499,11 +6810,11 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>Elements are chosen by their share of the sum of all indicators (Doerfler’s criterion <a class="reference internal" href="#rba873f5bc569-1" id="id35">[1]</a>). The tolerance is met by the estimate, not by a proof; see <a class="reference internal" href="#structiga.refinement.Estimate" title="structiga.refinement.Estimate"><code class="xref py py-class docutils literal notranslate"><span class="pre">Estimate</span></code></a>.</p>
+<p>Elements are chosen by their share of the sum of all indicators (Doerfler’s criterion <a class="reference internal" href="#rba873f5bc569-1" id="id37">[1]</a>). The tolerance is met by the estimate, not by a proof; see <a class="reference internal" href="#structiga.refinement.Estimate" title="structiga.refinement.Estimate"><code class="xref py py-class docutils literal notranslate"><span class="pre">Estimate</span></code></a>.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="rba873f5bc569-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id35">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id37">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="23">
 <li><p>Doerfler, “A convergent adaptive algorithm for Poisson’s equation”, <em>SIAM Journal on Numerical Analysis</em> 33 (1996) 1106-1124. doi:10.1137/0733054</p></li>
 </ol>
@@ -6578,7 +6889,7 @@ is the coefficient. So every row needs one element, and nothing is solved.</p>
 <p>For a result J, linear or linearised, with the solution d, the adjoint state z of J and the matrix K,</p>
 <div class="math notranslate nohighlight">
 \[J(d_{h/2}) - J(d_h) = (z_{h/2} - z_h) \cdot r, \qquad r = f - K_{h/2}\, d_h ,\]</div>
-<p>where the solutions of the model are written with the functions of the finer one. This is the dual weighted residual <a class="reference internal" href="#re3f73852751c-1" id="id37">[1]</a> with the finer model in the place of the exact adjoint state. Each function of the finer model has one term of this sum: its
+<p>where the solutions of the model are written with the functions of the finer one. This is the dual weighted residual <a class="reference internal" href="#re3f73852751c-1" id="id39">[1]</a> with the finer model in the place of the exact adjoint state. Each function of the finer model has one term of this sum: its
 residual times its coefficient. These terms are given to the elements in the support of the function. The functions have the sum 1, so no derivatives and no jumps of forces are needed, and joints and supports are contained.</p>
 <p><strong>This is not a bound.</strong> It is the distance to the finer model. If the error falls by the factor q with halved elements, the estimate is the share 1 - 1/q of the true error: nearly all of it for smooth solutions, a half for an error
 of the first order, as at re-entrant corners. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory and the penalty of the joints at a given size are not
@@ -6586,7 +6897,7 @@ contained; the change of the penalty with the size is.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="re3f73852751c-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id37">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id39">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="18">
 <li><p>Becker and R. Rannacher, “An optimal control approach to a posteriori error estimation in finite element methods”, <em>Acta Numerica</em> 10 (2001) 1-102. doi:10.1017/S0962492901000010</p></li>
 </ol>
@@ -6756,14 +7067,14 @@ coefficients depend on the geometry, <span class="math notranslate nohighlight">
 <p>The equations <span class="math notranslate nohighlight">\(A q = b\)</span> are solved with the factors of <span class="math notranslate nohighlight">\(A\)</span> and iterative refinement, until the backward error</p>
 <div class="math notranslate nohighlight">
 \[\omega = \max_i \frac{|b - A q|_i}{(|A| |q| + |b|)_i}\]</div>
-<p>stops to fall <a class="reference internal" href="#r62a466cf4cfd-1" id="id39">[1]</a>. The residual relative to the load is no measure: in a slender structure the terms <span class="math notranslate nohighlight">\(|A| |q|\)</span> are many times larger than the load that is left of them, so the exact solution, rounded to
+<p>stops to fall <a class="reference internal" href="#r62a466cf4cfd-1" id="id41">[1]</a>. The residual relative to the load is no measure: in a slender structure the terms <span class="math notranslate nohighlight">\(|A| |q|\)</span> are many times larger than the load that is left of them, so the exact solution, rounded to
 16 digits, has a large residual as well. How much of the solution is lost with the last digit of <span class="math notranslate nohighlight">\(K\)</span> depends on the structure, not on the solver. The <span class="math notranslate nohighlight">\(accuracy\)</span> is the change of the displacements
 when all entries of the full matrix <span class="math notranslate nohighlight">\(K\)</span> are changed at random by 8 units in the last place, the largest of three samples. This covers the differences between models of the same structure in other units of length, and
 the loss at poles, where large terms of <span class="math notranslate nohighlight">\(K\)</span> cancel. For a cantilever 4 m long with an I section of 50 mm it is 2e-5.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r62a466cf4cfd-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id39">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id41">1</a><span class="fn-bracket">]</span></span>
 <p>M. Arioli, J. W. Demmel and I. S. Duff, “Solving sparse linear systems with sparse backward error”, <em>SIAM Journal on Matrix Analysis and Applications</em> 10 (1989) 165-190.
 doi:10.1137/0610013</p>
 </div>
@@ -7068,13 +7379,13 @@ along a direction of the control points and weights, in increasing order. A dict
 </dl>
 <p class="rubric">Notes</p>
 <p>With the modes <span class="math notranslate nohighlight">\(\phi_i\)</span> of the group, the derivatives along one direction are the eigenvalues of the matrix
-<span class="math notranslate nohighlight">\(\phi_i^T (K' - \omega^2 M') \phi_j\)</span> <a class="reference internal" href="#r6706ef4fcc15-1" id="id41">[1]</a>, here for frequencies. They depend on the direction in a way that is not linear, so
+<span class="math notranslate nohighlight">\(\phi_i^T (K' - \omega^2 M') \phi_j\)</span> <a class="reference internal" href="#r6706ef4fcc15-1" id="id43">[1]</a>, here for frequencies. They depend on the direction in a way that is not linear, so
 that no gradient exists; the trace, and so the mean, has one. For nearly equal eigenvalues the mean of the group is used in the
 matrix, and the results are those of the group as if it were repeated.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r6706ef4fcc15-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id41">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id43">1</a><span class="fn-bracket">]</span></span>
 <p>A. P. Seyranian, E. Lund and N. Olhoff, “Multiple eigenvalues in structural optimization problems”, <em>Structural Optimization</em> 8 (1994)
 207-227. doi:10.1007/BF01742705</p>
 </div>
@@ -7222,7 +7533,7 @@ iterations before that, because a correction along a tangent stretches a rotatin
 go on. The default of <code class="docutils literal notranslate"><span class="pre">relTOL</span></code> is 1e-7 here, above the rounding error of the membrane forces of thin shells, and 1e-11 with prescribed displacements.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">mixed</span></code> the geometric part of the tangent uses the resultants of the linearised strains <span class="math notranslate nohighlight">\(e(d_{k-1}) + e'(d_{k-1}) (d_k - d_{k-1})\)</span>
 in place of <span class="math notranslate nohighlight">\(e(d_k)\)</span>. These are the stresses that a Newton step gives if the stresses at the integration points are unknowns too, which are then eliminated
-point by point <a class="reference internal" href="#reb6696e55c31-1" id="id43">[1]</a>. Both tangents agree in the limit, and <span class="math notranslate nohighlight">\(R\)</span> is the same.</p>
+point by point <a class="reference internal" href="#reb6696e55c31-1" id="id45">[1]</a>. Both tangents agree in the limit, and <span class="math notranslate nohighlight">\(R\)</span> is the same.</p>
 <p>For a function <span class="math notranslate nohighlight">\(J = l \cdot d\)</span> at a fixed load factor,</p>
 <div class="math notranslate nohighlight">
 \[\frac{\partial J}{\partial P} = -\psi^T \left(\frac{\partial f_{int}}{\partial P} - \lambda \frac{\partial f_{ext}}{\partial P}\right), \qquad
@@ -7234,7 +7545,7 @@ stretch of a stable path inside one step looks the same, and jumps that end near
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="reb6696e55c31-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id43">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id45">1</a><span class="fn-bracket">]</span></span>
 <p>D. Magisano, L. Leonetti and G. Garcea, “How to improve efficiency and robustness of the Newton method in geometrically non-linear structural problem
 discretized via displacement-based finite elements”, <em>Computer Methods in Applied Mechanics and Engineering</em> 313 (2017) 986-1005.
 doi:10.1016/j.cma.2016.10.023</p>
@@ -7535,7 +7846,7 @@ doi:10.1016/j.cma.2016.10.023</p>
 </div>
 <p class="rubric">Notes</p>
 <p>The equations <span class="math notranslate nohighlight">\(R(q, \lambda) = 0\)</span> and <span class="math notranslate nohighlight">\(g(q, \lambda) = 0\)</span> are solved together by Newton’s method. The number <span class="math notranslate nohighlight">\(g\)</span> comes from the tangent <span class="math notranslate nohighlight">\(J\)</span>, bordered by
-fixed vectors, and vanishes where <span class="math notranslate nohighlight">\(J\)</span> is singular <a class="reference internal" href="#r7300f5564918-1" id="id45">[1]</a>,</p>
+fixed vectors, and vanishes where <span class="math notranslate nohighlight">\(J\)</span> is singular <a class="reference internal" href="#r7300f5564918-1" id="id47">[1]</a>,</p>
 <div class="math notranslate nohighlight">
 \[\begin{split}\begin{bmatrix} J &amp; b \\ b^T &amp; 0 \end{bmatrix} \begin{Bmatrix} v \\ g \end{Bmatrix} = \begin{Bmatrix} 0 \\ 1 \end{Bmatrix}, \qquad g' = -w^T J' v,\end{split}\]</div>
 <p>with the solution <span class="math notranslate nohighlight">\(w\)</span> of the transposed equations. The derivatives <span class="math notranslate nohighlight">\(J'\)</span> are exact. At the limit point <span class="math notranslate nohighlight">\(w\)</span> is the left null vector. Multiplied by it, the derivative of
@@ -7546,7 +7857,7 @@ fixed vectors, and vanishes where <span class="math notranslate nohighlight">\(J
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r7300f5564918-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id45">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id47">1</a><span class="fn-bracket">]</span></span>
 <p>A. Griewank and G. W. Reddien, “Characterization and computation of generalized turning points”, <em>SIAM Journal on Numerical Analysis</em> 21 (1984) 176-185.
 doi:10.1137/0721012</p>
 </div>
@@ -7607,7 +7918,7 @@ doi:10.1137/0721012</p>
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>With the free rigid motions in the columns of <span class="math notranslate nohighlight">\(R\)</span>, the accelerations follow from <span class="math notranslate nohighlight">\(R^T M R\, \alpha = R^T f\)</span>, and <a class="reference internal" href="#re5a844c516fa-1" id="id47">[1]</a></p>
+<p>With the free rigid motions in the columns of <span class="math notranslate nohighlight">\(R\)</span>, the accelerations follow from <span class="math notranslate nohighlight">\(R^T M R\, \alpha = R^T f\)</span>, and <a class="reference internal" href="#re5a844c516fa-1" id="id49">[1]</a></p>
 <div class="math notranslate nohighlight">
 \[K d = f - M R \alpha, \qquad R^T M d = 0 .\]</div>
 <p>The right side is orthogonal to <span class="math notranslate nohighlight">\(R\)</span>, so the singular equations have a solution, and the second condition chooses the rigid part of <span class="math notranslate nohighlight">\(d\)</span>. A support that holds the body without stress would change this part
@@ -7618,7 +7929,7 @@ only; strains and stresses are the same. In the isogeometric shell a small rigid
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="re5a844c516fa-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id47">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id49">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple">
 <li><ol class="upperalpha simple" start="18">
 <li><p>Barnett, T. W. Widrick and D. R. Ludwiczak, “Closed-form static analysis with inertia relief and displacement-dependent loads using a MSC/NASTRAN DMAP alter”, NASA TM-106836, 1995.</p></li>
@@ -7715,14 +8026,14 @@ only; strains and stresses are the same. In the isogeometric shell a small rigid
 <p>Small vibrations about the state under the loads <span class="math notranslate nohighlight">\(\lambda f\)</span> obey</p>
 <div class="math notranslate nohighlight">
 \[M \ddot u + C \dot u + (K + \lambda S) u = 0, \qquad S = K_G(d) - K_L ,\]</div>
-<p>with the linear solution <span class="math notranslate nohighlight">\(d\)</span>, as in linear buckling. The load stiffness <span class="math notranslate nohighlight">\(K_L\)</span> of loads that turn with the shell is not symmetric. Then two frequencies can meet and become complex: a vibration grows without the stiffness being singular <a class="reference internal" href="#r1578b010db18-1" id="id49">[1]</a>. A static
+<p>with the linear solution <span class="math notranslate nohighlight">\(d\)</span>, as in linear buckling. The load stiffness <span class="math notranslate nohighlight">\(K_L\)</span> of loads that turn with the shell is not symmetric. Then two frequencies can meet and become complex: a vibration grows without the stiffness being singular <a class="reference internal" href="#r1578b010db18-1" id="id51">[1]</a>. A static
 analysis finds no or a wrong critical load.</p>
 <p><em>Without damping</em> the critical point is a double eigenvalue <span class="math notranslate nohighlight">\(\mu = \omega^2\)</span> of <span class="math notranslate nohighlight">\((K + \lambda S) \phi = \mu M \phi\)</span>, where the left mode <span class="math notranslate nohighlight">\(w\)</span> and the mode <span class="math notranslate nohighlight">\(v\)</span> satisfy <span class="math notranslate nohighlight">\(w^T M v = 0\)</span>. Or <span class="math notranslate nohighlight">\(\mu = 0\)</span>: divergence. From the modes of the search
 the point is refined with the matrices of the whole model by Newton’s method for <span class="math notranslate nohighlight">\(g = 0, \partial g / \partial \mu = 0\)</span>, where</p>
 <div class="math notranslate nohighlight">
 \[\begin{split}\begin{bmatrix} K + \lambda S - \mu M &amp; e_i \\ e_j^T &amp; 0 \end{bmatrix} \begin{bmatrix} x \\ g \end{bmatrix} = \begin{bmatrix} 0 \\ 1 \end{bmatrix} .\end{split}\]</div>
 <p><em>With damping</em> it is a pair of eigenvalues <span class="math notranslate nohighlight">\(\pm i \omega\)</span> that crosses the imaginary axis, and the unknowns are the load factor and <span class="math notranslate nohighlight">\(\omega\)</span> in the complex equation <span class="math notranslate nohighlight">\(g = 0\)</span>. <strong>A small damping can lower the critical load by a finite amount</strong>: with <span class="math notranslate nohighlight">\(C = b K\)</span> and
-<span class="math notranslate nohighlight">\(b \to 0\)</span> the load of Beck’s column does not tend to that without damping, 20.05, but to 10.94 <a class="reference internal" href="#r1578b010db18-1" id="id50">[1]</a> <a class="reference internal" href="#r1578b010db18-2" id="id51">[2]</a>. A part <span class="math notranslate nohighlight">\(a M\)</span> works against this. So the load without damping is not on the safe side, and the ratio of the two kinds of damping matters more than their
+<span class="math notranslate nohighlight">\(b \to 0\)</span> the load of Beck’s column does not tend to that without damping, 20.05, but to 10.94 <a class="reference internal" href="#r1578b010db18-1" id="id52">[1]</a> <a class="reference internal" href="#r1578b010db18-2" id="id53">[2]</a>. A part <span class="math notranslate nohighlight">\(a M\)</span> works against this. So the load without damping is not on the safe side, and the ratio of the two kinds of damping matters more than their
 size.</p>
 <p><em>Derivative.</em> With the left and right modes at the critical point</p>
 <div class="math notranslate nohighlight">
@@ -7734,7 +8045,7 @@ critical load.</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r1578b010db18-1" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id49">1</a>,<a role="doc-backlink" href="#id50">2</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id51">1</a>,<a role="doc-backlink" href="#id52">2</a>)</span>
 <ol class="upperalpha simple" start="15">
 <li><ol class="upperalpha simple" start="14">
 <li><p>Kirillov and F. Verhulst, “Paradoxes of dissipation-induced destabilization or who opened Whitney’s umbrella?”, <em>Zeitschrift fuer Angewandte Mathematik und Mechanik</em> 90 (2010) 462-488. doi:10.1002/zamm.200900315</p></li>
@@ -7743,7 +8054,7 @@ critical load.</p>
 </ol>
 </div>
 <div class="citation" id="r1578b010db18-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id51">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id53">2</a><span class="fn-bracket">]</span></span>
 <p>M. Tommasini, O. N. Kirillov, D. Misseroni and D. Bigoni, “The destabilizing effect of external damping: Singular flutter boundary for the Pflueger column with vanishing external dissipation”, <em>Journal of the Mechanics and Physics of Solids</em> 91 (2016)
 204-215. doi:10.1016/j.jmps.2016.03.011</p>
 </div>
@@ -7896,14 +8207,14 @@ raises the critical factor of flat panels only a little, but that of structures 
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>From the linear theory of a plane supersonic flow for slow vibrations <a class="reference internal" href="#r14a516fffa64-1" id="id54">[1]</a></p>
+<p>From the linear theory of a plane supersonic flow for slow vibrations <a class="reference internal" href="#r14a516fffa64-1" id="id56">[1]</a></p>
 <div class="math notranslate nohighlight">
 \[\Lambda = \frac{2 q}{\sqrt{M^2 - 1}}, \qquad g = \frac{\Lambda}{U}\, \frac{M^2 - 2}{M^2 - 1} .\]</div>
 <p>For large Mach numbers these tend to <span class="math notranslate nohighlight">\(2 q / M\)</span> and <span class="math notranslate nohighlight">\(\Lambda / U\)</span> of piston theory. Below <span class="math notranslate nohighlight">\(M = \sqrt 2\)</span> the damping would be negative; the theory is no longer valid there.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r14a516fffa64-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id54">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id56">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="3">
 <li><p>Pany, “Panel flutter numerical study of thin isotropic flat plates and curved plates with various edge boundary conditions”, <em>Politeknik Dergisi</em> 26 (2023) 1467-1473. doi:10.2339/politeknik.1139958</p></li>
 </ol>
@@ -7915,8 +8226,8 @@ raises the critical factor of flat panels only a little, but that of structures 
 <section id="module-structiga.dynamics">
 <span id="dynamics"></span><h2>Dynamics<a class="headerlink" href="#module-structiga.dynamics" title="Link to this heading">#</a></h2>
 <p>Response in time, with large displacements and rotations, and gradients of the results. Used through <code class="docutils literal notranslate"><span class="pre">transient</span></code> of the models.</p>
-<section id="id56">
-<h3>Notes<a class="headerlink" href="#id56" title="Link to this heading">#</a></h3>
+<section id="id58">
+<h3>Notes<a class="headerlink" href="#id58" title="Link to this heading">#</a></h3>
 <p>The equations of motion <span class="math notranslate nohighlight">\(M a + D(d, v) + f(d) = F(t, d, v)\)</span> are solved step by step by one of two implicit schemes. Both are of the second order in the size of the steps.</p>
 </section>
 <dl class="py class">
@@ -7991,7 +8302,7 @@ the energy-momentum scheme is asked for contact or small displacements.</p>
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p><em>Generalised-alpha</em> <a class="reference internal" href="#r530c8d82e709-1" id="id57">[1]</a>, in the form with an auxiliary acceleration <span class="math notranslate nohighlight">\(\hat a\)</span> <a class="reference internal" href="#r530c8d82e709-2" id="id58">[2]</a>. Equilibrium holds at the end of every step,</p>
+<p><em>Generalised-alpha</em> <a class="reference internal" href="#r530c8d82e709-1" id="id59">[1]</a>, in the form with an auxiliary acceleration <span class="math notranslate nohighlight">\(\hat a\)</span> <a class="reference internal" href="#r530c8d82e709-2" id="id60">[2]</a>. Equilibrium holds at the end of every step,</p>
 <div class="math notranslate nohighlight">
 \[M a_1 + D(d_1, v_1) + f(d_1) = F(t_1, d_1, v_1), \qquad (1 - \alpha_m) \hat a_1 + \alpha_m \hat a_0 = (1 - \alpha_f) a_1 + \alpha_f a_0 ,\]</div>
 <div class="math notranslate nohighlight">
@@ -8001,7 +8312,7 @@ stable for any step, and the energy of fast vibrations falls. With large rotatio
 <p><em>Energy-momentum.</em> The motion is that of the midpoint rule, <span class="math notranslate nohighlight">\(v_1 - v_0 = h\, \dot v\)</span>, <span class="math notranslate nohighlight">\(d_1 - d_0 = h (v_0 + v_1)/2\)</span>, but with a mean force that does exactly the work of the change of the strain energy,</p>
 <div class="math notranslate nohighlight">
 \[f_m \cdot (d_1 - d_0) = W(d_1) - W(d_0) ,\]</div>
-<p>for the stresses <span class="math notranslate nohighlight">\(\frac12 (\sigma_0 + \sigma_1)\)</span> as in <a class="reference internal" href="#r530c8d82e709-3" id="id59">[3]</a>. That idea is exact for strains that are quadratic in the displacements. The curvatures of a thin shell are not, as they contain the unit normal. Here the change of the normal over the
+<p>for the stresses <span class="math notranslate nohighlight">\(\frac12 (\sigma_0 + \sigma_1)\)</span> as in <a class="reference internal" href="#r530c8d82e709-3" id="id61">[3]</a>. That idea is exact for strains that are quadratic in the displacements. The curvatures of a thin shell are not, as they contain the unit normal. Here the change of the normal over the
 step is written by the changes of the base vectors, <span class="math notranslate nohighlight">\(t = a_1 \times a_2/|a_1 \times a_2|\)</span>: from <span class="math notranslate nohighlight">\(t \cdot a_\alpha = 0\)</span> at both ends follows <span class="math notranslate nohighlight">\(\Delta t \cdot \bar a_\alpha = - \bar t \cdot \Delta a_\alpha\)</span> and from the unit length
 <span class="math notranslate nohighlight">\(\Delta t \cdot \bar t = 0\)</span>, with the means <span class="math notranslate nohighlight">\(\bar a_\alpha, \bar t\)</span> of the two ends. This is a linear relation, whose transpose gives the force. The mean forces have no resultant and no moment
 on the mean configuration, so a free shell keeps its momentum, its angular momentum and its energy up to the tolerance of the iteration, for steps of any size. With a damping by the stiffness the energy only falls. Joints and
@@ -8016,19 +8327,19 @@ equations of the steps are solved from the end to the start, each with the trans
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r530c8d82e709-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id57">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id59">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="10">
 <li><p>Chung and G. M. Hulbert, “A time integration algorithm for structural dynamics with improved numerical dissipation: the generalized-alpha method”, <em>Journal of Applied Mechanics</em> 60 (1993) 371-375. doi:10.1115/1.2900803</p></li>
 </ol>
 </div>
 <div class="citation" id="r530c8d82e709-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id58">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id60">2</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="13">
 <li><p>Arnold and O. Bruels, “Convergence of the generalized-alpha scheme for constrained mechanical systems”, <em>Multibody System Dynamics</em> 18 (2007) 185-202. doi:10.1007/s11044-007-9084-0</p></li>
 </ol>
 </div>
 <div class="citation" id="r530c8d82e709-3" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id59">3</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id61">3</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="10">
 <li><ol class="upperalpha simple" start="3">
 <li><p>Simo and N. Tarnow, “A new energy and momentum conserving algorithm for the non-linear dynamics of shells”, <em>International Journal for Numerical Methods in Engineering</em> 37 (1994) 2527-2549. doi:10.1002/nme.1620371503</p></li>
@@ -8046,8 +8357,29 @@ equations of the steps are solved from the end to the start, each with the trans
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">kinetic</span></code>, <code class="docutils literal notranslate"><span class="pre">strain</span></code> (with the joints, supports and contacts) and their sum <code class="docutils literal notranslate"><span class="pre">total</span></code>, arrays with one number per time. For small displacements about a loaded state <code class="docutils literal notranslate"><span class="pre">strain</span></code> is the energy of the additional displacements with the stresses of
+<dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">kinetic</span></code>, <code class="docutils literal notranslate"><span class="pre">strain</span></code> (with the joints, supports and contacts; those with sliding are apart: <code class="docutils literal notranslate"><span class="pre">contact</span></code> for the energy stored in them, and <code class="docutils literal notranslate"><span class="pre">friction</span></code> for what was lost by slip since the start) and the sum <code class="docutils literal notranslate"><span class="pre">total</span></code>, arrays with one number per time. For small displacements about a loaded state <code class="docutils literal notranslate"><span class="pre">strain</span></code> is the energy of the additional displacements with the stresses of
 the state. The work of the loads and of the damping is not contained.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.dynamics.Transient.contact_results">
+<span class="sig-name descname"><span class="pre">contact_results</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.dynamics.Transient.contact_results" title="Link to this definition">#</a></dt>
+<dd><p>Pressures and tractions of the contacts at the end of a step.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>time</strong><span class="classifier">float, optional</span></dt><dd><p>A time at which a step ends, the last by default.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>As from <code class="docutils literal notranslate"><span class="pre">contact_results</span></code> of the models. Contacts with sliding have in addition the <code class="docutils literal notranslate"><span class="pre">normal</span></code> of the opponent, the <code class="docutils literal notranslate"><span class="pre">traction</span></code> on the shell by friction, whether the point <code class="docutils literal notranslate"><span class="pre">slides</span></code>, its <code class="docutils literal notranslate"><span class="pre">slip</span></code> in this step, and the number of the
+<code class="docutils literal notranslate"><span class="pre">opponent</span></code> with the <code class="docutils literal notranslate"><span class="pre">place</span></code> (u, v) of the closest point. <code class="docutils literal notranslate"><span class="pre">force</span></code> contains the friction.</p>
 </dd>
 </dl>
 </dd>
@@ -8208,8 +8540,8 @@ transferred load, shape (steps, …). They belong to the times <span class="math
 </dd></dl>
 
 <p id="module-structiga.vibration">Steady vibrations under harmonic loads and stationary random vibrations, about a loaded state, with gradients. Used through <code class="docutils literal notranslate"><span class="pre">harmonic</span></code> and <code class="docutils literal notranslate"><span class="pre">random</span></code> of the models.</p>
-<section id="id63">
-<h3>Notes<a class="headerlink" href="#id63" title="Link to this heading">#</a></h3>
+<section id="id65">
+<h3>Notes<a class="headerlink" href="#id65" title="Link to this heading">#</a></h3>
 <p>Small vibrations <span class="math notranslate nohighlight">\(u\, e^{i \omega t}\)</span> about a state obey <span class="math notranslate nohighlight">\(H(\omega)\, u = F\)</span>, with</p>
 <div class="math notranslate nohighlight">
 \[H = K + i \eta S + i \omega (a M + b S) - \omega^2 M - \lambda (K_L + i \omega C_L) .\]</div>
@@ -8402,12 +8734,12 @@ real part of <code class="docutils literal notranslate"><span class="pre">L</spa
 <div class="math notranslate nohighlight">
 \[R = \mathrm{Re} \int S_{jk}(\omega)\, U_j \bar U_k^T\, d\omega ,\]</div>
 <p>and a linear result <span class="math notranslate nohighlight">\(l \cdot u\)</span> has the mean square <span class="math notranslate nohighlight">\(l^T R\, l\)</span>. <span class="math notranslate nohighlight">\(R\)</span> is kept as a product <span class="math notranslate nohighlight">\(Q Q^T\)</span> with few columns. For <code class="docutils literal notranslate"><span class="pre">von_mises</span></code> the root of the mean of its square is <span class="math notranslate nohighlight">\((\sum_k \sigma_v^2(Q_k))^{1/2}\)</span>, as the
-equivalent stress is a quadratic form <a class="reference internal" href="#r24a29b97fece-1" id="id64">[1]</a>. Means of the loads and of the state are not contained.</p>
+equivalent stress is a quadratic form <a class="reference internal" href="#r24a29b97fece-1" id="id66">[1]</a>. Means of the loads and of the state are not contained.</p>
 <p>The rule for the integrals has intervals that shrink towards every natural frequency down to the width of its peak, with six Gauss points each. It is not differentiated.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r24a29b97fece-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id64">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id66">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="4">
 <li><ol class="upperalpha simple" start="10">
 <li><p>Segalman, C. W. G. Fulcher, G. M. Reese and R. V. Field, “An efficient method for calculating RMS von Mises stress in a random vibration environment”, <em>Journal of Sound and Vibration</em> 230 (2000) 393-410. doi:10.1006/jsvi.1999.2606</p></li>
@@ -8472,20 +8804,20 @@ equivalent stress is a quadratic form <a class="reference internal" href="#r24a2
 <p>Two different things are asked for. <em>Pressures measured at some points</em> say nothing about the area to which they belong: a smooth function through them is integrated over the shell (<a class="reference internal" href="#structiga.transfer.PressurePoints" title="structiga.transfer.PressurePoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">PressurePoints</span></code></a>).
 <em>Pressures or forces on a mesh</em> have a resultant and a moment, and they do a certain work. All three are kept to rounding, for any two meshes that need not fit (<a class="reference internal" href="#structiga.transfer.PressureMesh" title="structiga.transfer.PressureMesh"><code class="xref py py-class docutils literal notranslate"><span class="pre">PressureMesh</span></code></a>, <a class="reference internal" href="#structiga.transfer.ForcePoints" title="structiga.transfer.ForcePoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">ForcePoints</span></code></a>).</p>
 <p>Both are linear in the given values, so their gradients with respect to the values cost one product with a vector: <a class="reference internal" href="#structiga.transfer.d_values" title="structiga.transfer.d_values"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_values()</span></code></a>.</p>
-<section id="id66">
-<h3>Notes<a class="headerlink" href="#id66" title="Link to this heading">#</a></h3>
+<section id="id68">
+<h3>Notes<a class="headerlink" href="#id68" title="Link to this heading">#</a></h3>
 <p><em>Forces at points.</em> The displacement of a source point <span class="math notranslate nohighlight">\(x_s\)</span> follows from that of the closest point <span class="math notranslate nohighlight">\(\bar x_s\)</span> of the shell and the rotation there, as if both were joined by a rigid arm:</p>
 <div class="math notranslate nohighlight">
 \[u_s = u(\bar x_s) + \theta(\bar x_s) \times (x_s - \bar x_s), \qquad \theta = c - \tfrac12 A_3 (A_3 \cdot c), \quad c = \sum_\alpha A^\alpha \times u_{,\alpha} .\]</div>
-<p>This <span class="math notranslate nohighlight">\(\theta\)</span> is exact for every rigid motion, and it turns the normal like the shell. The forces of the shell are those with the same virtual work, <span class="math notranslate nohighlight">\(f \cdot \delta d = \sum_s f_s \cdot \delta u_s\)</span> <a class="reference internal" href="#rb7e4dc7e062b-1" id="id67">[1]</a>. Since rigid motions
+<p>This <span class="math notranslate nohighlight">\(\theta\)</span> is exact for every rigid motion, and it turns the normal like the shell. The forces of the shell are those with the same virtual work, <span class="math notranslate nohighlight">\(f \cdot \delta d = \sum_s f_s \cdot \delta u_s\)</span> <a class="reference internal" href="#rb7e4dc7e062b-1" id="id69">[1]</a>. Since rigid motions
 are reproduced exactly, the resultant and the moment are the same as well. The loads keep their direction when the shell moves.</p>
 <p><em>The geometry.</em> The source stays where it is in space when a design parameter moves the shell: the closest points slide, and a pressure field is taken at the new places. The gradients contain this.</p>
 </section>
-<section id="references">
-<h3>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h3>
+<section id="id70">
+<h3>References<a class="headerlink" href="#id70" title="Link to this heading">#</a></h3>
 <div role="list" class="citation-list">
 <div class="citation" id="rb7e4dc7e062b-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id67">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id69">1</a><span class="fn-bracket">]</span></span>
 <p>C. Farhat, M. Lesoinne and P. Le Tallec, “Load and motion transfer algorithms for fluid/structure interaction problems with non-matching discrete interfaces: Momentum and energy conservation, optimal discretization and
 application to aeroelasticity”, <em>Computer Methods in Applied Mechanics and Engineering</em> 157 (1998) 95-114. doi:10.1016/S0045-7825(97)00216-8</p>
 </div>
@@ -8521,7 +8853,7 @@ application to aeroelasticity”, <em>Computer Methods in Applied Mechanics and 
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>The field is the thin plate spline <a class="reference internal" href="#r164b7200b24a-1" id="id68">[1]</a></p>
+<p>The field is the thin plate spline <a class="reference internal" href="#r164b7200b24a-1" id="id71">[1]</a></p>
 <div class="math notranslate nohighlight">
 \[p(x) = \sum_s c_s\, \varphi(|x - x_s|) + a \cdot (1, x), \qquad \varphi(r) = r^2 \ln r, \qquad \sum_s c_s\, (1, x_s) = 0 .\]</div>
 <p>A constant or linear pressure is reproduced exactly, with its resultant and moment. If the points lie in a plane or on a line, the linear part has only the directions in it. For other pressures the resultant is that of the field, as there is no other one:
@@ -8530,7 +8862,7 @@ points alone have no area. If each pressure belongs to a known area, use <a clas
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r164b7200b24a-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id68">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id71">1</a><span class="fn-bracket">]</span></span>
 <p>J. Duchon, “Splines minimizing rotation-invariant semi-norms in Sobolev spaces”, in: <em>Constructive Theory of Functions of Several Variables</em>, Lecture Notes in Mathematics 571, Springer (1977) 85-100.
 doi:10.1007/BFb0086566</p>
 </div>
@@ -8754,13 +9086,13 @@ two eigenvalues become complex is no point of the path of equilibrium: such a st
 two paths cross. Newton’s method for <span class="math notranslate nohighlight">\(R = 0\)</span> and the singularity of <span class="math notranslate nohighlight">\(J\)</span> alone is singular at a branch point. With one number <span class="math notranslate nohighlight">\(\beta\)</span> that unfolds it,</p>
 <div class="math notranslate nohighlight">
 \[R(q, \lambda) + \beta\, b = 0, \qquad g(q, \lambda) = 0, \qquad w \cdot R_{,\lambda} = 0,\]</div>
-<p>the equations are regular at a simple branch point; such extended systems go back to <a class="reference internal" href="#r083b0c9103f9-1" id="id70">[1]</a>. The vectors <span class="math notranslate nohighlight">\(\phi, w\)</span> and the number g follow from the bordered matrix as in <code class="xref py py-class docutils literal notranslate"><span class="pre">LimitPoint</span></code>, whose border b is the
+<p>the equations are regular at a simple branch point; such extended systems go back to <a class="reference internal" href="#r083b0c9103f9-1" id="id73">[1]</a>. The vectors <span class="math notranslate nohighlight">\(\phi, w\)</span> and the number g follow from the bordered matrix as in <code class="xref py py-class docutils literal notranslate"><span class="pre">LimitPoint</span></code>, whose border b is the
 first estimate of the mode. All derivatives are exact, so the convergence is quadratic. At the solution <span class="math notranslate nohighlight">\(\beta\)</span> must vanish. It does so if the parameters of the structure
 keep the branch point, as a symmetry does; an imperfection makes <span class="math notranslate nohighlight">\(\beta \ne 0\)</span>.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r083b0c9103f9-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id70">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id73">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="7">
 <li><p>Moore, “The numerical treatment of non-trivial bifurcation points”, <em>Numerical Functional Analysis and Optimization</em> 2 (1980) 441-472. doi:10.1080/01630568008816070</p></li>
 </ol>
@@ -8795,12 +9127,12 @@ keep the branch point, as a symmetry does; an imperfection makes <span class="ma
 <p>The branch is expanded in the discrete equations themselves, with displacements and load factor in <span class="math notranslate nohighlight">\(x(\xi) = x_c + \xi x_1 + \xi^2 x_2 + \dots\)</span>:</p>
 <div class="math notranslate nohighlight">
 \[w \cdot R''[x_1, x_1] = 0, \qquad R' x_2 = -\tfrac12 R''[x_1, x_1], \qquad w \cdot \left( R''[x_1, x_2] + \tfrac16 R'''[x_1, x_1, x_1] \right) = 0 .\]</div>
-<p>The first equation gives a, the last b. This is the expansion of Koiter <a class="reference internal" href="#rda4b93a2111f-1" id="id72">[1]</a> <a class="reference internal" href="#rda4b93a2111f-2" id="id73">[2]</a> at a point of the nonlinear path before buckling, so rotations before buckling are contained. For an asymmetric branch, a not zero, the value of
+<p>The first equation gives a, the last b. This is the expansion of Koiter <a class="reference internal" href="#rda4b93a2111f-1" id="id75">[1]</a> <a class="reference internal" href="#rda4b93a2111f-2" id="id76">[2]</a> at a point of the nonlinear path before buckling, so rotations before buckling are contained. For an asymmetric branch, a not zero, the value of
 b depends on the definition of <span class="math notranslate nohighlight">\(\xi\)</span>: here <span class="math notranslate nohighlight">\(\xi\)</span> is the part of <span class="math notranslate nohighlight">\(d - d_c\)</span> along the mode in the inner product of the linear stiffness. For a symmetric branch it does not.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="rda4b93a2111f-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id72">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id75">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="23">
 <li><ol class="upperalpha simple" start="20">
 <li><p>Koiter, <em>Over de stabiliteit van het elastisch evenwicht</em>, thesis, Delft, 1945; English translation NASA TT F-10833, 1967.</p></li>
@@ -8809,7 +9141,7 @@ b depends on the definition of <span class="math notranslate nohighlight">\(\xi\
 </ol>
 </div>
 <div class="citation" id="rda4b93a2111f-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id73">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id76">2</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="2">
 <li><p>Budiansky, “Theory of buckling and post-buckling behavior of elastic structures”, <em>Advances in Applied Mechanics</em> 14 (1974) 1-65. doi:10.1016/S0065-2156(08)70030-9</p></li>
 </ol>
@@ -9080,7 +9412,7 @@ arc length method of structsolve goes on.</p>
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>With <span class="math notranslate nohighlight">\(d = d_0(\lambda) + \sum_i \xi_i \phi_i + \sum_{ij} \xi_i \xi_j d_{ij}\)</span> the energy above the state before buckling becomes <a class="reference internal" href="#r090c6cc0a49b-1" id="id76">[1]</a> <a class="reference internal" href="#r090c6cc0a49b-2" id="id77">[2]</a> <a class="reference internal" href="#r090c6cc0a49b-3" id="id78">[3]</a></p>
+<p>With <span class="math notranslate nohighlight">\(d = d_0(\lambda) + \sum_i \xi_i \phi_i + \sum_{ij} \xi_i \xi_j d_{ij}\)</span> the energy above the state before buckling becomes <a class="reference internal" href="#r090c6cc0a49b-1" id="id79">[1]</a> <a class="reference internal" href="#r090c6cc0a49b-2" id="id80">[2]</a> <a class="reference internal" href="#r090c6cc0a49b-3" id="id81">[3]</a></p>
 <div class="math notranslate nohighlight">
 \[\Pi = \frac12 \sum_i p_i (\lambda_i - \lambda)\, \xi_i^2 + \sum_{ijk} A_{ijk}\, \xi_i \xi_j \xi_k + \sum_{ijkl} B_{ijkl}\, \xi_i \xi_j \xi_k \xi_l, \qquad
 A_{ijk} = \tfrac16 \Pi'''[\phi_i, \phi_j, \phi_k], \quad B_{ijkl} = \tfrac1{24} \Pi''''[\phi_i, \phi_j, \phi_k, \phi_l] - \tfrac12\, d_{ij}^T J d_{kl},\]</div>
@@ -9094,7 +9426,7 @@ oscillate twice as fast as the modes, so b needs a finer mesh than the critical 
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r090c6cc0a49b-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id76">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id79">1</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="23">
 <li><ol class="upperalpha simple" start="20">
 <li><p>Koiter, <em>Over de stabiliteit van het elastisch evenwicht</em>, thesis, Delft, 1945; English translation NASA TT F-10833, 1967.</p></li>
@@ -9103,13 +9435,13 @@ oscillate twice as fast as the modes, so b needs a finer mesh than the critical 
 </ol>
 </div>
 <div class="citation" id="r090c6cc0a49b-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id77">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id80">2</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="2">
 <li><p>Budiansky, “Theory of buckling and post-buckling behavior of elastic structures”, <em>Advances in Applied Mechanics</em> 14 (1974) 1-65. doi:10.1016/S0065-2156(08)70030-9</p></li>
 </ol>
 </div>
 <div class="citation" id="r090c6cc0a49b-3" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id78">3</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id81">3</a><span class="fn-bracket">]</span></span>
 <ol class="upperalpha simple" start="5">
 <li><p>Byskov and J. W. Hutchinson, “Mode interaction in axially stiffened cylindrical shells”, <em>AIAA Journal</em> 15 (1977) 941-948. doi:10.2514/3.7388</p></li>
 </ol>
@@ -9457,8 +9789,8 @@ of the control points and nothing has to be fitted. Strains are counted from the
 <p>Two forms exist. The <em>adjoint</em> form gives the derivative of one number, such as <span class="math notranslate nohighlight">\(a^T K b\)</span>, with respect to all control points,
 weights and sections at once (<a class="reference internal" href="#structiga.gradients.d_fint" title="structiga.gradients.d_fint"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_fint()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_KT" title="structiga.gradients.d_KT"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_KT()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_KG" title="structiga.gradients.d_KG"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_KG()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_M" title="structiga.gradients.d_M"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_M()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_fext" title="structiga.gradients.d_fext"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_fext()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_KL" title="structiga.gradients.d_KL"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_KL()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_strains" title="structiga.gradients.d_strains"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_strains()</span></code></a>, <a class="reference internal" href="#structiga.gradients.d_mass" title="structiga.gradients.d_mass"><code class="xref py py-func docutils literal notranslate"><span class="pre">d_mass()</span></code></a>). The <em>direct</em> form gives the derivative of a
 whole matrix or vector for one design parameter (<a class="reference internal" href="#structiga.gradients.dK_dp" title="structiga.gradients.dK_dp"><code class="xref py py-func docutils literal notranslate"><span class="pre">dK_dp()</span></code></a>, <a class="reference internal" href="#structiga.gradients.dKG_dp" title="structiga.gradients.dKG_dp"><code class="xref py py-func docutils literal notranslate"><span class="pre">dKG_dp()</span></code></a>, <a class="reference internal" href="#structiga.gradients.dM_dp" title="structiga.gradients.dM_dp"><code class="xref py py-func docutils literal notranslate"><span class="pre">dM_dp()</span></code></a>, <a class="reference internal" href="#structiga.gradients.dfint_dp" title="structiga.gradients.dfint_dp"><code class="xref py py-func docutils literal notranslate"><span class="pre">dfint_dp()</span></code></a>, <a class="reference internal" href="#structiga.gradients.dfext_dp" title="structiga.gradients.dfext_dp"><code class="xref py py-func docutils literal notranslate"><span class="pre">dfext_dp()</span></code></a>).</p>
-<section id="id82">
-<h3>Notes<a class="headerlink" href="#id82" title="Link to this heading">#</a></h3>
+<section id="id85">
+<h3>Notes<a class="headerlink" href="#id85" title="Link to this heading">#</a></h3>
 <p>The derivatives are those of the discrete quantities, for fixed knots and fixed displacements of the control points. The energy of the element is a
 function of the derivatives of the reference and deformed positions at the quadrature points. Its gradient is written by hand as a
 template of the number type; evaluated with nested dual numbers along the directions of the vectors <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span>, it gives the
@@ -10076,24 +10408,24 @@ column pivoting chooses the displacements to be eliminated and finds redundant r
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>The outline of a trimmed patch leaves functions that reach the shell only in a corner of an element. Their stiffness is almost zero, and the condition number grows without limit as the corner shrinks <a class="reference internal" href="#r7dc99b2dd9fc-1" id="id83">[1]</a>.
+<p>The outline of a trimmed patch leaves functions that reach the shell only in a corner of an element. Their stiffness is almost zero, and the condition number grows without limit as the corner shrinks <a class="reference internal" href="#r7dc99b2dd9fc-1" id="id86">[1]</a>.
 Two measures are taken.</p>
 <p><em>Scaling.</em> Every function is divided by the square root of its diagonal term, which changes the equations but not the solution. Functions that do not reach the shell are taken out. This is enough for static
 solutions and frequencies.</p>
 <p><em>Extension.</em> A linear buckling analysis needs more. The moment left in a sliver, times the second derivative of a displacement in the plane that costs almost no energy there, gives false modes whose load
-factors fall with the width of the sliver. Therefore functions whose share of the shell is very small get no unknowns of their own. In the way of the extended B-splines of <a class="reference internal" href="#r7dc99b2dd9fc-2" id="id84">[2]</a>, their coefficients are
+factors fall with the width of the sliver. Therefore functions whose share of the shell is very small get no unknowns of their own. In the way of the extended B-splines of <a class="reference internal" href="#r7dc99b2dd9fc-2" id="id87">[2]</a>, their coefficients are
 those that continue the polynomials of the nearest whole element, found by the polar form. They follow in homogeneous coordinates, so that rotations of any size stay exact. The share is
 <span class="math notranslate nohighlight">\((\int N^2 dA\,|_{shell} / \int N^2 dA)^{1 / (2p + 1)}\)</span>, about the length of the part inside relative to the elements, and the limit is 0.02. The continued polynomials have the
 order of accuracy of the others. When a design change takes a function over the limit, the results jump by some parts per million for p = 3.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r7dc99b2dd9fc-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id83">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id86">1</a><span class="fn-bracket">]</span></span>
 <p>F. de Prenter, C. V. Verhoosel, E. H. van Brummelen, M. G. Larson and S. Badia, “Stability and conditioning of immersed finite element methods: analysis and remedies”, <em>Archives of
 Computational Methods in Engineering</em> 30 (2023) 3617-3656. doi:10.1007/s11831-023-09913-0</p>
 </div>
 <div class="citation" id="r7dc99b2dd9fc-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id84">2</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id87">2</a><span class="fn-bracket">]</span></span>
 <p>K. Höllig, U. Reif and J. Wipper, “Weighted extended B-spline approximation of Dirichlet problems”, <em>SIAM Journal on Numerical Analysis</em> 39 (2001) 442-462.
 doi:10.1137/S0036142900373208</p>
 </div>
@@ -10385,6 +10717,7 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.calc_fint"><code class="docutils literal notranslate"><span class="pre">Shell.calc_fint()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.constrain"><code class="docutils literal notranslate"><span class="pre">Shell.constrain()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.contact_results"><code class="docutils literal notranslate"><span class="pre">Shell.contact_results()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.divided"><code class="docutils literal notranslate"><span class="pre">Shell.divided()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.fibre_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Shell.fibre_curvature_gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.flutter"><code class="docutils literal notranslate"><span class="pre">Shell.flutter()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.follower"><code class="docutils literal notranslate"><span class="pre">Shell.follower</span></code></a></li>
@@ -10395,6 +10728,7 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.mass"><code class="docutils literal notranslate"><span class="pre">Shell.mass()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.nonlinear"><code class="docutils literal notranslate"><span class="pre">Shell.nonlinear()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.panel_flutter"><code class="docutils literal notranslate"><span class="pre">Shell.panel_flutter()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.quasistatic"><code class="docutils literal notranslate"><span class="pre">Shell.quasistatic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.random"><code class="docutils literal notranslate"><span class="pre">Shell.random()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.reduction"><code class="docutils literal notranslate"><span class="pre">Shell.reduction</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.refined"><code class="docutils literal notranslate"><span class="pre">Shell.refined()</span></code></a></li>
@@ -10431,6 +10765,7 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.calc_fint"><code class="docutils literal notranslate"><span class="pre">Structure.calc_fint()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.constrain"><code class="docutils literal notranslate"><span class="pre">Structure.constrain()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.contact_results"><code class="docutils literal notranslate"><span class="pre">Structure.contact_results()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.divided"><code class="docutils literal notranslate"><span class="pre">Structure.divided()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.fibre_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Structure.fibre_curvature_gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.flutter"><code class="docutils literal notranslate"><span class="pre">Structure.flutter()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.follower"><code class="docutils literal notranslate"><span class="pre">Structure.follower</span></code></a></li>
@@ -10440,6 +10775,7 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.mass"><code class="docutils literal notranslate"><span class="pre">Structure.mass()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.nonlinear"><code class="docutils literal notranslate"><span class="pre">Structure.nonlinear()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.panel_flutter"><code class="docutils literal notranslate"><span class="pre">Structure.panel_flutter()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.quasistatic"><code class="docutils literal notranslate"><span class="pre">Structure.quasistatic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.random"><code class="docutils literal notranslate"><span class="pre">Structure.random()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.reduction"><code class="docutils literal notranslate"><span class="pre">Structure.reduction</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.refined"><code class="docutils literal notranslate"><span class="pre">Structure.refined()</span></code></a></li>
@@ -10548,6 +10884,12 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.contact.Plane"><code class="docutils literal notranslate"><span class="pre">Plane</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.contact.Sphere"><code class="docutils literal notranslate"><span class="pre">Sphere</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.contact.Cylinder"><code class="docutils literal notranslate"><span class="pre">Cylinder</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">Notes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sliding.Sliding"><code class="docutils literal notranslate"><span class="pre">Sliding</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sliding.groups"><code class="docutils literal notranslate"><span class="pre">groups()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.quasistatic.Quasistatic"><code class="docutils literal notranslate"><span class="pre">Quasistatic</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.quasistatic.ContactForce"><code class="docutils literal notranslate"><span class="pre">ContactForce</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.refinement">Local refinement</a><ul class="nav section-nav flex-column">
@@ -10635,9 +10977,10 @@ the values at two of the points give the others. They hold for displacements of 
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.dynamics">Dynamics</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id56">Notes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id58">Notes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient"><code class="docutils literal notranslate"><span class="pre">Transient</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient.energies"><code class="docutils literal notranslate"><span class="pre">Transient.energies()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient.contact_results"><code class="docutils literal notranslate"><span class="pre">Transient.contact_results()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient.momentum"><code class="docutils literal notranslate"><span class="pre">Transient.momentum()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient.history"><code class="docutils literal notranslate"><span class="pre">Transient.history()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Transient.value"><code class="docutils literal notranslate"><span class="pre">Transient.value()</span></code></a></li>
@@ -10647,7 +10990,7 @@ the values at two of the points give the others. They hold for displacements of 
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Point"><code class="docutils literal notranslate"><span class="pre">Point</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.dynamics.Bound"><code class="docutils literal notranslate"><span class="pre">Bound</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id63">Notes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id65">Notes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.vibration.Harmonic"><code class="docutils literal notranslate"><span class="pre">Harmonic</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.vibration.Harmonic.amplitude"><code class="docutils literal notranslate"><span class="pre">Harmonic.amplitude()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.vibration.Harmonic.value"><code class="docutils literal notranslate"><span class="pre">Harmonic.value()</span></code></a></li>
@@ -10662,8 +11005,8 @@ the values at two of the points give the others. They hold for displacements of 
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.transfer">Loads from measurements and other programs</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id66">Notes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id68">Notes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id70">References</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.transfer.PressurePoints"><code class="docutils literal notranslate"><span class="pre">PressurePoints</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.transfer.PressureMesh"><code class="docutils literal notranslate"><span class="pre">PressureMesh</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.transfer.ForcePoints"><code class="docutils literal notranslate"><span class="pre">ForcePoints</span></code></a></li>
@@ -10706,7 +11049,7 @@ the values at two of the points give the others. They hold for displacements of 
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.gradients">Derivatives</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id82">Notes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id85">Notes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient"><code class="docutils literal notranslate"><span class="pre">ShapeGradient</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.parameters"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.parameters</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.base"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.base</span></code></a></li>

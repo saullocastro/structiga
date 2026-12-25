@@ -10,6 +10,7 @@ notebooks/stiffened_panel
 notebooks/sandwich_panel
 notebooks/trimmed_panel
 notebooks/contact
+notebooks/panel_over_support
 notebooks/knockdown_cylinder
 notebooks/steered_panel
 notebooks/sized_panel
