@@ -139,18 +139,102 @@ class Tilt:
         b = (b - n * np.sum(n * b, 1)[:, None]) / self.J[:, None]
         A = self._surface()[0]
         gA = [np.cross(A[1], b), np.cross(b, A[0])]
-        gw = np.zeros(len(w))
-
-        def weights(j, c, f):                                   # d(D_j f)/dw_i = (D_j R_i f_i - D_j (R_i f)) / w_i
-            v = [R[q] @ f for q in (0, j)]
-            nonlocal gw
-            gw = gw + (np.sum((R[j].T @ c) * f, 1) - R[j].T @ np.sum(c * v[0], 1) - (R[0].T @ np.sum(c * v[1], 1) if j else 0)) / w
-        for j in (1, 2):
-            weights(j, gA[j - 1], X)
-        weights(k, m[:, None] * n, u)
+        gw = _by_weights(self.patch, R, 1, gA[0], X) + _by_weights(self.patch, R, 2, gA[1], X) + _by_weights(self.patch, R, k, m[:, None] * n, u)
         if self.shear:
-            weights(0, -m[:, None], d[3 * len(w):].reshape(-1, 2)[:, self.k][:, None])
+            gw = gw - _by_weights(self.patch, R, 0, m[:, None], d[3 * len(w):].reshape(-1, 2)[:, [self.k]])
         return R[1].T @ gA[0] + R[2].T @ gA[1], gw
+
+
+class Pole:
+    r"""Condition of the transverse shear strains at a side of a patch that is one point: the director has one direction there.
+
+    Parameters
+    ----------
+    shell : Shell
+        Shell with transverse shear.
+    edge : str
+        Name of the side.
+
+    Attributes
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        Coefficients, scaled to the largest entry 1 in every row.
+
+    Raises
+    ------
+    ValueError
+        If the surface has a tip there and no tangent plane.
+
+    Notes
+    -----
+    Let :math:`a_1` lead away from the pole and :math:`a_2 = 0` along the side. The variables :math:`\gamma_\alpha = a_\alpha \cdot t` of a director that is a smooth function on the surface have on the side
+
+    .. math::
+
+        \gamma_1 = a_1 \cdot \tau, \qquad \gamma_2 = 0, \qquad \gamma_{2,1} = a_{1,2} \cdot \tau = \gamma_{1,2}
+
+    with one tangent vector :math:`\tau`, two free numbers. Otherwise the energy grows with the logarithm of the size of the elements. The conditions are imposed at the Greville points of the side. The vector is eliminated:
+    the values at two of the points give the others. They hold for displacements of any size, because a smooth deformation maps all :math:`a_1` by the same linear function.
+    """
+
+    def __init__(self, shell, edge):
+        P = self.patch = shell.patch
+        self.k = k = "uv".index(edge[0])
+        g = P.greville()[1 - k]
+        end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
+        R = self.R = P.functions(np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1))
+        A = R[1 + k] @ P.P.reshape(-1, 3)
+        i = np.linalg.norm(A, axis=1).argmax()
+        N = np.cross(A[i], A)
+        j = np.linalg.norm(N, axis=1).argmax()
+        N, size = N[j], np.linalg.norm(A[i])
+        if not np.linalg.norm(N) > 1e-6 * size**2:
+            raise ValueError(f"the surface has no tangent plane at the pole {edge!r}: all its lines leave in one direction")
+        out = np.abs(A @ N).max() / np.linalg.norm(N) / size
+        if out > 1e-6:
+            raise ValueError(f"the pole {edge!r} is a tip, its tangents leave a plane by {np.degrees(np.arcsin(min(out, 1))):.3g} degrees: the director has no direction there")
+        self.dual = np.cross(A[j], N) / (N @ N), np.cross(N, A[i]) / (N @ N)
+        self.at, self.use = (i, j), np.setdiff1d(np.arange(len(g)), (i, j))
+        self.f = np.stack([A[self.use] @ x for x in self.dual], 1)             # A of the others = f A of the two
+        place = lambda M, c: sp.csr_matrix((M.tocoo().data, (M.tocoo().row, 3 * P.n + 2 * M.tocoo().col + c)), shape=(M.shape[0], shell.n))
+        one = R[0][self.use] - sp.csr_matrix(self.f) @ R[0][[i, j]]
+        side = P.edge(edge)
+        zero = sp.csr_matrix((np.ones(len(side)), (np.arange(len(side)), side)), shape=(len(side), P.n))
+        C = sp.vstack([place(one, k), place(zero, 1 - k), place(R[1 + k], 1 - k) - place(R[2 - k], k)]).tocsr()
+        self.scale = 1 / np.abs(C).max(axis=1).toarray().ravel()
+        self.matrix = sp.csr_matrix(sp.diags(self.scale) @ C)
+
+    def gradient(self, m, d):
+        """Derivative of ``m . matrix d`` with respect to the geometry, for ``matrix d = 0``.
+
+        Parameters
+        ----------
+        m : numpy.ndarray
+            Factors of the rows.
+        d : numpy.ndarray
+            Displacements of the shell.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Derivatives with respect to the control points, shape (nu nv, 3), and to the weights, shape (nu nv,).
+        """
+        R, k, P, (i, j) = self.R, self.k, self.patch, self.at
+        m, y = m * self.scale, d[3 * P.n:].reshape(-1, 2)
+        a, b, v = m[:len(self.use)], m[-R[0].shape[0]:], R[0] @ y[:, k]
+        c = np.zeros((len(v), 3))                               # factors of the changes of a_1
+        c[self.use] = -a[:, None] * (v[i] * self.dual[0] + v[j] * self.dual[1])
+        c[i], c[j] = -self.f[:, 0] @ c[self.use], -self.f[:, 1] @ c[self.use]
+        e = np.zeros(len(v))
+        e[self.use], e[i], e[j] = a, -self.f[:, 0] @ a, -self.f[:, 1] @ a
+        g = _by_weights(P, R, 1 + k, c, P.P.reshape(-1, 3)) + _by_weights(P, R, 0, e[:, None], y[:, [k]])
+        return R[1 + k].T @ c, g + _by_weights(P, R, 1 + k, b[:, None], y[:, [1 - k]]) - _by_weights(P, R, 2 - k, b[:, None], y[:, [k]])
+
+
+def _by_weights(patch, R, j, c, f):
+    """Derivative of sum(c * D_j f) with respect to the weights: d(D_j f)/dw_i = (D_j (R_i f_i) - D_j (R_i f)) / w_i."""
+    v = [R[q] @ f for q in (0, j)]
+    return (np.sum((R[j].T @ c) * f, 1) - R[j].T @ np.sum(c * v[0], 1) - (R[0].T @ np.sum(c * v[1], 1) if j else 0)) / patch.w.ravel()
 
 
 def _polar(U, p, e, x):

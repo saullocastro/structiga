@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from shapes import si
+from shapes import disc, si
 
 sc = pytest.importorskip("structcad")
 from structiga.analyses import _Factor  # noqa: E402
@@ -44,7 +44,7 @@ def test_refinement_and_estimate():
     A, x = sp.csr_matrix(s @ A @ s), 1 / s.diagonal()           # the solution in the scale of the matrix
     f = _Factor(A)
     q, e = f.solve(A @ x)
-    true, estimate = np.abs(q / x - 1).max(), np.abs(f.rounding(q) / x[:, None]).max()
+    true, estimate = np.abs(q / x - 1).max(), np.abs(f.rounding(A, sp.identity(n), q) / x[:, None]).max()
     assert e < 1e-15 and true < estimate < 1e-4
 
 
@@ -58,3 +58,13 @@ def test_result_without_rounding_is_unchanged():
     A = sp.csr_matrix(np.diag([4., 0., 2.]))
     q, e = _Factor(A).solve(np.array([4., 0., 1.]))
     assert np.array_equal(q, [1, 0, .5]) and e == 0
+
+
+def test_accuracy_covers_the_cancellation_at_a_pole():
+    """Clamped circular plate, w = q (a^2 - r^2)^2 / 64 D is a function of the space for p = 4. On the finer mesh the large terms of 1 / r^2 at the pole cancel, and rounding is the only error left."""
+    for n, most in (4, 1e-7), (16, 1e-3):
+        s = si.Shell(disc(4, n), si.isotropic(E, NU, .02))
+        s.pole("u0"), s.clamp("u1", "exact"), s.symmetry("v0"), s.symmetry("v1"), s.add_pressure(1.)
+        r = s.static()
+        true = abs(r.compliance / (np.pi / 768 * 12 * (1 - NU**2) / (E * .02**3)) - 1)
+        assert true < 2 * r.accuracy < most

@@ -289,7 +289,7 @@ class CadStructure(Structure):
     Raises
     ------
     ValueError
-        If a face has no section, an option does not fit, or a face has a pole and the theory is ``"shear"``.
+        If a face has no section, an option does not fit, or a face has a tip, as that of a cone, and the theory is ``"shear"``.
 
     See Also
     --------
@@ -304,7 +304,7 @@ class CadStructure(Structure):
 
     The gradients contain the motion of the outlines in the (u, v) plane and of the joints, supports and loads over the faces. They belong to the parameters of the model of the shape.
 
-    A pole, where a side of the patch is one point, has one displacement.
+    A pole, where a side of the patch is one point, has one displacement and, with transverse shear, one director, see :meth:`structiga.Shell.pole`.
     """
 
     def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
@@ -339,15 +339,12 @@ class CadStructure(Structure):
             self.elements.append(g)
             self.status.append(status)
             creases += _creases(s, patch, g, i)
-            if s.poles and theory == "shear":
-                raise ValueError(f"face {f.index} has a pole at {s.poles[0]}, where the shear strains have no direction: use the thin theory, or split the face around the pole")
-        super().__init__(shells, "none", penalty)
-        for i, s in enumerate(self.splines):
             for e in s.poles:
-                k = shells[i].patch.edge(e)
-                m = 3 * (len(k) - 1)
-                a, b = (3 * k[1:, None] + np.arange(3)).ravel(), np.tile(3 * k[0] + np.arange(3), len(k) - 1)
-                shells[i].constrain(sp.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.tile(np.arange(m), 2), np.r_[a, b])), shape=(m, shells[i].n)))
+                try:
+                    shells[-1].pole(e)
+                except ValueError as x:
+                    raise ValueError(f"face {f.index}: {x}. Use the thin theory, or split the face around the pole") from None
+        super().__init__(shells, "none", penalty)
         n = _along(shells)
         number = {f.index: i for i, f in enumerate(self.faces)}
         self._edges = {}

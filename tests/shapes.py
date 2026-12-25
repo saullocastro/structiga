@@ -71,3 +71,10 @@ def flat(O, a, b, p=3, n=3, m=3, **k):
 def cylinder(R, a, b, y0, y1, p, n, m):
     """Part of a cylinder with the axis y: over u from the angle a to b, measured from the top, over v from y0 to y1."""
     return net(2, 1, [[(x, w * y, z, w) for y in (y0, y1)] for x, z, w in arc(R, np.pi / 2 - a, np.pi / 2 - b)]).refine((p, p), (n, m))
+
+
+def disc(p, n, a=1.):
+    """Quarter of a disc in polar parameters: u leads from the centre, the pole u0, to the edge u1."""
+    P, w = np.zeros((2, 3, 3)), np.ones((2, 3))
+    P[1], w[:, 1] = [[a, 0, 0], [a, a, 0], [0, a, 0]], np.sqrt(.5)
+    return si.Patch(1, 2, [0, 0, 1, 1], [0, 0, 0, 1, 1, 1], P, w).refine((p, p), elements=(n, n))

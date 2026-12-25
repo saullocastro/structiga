@@ -9,7 +9,7 @@ from . import _core
 from .model import Model, _flat
 from .patch import EDGES
 from .section import Laminate
-from .supports import Tilt
+from .supports import Pole, Tilt
 
 
 def _edge(name):
@@ -491,6 +491,41 @@ class Shell(Model):
         self.constrain(C)
         if self.theory == "shear":
             self.fix_shear(edge, edge[0])
+
+    def pole(self, edge):
+        r"""Close the shell at a side of the patch that is one point, as the apex of a dome.
+
+        Parameters
+        ----------
+        edge : str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+
+        Raises
+        ------
+        ValueError
+            If the side is not one point, or, with transverse shear, the surface has a tip there.
+
+        See Also
+        --------
+        structiga.supports.Pole : The conditions of the transverse shear strains.
+
+        Notes
+        -----
+        The control points of the side get one displacement. With transverse shear the director gets one direction. The stresses are not defined at the pole itself, where the parameters have no directions; take a point beside it.
+        ``Structure.from_shape`` does this by itself.
+        """
+        k, X = self.patch.edge(edge), self.patch.P.reshape(-1, 3)
+        size = np.linalg.norm(X[k] - X[k[0]], axis=1).max()
+        if size > 1e-9 * np.ptp(X, 0).max():
+            raise ValueError(f"the side {edge!r} is not a pole: its control points are up to {size:.3g} apart")
+        m = 3 * (len(k) - 1)
+        a, b = (3 * k[1:, None] + np.arange(3)).ravel(), np.tile(3 * k[0] + np.arange(3), len(k) - 1)
+        self.constrain(sp.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.tile(np.arange(m), 2), np.r_[a, b])), shape=(m, self.n)))
+        if self.theory == "shear":
+            t = Pole(self, edge)
+            self._tilts.append((len(self._rows), t))
+            self.constrain(t.matrix)
+            self._supports.append(f"pole({edge!r})")
 
     # -- results
     def _net(self, d):

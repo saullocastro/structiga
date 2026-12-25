@@ -124,14 +124,15 @@ class _Factor:
                 break
         return q, e
 
-    def rounding(self, q):
-        """Changes of the solution q, in three columns, when all entries of the matrix are changed up or down at random by 8 units in the last place, about the rounding of their assembly."""
+    def rounding(self, K, Z, d):
+        """Changes of the solution d = Z q, in three columns, when all entries of K in the matrix Z' K Z are changed up or down at random by 8 units in the last place, about the rounding of their assembly.
+        The entries of Z' K Z would not do: at a pole the large ones of K cancel in it, and the rounding is left."""
         rng, r = np.random.default_rng(0), []
-        T = sp.triu(self.K).tocoo()
+        T = sp.triu(K).tocoo()
         a, i, j = T.data * (8 * np.finfo(float).eps), T.row, T.col
         for _ in range(3):
             v = a * rng.choice([-1.0, 1.0], len(a))
-            r.append(self.once(np.bincount(i, v * q[j], len(q)) + np.bincount(j, np.where(i == j, 0, v) * q[i], len(q))))
+            r.append(Z @ self.once(Z.T @ (np.bincount(i, v * d[j], len(d)) + np.bincount(j, np.where(i == j, 0, v) * d[i], len(d)))))
         return np.stack(r, 1)
 
 
@@ -183,9 +184,9 @@ class Static:
         \omega = \max_i \frac{|b - A q|_i}{(|A| |q| + |b|)_i}
 
     stops to fall [1]_. The residual relative to the load is no measure: in a slender structure the terms :math:`|A| |q|` are many times larger than the load that is left of them, so the exact solution, rounded to
-    16 digits, has a large residual as well. How much of the solution is lost with the last digit of :math:`A` depends on the structure, not on the solver. The `accuracy` is the change of the displacements
-    when all entries of :math:`A` are changed at random by 8 units in the last place, the largest of three samples. This covers the differences between models of the same structure in other units of length. For a
-    cantilever 4 m long with an I section of 50 mm it is 1e-5.
+    16 digits, has a large residual as well. How much of the solution is lost with the last digit of :math:`K` depends on the structure, not on the solver. The `accuracy` is the change of the displacements
+    when all entries of the full matrix :math:`K` are changed at random by 8 units in the last place, the largest of three samples. This covers the differences between models of the same structure in other units of length, and
+    the loss at poles, where large terms of :math:`K` cancel. For a cantilever 4 m long with an I section of 50 mm it is 2e-5.
 
     References
     ----------
@@ -204,7 +205,7 @@ class Static:
         q, self.backward_error = self._factor.solve(b)
         self.d = Z @ q + d0
         m = 3 * shell._first[-1]                                # the displacements, without shear variables
-        self.accuracy = float(np.abs((Z @ self._factor.rounding(q))[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
+        self.accuracy = float(np.abs(self._factor.rounding(self.K, Z, self.d)[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
         if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
             hint = "; the penalty of the joints may be too large" if shell._links else ""
             raise ValueError(f"the linear equations were not solved: backward error {self.backward_error:.3g}, estimated error of the displacements {self.accuracy:.3g}{hint}")
