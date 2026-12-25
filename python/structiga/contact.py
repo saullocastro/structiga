@@ -573,6 +573,7 @@ def _partners(a, b, uv):
 def _closest(P, X, B=None, start=None):
     """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge. B: other control points, start: places next to the closest ones."""
     B = P.P.reshape(-1, 3) if B is None else B
+    rough = 1e-15 if start is None else 1e-11                  # the forces of sliding contact take one more step
     if start is None:
         x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
         g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
@@ -592,7 +593,7 @@ def _closest(P, X, B=None, start=None):
         new = np.clip(c + np.linalg.solve(H, f[..., None])[..., 0], lo, hi)
         step = np.abs(new - c).max()
         c = new
-        if step < 1e-15 * np.abs(hi - lo).max():
+        if step < rough * np.abs(hi - lo).max():
             break
     R = [r @ B for r in P.functions(c)]
     r = X - R[0]

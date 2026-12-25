@@ -276,3 +276,34 @@ def test_refusals():
     s.fix([3], "x")
     with pytest.raises(ValueError, match="fix was called with numbers"):
         s.refined((.5, .5, 0), .1)
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_knots_along_one_direction(theory):
+    """New knot lines along one direction in shells joined to others and in a trimmed one: the same surface, the same field after the transfer with the same energy, which is balanced again in few iterations; and the wrong uses."""
+    sc = pytest.importorskip("structcad")
+    m = sc.Model(r=.06)
+    skin = m.rect(.6, .4).cut(m.disk((.15, .2, 0), m["r"])).tag("skin")
+    web = m.rect(.6, .05).rotate(90, (1, 0, 0), (0, 0, 0)).translate(0, .3, 0).tag("web")
+    s = si.Structure.from_shape(m.collect([skin, web]), {"skin": si.isotropic(70e9, .3, .004), "web": si.isotropic(70e9, .3, .003)}, elements=dict(skin=(5, 4), web=(4, 2)), theory=theory)
+    s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), s.add_surface_force("skin", (0, 0, -2000.)), s.add_contact("skin", si.contact.Plane((0, 0, -.005), (0, 0, 1)))
+    r = s.nonlinear()
+    t = s.divided({0: (3, 1), 1: (1, 2)}, {0: ((), (.11,))})
+    assert [x.patch.shape for x in t.shells] != [x.patch.shape for x in s.shells] and len(t._contacts) == 1
+    e = [len(np.unique(getattr(x.shells[0].patch, k))) - 1 for x in (s, t) for k in "UV"]
+    assert e == [5, 4, 15, 5]
+    d = s.transfer(r.d[-1], t)
+    for a, b, x, y in zip(s.shells, t.shells, s.split(r.d[-1]), t.split(d)):
+        uv = np.random.default_rng(0).random((40, 2)) * (a.patch.U[-1] - a.patch.U[0], a.patch.V[-1] - a.patch.V[0]) + (a.patch.U[0], a.patch.V[0])
+        assert np.allclose(a.patch.evaluate(uv), b.patch.evaluate(uv), atol=1e-14)
+        assert np.allclose(a.displacement(x, uv), b.displacement(y, uv), atol=1e-12 * np.abs(x).max())
+        assert np.allclose(a.strains(x, uv)[0], b.strains(y, uv)[0], atol=1e-9 * np.abs(a.strains(x, uv)[0]).max())
+    assert np.allclose(s.transfer(r.d[-1], t.divided((1, 2))), t.transfer(d, t.divided((1, 2))), atol=1e-13)
+    w = [x.shells[0].displacement(x.split(q)[0], [(x.shells[0].patch.U[-1], x.shells[0].patch.V[0])])[0, 2] for x, q in ((s, r.d[-1]), (t, t.nonlinear().d[-1]))]
+    assert np.isclose(*w, rtol=.05)
+    with pytest.raises(ValueError, match="differ from each other and from those that exist"):
+        s.divided(knots={0: ((np.unique(s.shells[0].patch.U)[1],), ())})
+    with pytest.raises(ValueError, match="do not exist"):
+        s.divided({5: (2, 1)})
+    with pytest.raises(ValueError, match="divided in some places"):
+        s.refined("holes").divided((2, 1))

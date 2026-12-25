@@ -670,6 +670,39 @@ class Model:
         from .refinement import refined
         return refined(self, where, distance, size, levels, elements, like)
 
+    def divided(self, parts=None, knots=None):
+        """The same model with more knot lines along one direction, or different numbers along both: same geometry, sections, supports, joints, loads and contacts.
+
+        Parameters
+        ----------
+        parts : tuple of int or dict, optional
+            Into how many equal parts every element is divided along u and v: (4, 1) for finer elements along u alone. A dict from the numbers of shells gives other parts for each, and leaves the shells that it does not name.
+        knots : tuple of array_like or dict, optional
+            In addition, places of new knot lines along u and v: ``((0.1, 0.15), ())``. A dict as for `parts`.
+
+        Returns
+        -------
+        Shell or Structure
+            A new model. It can be divided again, or refined near places with :meth:`refined`.
+
+        Raises
+        ------
+        ValueError
+            If a knot exists already or lies outside, a shell has local refinement, or a support, load or joint is given by numbers of unknowns.
+
+        See Also
+        --------
+        refined : Smaller elements near places.
+        transfer : Displacements of this model on the divided one, without error.
+
+        Notes
+        -----
+        The new knot lines run through the whole patch, so elements become slender. This is right where a state changes along one direction only, as at a clamped edge or beside a line of contact. The neighbours at joints keep their meshes: joints do not need equal
+        ones.
+        """
+        from .refinement import divided
+        return divided(self, parts, knots)
+
     def transfer(self, d, finer):
         """Displacements of this model as displacements of a model that was refined from it.
 
@@ -678,7 +711,7 @@ class Model:
         d : array_like
             Unknowns of this model.
         finer : Shell or Structure
-            Model made with :meth:`refined` from this one, once or several times.
+            Model made with :meth:`refined` or :meth:`divided` from this one, once or several times.
 
         Returns
         -------

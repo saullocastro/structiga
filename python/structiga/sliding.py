@@ -54,6 +54,7 @@ class _Feet:
     def __init__(self, m):
         self.shell, self.uv, self.E, self.E2 = np.zeros(m, int), np.zeros((m, 2)), np.zeros((m, 2, 2)), np.zeros((m, 2))
         self.free, self.inner, self.s, self.curve, self.f = np.zeros((m, 2)), np.ones(m, bool), np.ones(m), np.full(m, -1), np.zeros(m)
+        self.above = np.ones(m, bool)                           # not beside the surface: its side is known
 
     def take(self, on):
         r = _Feet(0)
@@ -94,7 +95,7 @@ def _touch(xm, Y, feet, shift):
     nb = _unit(np.cross(a, b))
     r = xm - y
     with np.errstate(all="ignore"):
-        n = np.where(_v(feet.inner), _v(feet.s) * nb, r / _norm(r)[:, None])
+        n = np.where(_v(feet.inner), _v(feet.s) * nb, _v(feet.s) * r / _norm(r)[:, None])
     return d, y, a, b, nb, n, _dot(n, r)
 
 
@@ -218,7 +219,7 @@ class _Group:
         X = np.concatenate([s.patch.P.reshape(-1, 3) for s in model.shells])
         S = [R[0] @ X[p] for R, p in zip(self.R, self.part)]
         self.wide = [2.2 * np.median(cKDTree(x).query(x, 2)[0][:, 1]) + self._cell(model.shells[i].patch) for i, x in zip(shells, S)]
-        self.S0, self.far = S, 0.0 if own is None else 4 * own[2] + 2 * max(self.wide)
+        self.S0, self.far = S, 0.0 if own is None else 2 * own[2] + 2 * max(self.wide)
         self._orient(X, S)
 
     @staticmethod
@@ -281,9 +282,9 @@ class _Group:
         keep = np.isfinite(dist)
         on, feet, dist = on[keep], feet.take(keep), dist[keep]
         turned = self.turned[np.searchsorted(self.shells, feet.shell)] if len(on) else np.zeros(0)
-        exact = np.where(feet.inner, feet.s * turned, 0)        # the place where the points are; the forces remember where they came from
+        exact = np.where(feet.above, feet.s * turned, 0)        # the place where the points are; the forces remember where they came from
         now[on] = exact
-        feet.s = np.where(feet.inner & (side[on] != 0), side[on], exact) * turned
+        feet.s = np.where(feet.inner, np.where(side[on] != 0, side[on], exact) * turned, np.where(side[on] * exact < 0, -1.0, 1.0))        # at an edge -1 for a point that went through the shell
         return on, feet, now
 
     def _same(self, i, Z):
@@ -330,7 +331,8 @@ class _Group:
                 self._on_outline(feet, q, x[q], P, B, mine)
         y = P.evaluate(feet.uv, B)
         n = np.cross(*(P.functions(feet.uv)[k] @ B for k in (1, 2)))
-        feet.s = np.where(_dot(x - y, n) < 0, -1.0, 1.0)
+        c = _dot(x - y, n)
+        feet.s, feet.above = np.where(c < 0, -1.0, 1.0), feet.inner | (np.abs(c) > 0.5 * _norm(x - y) * _norm(n))
         return feet, _norm(x - y)
 
     def _on_outline(self, feet, q, x, P, B, mine):

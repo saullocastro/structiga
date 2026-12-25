@@ -9,6 +9,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
+from . import _core
 from .hierarchy import LocalPatch, blossoms
 from .model import unrecorded
 
@@ -226,6 +227,55 @@ def refined(model, where, distance, size, levels, elements, like):
     return rebuilt(model, patches)
 
 
+# ---- knots along one direction ----
+def divided(model, parts, knots):
+    """The model with further knot lines through whole patches: see ``divided`` of the models."""
+    n = len(model.shells)
+
+    def each(x, what):
+        x = {} if x is None else x if isinstance(x, dict) else {i: x for i in range(n)}
+        if set(x) - set(range(n)):
+            raise ValueError(f"{what}: numbers of shells {sorted(set(x) - set(range(n)))} do not exist, the model has {n}")
+        if any(len(v) != 2 for v in x.values()):
+            raise ValueError(f"{what}: one entry for u and one for v is needed")
+        return x
+    parts, knots = each(parts, "parts"), each(knots, "knots")
+    if not parts and not knots:
+        raise ValueError("give the parts of the elements or the knots")
+    patches = []
+    for i, s in enumerate(model.shells):
+        if i not in parts and i not in knots:
+            patches.append(s.patch)
+            continue
+        if isinstance(s.patch, LocalPatch):
+            raise ValueError(f"the shell {i} has elements that are divided in some places: divide whole rows of elements first, and refine near places afterwards")
+        m, k = parts.get(i, (1, 1)), [np.asarray(x, float).ravel() for x in knots.get(i, ((), ()))]
+        if any(x != int(x) or x < 1 for x in m):
+            raise ValueError(f"parts {m} of the shell {i}: positive whole numbers are needed")
+        for x, U, name in zip(k, (s.patch.U, s.patch.V), "uv"):
+            if len(x) and np.abs(x[:, None] - np.r_[U, np.sort(x)[:-1][np.diff(np.sort(x)) == 0]]).min() < 1e-9 * np.ptp(U):
+                raise ValueError(f"knots {x} along {name} of the shell {i}: they must differ from each other and from those that exist, or the shell would lose its smooth functions there")
+        q = s.patch.refine(elements=tuple(int(x) for x in m), knots=k)
+        q._shift = _inserted(s.patch, q, True) @ np.broadcast_to(s.patch._shift, (s.patch.n, 3)) if np.any(s.patch._shift) else 0.0
+        patches.append(q)
+    return rebuilt(model, patches)
+
+
+def _inserted(a, b, rational=False):
+    """Matrix from the homogeneous coefficients of a patch to those of the same one with more knots, exact by the polar form. rational: for values at the control points."""
+    r = []
+    for U, V, p, q in ((a.U, b.U, a.p, b.p), (a.V, b.V, a.q, b.q)):
+        x, m = np.unique(U, return_counts=True)
+        y, n = np.unique(V, return_counts=True)
+        at = np.minimum(np.searchsorted(y, x), len(y) - 1)
+        if isinstance(a, LocalPatch) or q < p or np.any(y[at] != x) or np.any(n[at] < m + q - p):
+            raise ValueError("the mesh is not a refinement of the other one")
+        i, j, v = _core.refine(U, p, V, q)
+        r.append(sp.csr_matrix((v, (i, j)), shape=(len(V) - q - 1, len(U) - p - 1)))
+    C = sp.csr_matrix(sp.kron(*r))
+    return sp.diags(1 / b.w.ravel()) @ C @ sp.diags(a.w.ravel()) if rational else C
+
+
 # ---- displacements on a finer mesh ----
 def transfer(coarse, fine):
     """Matrix from the unknowns of a model to those of a model refined from it, for the same fields.
@@ -254,7 +304,7 @@ def transfer(coarse, fine):
         raise ValueError(f"models with {len(coarse.shells)} and {len(fine.shells)} shells")
     blocks, shear = [], []
     for a, b in zip(coarse.shells, fine.shells):
-        C = b.patch._from(a.patch)
+        C = b.patch._from(a.patch) if isinstance(b.patch, LocalPatch) else _inserted(a.patch, b.patch)
         C = sp.diags(1 / b.patch.w.ravel()) @ C @ sp.diags(a.patch.w.ravel())
         blocks.append(sp.kron(C, sp.identity(3)))
         if a.theory == "shear":

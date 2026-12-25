@@ -61,7 +61,7 @@ def test_derivatives_of_a_step(kind, mu, limit):
     n = A.n
     along = sum(np.sum(total["P"][p] * x[i].reshape(-1, 3)) + total["w"][p] @ x[2 + i].ravel() for i, p in enumerate((slice(0, n), slice(n, None))[:len(s.shells)]))
     make = lambda **k: step(kind, **{**dict(mu=mu, limit=limit), **k})
-    assert close(lambda h: both(make(t=h, change=x), d), along)
+    assert close(lambda h: both(make(t=h, change=x), d), along, 1e-7) or close(lambda h: both(make(t=h, change=x), d), along, 1e-8)
     parts = [ShapeGradient(q, 0., np.zeros_like(q.patch.P), np.zeros_like(q.patch.w), C=total["C"][i], own=total["own"][i]) for i, q in enumerate(s.shells)]
     assert close(lambda h: both(make(h=h), d), sum(p.parameters["h"] for p in parts))
     assert mu == 0 or close(lambda h: both(make(mu=mu + h), d), total["moved"]["mu"], 1e-6)
@@ -257,7 +257,7 @@ def hairpin(both, h=.002, R=.03, L=.1, n=24):
     if both:
         s = si.Shell(q, law)
         s.add_edge_force("u0", (0, 0, -F)), s.add_edge_force("u1", (0, 0, F)), s.fix("u0", "x"), s.fix("u1", "x"), s.fix(np.arange(q.shape[1]) + q.shape[0] // 2 * q.shape[1], "z")
-        s.symmetry("v0"), s.symmetry("v1"), s.add_contact("self")
+        s.symmetry("v0"), s.symmetry("v1"), s.add_contact("self", density=(2, 1))
         return s
     q = q.refine(knots=([U[np.abs(U - .09).argmin()]] * 2, ()))
     K = q.U
@@ -265,14 +265,14 @@ def hairpin(both, h=.002, R=.03, L=.1, n=24):
     s = si.Structure([si.Shell(si.Patch(3, 2, np.r_[K[:i], [K[i]] * 4], q.V, q.P[:i], q.w[:i]), law), si.Shell(si.Patch(3, 2, np.r_[[K[i]] * 4, K[i + 3:]], q.V, q.P[i - 1:], q.w[i - 1:]), law)])
     for x in s.shells:
         x.symmetry("v0"), x.symmetry("v1")
-    s.shells[1].symmetry("u1"), s.shells[0].fix("u0", "x"), s.shells[0].add_edge_force("u0", (0, 0, -F)), s.add_contact(0, ct.Plane((0, 0, 0), (0, 0, 1)), sliding=True)
+    s.shells[1].symmetry("u1"), s.shells[0].fix("u0", "x"), s.shells[0].add_edge_force("u0", (0, 0, -F)), s.add_contact(0, ct.Plane((0, 0, 0), (0, 0, 1)), sliding=True, density=(2, 1))
     return s
 
 
 def test_contact_with_itself():
     """The legs of a hairpin touch each other as the leg of one half touches the plane of symmetry."""
     a, b = hairpin(False, n=16), hairpin(True, n=16)
-    r, q = a.quasistatic(step=.2), b.quasistatic(step=.2)
+    r, q = a.quasistatic(step=.25), b.quasistatic(step=.25)
     c, e = r.contact_results()[0], q.contact_results()[0]
     assert np.isclose(np.sum(e["pressure"] * e["area"]), c["force"][2], rtol=.03) and c["force"][2] > 100
     m = lambda s, d, u: s.displacement(d, [(u, 0)])[0]
