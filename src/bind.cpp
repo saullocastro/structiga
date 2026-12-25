@@ -103,7 +103,7 @@ static std::pair<In, In> gauss_rule(const Knots &U, int p, int g) { const Rule R
 PYBIND11_MODULE(_core, m) {
   m.doc() = "Kernel of structiga: assembly over the elements of patches and over the joints between them.";
   py::class_<Model>(m, "Model").def(py::init<>()).def("add", &Model::add)
-    .def("add", [](Model &s, int p, int q, const Knots &U, const Knots &V, const In &w, const In &P, int gu, int gv) { return s.add(p, q, U, V, w, P, gauss_rule(U, p, gu), gauss_rule(V, q, gv), {}); }).def("material", &Model::material).def("join", &Model::join).def("curve", &Model::curve).def_readwrite("keep", &Model::keep)
+    .def("add", [](Model &s, int p, int q, const Knots &U, const Knots &V, const In &w, const In &P, int gu, int gv) { return s.add(p, q, U, V, w, P, gauss_rule(U, p, gu), gauss_rule(V, q, gv), {}); }).def("material", &Model::material).def("join", &Model::join).def("soften", [](Model &s, int j, double a, double b) { s.joint.at(j).soft[0] = a; s.joint.at(j).soft[1] = b; }).def("curve", &Model::curve).def_readwrite("keep", &Model::keep)
     .def("fint", [](const Model &s, const In &d) { return out(fint(s, d)); }).def("dfint", [](const Model &s, const In &d, const In &P, const In &w) { return out(dfint(s, d, P, w)); })
     .def("tangent", &tangent).def("geometric", &geometric).def("dmatrix", &dmatrix).def("adjoint", &adjoint).def("mass", &massm).def("dmass", &dmass).def("adjoint_mass", &adjoint_mass)
     .def("load", [](const Model &s, const Loads &l, const In &d) { return out(load_vector(s, l, d)); }).def("dload", [](const Model &s, const Loads &l, const In &d, const In &dP, const In &dw) { return out(dload(s, l, d, dP, dw)); })

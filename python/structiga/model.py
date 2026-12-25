@@ -55,6 +55,10 @@ class Model:
         """Forces given at the control points."""
         return self._vector
 
+    def _state(self):
+        """Numbers that change when a joint, a support or a load is added: the joints depend on them."""
+        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads)))
+
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
         rows, values, first = list(self._rows), list(self._values), []
@@ -151,8 +155,9 @@ class Model:
         """
         if not any(s.trimmed for s in self.shells):
             return self._csr(self._k.tangent([], []))
-        if self._K0 is None or self._K0[0] != len(self._links):         # the scales of the unknowns need it as well
-            self._K0 = len(self._links), self._csr(self._k.tangent([], []))
+        k = self._k                                             # a structure brings its joints up to date here
+        if self._K0 is None or self._K0[0] != self._state():            # the scales of the unknowns need it as well
+            self._K0 = self._state(), self._csr(k.tangent([], []))
         return self._K0[1].copy()
 
     def calc_KG(self, d, displacements=True):

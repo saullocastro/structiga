@@ -3,7 +3,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .joints import Curve, Joint, _Line, _normals, _size, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _size, _soft, _tree, find_joint, find_joints
 from .model import Model
 from .patch import EDGES
 from .shell import Shell
@@ -120,16 +120,25 @@ class Structure(Model):
             raise ValueError("a shell is in the list twice")
         if joints not in ("auto", "none"):
             raise ValueError(f"joints {joints!r}: use 'auto' or 'none'")
-        self._k = _core.Model()
+        self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
         for i, s in enumerate(shells):
-            s._into(self._k)
-            self._k.material(i, *s._material())
+            s._into(self._core)
+            self._core.material(i, *s._material())
         self._start(shells)
         self._start_outline()
         self.joints, self.penalty, self.tol = [], float(penalty), tol
         if joints == "auto":
             for j in find_joints([s.patch for s in shells], tol):
                 self.add_joint(j)
+
+    @property
+    def _k(self):
+        """Kernel. Which sides of the joints may give way along their normals depends on all that meets there, so it is found at the first use after a change."""
+        if self._soft != self._state():
+            for j, (a, b) in enumerate(_soft(self)):
+                self._core.soften(j, a, b)
+            self._soft = self._state()
+        return self._core
 
     @classmethod
     def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
@@ -256,11 +265,12 @@ class Structure(Model):
         gap = np.max([np.linalg.norm(x - X[0], axis=1).max() for x in X])
         if gap > tol:
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
-        for k in range(1, len(joint.patches)):
-            el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else [joint.elements[0], joint.elements[k]]
-            self._k.join(joint.patches[0], joint.patches[k], joint.uv[0], joint.uv[k], joint.tangents[0], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[[0, k]], [], False, False, [])
-            self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[0], b=joint.patches[k], uv=joint.uv[[0, k]], tangents=joint.tangents[0], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[[0, k]],
-                       names=joint.names, D=joint._pair(k), value=np.zeros(3))
+        for i, k in _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)]):
+            s = [i, k]
+            el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])
+            self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [])
+            self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
+                       names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False)
         self.joints.append(joint)
 
     def _at(self, p, uv, arm=0.0):
@@ -376,8 +386,8 @@ class Structure(Model):
             v = float(value) * np.array(directions, float) / np.linalg.norm(directions)
         v = Q @ v
         el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
-        self._k.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v)
-        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v)
+        self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v)
+        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single)
 
     def _load_curve(self, curve, kind, par):
         if not isinstance(curve, Curve):
@@ -389,7 +399,7 @@ class Structure(Model):
         par = np.r_[np.array(par, float).ravel(), 0, 0][:3]
         if not np.all(np.isfinite(par)):
             raise ValueError(f"load {par} is not finite")
-        n = self._k.curve(curve.patch, curve.uv, curve.tangents, curve.weights, np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements)
+        n = self._core.curve(curve.patch, curve.uv, curve.tangents, curve.weights, np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements)
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 

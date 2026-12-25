@@ -468,9 +468,13 @@ class CadStructure(Structure):
     def _is_vertex(where):
         return type(where).__name__ == "Vertex" or (isinstance(where, tuple) and len(where) == 3 and not any(isinstance(w, str) for w in where))
 
-    def _curves_at(self, where, all_sides):
+    def _curves_at(self, where, all_sides, force=None):
+        """Edges as curves on all shells there; or on one: that which carries the force best in its plane, else the first."""
         for e in self.edges_at(where):
             q, sides = self._edges[e.index]
+            if not all_sides and force is not None and len(sides) > 1:
+                across = [np.round(np.mean((_normals(self.shells[s.n].patch, s.uv) @ force)**2) / max(np.dot(force, force), 1e-300), 6) for s in sides]
+                sides = [sides[int(np.argmin(across))]]
             for s in sides if all_sides else sides[:1]:
                 yield Curve(s.n, s.uv, s.r, q.weights, s.el, s.spline.names, s.d_uv, s.d_r, q.d_weights)
 
@@ -588,7 +592,7 @@ class CadStructure(Structure):
         f : array_like
             Force per reference length, shape (3,).
         """
-        for c in self._curves_at(where, False):
+        for c in self._curves_at(where, False, np.reshape(np.array(f, float), 3)):
             self.add_curve_force(c, f)
 
     def add_edge_moment(self, where, m):

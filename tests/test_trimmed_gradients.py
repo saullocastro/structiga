@@ -146,7 +146,7 @@ def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
 
 @pytest.mark.parametrize("name, value", [("xs", .4537), ("ch", 1.), ("r", .03)])
 def test_nonlinear_wing(name, value):
-    """Ten times the load of the other tests, two thirds of the limit load, where the deflection is 8 % larger than the linear one: displacement, mean stress of order 8 and work of the loads, against wings built again."""
+    """Ten times the load of the other tests, near the buckling load of the linear analysis, where a panel moves by more than half of the largest deflection against the linear result: displacement, mean stress of order 8 and work of the loads, against wings built again."""
     kind, tip = dict(how="integral", parameter=8), ((.99, .5), (0, 0, 1.))
     path = lambda s: s.nonlinear(initialInc=1., maxInc=1., relTOL=1e-10)
 
@@ -157,7 +157,8 @@ def test_nonlinear_wing(name, value):
     s = wing(load=10.)
     elements, n = s.elements, path(s)
     d = n.d[-1]
-    assert np.abs(d).max() > 1.05 * np.abs(s.static().d).max()
+    linear = s.static().d
+    assert np.abs(d - linear).max() > .5 * np.abs(linear).max()
     g = [n.displacement_gradient(*tip), n.measure_gradient(STRESS, **kind), n.gradient(s.calc_fext()) + gr.d_fext(s, d)]
     v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])
     size = np.maximum(np.abs(g), 1e-2 * np.abs(v / value))

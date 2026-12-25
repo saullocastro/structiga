@@ -125,8 +125,8 @@ struct Shell {
 
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
 // ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
-// arm: lengths of the rigid arms along the directors; v: displacement prescribed at a support
-struct Joint { int patch[2]; bool ground, single; double Q[3][3], arm[2]; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; };
+// arm: lengths of the rigid arms along the directors; soft: 1 if the side may give way along its normal, 0 if shells behind it carry forces of that direction in their planes (joints.py, _soft); v: displacement prescribed at a support
+struct Joint { int patch[2]; bool ground, single; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; };
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -149,7 +149,7 @@ struct Model {
   int curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el);
   static int span(const Rule &R, const IArr &el, int k, int c) { if (el.size() == 0) return -1; const int i = el.at(k, c); if (i < 0 || i >= (int)R.span.size()) throw std::invalid_argument("element " + std::to_string(i) + " of " + std::to_string(R.span.size())); return R.span[i].first + R.p; }
   JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const Shell &S = sh[j.patch[i]]; const auto &C = S.mat.C;
-      static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = f[std::min(4, std::min(S.p, S.q))]; k.is[i] = S.thick ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
+      static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = j.soft[i] ? f[std::min(4, std::min(S.p, S.q))] : 1e300; k.is[i] = S.thick && j.soft[i] ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]); return k; }
   std::vector<Job> surface() const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) make_jobs(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)

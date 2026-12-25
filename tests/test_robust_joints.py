@@ -150,3 +150,63 @@ def test_support_after_a_large_rotation():
     assert np.abs(slip(d)["slip"]).max() < 1e-12
     flat, hung = slip(lift), slip(d + lift)
     assert np.all(np.linalg.norm(hung["force"], axis=1) > 100 * np.linalg.norm(flat["force"], axis=1))      # 12 h^2 / (0.1 t^2) times stiffer along the shell than across
+
+
+def crossing(n, p, case):
+    """Cantilever along x with a plate at z = 0 and a web at y = 0.3, below the plate ("T") or through it ("X"), loaded or held at the common line."""
+    m, up = sc.Model(), case[0] == "X"
+    face = lambda o, a, b: m.nurbs_face([[tuple(np.add(o, 0)), tuple(np.add(o, b))], [tuple(np.add(o, a)), tuple(np.add(np.add(o, a), b))]], 1, 1)
+    s = si.Structure.from_shape(m.fragment([face((0, 0, 0), (1, 0, 0), (0, .6, 0)), face((0, .3, -.2), (1, 0, 0), (0, 0, .4 if up else .2))]), si.isotropic(E, NU, .002, RHO), elements=n, degree=p)
+    line = lambda e: side(1, .3)(e) and side(2, 0.)(e)
+    s.clamp(side(0, 0.))
+    if case[1:] == " end":
+        s.add_edge_force(lambda e: side(0, 1.)(e) and side(1, .3)(e), (0, 0, 1.))
+    elif case[1:] == " line":
+        s.add_edge_force(line, (0, 0, 1.))
+    elif case[1:] == " oblique":                                # no shell carries it in its plane
+        s.add_edge_force(line, (0, 1., 1.))
+    else:
+        for c in s._curves_at(line, True):                      # all shells there are held, or only the plate
+            if case[1:] == " held" or np.ptp(s.shells[c.patch].patch.P[..., 2]) < 1e-9:
+                s.add_support(c, "xyz")
+        s.add_edge_force(side(2, -.2), (0, 0, 1.))
+    return s
+
+
+@pytest.mark.parametrize("case", ["T end", "X end", "T line", "X line", "T oblique", "T held", "X held", "T plate held"])
+def test_shells_that_cross_on_coarse_meshes(case):
+    """The soft springs along the normals must not lie in the way of forces that another shell carries in its plane. Three elements over the length, against 16 of degree 4."""
+    exact = crossing(16, 4, case).static().compliance
+    assert abs(crossing(3, 2, case).static().compliance / exact - 1) < .025
+    assert abs(crossing(3, 3, case).static().compliance / exact - 1) < .012
+
+
+def test_coarse_wing():
+    """Skins, spars and ribs that divide each other: with a soft side in the load path the work of the coarse quadratic mesh was seven times too large. 0.7355 is the converged value of the thin theory."""
+    from cad_shapes import wing
+    shape, t = wing()
+    s = si.Structure.from_shape(shape, {k: si.isotropic(E, NU, si.cad.value(shape.model, x), RHO) for k, x in t.items()}, size=.1, degree=2)
+    s.fix(side(1, 0.)), s.add_edge_force(side(1, 2.), (0, 0, 300.)), s.add_pressure("rib", 800.)
+    assert abs(s.static().compliance / .7359 - 1) < .01
+
+
+def test_sides_that_give_way():
+    """Two plates and a web: the plates are joined directly, each may bend at its side unless the web hangs behind it."""
+    from structiga.joints import _soft, _tree
+    flat = lambda a, b, c: si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[a, np.add(a, b)], [np.add(a, c), np.add(np.add(a, b), c)]]).refine((2, 2), (4, 3))
+    left, right, web = flat((0, 0, 0), (0, -.3, 0), (1, 0, 0)), flat((0, 0, 0), (0, .3, 0), (1, 0, 0)), flat((0, 0, 0), (0, 0, -.2), (1, 0, 0))
+    make = lambda *P: si.Structure([si.Shell(x, SEC) for x in P])
+    n = np.array([[[0, 0, 1.]], [[0, 1., 0]], [[0, 1., 0]], [[0, 0, -1.]]])
+    assert _tree(n[1:]) == [(0, 1), (0, 2)] and _tree(n[[1, 0, 3]]) == [(1, 2), (0, 1)] and _tree(n) == [(0, 3), (1, 2), (0, 1)]
+    assert _soft(make(left, right, web)) == [(0., 1.), (1., 1.)]
+    assert _soft(make(web, left, right)) == [(0., 1.), (0., 1.)]                     # both plates at the web: their stresses pass through it
+    assert _soft(make(left, right)) == [(1., 1.)]
+    t = make(left, web)
+    assert _soft(t) == [(1., 1.)]
+    t.shells[0].fix("v0", "xyz")                                # the web hangs at the plate alone: its load must pass
+    assert _soft(t) == [(0., 1.)]
+    t.shells[1].fix("v0", "xyz")
+    assert _soft(t) == [(1., 1.)]
+    t = make(left, web)
+    t.shells[0].add_edge_force("v0", (0, 0, 1.))                # the web carries this force of the plate in its plane
+    assert _soft(t) == [(0., 1.)]

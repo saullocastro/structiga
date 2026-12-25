@@ -1,6 +1,7 @@
 """Trimmed shells against flat shell elements (Quad4 of structfea) on the structCAD mesh of the same shape: python verification/trimmed_reference.py perforated | cylinder | panel | wing
 
-Prints displacements, frequencies and buckling loads of the isogeometric model for two meshes and of the finite elements for three. structfea must be importable, e.g. by PYTHONPATH."""
+Prints displacements, frequencies and buckling loads of the isogeometric model for two meshes and of the finite elements for three, and the latter extrapolated from the first and from the last two meshes with an error in
+proportion to h^2, where h^2 is the mean area of the elements. The difference of the two extrapolations shows what they are worth. structfea must be importable, e.g. by PYTHONPATH."""
 import os
 import sys
 import time
@@ -133,18 +134,23 @@ SUPPORTS = dict(perforated=_perforated, cylinder=_cylinder, panel=_panel, wing=_
 
 
 def main(name):
-    for i in dict(perforated=[(8, 3), (16, 3)], cylinder=[(.05, 3), (.03, 4)], panel=[(.04, 3), (.02, 3)], wing=[(.1, 3), (.05, 3)])[name]:
+    for i in dict(perforated=[(8, 3), (16, 4)], cylinder=[(.05, 3), (.03, 4)], panel=[(.04, 3), (.02, 4)], wing=[(.1, 3), (.05, 4)])[name]:
         t = time.time()
         s = model(name, **({"elements": i[0]} if name == "perforated" else {"size": i[0]}), degree=i[1])
         t, a = time.time(), time.time() - t
         r = s.static()
         print(f"iga {i}: {s.n} unknowns, model {a:.2f} s, static {time.time() - t:.2f} s; work {r.compliance:.6g}, frequencies {s.frequencies(2).values.round(3)}, load factors {s.buckling(2).values.round(4)}", flush=True)
     shape, h = getattr(cs, name)()
+    table = []
     for size in dict(perforated=(.04, .02, .01), cylinder=(.02, .012, .008), panel=(.016, .008, .005), wing=(.04, .025, .018))[name]:
         t, fe = time.time(), FE(shape, h, size)
         SUPPORTS[name](fe.fix, fe.edge_force, None, fe)
         u = fe.solve()
-        print(f"fe {size}: {fe.n} unknowns, {time.time() - t:.1f} s; work {fe.f @ u:.6g}, frequencies {fe.frequencies().round(3)}, load factors {fe.buckling().round(4)}", flush=True)
+        table.append((1 / len(fe.cells), fe.f @ u, *fe.frequencies(), *fe.buckling()))
+        print(f"fe {size}: {fe.n} unknowns, {time.time() - t:.1f} s; work {fe.f @ u:.6g}, frequencies {np.round(table[-1][2:4], 3)}, load factors {np.round(table[-1][4:], 4)}", flush=True)
+    for (a, *x), (b, *y) in zip(table[:-1], table[1:]):
+        z = (a * np.array(y) - b * np.array(x)) / (a - b)
+        print(f"extrapolated: work {z[0]:.6g}, frequencies {z[1:3].round(3)}, load factors {z[3:].round(4)}")
 
 
 if __name__ == "__main__":

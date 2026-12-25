@@ -1,5 +1,6 @@
 """Curves shared by patches: the interface for the points of a joint, and a finder for untrimmed patches."""
 import numpy as np
+import scipy.sparse as sp
 
 from .patch import EDGES
 
@@ -36,7 +37,7 @@ class Joint:
     Parameters
     ----------
     patches : sequence of int
-        Numbers of the patches, two or more. The first one is the master: each of the others is joined to it.
+        Numbers of the patches, two or more. Shells that continue each other are joined directly, the rest to the first one.
     uv : array_like
         Parameters of the points on every patch, shape (len(patches), m, 2).
     tangents : array_like
@@ -89,10 +90,10 @@ class Joint:
     def __repr__(self):
         return f"Joint(patches {self.patches}, {len(self.weights)} points)"
 
-    def _pair(self, k):
-        """Derivatives of the numbers that the kernel knows of a point: (u, v) and tangents of the first and of the side k, the weight and the arms; shape (m, 11, n_params)."""
+    def _pair(self, i, k):
+        """Derivatives of the numbers that the kernel knows of a point: (u, v) and tangents of the sides i and k, the weight and the arms; shape (m, 11, n_params)."""
         m, n = len(self.weights), len(self.names)
-        s = [0, k]
+        s = [i, k]
         return np.concatenate([np.moveaxis(self.d_uv[s], 0, 1).reshape(m, 4, n), np.moveaxis(self.d_tangents[s], 0, 1).reshape(m, 4, n), self.d_weights[:, None], np.broadcast_to(self.d_arms[s], (m, 2, n))], 1)
 
 
@@ -439,4 +440,167 @@ def find_joints(patches, tol=None):
                     elif j < i:
                         continue                                # found from the other side
                 r.append(find_joint(patches, (i, e), j, tol))
+    return r
+
+
+ALONG = np.cos(np.radians(0.5))                                 # shells whose normals differ less continue each other
+
+
+def _tree(normals):
+    """Pairs (i, k) that connect all sides of a joint: first the sides that continue each other, then the others to the first one. So the stresses of a skin that a rib divides do not pass through the rib."""
+    m, group, r = len(normals), list(range(len(normals))), []
+    same = lambda i, k: np.abs(np.sum(normals[i] * normals[k], 1)).min() > ALONG
+    for i, k in [(i, k) for i in range(m) for k in range(i + 1, m) if same(i, k)] + [(0, k) for k in range(1, m)]:
+        if group[i] != group[k]:
+            r.append((i, k))
+            group = [group[i] if g == group[k] else g for g in group]
+    return r
+
+
+class _Seat:
+    """Surface points of one side of a joint, a support or a loaded curve on its shell."""
+
+    def __init__(self, shells, p, uv, single=False):
+        self.p, self.single = p, single
+        P = shells[p].patch
+        self.uv = np.clip(uv, [P.U[0], P.V[0]], [P.U[-1], P.V[-1]])
+        with np.errstate(invalid="ignore", divide="ignore"):    # a pole has no normal: nothing continues the shell there
+            self.X, self.n = P.evaluate(self.uv), _normals(P, self.uv)
+        self.step = np.linalg.norm(np.diff(self.X, axis=0), axis=1).max() if len(uv) > 1 and not single else 0.0
+        self.lo, self.hi = self.X.min(0) - 2 * self.step, self.X.max(0) + 2 * self.step
+
+    def _near(self, X, far):
+        """Which of the points X lie on the line through the points of this seat: to a tenth of their distance, and not more than `far` distances beyond its ends."""
+        a, d = self.X[:-1], np.diff(self.X, axis=0)
+        L = np.maximum(np.sum(d * d, 1), 1e-300)
+        t = np.sum((X[:, None] - a) * d, 2) / L
+        lo, hi = np.zeros(len(L)), np.ones(len(L))
+        lo[0], hi[-1] = -far, 1 + far
+        return np.any(np.sum((a + np.clip(t, lo, hi)[:, :, None] * d - X[:, None])**2, 2) < 0.01 * L, 1)
+
+    def meets(self, o):
+        """Whether two seats on the same shell share a part of a line. Lines that only cross do not."""
+        if np.any(self.lo > o.hi) or np.any(o.lo > self.hi) or (self.single and o.single):
+            return False
+        if self.X.shape == o.X.shape and np.abs(self.X - o.X).max() <= 1e-9 * np.abs(self.X).max():
+            return True
+        if self.single or o.single:
+            a, b = (o, self) if self.single else (self, o)
+            return len(a.X) > 1 and bool(np.any(a._near(b.X, 1.5)))
+        return any(len(a.X) > 1 and np.sum(a._near(b.X, 0.0)) >= max(2, len(b.X) / 4) for a, b in ((self, o), (o, self)))
+
+    def along(self, o):
+        """Whether the shell of another seat at the same line continues this one."""
+        k = np.argmin(np.sum((self.X[:, None] - o.X)**2, 2), 1)
+        return self.p == o.p or np.abs(np.sum(self.n * o.n[k], 1)).min() > ALONG
+
+
+def _covers(Q, R):
+    """Whether the range of the projector Q contains that of R."""
+    return np.abs(R - Q @ R).max() < 1e-9
+
+
+def _seats(model):
+    """The seats of all links; the directions held at exact supports beside them; and the seats of forces along curves or at points."""
+    S = [[_Seat(model.shells, l["a"], l["uv"][0], l["single"])] + ([] if l["b"] is None else [_Seat(model.shells, l["b"], l["uv"][1])]) for l in model._links]
+    held = {}
+    for i, s in enumerate(model.shells):
+        h = np.zeros(s.n, bool)
+        for C in s._rows:
+            C = sp.csr_matrix(C)
+            one = np.flatnonzero(np.diff(C.indptr) == 1)        # single control points, as Shell.fix holds them
+            h[C.indices[C.indptr[one]]] = True
+        if h.any():
+            held[i] = h[:3 * s.patch.n].reshape(-1, 3)
+    for link in S:
+        for t in link:
+            t.held = np.zeros((3, 3))
+            if t.p in held:
+                R = abs(model.shells[t.p].patch.functions(t.uv)[0])
+                t.held = np.diag((R @ (~held[t.p]).astype(float)).max(0) < 1e-9).astype(float)
+    F = [(_Seat(model.shells, c.patch, c.uv, kind == "point"), par) for c, _, kind, par in model._curves if kind != "moment"]
+    for i, s in enumerate(model.shells):
+        for kind, where, par, u, v in s._loads:
+            if kind == "point":
+                F.append((_Seat(model.shells, i, np.array([[u, v]]), True), par))
+            elif where != "surface" and kind == "edge":
+                x = _Line(s.patch, where)
+                F.append((_Seat(model.shells, i, x.uv(np.linspace(x.a, x.b, 4 * len(x.knots)))), par))
+    return S, F
+
+
+def _soft(model):
+    r"""For every joint and support the sides that may give way along their normals, as pairs of 0 and 1.
+
+    The spring of a side along its normal, h^3 / D, is much softer than a shell in its plane. It keeps coarse meshes from locking, and it must not lie in the way of forces that another shell carries in its plane:
+    a skin joined to a flange, which is joined to a web, may not hand the load of the web over by its bending stiffness. So a side is soft only if
+
+    - every shell connected to it, not counting the joint itself, continues it;
+    - a support behind it is not needed by shells at the other side that would load it across the shell: they have their own supports;
+    - no force across the shell acts there that shells at the other side carry in their planes.
+    """
+    links = model._links
+    if not links:
+        return []
+    S, F = _seats(model)
+    on = [bool(np.any(l["Q"])) for l in links]
+    by = {}                                                     # links by shell
+    for j, s in enumerate(S):
+        for p in {t.p for t in s} if on[j] else ():
+            by.setdefault(p, []).append(j)
+    touch = [set() for _ in links]
+    for p, js in by.items():
+        for x, i in enumerate(js):
+            for j in js[x + 1:]:
+                if j not in touch[i] and any(s.meets(t) for s in S[i] for t in S[j] if s.p == t.p == p):
+                    touch[i].add(j)
+                    touch[j].add(i)
+    r = []
+    for j, l in enumerate(links):
+        if not on[j] or l["single"]:
+            r.append((1.0, 1.0))
+            continue
+        if not touch[j] and len(S[j]) == 1 and not S[j][0].held.any():
+            r.append((1.0, 1.0))                                # a support of one shell
+            continue
+        near, todo = {j}, [j]                                   # all links at this line
+        while todo:
+            for i in touch[todo.pop()] - near:
+                near.add(i)
+                todo.append(i)
+        joints = [i for i in near if len(S[i]) == 2]
+        seat, held = {}, {}                                     # one seat and the held directions of every shell here
+        for i in near:
+            for t in S[i]:
+                seat.setdefault(t.p, t)
+                if t.held.any():
+                    held[t.p] = held.get(t.p, 0.0) + t.held
+            if len(S[i]) == 1:
+                held[S[i][0].p] = held.get(S[i][0].p, 0.0) + links[i]["Q"]
+        for p, Q in held.items():                               # projector on all directions that are held
+            e, V = np.linalg.eigh(Q)
+            held[p] = V[:, e > 1e-9] @ V[:, e > 1e-9].T
+        alone = lambda t, others, Q: all(p in held and _covers(held[p], Q) for p in others if not t.along(seat[p]))
+        if len(S[j]) == 1:
+            t = S[j][0]
+            r.append((float(alone(t, seat, l["Q"])),) * 2)
+            continue
+        out = []
+        for t, o in (S[j], S[j][::-1]):
+            behind, todo = {t.p}, [t.p]
+            while todo:
+                p = todo.pop()
+                for i in joints:
+                    if i != j and p in (S[i][0].p, S[i][1].p):
+                        for q in {S[i][0].p, S[i][1].p} - behind:
+                            behind.add(q)
+                            todo.append(q)
+            ok = all(t.along(seat[p]) for p in behind)
+            if ok:
+                rest = [p for p in seat if p not in behind]
+                ok = all(alone(t, rest, held[p]) for p in behind if p in held)
+                if ok and any(not t.along(seat[p]) for p in rest):
+                    ok = not any(f.p in behind and seat[f.p].meets(f) and np.abs(t.n @ x).max() > 0.01 * np.linalg.norm(x) for f, x in F)
+            out.append(float(ok))
+        r.append(tuple(out))
     return r
