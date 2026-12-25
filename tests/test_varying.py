@@ -320,3 +320,48 @@ def test_refusals():
         bad.static().compliance_gradient()
     with pytest.raises(ValueError, match="use the adjoint form"):
         gr.dK_dp(bad, (np.ones(p.P.shape), None))
+
+
+# ---- plates against published results and finite elements ----
+GRAPHITE = dict(E1=181e9, E2=10.27e9, nu12=.28, G12=7.17e9, G13=7.17e9, G23=7.17e9, rho=1600.)
+
+
+def compressed(a, b, sheet, signs, angle, field, elements, theory="thin", free=False):
+    """Factor of the load per length at buckling and lowest frequency of a plate a x b on simple supports, shortened uniformly along x while its long edges are free in the plane; free: the edge y = 0 has no support."""
+    from post_shapes import equal, net
+    s = si.Shell(rect(a, b, 4, *elements), si.Laminate([si.Ply(sheet, angle=q * field + angle, **GRAPHITE) for q in signs], (1, 0, 0)), theory=theory)
+    for e, along in (("u0", "v"), ("u1", "v"), ("v0", "u"), ("v1", "u")):
+        if e != "v0" or not free:
+            s.fix(e, "z")
+            if theory == "shear":
+                s.fix_shear(e, along)
+    k = net(s)
+    s.fix("u0", "x"), equal(s, k[-1], 0), s.fix(k[0, :1], "y"), s.add_edge_force("u1", (-1e3, 0, 0))
+    return s.buckling(1).values[0] * 1e3, s.frequencies(1).values[0]
+
+
+SYMMETRIC = [1., -1.] * 3 + [-1., 1.] * 3
+KINK = si.SplineField("T", [[75., 0., 75.]], degree=1)
+
+
+def test_published_buckling_loads():
+    """[90 +- <0|75>]3s of Gurdal, Tatting and Wu: 3.067 (finite elements) and 3.077 (differential quadrature) for a square plate, 45.33 and 45.64 for the length 4 b, in Raju, Wu, Kim and Weaver, Table 1; and the loads
+    of long plates with one free edge, 168.47 N for [+-45]2s and 309.78 N for angles from 80 at the free edge to 10 degrees, in Wu, Weaver, Raju and Kim, Table 3 (finite elements: 168.32 and 309.53)."""
+    t, b = 1.272e-4, .254
+    factor = lambda a, N: N * a * a / (181e9 * (12 * t)**3)
+    assert 3.067 < factor(b, compressed(b, b, t, SYMMETRIC, 90., KINK, (12, 12))[0]) < 3.077
+    assert 45.33 < factor(4 * b, compressed(4 * b, b, t, SYMMETRIC, 90., KINK, (24, 8))[0]) < 46.0
+    for T, load in (([45., 45.], 168.47), ([80., 10.], 309.78)):
+        N = compressed(20 * b, b, .127e-3, [1., -1., 1., -1., -1., 1., -1., 1.], 0., si.SplineField("T", [T], 1), (30, 4), free=True)[0]
+        assert np.isclose(N * b, load, rtol=4e-3)
+
+
+@pytest.mark.parametrize("tows, factor, omega", [(False, (3.06778, 3.06751), (945.4515, 945.1708)), (True, (21.69766, 21.73382), (1710.4560, 1710.3967))])
+def test_steered_plate_structfea(tows, factor, omega):
+    """The square plate, with constant thickness and with that of steered tows, against Quad4 elements of structfea with one property for each of 64 x 64 and 128 x 128 elements, extrapolated for an error of the second order
+    (verification/structfea_reference.py steered)."""
+    t, a = 1.272e-4, .254
+    h = si.steered_thickness(t, KINK + 90., 90.) if tows else t
+    N, w = compressed(a, a, h, SYMMETRIC, 90., KINK, (16, 16), "shear")
+    exact = [y + (y - x) / 3 for x, y in (factor, omega)]
+    assert np.isclose(N * a * a / (181e9 * (12 * t)**3), exact[0], rtol=2e-4) and np.isclose(w, exact[1], rtol=5e-5)

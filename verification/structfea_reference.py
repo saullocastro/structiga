@@ -1,5 +1,5 @@
 """Reference values of flat shell elements (Quad4 of structfea) for the folded plates and the stiffened panel of tests/test_structure_linear.py and
-tests/test_structure_nonlinear.py, for the thick plates of tests/test_shear.py, and for inertia relief and loaded states in tests/test_thermal_relief.py: python verification/structfea_reference.py fold | buckling [n] | post | plate | relief | state
+tests/test_structure_nonlinear.py, for the thick plates of tests/test_shear.py, and for inertia relief and loaded states in tests/test_thermal_relief.py: python verification/structfea_reference.py fold | buckling [n] | post | plate | relief | state | steered [n]
 
 structfea must be importable, e.g. by PYTHONPATH. The meshes have 24 x 24 elements (fold), 20 n x 18 n (buckling, n = 2, 3 or 4) and 40 x 36 (post) for the skin."""
 import sys
@@ -14,7 +14,7 @@ E, NU, RHO = 70e9, .3, 2700.
 
 
 class FE:
-    """Flat strips (corner, side a, side b, elements along a, elements along b, thickness or section) that share the nodes where they meet; six unknowns per node."""
+    """Flat strips (corner, side a, side b, elements along a, elements along b, thickness, section, or function that gives the section of an element from its centre) that share the nodes where they meet; six unknowns per node."""
 
     def __init__(self, strips):
         X, el, n = [], [], 0
@@ -32,6 +32,7 @@ class FE:
         size = {k: getattr(data, k + "_SPARSE_SIZE") for k in ("KC0", "M", "KG", "KCNL")}
         self.r = {k: (np.zeros(s * len(el), INT), np.zeros(s * len(el), INT), np.zeros(s * len(el), DOUBLE)) for k, s in size.items()}
         for m, (q, t, h) in enumerate(el):
+            h = h(self.X[same[q]].mean(0)) if callable(h) else h
             e, p = Quad4(self.probe), props.setdefault(h, isotropic_plate(thickness=h, E=E, nu=NU, rho=RHO)) if isinstance(h, float) else h
             for k in range(4):
                 setattr(e, f"n{k + 1}", int(same[q[k]]))
@@ -175,5 +176,29 @@ def state():
         print(f"state {n} x {n}: w / h = {u[2::DOF].max() / h:.6f}, omega:", (w * a * a * np.sqrt(12 * RHO / E) / h).round(4))
 
 
+def steered(n=32):
+    """Plate a x a, a = 0.254, with twelve plies [90 +- <0|75>]3s of 0.1272 mm and one property per element: buckling factor N a^2 / (E1 h^3) under uniform end shortening, on hard simple supports, the transverse edges free in the plane, for tests/test_varying.py;
+    and the same plate with thicknesses of steered tows, h / cos(angle from the edge direction y), and its lowest frequency."""
+    a, t, M = .254, 1.272e-4, (181e9, 10.27e9, .28, 7.17e9, 7.17e9, 7.17e9)
+    for tows in (False, True):
+        def section(X):
+            f = 75 * abs(2 * X[1] / a - 1)
+            signs = [1, -1] * 3 + [-1, 1] * 3
+            return laminated_plate(stack=[90 + i * f for i in signs], plyts=[t / (np.cos(np.radians(f)) if tows else 1)] * 12, laminaprops=[M] * 12, rhos=[1600.0] * 12)
+        m = FE([((0, 0, 0), (a, 0, 0), (0, a, 0), n, n, section)])
+        x, y, _ = m.X.T
+        ex, ey = (x < 1e-9) | (x > a - 1e-9), (y < 1e-9) | (y > a - 1e-9)
+        edge, u = DOF * np.flatnonzero(x > a - 1e-9), np.zeros(m.n)
+        u[edge] = -1e-6
+        held = [DOF * np.flatnonzero(ex | ey) + 2, DOF * np.flatnonzero(ex) + 3, DOF * np.flatnonzero(ey) + 4, DOF * np.flatnonzero(ex), DOF * np.flatnonzero((x < 1e-9) & (y < 1e-9)) + 1, DOF * np.arange(len(x)) + 5]
+        free = np.setdiff1d(np.arange(m.n), np.concatenate(held))
+        K = m.K[free][:, free]
+        u[free] = splu(K).solve(-(m.K @ u)[free])
+        v = eigsh(-m.update(u, False)[1][free][:, free], 2, K, which="LA")[0]
+        N = np.sort(1 / v)[0] * -(m.K @ u)[edge].sum() / a
+        w = np.sqrt(eigsh(K, 1, m.M[free][:, free], sigma=0.)[0][0])
+        print(f"steered {n} x {n}, tows {tows}: N a^2 / (E1 h^3) = {N * a * a / M[0] / (12 * t)**3:.5f}, omega = {w:.4f}", flush=True)
+
+
 if __name__ == "__main__":
-    dict(relief=relief, state=state, plate=plate, fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))
+    dict(steered=steered, relief=relief, state=state, plate=plate, fold=fold, buckling=buckling, post=post)[sys.argv[1]](*map(int, sys.argv[2:]))
