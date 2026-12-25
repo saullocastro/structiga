@@ -7,7 +7,7 @@ import numpy as np
 
 from .section import Laminate
 
-__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination"]
+__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fibre_curvature"]
 
 NAMES = ("11", "22", "12", "k11", "k22", "k12", "13", "23")
 RESULTANTS = ("N11", "N22", "N12", "M11", "M22", "M12", "Q13", "Q23")
@@ -265,6 +265,71 @@ class _Interlaminar(Measure):
             return super()._value(x)
         r = np.sqrt(np.sum(x * x, -1))
         return r, x / np.where(r > 0, r, np.inf)[..., None]
+
+
+class _FibreCurvature(Measure):
+    """Curvature of the paths of a ply in the surface, or the divergence of their directions. It does not depend on the displacements."""
+
+    def __init__(self, ply, kind):
+        super().__init__(kind, 0, ply, 0)
+
+    def _at(self, shell, d, uv, linear=False, load=1.0):
+        from .fields import _constant, _Place, _Sink
+        from .gradients import ShapeGradient
+        from .interlaminar import _slopes
+        from .section import Laminate
+        from .varying import _named
+        s = shell.section
+        if not isinstance(s, Laminate):
+            raise ValueError("the curvature of the fibres needs the plies: use a Laminate as the section")
+        if not 0 <= self.ply < len(s.plies):
+            raise ValueError(f"ply {self.ply} does not exist: there are {len(s.plies)}")
+        p, place, k = s.plies[self.ply], _Place(shell.patch, uv), np.pi / 180
+        f = _constant(_named(p.angle, p._dangle))
+        (angle, back_angle), (slope, back_slope) = f._at(place), f._slope(place)
+        X = shell.patch.P.reshape(-1, 3)
+        B = np.stack([R @ X for R in place.R[1:]], 1)            # derivatives _1, _2, _11, _22, _12 of the position
+        c = np.cos((angle + s.angle) * k), np.sin((angle + s.angle) * k)
+
+        def curvature(B, c, slope):
+            A1, A2, n = B[:, 0], B[:, 1], np.cross(B[:, 0], B[:, 1])
+            dot = lambda a, b: np.sum(a * b, -1)
+            J = np.sqrt(dot(n, n))
+            n = n / J[:, None]
+            m = A1 if s.direction is None else s.direction - n * (n @ s.direction)[:, None]
+            size = np.sqrt(dot(m, m))
+            f1 = m / size[:, None]
+            f2 = np.cross(n, f1)
+            turn = []                                           # of the material axes on the surface along u and v: f1,a . f2
+            for a, b in ((B[:, 2], B[:, 4]), (B[:, 4], B[:, 3])):                        # A1,a and A2,a
+                if s.direction is None:
+                    turn.append(dot(a, f2) / size)
+                else:
+                    turn.append(-dot(np.cross(a, A2) + np.cross(A1, b), f2) / J * (n @ s.direction) / size)
+            t = c[0][:, None] * f1 + c[1][:, None] * f2
+            if self.kind == "divergence":
+                t = np.cross(n, t)
+            up = np.stack([dot(np.cross(A2, n), t), dot(np.cross(n, A1), t)], 1) / J[:, None]         # components of the direction along A1 and A2
+            return dot(up, slope * k + np.stack(turn, 1))
+        v = curvature(B, c, slope)
+
+        def back(w):
+            w, e, sink = w[:, 0, 0], 1e-30j, _Sink(place)
+            by = lambda *a: w * np.imag(curvature(*a)) / 1e-30
+            back_angle(by(B, (c[0] - e * k * c[1], c[1] + e * k * c[0]), slope), sink)
+            back_slope(np.stack([by(B, c, slope + e * np.eye(2)[i]) for i in (0, 1)], 1), sink)
+            gP, gw = 0.0, 0.0
+            for i in range(5):
+                G = np.zeros(place.X.shape)
+                for j in range(3):
+                    D = B.astype(complex)
+                    D[:, i, j] += e
+                    G[:, j] = by(D, c, slope)
+                x, y = place.to_net(G + (sink.A[:, i] if i < 2 else 0), i + 1)
+                gP, gw = gP + x, gw + y
+            x, y = place.to_net(sink.X)
+            return ShapeGradient(shell, float(w @ v), gP + x, gw + y, np.zeros(shell.n), own=sink.own, fields=sink.fields)
+        return v[:, None, None], back
 
 
 class FailureIndex(Measure):
@@ -535,3 +600,43 @@ def delamination(S13, S23):
     if not min(S13, S23) > 0:
         raise ValueError(f"strengths S13 = {S13}, S23 = {S23}: they must be positive")
     return _Interlaminar(strengths=np.array([S13, S23], float))
+
+
+def fibre_curvature(ply=0, kind="curvature"):
+    r"""Curvature of the fibre paths of a ply, or how fast they run apart. It belongs to the laminate, not to a load.
+
+    Parameters
+    ----------
+    ply : int, optional
+        Number of the ply.
+    kind : str, optional
+        ``"curvature"``, the default: the curvature in the surface, one over the radius to which a tow is steered. ``"divergence"``: the relative change of the distance of neighbouring paths per length.
+
+    Returns
+    -------
+    Measure
+        Signed values, one over a length. ``Shell.fibre_curvature`` and ``fibre_curvature_gradient`` use it; it can also take the place of a stress.
+
+    Raises
+    ------
+    ValueError
+        If the kind is unknown.
+
+    See Also
+    --------
+    structiga.fields.steered_thickness
+
+    Notes
+    -----
+    A ply with the angle :math:`\theta` from the material direction :math:`f_1` has the fibre direction :math:`t = \cos\theta\, f_1 + \sin\theta\, f_2` and the direction :math:`p = n \times t` across. With the turn
+    :math:`\omega_\alpha = f_{1,\alpha} \cdot f_2` of the material axes on the surface, the curvature :math:`\kappa` and the divergence are
+
+    .. math::
+
+        \kappa = t^\alpha (\theta_{,\alpha} + \omega_\alpha), \qquad \operatorname{div} t = p^\alpha (\theta_{,\alpha} + \omega_\alpha) .
+
+    Placement machines have a smallest radius r of the paths, thus :math:`|\kappa| \le 1 / r`. Tows of constant width whose paths run apart leave gaps, or overlap if they start side by side where they are farthest.
+    """
+    if kind not in ("curvature", "divergence"):
+        raise ValueError(f"kind {kind!r}: use 'curvature' or 'divergence'")
+    return _FibreCurvature(int(ply), kind)

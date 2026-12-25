@@ -25,6 +25,7 @@ class _Place:
     def __init__(self, patch, uv):
         self.patch, self.uv = patch, patch._places(uv)
         self.R, X = patch.functions(self.uv), patch.P.reshape(-1, 3)
+        self.size = np.ptp(X, 0).max()                          # for difference quotients
         self.X, self.A = self.R[0] @ X, np.stack([self.R[1] @ X, self.R[2] @ X], 1)
 
     def to_net(self, G, k=0):
@@ -161,15 +162,15 @@ class _Number(Field):
 class _Expression(Field):
     """Smooth function f of other fields, with its derivatives df. Both must take complex numbers."""
 
-    def __init__(self, parts, f, df, form, check=None):
-        self.parts, self.f, self.df, self.form, self.check = tuple(parts), f, df, form, check
+    def __init__(self, parts, f, df, form, check=None, steering=None):
+        self.parts, self.f, self.df, self.form, self.check, self.steering = tuple(parts), f, df, form, check, steering
         self.spatial = any(p.spatial for p in parts)
 
     def __repr__(self):
         return self.form.format(*self.parts)
 
     def _new(self, values, done):
-        return _Expression([p._replaced(values, done) for p in self.parts], self.f, self.df, self.form, self.check)
+        return _Expression([p._replaced(values, done) for p in self.parts], self.f, self.df, self.form, self.check, self.steering)
 
     def _at(self, p):
         v, backs = zip(*[q._at(p) for q in self.parts])
@@ -478,7 +479,7 @@ class _At:
 def _curved(grad, p, G):
     """Derivative of sum(G_a A_a . grad(X)) with respect to X: a difference quotient of the sixth order of the exact gradient of a field in space. Only the curvature of fibre paths needs it."""
     v = np.einsum("ma,mak->mk", G, p.A)
-    h = 2e-3 * max(np.ptp(p.X, 0).max(), 1e-300)
+    h = 2e-3 * p.size
     r = np.zeros_like(p.X)
     for k in range(3):
         e = h * np.eye(3)[k]
@@ -574,7 +575,7 @@ class FunctionField(Field):
         def back(G, sink):
             for n, r in self.rates.items():                     # mixed derivative: a difference of the exact derivative for the number
                 v = np.einsum("ma,mak->mk", G, p.A)
-                h = 2e-3 * max(np.ptp(p.X, 0).max(), 1e-300) / max(np.linalg.norm(v, axis=1).max(), 1e-300)
+                h = 2e-3 * p.size / max(np.linalg.norm(v, axis=1).max(), 1e-300)
                 x = sum(w * float(np.sum(self._change(p.X + k * h * v, n) - self._change(p.X - k * h * v, n))) for k, w in ((1, 45), (2, -9), (3, 1))) / (60 * h)
                 for m, q in r.items():
                     sink.number(m, x * q)
@@ -633,6 +634,4 @@ def steered_thickness(h, angle, axis=0.0, most=80.0):
         worst = int(np.argmax(np.abs((a - axis + 180) % 360 - 180)))
         if abs((a[worst] - axis + 180) % 360 - 180) > most:
             raise ValueError(f"steered_thickness: the fibres make an angle of {a[worst] - axis:.4g} degrees with the axis at {p.X[worst].round(6).tolist()}, more than {most:g}")
-    f = _Expression((_constant(h), angle), lambda h, a: h / np.cos((a - axis) * k), lambda h, a: (1 / np.cos((a - axis) * k), h * k * np.sin((a - axis) * k) / np.cos((a - axis) * k)**2), "steered_thickness({}, {})", check)
-    f.steering = angle, float(axis)
-    return f
+    return _Expression((_constant(h), angle), lambda h, a: h / np.cos((a - axis) * k), lambda h, a: (1 / np.cos((a - axis) * k), h * k * np.sin((a - axis) * k) / np.cos((a - axis) * k)**2), "steered_thickness({}, {})", check, float(axis))

@@ -3,9 +3,12 @@ r"""Laminates whose fibre angles, thicknesses or offset change over the shell.
 :class:`structiga.Laminate` makes a :class:`VaryingLaminate` by itself if it is given a :class:`structiga.fields.Field`. The shell evaluates it at all quadrature points and hands the numbers to the kernel; the kernel
 returns the derivatives of a result with respect to these numbers, and :class:`Laminates` leads them back to the fields.
 """
+import warnings
+
 import numpy as np
 
 from .fields import _constant, _Place, _Sink
+from .interlaminar import _axes
 from .section import Laminate, Section, _laminate, _turned
 
 __all__ = ["VaryingLaminate", "Laminates"]
@@ -153,6 +156,20 @@ class VaryingLaminate(Laminate):
             for g in f.bases().values():
                 walk(g)
         return r
+
+    def _check_steering(self, place):
+        """Warn if the thickness of steered tows is used with an angle that changes across its axis."""
+        def walk(f):
+            return ([f] if getattr(f, "steering", None) is not None else []) + [g for p in f.parts for g in walk(p)]
+        for k, f in enumerate(self._parts[:-1:2]):
+            for g in walk(f) if len(place.X) else ():
+                e, a = _axes(place.A, self), np.radians(g.steering)
+                slope = np.einsum("mab,mb->ma", np.linalg.inv(place.A @ np.swapaxes(place.A, 1, 2)), g.parts[1]._slope(place)[0])
+                grad = np.einsum("ma,mak->mk", slope, place.A)
+                across = np.abs(np.sum(grad * (np.cos(a) * e[1] - np.sin(a) * e[0]), 1)).max()
+                if across > 0.01 * np.linalg.norm(grad, axis=1).max(initial=0) and across > 1e-9:
+                    warnings.warn(f"ply {k}: the thickness of steered tows holds for angles that change along the axis at {g.steering:g} degrees only, but this field changes by up to {across:.3g} degrees per length across it",
+                                  RuntimeWarning, stacklevel=5)
 
     def at(self, patch, uv, shear=True):
         """The laminates at points of a patch.

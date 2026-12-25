@@ -105,8 +105,9 @@ def test_laminates_backwards():
     T = np.array([3., 50.])
     one, (ke, two) = L._chain(G, S, I, E), L._pull_stresses(K, e, T)
     f = lambda v: np.sum(v["C"] * G) + np.sum(v["H"] * S) + np.sum(v["I"] * I) + np.sum(v["E"] * E)
-    g = lambda v: np.sum(K * (np.einsum("mktij,mj->mkti", v["X"], e) - v["Y"] @ T))
-    assert np.allclose(L.stresses(e, T), np.einsum("mktij,mj->mkti", _laminate(s.plies, L.h, L.angle, L.offset)["X"], e) - _laminate(s.plies, L.h, L.angle, L.offset)["Y"] @ T, rtol=1e-11, atol=1e-9)
+    g_all = lambda v, e, T: np.einsum("mktij,mj->mkti", v["X"], e) - np.pad(v["Y"] @ T, ((0, 0),) * 3 + ((0, 2),))
+    g = lambda v: np.sum(K * g_all(v, e, T))
+    assert np.allclose(L.stresses(e, T), g_all(_laminate(s.plies, L.h, L.angle, L.offset), e, T), rtol=1e-11, atol=1e-9)
     assert np.isclose(np.sum(ke * e), np.sum(K * L.stresses(e)), rtol=1e-12)
     N = si.SplineField("n", np.eye(4)[0], 1)
     for i in range(4):                                          # the control value i of every field
@@ -246,3 +247,76 @@ def test_loaded_states(theory, warm):
         p0 = dict(move=0., a=.1)
         e = [np.abs(fd(lambda h: value(results(panel(**{**p0, x: p0[x] + h}, theory=theory, warm=warm), at)[0]), h) / exact - 1) for h in (3e-3, 5e-4)]
         assert np.all(e[1] < 1e-5), (x, e)
+
+
+# ---- paths of fibres ----
+def test_curvature_of_known_paths():
+    """Circles and radii in a plane, parallels and meridians of a sphere of the radius 2, and lines that cross them at 30 degrees."""
+    from shapes import hemisphere
+    uv = np.random.default_rng(0).random((6, 2))
+    p = rect(1, 1, 3, 3, 3)
+    circle = si.FunctionField(lambda x: 90 + np.arctan(x[:, 1] / x[:, 0]) * 180 / np.pi)
+    s = si.Shell(p.moved(p.P + (1., .2, 0)), si.Laminate([si.Ply(.1, angle=a, **PLY) for a in (circle, circle - 90.)], (1, 0, 0)))
+    r = np.linalg.norm(s.patch.evaluate(uv), axis=1)
+    for (ply, kind), v in {(0, "curvature"): 1, (0, "divergence"): 0, (1, "curvature"): 0, (1, "divergence"): 1}.items():
+        assert np.allclose(s.fibre_curvature(ply, uv, kind) * r, v, atol=1e-13)
+    s = si.Shell(hemisphere(2., 1.2, 3, 3, 3), si.Laminate([si.Ply(.1, angle=a, **PLY) for a in (0., 90., 30.)], (0, 0, 1.)))
+    t = np.tan(np.arcsin(s.patch.evaluate(uv)[:, 2] / 2)) / 2
+    assert np.allclose([s.fibre_curvature(k, uv) for k in range(3)], [0 * t, -t, -t / 2], atol=1e-12) and np.allclose(s.fibre_curvature(0, uv, "divergence"), -t, atol=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["curvature", "divergence"])
+def test_curvature_gradient(kind):
+    """For geometry, control values and numbers, for fields on the patch, in charts and by functions, as a smooth maximum, a mean and at a point."""
+    warnings.simplefilter("ignore", RuntimeWarning)             # ply 2 has the thickness of steered tows, which does not matter here
+    for ply, how in ((0, dict()), (1, dict(how="integral", parameter=4)), (2, dict(uv=(.3, .4)))):
+        f = lambda s: s.fibre_curvature_gradient(ply, kind=kind, **how)
+        dP, dw = MOVES[1]
+        g = f(curved())
+        exact = [np.sum(g.P * dP) + np.sum(g.w * dw), sum(np.sum(g.fields.get(k, 0.) * a) for k, a in ALONG.items()), sum(g.parameters.get(k, 0.) * a for k, a in STEPS.items())]
+        for i, x in enumerate(exact):
+            if x:
+                check(x, lambda h: f(curved(h * np.eye(3)[i])).value, (1e-3, 1e-4), 1e-6)
+    s = curved()
+    assert np.abs(s.fibre_curvature(0, kind=kind)).max() < s.fibre_curvature_gradient(0, kind=kind).value
+
+
+def test_thickness_of_steered_tows():
+    """h / cos(angle) keeps the flow of the tows, as the divergence of the paths says; the warning and the refusal of what the formula does not hold for."""
+    def shell(f, axis=0.):
+        t = si.SplineField("t", f)
+        return si.Shell(rect(1, 1, 3, 2, 2), si.Laminate([si.Ply(si.steered_thickness(.1, t, axis), angle=t, **PLY)], (1, 0, 0)))
+    s, h = shell([10., 60., 30.]), 1e-5
+    uv = np.array([(.1, .2), (.4, .4), (.8, .3)])
+    at = lambda d: s.section_at(uv + (d, 0))
+    x = at(0)
+    assert np.allclose(x.h[:, 0] * np.cos(np.radians(x.angle[:, 0])), .1, rtol=1e-14)
+    flow = (at(h).h - at(-h).h)[:, 0] / (2 * h) * np.cos(np.radians(x.angle[:, 0])) + x.h[:, 0] * s.fibre_curvature(0, uv, "divergence")
+    assert np.abs(flow).max() < 1e-8 and np.abs(s.fibre_curvature(0, uv, "divergence")).max() > .3
+    with pytest.warns(RuntimeWarning, match="changes by up to .* across it"):
+        shell([[10., 60.], [20., 30.]])
+    with pytest.warns(RuntimeWarning, match="axis at 90 degrees"):
+        shell([10., 60., 30.], 90.).with_fields(t=[11., 60., 30.])
+    with pytest.raises(ValueError, match="degrees with the axis at .* more than 80"):
+        shell([10., 90., 90.])
+
+
+def test_refusals():
+    ply = lambda **k: si.Ply(**{**dict(h=.1), **PLY, **k})
+    p = rect(1, 1, 3, 2, 2)
+    s = si.Shell(p, si.Laminate([ply(angle=si.SplineField("a", [0., 40.])), ply()]))
+    s.clamp("u0"), s.add_edge_force("u1", (0, 0, 1.))
+    for f, text in ((lambda: s.section.C, "use Shell.section_at"), (lambda: si.Shell(p, si.Laminate([ply(h=si.SplineField("h", [.1, -.1]))])), "thickness .* must be positive"),
+                    (lambda: s.with_fields(b=[1.]), r"no field has the name \['b'\]"), (lambda: s.with_fields(a=[1., 2., 3.]), "3 new values, 2"), (lambda: s.interlaminar(np.zeros(s.n), (.5, .5)), "varies over the shell"),
+                    (lambda: si.Laminate([ply(angle=si.SplineField("a", [0., 1.])), ply(angle=si.SplineField("a", [0., 1.]))]), "two different fields have the name 'a'"),
+                    (lambda: si.SplineField("a", [1., np.nan]), "finite control values"), (lambda: si.SplineField("a", np.ones(5), knots=([0, 0, 1, 1], None)), "need 8"),
+                    (lambda: si.steered_thickness(.1, 30.), "needs a field"), (lambda: s.fibre_curvature(2), "ply 2 does not exist"), (lambda: me.fibre_curvature(0, "radius"), "'curvature' or 'divergence'"),
+                    (lambda: s.section.fields["a"] / s.section.fields["a"], "not defined")):
+        with pytest.raises((ValueError, TypeError), match=text):
+            f()
+    bad = si.Shell(p, si.Laminate([ply(angle=si.FunctionField(lambda x: 9 * np.abs(x[:, 0] - .5)))]))      # the values are right, but not the derivative by a complex step
+    bad.clamp("u0"), bad.add_edge_force("u1", (0, 0, 1.))
+    with pytest.raises(ValueError, match="not analytic"):
+        bad.static().compliance_gradient()
+    with pytest.raises(ValueError, match="use the adjoint form"):
+        gr.dK_dp(bad, (np.ones(p.P.shape), None))

@@ -225,6 +225,42 @@ class Model:
         """
         return float(np.sum(self._k.load([(i, "weight", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) if s._varies else (i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
 
+    def fibre_curvature_gradient(self, ply=0, uv=None, shell=None, how="pnorm", parameter=None, kind="curvature"):
+        """Largest curvature of the fibre paths of a ply, as a smooth maximum, and its derivatives.
+
+        Parameters
+        ----------
+        ply : int, optional
+            Number of the ply.
+        uv : array_like, optional
+            Points, shape (m, 2). By default all quadrature points.
+        shell : int, optional
+            Number of the shell of a structure. By default all shells.
+        how, parameter : optional
+            As in :meth:`structiga.analyses.Static.measure_gradient`.
+        kind : str, optional
+            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fibre_curvature`.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient or StructureGradient
+            With the smooth maximum in ``value`` and the derivatives with respect to the control values in ``fields``. For one point the value is the signed curvature itself.
+
+        Raises
+        ------
+        ValueError
+            As in :meth:`structiga.analyses.Static.measure_gradient`.
+
+        See Also
+        --------
+        structiga.measures.fibre_curvature : The formulas.
+        """
+        from .analyses import _measure
+        from .measures import fibre_curvature
+        g = _measure(self, fibre_curvature(ply, kind), np.zeros(self.n), uv, shell, how, parameter, True)
+        g.d = None
+        return g
+
     # -- external forces
     @property
     def follower(self):

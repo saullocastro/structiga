@@ -255,6 +255,7 @@ class Shell(Model):
             s, shear = self.section, self.theory == "shear"
             uv = np.zeros((0, 2)) if self.outline is None else self.outline[0]
             self._laws = s.at(self.patch, self.points[0], shear), s.at(self.patch, uv, shear)
+            s._check_steering(self._laws[0].place)
 
     def _fill(self, kernel, i, outline=False):
         """Hand the section to a kernel, in which this shell has the number i."""
@@ -286,6 +287,30 @@ class Shell(Model):
         if not self._varies:
             raise ValueError("the section does not vary over the shell: its numbers are the members of shell.section")
         return self.section.at(self.patch, uv)
+
+    def fibre_curvature(self, ply=0, uv=None, kind="curvature"):
+        """Curvature of the fibre paths of a ply in the surface.
+
+        Parameters
+        ----------
+        ply : int, optional
+            Number of the ply.
+        uv : array_like, optional
+            Points, shape (m, 2). By default all quadrature points.
+        kind : str, optional
+            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fibre_curvature`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Signed values, one over a length, shape (m,). The radius of a path is one over the curvature.
+
+        See Also
+        --------
+        fibre_curvature_gradient : Their smooth maximum with derivatives.
+        """
+        from .measures import fibre_curvature
+        return fibre_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else uv)[0][:, 0, 0]
 
     @property
     def _turn(self):
@@ -779,7 +804,7 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
-        section = self.section.at(self.patch, uv, False) if self._varies else self.section
+        section = self.section.at(self.patch, uv, self.theory == "shear") if self._varies else self.section
         return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=False):

@@ -236,6 +236,9 @@ class Pole:
 def _by_weights(patch, R, j, c, f):
     """Derivative of sum(c * D_j f) with respect to the weights: d(D_j f)/dw_i = (D_j (R_i f_i) - D_j (R_i f)) / w_i."""
     v = [R[q] @ f for q in (0, j)]
+    if j > 2:                                                   # second derivatives: the product has the mixed terms as well
+        a, b = {3: (1, 1), 4: (2, 2), 5: (1, 2)}[j]
+        return (np.sum((R[j].T @ c) * f, 1) - R[j].T @ np.sum(c * v[0], 1) - R[0].T @ np.sum(c * v[1], 1) - R[a].T @ np.sum(c * (R[b] @ f), 1) - R[b].T @ np.sum(c * (R[a] @ f), 1)) / patch.w.ravel()
     return (np.sum((R[j].T @ c) * f, 1) - R[j].T @ np.sum(c * v[0], 1) - (R[0].T @ np.sum(c * v[1], 1) if j else 0)) / patch.w.ravel()
 
 
