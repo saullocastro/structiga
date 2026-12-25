@@ -43,6 +43,19 @@ def flutter(kind, b=1.0, angle=0.0, n=10, pull=0.0):
     return hi, np.sqrt(mu[np.abs(mu.imag).argmax()].real)
 
 
+def limit_cycle(L, g, stretch, modes=6, end=None, start=1e-3):
+    """Largest deflection near x = 3/4 in the limit cycle of a strip with simple supports that cannot approach each other, for a = D = mass = 1: Galerkin's method with the tension stretch / 2 int w_x^2 dx, integrated by an explicit method.
+    L: pressure per slope, g: pressure per velocity, stretch: C a^2 / D with the membrane stiffness C, 12 (a / h)^2. The result is in units of a."""
+    from scipy.integrate import solve_ivp
+    k = np.arange(1, modes + 1) * np.pi
+    A = 2 * along("S", modes, 1.0)["G"]
+    f = lambda t, y: np.r_[y[modes:], -(k**4 + stretch / 4 * np.sum(k**2 * y[:modes]**2) * k**2) * y[:modes] - L * A @ y[:modes] - g * y[modes:]]
+    r = solve_ivp(f, (0, end), np.r_[start, np.zeros(2 * modes - 1)], rtol=1e-9, atol=1e-12, dense_output=True)
+    t = np.linspace(0.9 * end, end, 4000)
+    return np.abs(np.sin(0.75 * k) @ r.sol(t)[:modes]).max()
+
+
 if __name__ == "__main__":
     for kind, b, angle, pull in (("S", 1, 0, 0), ("C", 1, 0, 0), ("S", 2, 0, 0), ("S", 1, 0.5, 0), ("S", 1, 0, -10.0), ("S", 50, 0, 0), ("C", 50, 0, 0)):
         print(kind, "b/a", b, "angle", angle, "pull", pull, [tuple(round(float(v), 4) for v in flutter(kind, b, angle, n, pull)) for n in ((8, 12) if b < 9 else (6,))])
+    print("limit cycle of a strip, a / h = 100:", [limit_cycle(420, 8.0, 12e4, m, 6.0) * 100 for m in (4, 6, 8)], "thicknesses")
