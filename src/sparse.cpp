@@ -14,26 +14,17 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include "dense.hpp"
 #include "order.hpp"
 
 namespace py = pybind11;
 using order::I; using order::L; using order::VI; using order::VL;
-#if defined(__GNUC__) && !defined(__clang__) && defined(__linux__) && defined(__x86_64__)
-#define FAST __attribute__((target_clones("arch=haswell", "default")))
-#else
-#define FAST
-#endif
-#define INLINE inline __attribute__((always_inline))
 
 namespace {
-typedef double V4 __attribute__((vector_size(32), aligned(8), may_alias));
-constexpr I MR = 8, NR = 6, NB = 48, KC = 240, TR = 128, TC = 96;      // block of the inner loop; columns of a panel; depth; tile
+using namespace dense;
+constexpr I NB = 48, KC = 240, TR = 128, TC = 96;      // columns of a panel; depth; tile
 struct Buf { std::unique_ptr<double[]> p; size_t n = 0; double *get(size_t m) { if (m > n) { p.reset(new double[m]); n = m; } return p.get(); } };
 
-// C -= A B, A in slices of MR rows, B in slices of NR columns
-INLINE void micro(I k, const double *A, const double *B, double *C, L ld) {
-  V4 c[NR][2] = {}; for (I l = 0; l < k; l++, A += MR, B += NR) { const V4 a0 = *(const V4 *)A, a1 = *(const V4 *)(A + 4); for (I j = 0; j < NR; j++) { c[j][0] += a0 * B[j]; c[j][1] += a1 * B[j]; } }
-  for (I j = 0; j < NR; j++) { *(V4 *)(C + j * ld) -= c[j][0]; *(V4 *)(C + j * ld + 4) -= c[j][1]; } }
 // a tile of C: rows i0 .. i1, columns j0 .. j1 (multiples of MR, NR); with `lower` only what touches the part on and below the diagonal, which starts at the row `diag` of the column 0
 FAST void tile(I k, const double *A, const double *B, double *C, L ld, I i0, I i1, I j0, I j1, bool lower, I diag) {
   for (I j = j0; j < j1; j += NR) for (I i = i0; i < i1; i += MR) {

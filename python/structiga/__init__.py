@@ -4,6 +4,8 @@ The control points of a NURBS surface are the unknowns. A model is made of a :cl
 :class:`Section` (stiffness and mass) and a :class:`Shell` (supports, loads, analyses, results). A
 :class:`Structure` joins several shells.
 """
+import os
+
 from . import _core, cad, contact, fields, gradients, joints, measures, transfer, varying
 from .gradients import RepeatedEigenvalueError
 from .fields import CylinderChart, FunctionField, PlaneChart, SplineField, steered_thickness
@@ -17,7 +19,7 @@ from . import dynamics, flutter, postbuckling, quasistatic, refinement, sliding,
 
 
 def threads(n=None):
-    """Number of threads for the assembly of vectors, matrices and gradients.
+    """Number of threads for the assembly of vectors, matrices and gradients and for the solution of the equations.
 
     Parameters
     ----------
@@ -27,7 +29,7 @@ def threads(n=None):
     Returns
     -------
     int
-        The number in use, 1 at the start.
+        The number in use. At the start it is that of the environment variable `STRUCTIGA_THREADS`, else of `OMP_NUM_THREADS`, else the number of processors, at most 4.
 
     Raises
     ------
@@ -42,6 +44,17 @@ def threads(n=None):
     if n is not None and not int(n) >= 1:
         raise ValueError(f"{n} threads: at least 1 is needed")
     return _core.threads(0 if n is None else int(n))
+
+
+def _first_threads():
+    for name in ("STRUCTIGA_THREADS", "OMP_NUM_THREADS"):
+        first = os.environ.get(name, "").split(",")[0].strip()      # OMP_NUM_THREADS may have a number for each nested level
+        if first.isdigit() and int(first) > 0:
+            return int(first)
+    return min(4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1)
+
+
+_core.threads(_first_threads())
 
 
 __version__ = "0.1.0.dev0"
