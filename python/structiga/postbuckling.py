@@ -8,12 +8,13 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from scipy.sparse.linalg import splu
 
 from . import gradients as gr
 from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
+from .eigen import buckling
 from .imperfect import largest
 from .model import TURNING
+from .sparse import Factor
 
 __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "StateBuckling", "critical_points", "knockdown"]
 
@@ -73,9 +74,12 @@ def _negative(J):
     s = 1 / np.sqrt(np.maximum(np.abs(J.diagonal()), 1e-300))
     A = sp.csc_matrix(sp.diags(s) @ J @ sp.diags(s))
     try:
-        lu = splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(SymmetricMode=True))
-        if np.array_equal(lu.perm_r, lu.perm_c):
-            return int(np.sum(lu.U.diagonal() < 0))
+        f = Factor(A, pivoting=False)
+        if f.negative is not None:
+            b = np.random.default_rng(0).standard_normal(A.shape[0])
+            x = f.once(b)
+            if np.abs(A @ x - b).max() <= 1e-6 * (abs(A) @ np.abs(x) + np.abs(b)).max():      # no pivot was so small that the signs of the others are lost
+                return f.negative
     except RuntimeError:
         pass
     if A.shape[0] > 3000:
@@ -927,7 +931,7 @@ class Koiter:
         self.load_factors, self.modes, self.slope, self._at, self._base = lam, X, p, at, base
         N = Z.T @ (slope @ X) / np.sqrt(p)
         k = abs(J).max() / max(np.abs(N).max(), 1e-300)
-        lu = _lu(sp.bmat([[sp.csc_matrix(Z.T @ J @ Z), sp.csc_matrix(k * N)], [sp.csc_matrix(k * N.T), None]]), True)
+        lu = _lu(sp.bmat([[sp.csc_matrix(Z.T @ J @ Z), sp.csc_matrix(k * N)], [sp.csc_matrix(k * N.T), None]]), N.shape[1])
         T, D = {}, np.zeros((m, m, model.n))
         third = lambda a, b: _third(model, at, self._load, a, b)
         for i in range(m):
@@ -1120,7 +1124,8 @@ def _slope(model, d, lam, rate):
 def _pencil(J, S, k):
     """The k smallest positive mu of (J + mu S) v = 0 for a positive definite J, scaled to v' J v = 1."""
     from .analyses import _structsolve
-    mu, V = _structsolve().lb(sp.csr_matrix(J), S, num_eigvalues=min(k + 3, J.shape[0] - 2), silent=True)
+    _structsolve()
+    mu, V = buckling(sp.csr_matrix(J), S, min(k + 3, J.shape[0] - 2))
     if np.iscomplexobj(mu) and np.abs(np.imag(mu)).max() > 1e-8 * np.abs(mu).max():
         raise ValueError(f"complex load factors {mu}: the state is not stable or the loads are not conservative")
     mu, V = np.real(mu), np.real(V)
