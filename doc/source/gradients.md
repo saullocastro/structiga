@@ -65,8 +65,9 @@ points. They grow slowly with the number of points: a p-norm with {math}`p = 20`
 the mesh changes. In a trimmed shell the quadrature points appear and vanish, and a maximum over them has no derivative. There, `how="integral"` gives the mean of order p over the area instead, and other choices are refused if the outline
 moves. The mean lies below the largest value.
 
-The derivative of this mean is that of the computed number, not of the exact integral. High orders on coarse meshes are not integrated exactly, and the difference mattered: for a wing with 2424 unknowns and p = 8 the derivative of
-the exact integral was off by a factor of six. Now orders from 2 to 40 agree with rebuilt wings to about 1e-6. Orders of 10000 and more are refused. The mean itself still needs elements that are fine enough at the peaks.
+In a trimmed shell the points in the cut elements are refined until the mean no longer changes. Then the derivative of the integral is also that of the returned number. The points of the stiffness alone are too few for high orders: for a wing with
+2424 unknowns and p = 8 the derivative was off by a factor of six. Now orders from 2 to 40 agree with rebuilt wings to about 1e-6. If the integral still changes by more than 1e-4, the mean is refused; in the test of a plate with a hole this happens at
+the order 10000. The elements must still be fine enough for the stresses at the peaks. `how="ks_integral"` is the same for the function of Kreisselmeier and Steinhauser.
 
 Stresses between the plies come from the equilibrium of the layers: `measures.interlaminar("13", ply, position)` for one stress and `measures.delamination(S13, S23)` for the index
 {math}`\sqrt{(\tau_{13}/S_{13})^2 + (\tau_{23}/S_{23})^2}` at all interfaces, linear or nonlinear, also with a moving outline.

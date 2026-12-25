@@ -89,7 +89,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Joints**: compliances of the two sides in series, `K^-1 = sum_s (h / (2 a A) I + (h^3 / (f D) + h / H) / (2 a) n n')`. f was measured by degree (0.1, 10, 1000 for 2, 3, 4) and is no option. The normals turn with the shell, so rigid motions cost nothing.
 - **Which side is soft** (`joints._soft`): the spring along the normal is a bending stiffness, so it must not carry what another shell carries in its plane. The first version had it on all sides, and a coarse quadratic wing was seven times too soft. The rule looks at
   everything that meets at a line, once after each change of the model. The flags are constants for the gradients.
-- **Means of high order**: the derivative follows the quadrature that is used, by exact rates of the weights in the cut elements, not the transport of the exact integral.
+- **Means of high order**: the points in the cut elements are refined until the mean has converged, so that the transport of the exact integral is the derivative of the returned number. A mean that does not converge to 1e-4 is refused.
 - **Linear equations**: equilibration, iterative refinement, componentwise backward error. The accuracy is estimated from three solutions with rounding noise in the *full* stiffness matrix: large terms cancel when constraints are eliminated, and noise in the reduced matrix
   missed this at poles by a factor of 100.
 - **Poles**: linear constraints between the shear variables of the side; their coefficients depend on the geometry and are differentiated.
