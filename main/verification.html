@@ -762,13 +762,29 @@ Newton’s method, orders of convergence, and all gradients against central diff
 <td><p>6e-4, 1e-3</p></td>
 <td><p>exp(mu angle R / (R + h/2)), friction at the face</p></td>
 </tr>
-<tr class="row-even"><td><p>Strip pressed between round supports to half the span, mu = 0 and 0.3, 80 elements</p></td>
+<tr class="row-even"><td><p>Strip pressed between round supports to half the span, mu = 0 and 0.3, 80 elements, density 64</p></td>
 <td><p>2e-4</p></td>
 <td><p>own elastica (<code class="docutils literal notranslate"><span class="pre">verification/three_point_bending.py</span></code>), equal to table 1 of <a class="reference external" href="https://arxiv.org/abs/1408.3094">arXiv:1408.3094</a> for sharp supports</p></td>
 </tr>
-<tr class="row-odd"><td><p>Block that slides down an incline, acceleration</p></td>
-<td><p>1e-5</p></td>
+<tr class="row-odd"><td><p>Block that slides down an incline, acceleration, from the first step on</p></td>
+<td><p>1e-9</p></td>
 <td><p>g (sin a - mu cos a)</p></td>
+</tr>
+<tr class="row-even"><td><p>Bar that moves and turns against a strip, or the strip with its pins against the bar, with friction</p></td>
+<td><p>1e-7</p></td>
+<td><p>each other</p></td>
+</tr>
+<tr class="row-odd"><td><p>Impact of a stiff ball on a thin plate, speed of the ball relative to the first, 16 x 16 elements</p></td>
+<td><p>0.01</p></td>
+<td><p>Zener’s equation for large plates, as printed by Akay and Latcha, J. Acoust. Soc. Am. 74 (1983) 641, with the stiffness of this contact in the place of Hertz’s; its impedance 8 sqrt(D rho h) also from an own series of Navier. On 10 x 10 elements 0.04</p></td>
+</tr>
+<tr class="row-even"><td><p>Impact with friction of a ball with spin: momentum, angular momentum, energy</p></td>
+<td><p>1e-9, 1e-7, 6e-4</p></td>
+<td><p>balances with the constant force on the ball</p></td>
+</tr>
+<tr class="row-odd"><td><p>Estimate of the error of a narrow contact, line and point</p></td>
+<td><p>within 10 % of the error if this is above 0.1</p></td>
+<td><p>solution with many points (<code class="docutils literal notranslate"><span class="pre">tests/test_resolution.py</span></code>)</p></td>
 </tr>
 <tr class="row-even"><td><p>Strip wrapped around a cylinder, tip</p></td>
 <td><p>-0.09428611</p></td>
