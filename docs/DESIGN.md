@@ -180,3 +180,14 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Friction at the start in time** acts only after a slip. A trial of the first step gives acceleration and slip; a trial that only set the slip left 0.6 % of error.
 - **Knot lines along one direction** use the refinement of whole patches; the transfer is the product of two matrices of polar forms.
 - **Left out**: friction with a coefficient that depends on the speed, contact of rigid bodies with each other, their deformation after Hertz, derivatives by a given way, opponents with varying thickness, contact in linear analyses, an energy-conserving scheme.
+
+## How the speed was gained (`iga_speed`)
+- **An own sparse solver.** SuperLU took 80 to 95 % of large analyses: one thread, minimum degree, small blocks. CHOLMOD, MUMPS or PARDISO would be new dependencies with licences or sizes that do not fit a small package. `src/sparse.cpp` and
+  `src/order.hpp` are about 400 lines: nested dissection by multilevel separators, multifrontal LDL' or LDU, tiles for the threads.
+- **No pivoting outside of the last front.** The tangents of shells have a stable order of elimination except next to singular points, and there the small pivot lies in the last front, together with the borders of the bordered systems. This front has
+  partial pivoting. Every solution is checked by its backward error, and SuperLU takes over if refinement does not help.
+- **Equal bits.** Tiles, subtrees and blocks of elements depend on the pattern and the mesh only, and sums are made in a fixed order.
+- **structsolve gets the factorisation by exchange of its functions `splu` and `spsolve`** for the time of one analysis (`eigen.fast_solver`). An option of structsolve for a solver from outside would be cleaner.
+- **"arch=haswell" is true for one family of processors only.** All others, AMD as well, ran the loops without AVX. The kernel now asks for "avx2"; "fma" is not reported by older versions of libgcc.
+- **Sum factorisation was not built.** With the dense products the arithmetic is no longer the larger part of the assembly for degrees 2 to 5; the energy at the points and the way into the sparse matrix are.
+- **Left out**: complex matrices (still SuperLU), the product Z' K Z in the kernel, threads in contacts and in the evaluation of stresses.

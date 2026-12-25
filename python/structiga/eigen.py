@@ -71,9 +71,10 @@ def _gap(e, k):
 
 
 def _checked(A, B, e, V, tol=1e-7):
-    """Whether A x + e B x = 0 holds for each pair."""
-    r, s = A @ V + (B @ V) * e, np.linalg.norm(A @ V, axis=0) + np.linalg.norm((B @ V) * e, axis=0)
-    return bool(np.all(np.linalg.norm(r, axis=0) <= tol * s))
+    """Whether A x + e B x = 0 holds for each pair, to the part `tol` of the terms or to their rounding. In fine meshes of thin shells A x is what is left of terms that are 1e9 times larger, so the first alone cannot be reached."""
+    size = lambda x: np.linalg.norm(x, axis=0)
+    a, b = A @ V, (B @ V) * e
+    return bool(np.all(size(a + b) <= np.maximum(tol * (size(a) + size(b)), 1e-14 * size(abs(A) @ np.abs(V)))))
 
 
 def frequencies(K, M, m):
@@ -93,7 +94,8 @@ def frequencies(K, M, m):
                 e, V = e[o], V[:, o]
                 shift, below = _gap(e, max(m - 3, 1))
                 if shift is not None and _checked(K, -M, e, V) and Factor(K - shift * M, pivoting=False).negative == below:
-                    return e[:m], V[:, :m]
+                    V = V[:, :m]
+                    return np.sum(V * (K @ V), 0) / np.sum(V * (M @ V), 0), V      # the quotients of Rayleigh have the square of the error of the modes
         except (RuntimeError, spla.ArpackError):
             pass
     from structsolve import freq
