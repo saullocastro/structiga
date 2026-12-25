@@ -26,6 +26,7 @@ class _Place:
         self.patch, self.uv = patch, patch._places(uv)
         self.R, X = patch.functions(self.uv), patch.P.reshape(-1, 3)
         self.size = np.ptp(X, 0).max()                          # for difference quotients
+        self.seen = {}                                          # values of spline fields at these points
         self.X, self.A = self.R[0] @ X, np.stack([self.R[1] @ X, self.R[2] @ X], 1)
 
     def to_net(self, G, k=0):
@@ -433,15 +434,20 @@ class SplineField(Field):
         return D / np.diff(self.domain, axis=1)[None]
 
     def _at(self, p):
+        if id(self) in p.seen:                                  # the plies of a laminate share a few fields; `back` keeps the field alive
+            return p.seen[id(self)]
         s, _, _ = self._coordinates(p)
-        c, N = self.values.ravel(), self._basis(s)
+        c, N, slope = self.values.ravel(), self._basis(s), []
 
         def back(g, sink):
             sink.values(self.name, (N.T @ g).reshape(self._shape))
             if self.spatial:
-                ds = np.stack([self._basis(s, d) @ c for d in ((1, 0), (0, 1))], 1)
-                sink.X += np.einsum("m,mi,mik->mk", g, ds, self._direction(p))
-        return N @ c, back
+                if not slope:
+                    ds = np.stack([self._basis(s, d) @ c for d in ((1, 0), (0, 1))], 1)
+                    slope.append(np.einsum("mi,mik->mk", ds, self._direction(p)))
+                sink.X += g[:, None] * slope[0]
+        p.seen[id(self)] = N @ c, back
+        return p.seen[id(self)]
 
     def _slope(self, p):
         s, _, scale = self._coordinates(p)

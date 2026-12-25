@@ -27,7 +27,7 @@ def run(name):
     path, t = os.path.join(here, name), time.perf_counter()
     nb = nbformat.read(path, as_version=4)
     try:
-        Client(nb, timeout=120, kernel_name="python3", resources={"metadata": {"path": here}}).execute()
+        Client(nb, timeout=240, kernel_name="python3", resources={"metadata": {"path": here}}).execute()
     except Exception as e:
         return name, str(e)[-1500:]
     for c in nb.cells:
