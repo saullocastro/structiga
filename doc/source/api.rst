@@ -25,6 +25,13 @@ Model
    :members:
    :inherited-members:
 
+.. autoclass:: structiga.cad.CadStructure
+   :members:
+
+.. autofunction:: structiga.cad.value
+
+.. autofunction:: structiga.cad.panel_sections
+
 .. autofunction:: structiga.threads
 
 .. autofunction:: structiga.shell.greville_rule
@@ -51,6 +58,8 @@ Joints
 .. automodule:: structiga.joints
 
 .. autoclass:: structiga.joints.Joint
+
+.. autoclass:: structiga.joints.Curve
 
 .. autofunction:: structiga.joints.find_joint
 .. autofunction:: structiga.joints.find_joints
@@ -107,6 +116,11 @@ Supports
 --------
 
 .. autofunction:: structiga.supports.reduce
+
+.. autofunction:: structiga.supports.condition
+
+.. autoclass:: structiga.supports.Extension
+   :members:
 
 .. autoclass:: structiga.supports.Tilt
    :members:

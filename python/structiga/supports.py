@@ -286,6 +286,31 @@ def condition(K, Z):
     -------
     scipy.sparse.csr_matrix
         Scaled basis.
+
+    See Also
+    --------
+    Extension
+
+    Notes
+    -----
+    The outline of a trimmed patch leaves functions that reach the shell only in a corner of an element. Their stiffness is almost zero, and the condition number grows without limit as the corner shrinks [1]_.
+    Two measures are taken.
+
+    *Scaling.* Every function is divided by the square root of its diagonal term, which changes the equations but not the solution. Functions that do not reach the shell are taken out. This is enough for static
+    solutions and frequencies.
+
+    *Extension.* A linear buckling analysis needs more. The moment left in a sliver, times the second derivative of a displacement in the plane that costs almost no energy there, gives false modes whose load
+    factors fall with the width of the sliver. Therefore functions whose share of the shell is very small get no unknowns of their own. In the way of the extended B-splines of [2]_, their coefficients are
+    those that continue the polynomials of the nearest whole element, found by the polar form. They follow in homogeneous coordinates, so that rotations of any size stay exact. The share is
+    :math:`(\int N^2 dA\,|_{shell} / \int N^2 dA)^{1 / (2p + 1)}`, about the length of the part inside relative to the elements, and the limit is 0.02. The continued polynomials have the
+    order of accuracy of the others. When a design change takes a function over the limit, the results jump by some parts per million for p = 3.
+
+    References
+    ----------
+    .. [1] F. de Prenter, C. V. Verhoosel, E. H. van Brummelen, M. G. Larson and S. Badia, "Stability and conditioning of immersed finite element methods: analysis and remedies", *Archives of
+       Computational Methods in Engineering* 30 (2023) 3617-3656. doi:10.1007/s11831-023-09913-0
+    .. [2] K. Höllig, U. Reif and J. Wipper, "Weighted extended B-spline approximation of Dirichlet problems", *SIAM Journal on Numerical Analysis* 39 (2001) 442-462.
+       doi:10.1137/S0036142900373208
     """
     d = (Z.T @ K @ Z).diagonal()
     keep = np.flatnonzero(d > 0)

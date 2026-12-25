@@ -11,9 +11,17 @@ One shell and a structure of several shells have the same analyses. All solvers 
 
 ## Linear buckling
 
-The geometric stiffness is the derivative of the complete tangent along the linear solution. It therefore contains the small change of the geometry
-before buckling besides the stresses. For flat plates loaded in their plane both definitions agree up to the strain at buckling. If the prebuckling
-rotations are large, linear buckling is the wrong question, and the nonlinear path answers the right one.
+The geometric stiffness contains the stresses of the linear solution and not its displacements. This is the classical definition, also used by finite element programs. With `displacements=True` the derivative of the complete
+tangent along the linear solution is taken instead. For flat plates loaded in their plane both agree up to the strain at buckling. Where the shell bends before it buckles, the second is misleading, because it contains the linear
+part of an effect whose quadratic part is as large:
+
+| Lowest load factor (`tests/cad_shapes.py`) | stresses only | with displacements | Quad4 |
+|---|---|---|---|
+| Panel with cutout and blades | 2.395 | 0.71 | 2.389 |
+| Pinched cylinder with windows | 16.27 | 3.05 | 16.41 |
+| Wing box | 11.89 | 1.43 | 11.95 |
+
+If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.
 
 ## Nonlinear paths
 

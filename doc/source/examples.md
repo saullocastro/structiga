@@ -8,4 +8,5 @@ notebooks/large_rotations
 notebooks/shape_gradients
 notebooks/stiffened_panel
 notebooks/sandwich_panel
+notebooks/trimmed_panel
 ```

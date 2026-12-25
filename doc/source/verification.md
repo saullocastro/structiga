@@ -50,6 +50,43 @@ Shells with transverse shear, laminates and sandwiches (`tests/test_shear.py`, c
 
 The three-dimensional solutions transfer the state through the layers, as Pagano (1970) and Srinivas, Joga Rao and Rao (1970) did for plates. The one for the cylinder returns the values of Leissa above to six digits.
 
+Trimmed shells (`tests/test_trimmed.py`, `verification/trimmed.py`). The first four are closed solutions:
+
+| Problem | structiga | Reference |
+|---|---|---|
+| Plate with a hole (Kirsch), stresses, error in the norm of the energy, 8, 16, 32 elements per side | p = 3: 16 %, 4.0 %, 0.18 %; p = 4: 11 %, 3.6 %, 0.08 % | 0 |
+| The same, largest stress | 2.970, 3.022 | 3 |
+| Clamped disk cut from a square, 16 elements: deflection, frequencies | 0.99995, 10.216, 21.269 | 1, 10.2158, 21.2604 |
+| Supported square cut obliquely, 16 elements: deflection, frequency, buckling | -2e-5, 2e-5, -1e-5 | 0 |
+| Cone up to its tip under its weight, both membrane forces | within 1e-4 | membrane theory |
+| Cantilevers with blade, T and hat stiffeners of structCAD, deflection | within 3 % | beam theory; the webs overlap with the skin |
+
+Shapes with cutouts against Quad4 elements of structfea on the structCAD mesh of the same shape (`verification/trimmed_reference.py`). The finite element values are those of the finest mesh and still change in the last digit
+or two; work means the work of the loads:
+
+| Shape | work | first frequency | load factor |
+|---|---|---|---|
+| Perforated plate | 0.23285; 0.23278 | 314.9; 313.3 | 19.17; 18.98 |
+| Pinched cylinder with windows | 1.567; 1.5785 | 1795; 1798 | 16.27; 16.41 |
+| Panel with cutout and three blades | 0.9983; 0.9988 | 581.5; 579.4 | 2.395; 2.389 |
+| Wing box with two ribs and a spar | 0.7355; 0.7349 | 212.1; 212.2 | 11.89; 11.95 |
+
+A cut line that wanders through the elements: clamped plate, degree 3, whose loaded side lies at different places inside a row of elements (`verification/trimmed.py cut`). All results change smoothly with the length of the plate. Without the
+remedies of {func}`structiga.supports.condition` the condition number has no limit, and scaling alone leaves false buckling modes:
+
+| Part of the elements inside | condition number | frequency 1, 2 | load factor | condition number without scaling | load factor without extension |
+|---|---|---|---|---|---|
+| 1e-7 | 2.1e4 | 80.416, 190.40 | 31700 | > 1e15 | 356 |
+| 1e-5 | 2.1e4 | 80.416, 190.40 | 31700 | > 1e15 | 3550 |
+| 1e-3 | 2.1e4 | 80.414, 190.36 | 31692 | > 1e15 | 31363 |
+| 0.01 | 2.1e4 | 80.399, 189.95 | 31614 | 7e13 | 31605 |
+| 0.1 | 1.5e4 | 80.207, 186.00 | 30846 | 8e8 | 30846 |
+| 0.5 | 1.5e4 | 78.652, 171.77 | 27727 | 5e6 | 27727 |
+| 0.999 | 1.4e4 | 74.957, 159.24 | 24432 | 5e6 | 24432 |
+
+All gradients are compared with structures built again (`tests/test_trimmed_gradients.py`): a hole that moves and grows, a blade that slides over a skin, a blade on arms, a curved panel whose weights change, and a wing box with moving ribs, spar and
+hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of the linear equations.
+
 Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
 by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the axis shortens by {math}`(h k)^2/12`, and the end stays
 0.0055 away from the clamp for {math}`L = 12`, {math}`h = 0.1`. The test compares with this closed solution, not with the ideal circle.
@@ -60,3 +97,6 @@ all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
 
 The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, {math}`K` 1.9 s, {math}`K_G` 2.6 s, {math}`M` 0.70 s, {math}`a^T (\partial K/\partial P)\, b` 0.64 s, the same for
 {math}`K_G` 1.1 s, {math}`\partial K/\partial p` 2.6 s. With the Greville points {math}`K` takes 0.22 s.
+
+The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.44 s, {math}`K` 0.56 s, {math}`K_G` 0.55 s, linear equations 6.4 s,
+{math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.36 s.

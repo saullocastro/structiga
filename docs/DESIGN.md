@@ -41,7 +41,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   so entries are added in place and no triplets are sorted.
 - **Weights**: their derivatives are included, because the opening angle of an arc changes them: `df/dw_i = R_i (f_i - f) / w_i` for every field f.
 - **Faces of structCAD** give corner points and edge middles as expressions; the net is an analytic function of them and is differentiated by complex steps. For spline
-  faces the derivatives of the control points are missing in structCAD, except through the recipe of `Model.nurbs_face`.
+  faces the derivatives were missing in structCAD at that time. Step 3 replaced this.
 - **Supports** are eliminated constraints with constant coefficients, so they need no derivative. The exact clamp turns with the geometry; step 4 added its part.
 - **Newton in thin shells** needs many iterations for large steps (see `doc/source/analyses.md`); step 2 added the mixed iteration.
 
@@ -53,10 +53,23 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Interface**: a joint is points (u, v) on each patch, tangents and weights (`structiga.joints.Joint`). Whoever finds a curve, the finder here or the CAD kernel, fills these arrays. For trimmed
   patches nothing in the coupling changes.
 - **Penalty, no Nitsche**: measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor.
-- **Fixed joint points**: (u, v) do not change with the design. A blade that slides over a skin needs d(u, v)/dp from the geometry; the term to add is the derivative of the joint energy with
+- **Fixed joint points** (step 3 added the motion): (u, v) do not change with the design. A blade that slides over a skin needs d(u, v)/dp from the geometry; the term to add is the derivative of the joint energy with
   respect to (u, v), which needs one more derivative of the functions.
 - **Threads**: strips of elements in two colours. The strips depend on the mesh only, so the results do not depend on the number of threads.
 - **Mixed Newton**: the forces in the geometric stiffness come from the strains linearised at the last iterate. Only the tangent changes. Treating the membrane part alone was tried and left out.
+
+## How the third step is built (`iga_trimmed`)
+- **All geometry from structCAD** (`python/structiga/cad.py`): `splines`, `trimmed_quadrature` and `edge_quadrature` give patches, points and their derivatives. structiga only turns them into the arrays that the kernel
+  already had. `Patch.from_face` uses the same data; the former guess of control points from corner points is gone.
+- **Moving outline**: Reynolds transport. The integrand of every adjoint form is evaluated once more at the points of the outline and multiplied by the swept area. Moving the quadrature points instead would need their derivatives inside
+  cut elements, where the topology of the cut can change.
+- **Moving joints**: the energy of a joint point is differentiated with respect to 11 numbers per side (the place, the tangent, ...), which need second and third derivatives of the functions. Supports and loads along curves are joints with one side.
+- **Cut elements**: extension of inner functions only for slivers, else diagonal scaling. Ghost penalties were left out: they add a stiffness that must be tuned for membrane and bending, and every matrix and gradient would need
+  it. Extension of all outer functions, as in the original method, was left out: it lowers the accuracy of coarse meshes and jumps by more when a function changes its class.
+- **Buckling**: the shapes from CAD bend before they buckle, and there the derivative of the complete tangent gives load factors that are far too low. The default is now the stiffness of the stresses only.
+- **Rigid arms** compare the ends `u + e (a3 - A3)`, so they need no rotation variable.
+- **Edges**: Gauss rules of the degree 3p. With 2p + 1 points, results had a kink where the end of an edge passed a knot line.
+- **Left out**: derivatives of a maximum over points of a trimmed shell (points come and go), shear deformable shells at poles, weaker penalties normal to the shell than in its plane.
 
 ## How the fourth step is built (`iga_shear`)
 - **Formulation**: hierarchic. The covariant transverse shear strains are unknowns with the functions of the patch, on top of the displacements of the thin shell. A rotated director would need a

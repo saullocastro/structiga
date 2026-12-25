@@ -10,6 +10,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
 - stresses, failure indices and limit loads, with gradients as well
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
+- shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces
 
 ## Example
 
@@ -27,9 +28,23 @@ path = shell.nonlinear(initialInc=0.25)            # large displacements and rot
 g = shell.frequencies(3).gradient(0)               # g.P: all control points; g.parameters: CAD parameters
 ```
 
+A CAD shape becomes a structure in one call:
+
+```python
+import structcad as sc
+
+m = sc.Model(x=0.4, r=0.05, t=0.002)
+skin = (m.rect(1, 0.5) - m.disk((m["x"], 0.25, 0), m["r"])).tag("skin")
+blade = m.line((0, 0.1, 0), (1, 0.1, 0)).extrude((0, 0, 0.03)).tag("blade")
+panel = si.Structure.from_shape(m.fragment([skin, blade]), {"skin": si.isotropic(70e9, 0.3, si.cad.value(m, m["t"]), 2700), "blade": si.isotropic(70e9, 0.3, 0.003, 2700)}, size=0.05)
+panel.clamp(lambda e: abs(e.midpoint[0]) < 1e-9)
+panel.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (-1e4, 0, 0))
+print(panel.buckling(1).gradient(0).parameters)    # {'x': ..., 'r': ..., 't': ...}
+```
+
 ## State
 
-Working for untrimmed patches: Kirchhoff-Love and shear deformable shells with laminates, joints of any angle between two or more patches, all analyses above with gradients. Not yet: trimmed patches. The plan is in `docs/DESIGN.md`, the theory, the verification and the worked examples are in `doc/`.
+Working: Kirchhoff-Love and shear deformable shells with laminates, joints of any angle between two or more patches, trimmed patches and structures from CAD shapes, all analyses above with gradients. The plan is in `docs/DESIGN.md`, the theory, the verification and the worked examples are in `doc/`.
 
 ## Build and test
 

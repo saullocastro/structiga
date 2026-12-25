@@ -2,7 +2,7 @@
 
 ## One surface for design and analysis
 
-A {class}`~structiga.Patch` is an untrimmed NURBS surface: degrees, knots, control points and weights. The weights make circles, cylinders,
+A {class}`~structiga.Patch` is a NURBS surface: degrees, knots, control points and weights. The weights make circles, cylinders,
 cones and spheres exact, so a coarse model of a cylinder is still a cylinder. The knots divide the patch into elements.
 
 The number of elements that describes a shape is usually too small for its deflections. {meth}`~structiga.Patch.refine` raises the degree and
@@ -20,8 +20,19 @@ design: a gradient computed on the fine patch can be brought back exactly to the
 model, and the patch carries their derivatives `dP` and `dw` through every refinement. The weights change only when the opening angle of an
 arc changes.
 
-What cannot be represented exactly is refused with the reason: trimmed faces, holes, faces with poles or with fewer than four edges, and
-spline faces whose derivatives structCAD does not give. A complete cylinder has two faces in structCAD, and each is one patch; [joints](structures.md) connect them.
+A single patch must be a whole NURBS surface; trimmed faces and faces with poles are refused with the reason. {meth}`structiga.Structure.from_shape` takes them, see below. A complete cylinder has two faces in structCAD, and each is one patch; [joints](structures.md) connect them.
+
+## Trimmed faces
+
+A face with a hole or an oblique end is a part of a larger patch, bounded by curves in its {math}`(u, v)` plane. The functions and the elements stay those of the whole patch. Only the integration changes:
+
+- whole elements keep their Gauss points,
+- cut elements get points and weights inside the outline, from structCAD, exact for polynomials of the degree {math}`4p - 2` in {math}`u` and {math}`v`,
+- elements outside the outline are skipped.
+
+The outline need not follow any knot line, so holes of any shape need no special mesh. The edges on the outline are no longer rows of control points. Supports, loads and joints on them are integrals along the curve.
+
+Elements of which only a sliver is inside would spoil the equations. {func}`structiga.supports.condition` explains the remedy, and [Verification](verification.md) shows its effect.
 
 ## Continuity
 

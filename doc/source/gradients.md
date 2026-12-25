@@ -19,6 +19,18 @@ The same objects hold the derivatives with respect to the stiffness and mass of 
 name, `si.isotropic(..., name="h")` or `si.Ply(..., h_name="t", angle_name="a")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.
 
+## Trimmed shells
+
+Three things move when a parameter of a CAD shape changes, and the gradients contain all of them:
+
+- *the surface*: the control points and weights, as above;
+- *the outline in the (u, v) plane*, for a hole that grows. The integration points stay, and the area swept by the outline adds the integrand there times its normal velocity. This is the derivative of the exact integral. It equals
+  that of the computed one, because the quadrature is exact for the stiffness and the mass of flat patches and nearly so for curved ones;
+- *the points of joints, supports and loads*, for a rib that moves inside a wing.
+
+Compare with rebuilt models on the same knot lines, `Structure.from_shape(..., elements=s.elements)`. Two effects can show then. Where an edge ends exactly on a knot line or runs along it, results have a tiny jump, about
+1e-7 of the value, that spoils differences with small steps. Stresses are not polynomials: see below.
+
 ## Two forms
 
 For many design variables and one result, the adjoint form is right: {math}`a^T (\partial K / \partial P)\, b` for all control points together costs less than one assembly
@@ -50,7 +62,11 @@ static.measure_gradient(index, how="ks", parameter=50)
 
 The maximum over a shell has no derivative where its place jumps, so a p-norm or the function of Kreisselmeier and Steinhauser takes its place. Both are upper bounds for the values at the quadrature
 points. They grow slowly with the number of points: a p-norm with {math}`p = 20` by up to 7 % when each element is divided into four. Keep the mesh fixed during a design, and compare the largest value itself when
-the mesh changes. The failure index is the inverse of the factor by which the stresses can grow, so it is proportional to the load. The
+the mesh changes. In a trimmed shell the quadrature points appear and vanish, and a maximum over them has no derivative. There, `how="integral"` gives the mean of order p over the area instead, and other choices are refused if the outline
+moves. The mean lies below the largest value. The higher the order, the finer the elements must be at the peaks: in the wing of the tests with 2424 unknowns the derivative for the place of the spar is right to 1.5e-4 with p = 2 and to
+2 % with p = 4, and useless with p = 20.
+
+The failure index is the inverse of the factor by which the stresses can grow, so it is proportional to the load. The
 [sandwich panel](notebooks/sandwich_panel) uses it as a constraint.
 
 ## Where no gradient exists
