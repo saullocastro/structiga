@@ -443,8 +443,9 @@ class Structure(Model):
         if isinstance(curve, Curve) and curve.single and not np.all(curve.weights == 1):
             raise ValueError("single points have the weight 1")
         if follower:
-            return self._load_curve(curve, "turned edge", _force(f))
-        self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
+            self._load_curve(curve, "turned edge", _force(f))
+        else:
+            self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
 
     def add_curve_moment(self, curve, m):
         """Moment about a curve that turns with the shell, see ``Shell.add_edge_moment``.

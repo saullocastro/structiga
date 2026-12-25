@@ -52,6 +52,8 @@ of {math}`K`. Nothing of third order is stored. All results below use it. For on
 - displacements of a nonlinear state at a fixed load: {class}`~structiga.analyses.Nonlinear`
 - strains, resultants, stresses and failure indices of linear and nonlinear states: below
 - limit loads: {class}`~structiga.analyses.LimitPoint`
+- reserve factors and the load of first ply failure on a nonlinear path: [](strength.md)
+- critical loads of flutter: {class}`~structiga.flutter.Flutter`
 - mass and area: {func}`structiga.gradients.d_mass`
 
 ## Stresses and strength
@@ -68,8 +70,8 @@ static.measure_gradient(index, how="ks", parameter=50)
 
 The maximum over a shell has no derivative where its place jumps, so a p-norm or the function of Kreisselmeier and Steinhauser takes its place. Both are upper bounds for the values at the quadrature
 points. They grow slowly with the number of points: a p-norm with {math}`p = 20` by up to 7 % when each element is divided into four. Keep the mesh fixed during a design, and compare the largest value itself when
-the mesh changes. In a trimmed shell the quadrature points appear and vanish, and a maximum over them has no derivative. There, `how="integral"` gives the mean of order p over the area instead, and other choices are refused if the outline
-moves. The mean lies below the largest value.
+the mesh changes. In a trimmed shell the quadrature points appear and vanish, and a maximum over them has no derivative. There, `how="integral"` gives the mean of order p over the area instead, which lies below the largest value, and `how="cells"` a bound over the middles of cells that stay in their places, see [](strength.md).
+Other choices are refused if the outline moves.
 
 In a trimmed shell the points in the cut elements are refined until the mean no longer changes. Then the derivative of the integral is also that of the returned number. The points of the stiffness alone are too few for high orders: for a wing with
 2424 unknowns and p = 8 the derivative was off by a factor of six. Now orders from 2 to 40 agree with rebuilt wings to about 1e-6. If the integral still changes by more than 1e-4, the mean is refused; in the test of a plate with a hole this happens at

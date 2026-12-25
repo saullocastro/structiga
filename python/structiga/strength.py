@@ -490,7 +490,7 @@ class Strength:
     excess : float
         ``bound / index``, how much too high the bound is for this state.
     most : float
-        What `excess` can be at most: :math:`n^{1/p}` for the p-norm. For ``"ks"`` the bound is at most :math:`\ln n / \rho` above the index, and `most` is one plus this over the index. With cells the numbers of cells of any share enter, see the Notes.
+        What `excess` can be at most: :math:`n^{1/p}` for the p-norm. For ``"ks"`` the bound is at most :math:`\ln n / \rho` above the index, and `most` is one plus this over the index. If cells with a share between a quarter and a half have larger values than all others, `excess` can be above this, see the Notes.
 
     See Also
     --------
@@ -504,10 +504,10 @@ class Strength:
 
     .. math::
 
-        \max_k I_k \le \Big( \sum_k 2 \omega_k I_k^p \Big)^{1/p}, \qquad \max_k I_k \le \frac1\rho \ln \sum_k 2 \omega_k\, e^{\rho I_k},
+        \max_k I_k \le \Big( \sum_k g_k I_k^p \Big)^{1/p}, \qquad \max_k I_k \le \frac1\rho \ln \sum_k g_k\, e^{\rho I_k},
 
-    where :math:`\omega_k` is the share of the cell of the point k that lies in the shell, and :math:`2 \omega_k` is replaced by 1 in shells whose outline does not move. The maxima are over the points with :math:`\omega_k \ge 1/2`. Cells appear and vanish with
-    :math:`\omega = 0`, so the bound is a continuous function of the design, and its derivative is that of this sum. The bound holds for the points, not for places between them, where the index can be larger by an error of the order of the elements.
+    where :math:`g_k = 1` in shells whose outline does not move. Next to an outline that moves, the points are the middles of cells that stay, and :math:`g = 3 t^2 - 2 t^3` with :math:`t = 4 \omega - 1`, between 0 and 1, follows the share :math:`\omega` of the cell that lies in the
+    shell: 1 from a half on, 0 up to a quarter. The maxima are over the points with :math:`\omega_k \ge 1/2`. So the bound and its derivative are continuous functions of the design. The middle of a cell with a smaller share lies outside, where the displacements are not held by any material and the stresses mean nothing. The bound holds for the points, not for places between them, where the index can be larger by an error of the order of the elements.
 
     One adjoint solution gives the gradient, however many points there are. A higher p brings the bound closer to the maximum and makes the function harder for an optimiser. A common way is to multiply the limit of the constraint by the last `excess`, which makes it
     sharp at convergence.
@@ -533,8 +533,8 @@ class Strength:
                 self.index, self._at = float(w[k]), (i, uv[k[0]], k[1:])
         self.reserve_factor = 1 / self.index if self.index > 0 else np.inf
         self.excess = self.bound / self.index if self.index > 0 else np.inf
-        p, two = (20.0 if how == "pnorm" else 50.0) if parameter is None else float(parameter), 2 if any(model.shells[i].outline is not None for i, _ in self._all) else 1
-        self.most = (two * self.count)**(1 / p) if how == "pnorm" else 1 + np.log(two * self.count) / p / self.index if self.index > 0 else np.inf
+        p = (20.0 if how == "pnorm" else 50.0) if parameter is None else float(parameter)
+        self.most = self.count**(1 / p) if how == "pnorm" else 1 + np.log(self.count) / p / self.index if self.index > 0 else np.inf
 
     @property
     def place(self):
@@ -750,7 +750,7 @@ class FirstFailure:
     Raises
     ------
     ValueError
-        If the path does not reach the index 1, or the state cannot be found.
+        If the path does not reach the index 1, or the state cannot be found; or for ``"largest"`` with trimmed shells.
 
     Notes
     -----
@@ -775,6 +775,9 @@ class FirstFailure:
         from .analyses import _lu, _measure
         how = {"pnorm": "cells", "ks": "ks_cells"}.get(how, how)
         model, self._options = path.shell, dict(how=how, parameter=parameter, shell=shell)
+        trimmed = [i for i in (range(len(model.shells)) if shell is None else np.atleast_1d(shell)) if model.shells[i].outline is not None]
+        if how == "largest" and trimmed:
+            raise ValueError(f"how='largest': the shell {trimmed[0]} is trimmed, and the points where its values are taken move with its outline, so the largest one has no derivative. Use how='pnorm' or 'ks', a bound on the safe side")
         value = lambda d, lam: _measure(model, criterion, d, None, shell, how, parameter, False, True, lam)
         measure = lambda d, lam: _measure(model, criterion, d, None, shell, how, parameter, False, False, lam)
         size = []

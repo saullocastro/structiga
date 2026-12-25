@@ -122,4 +122,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Contact with line search**: full Newton steps wander while points close and open. A change of a thickness by 1e-13 decided whether they arrive. The line search is now the default with contacts.
 - **`knockdown`** stops at the first critical point and does not compute the others in the same step.
 - **Tests**: a queue of independent parts for three processes. Models that are built again for a difference start from the state of the model itself (`tests/cad_shapes.py`, `state_next_to`).
-- **Left out**: changes of the laminate in steps (ply drops) inside an element, stresses between the plies from the change of the stiffness, flutter, Koiter's method for loads without a potential.
+- **Left out**: changes of the laminate in steps (ply drops) inside an element, Koiter's method for loads without a potential. Stresses between the plies and flutter came with the eighth step.
+
+## How the eighth step is built (`iga_strength`)
+- **Index of the first degree**: every criterion is solved for the factor of the stresses, so the index is proportional to the load, and 1 / index is the reserve factor. Limits of a p-norm mean the same for all criteria.
+- **Points in cut elements**: the p-norm needs points that stay while the outline moves. They are the middles of cells, as for the contact. The first weight, twice the share of the cell, let cells with a few per cent of material into the bound with nearly full weight, since 0.05^(1/20) = 0.86; the stresses there are extrapolated and gave a bound 1.5 times the largest
+  value inside, at every order p. The example with the hole found it. The weight is now zero up to a quarter of the cell.
+- **First failure on a path**: a bordered system for equilibrium and index 1, from the nearest state of the path, by indices in between if one step fails. The bracket of the path is checked afterwards.
+- **Zones and means** belong to the criterion and move with the geometry. The nearest point on a joint is found again in each evaluation; its derivative along the joint drops out.
+- **Stresses between plies**: tractions on surfaces at a constant share of the ply, so only first derivatives of integrals over the thickness occur, and fields enter through their slopes. A constant laminate takes the old way.
+- **Contact with fields**: heights and stiffness per point.
+- **Forces that turn**: two kinds of load in the kernel. The direction is written with the tangents and the normal, and normalised, so the size stays.
+- **Flutter**: search with the lowest natural modes, on loads 1 % apart, then Newton on the bordered matrix of the whole model. The double root without damping is g = 0 and dg/dmu = 0; no eigenvalue solver is trusted near it, because it finds a double eigenvalue only to the square root of the rounding error.
+- **Left out**: flutter about a nonlinear state, forces at single points that turn, progressive failure, stresses between plies with a temperature, ply drops inside an element, `"largest"` as the measure of the first failure in trimmed shells (no derivative; the bound is used).

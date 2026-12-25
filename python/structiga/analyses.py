@@ -580,8 +580,8 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
     if zone is not None and not any(np.any(x[8]) for x in r):
         raise ValueError(f"no point is farther than {zone.distance:.3g} from the places that are left out")
     v = np.concatenate([(x[2] * x[8]).ravel() for x in r])
-    if cells:                                                   # twice the share of the cell in the shell, so that cells with a half or more keep their full weight
-        weight = np.concatenate([np.repeat(np.ones(len(x[4])) if x[5] is None else 2 * x[5], x[2][0].size) for x in r])
+    if cells:
+        weight = np.concatenate([np.repeat(np.ones(len(x[4])) if x[5] is None else _counted(x[5])[0], x[2][0].size) for x in r])
         value, c, by = _weighted(v, weight, how, parameter)
     else:
         value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
@@ -592,7 +592,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
         k = c[first:first + v.size].reshape(v.shape)
         moved = {}
         if share is not None:
-            w = 2 * by[first:first + v.size].reshape(len(at), -1).sum(1)
+            w = _counted(share)[1] * by[first:first + v.size].reshape(len(at), -1).sum(1)
             moved = dict(zip(model.shells[i].patch.names, (w @ rates).tolist()))
         first += v.size
         a = back(_factors(k * one, dv))
@@ -604,24 +604,31 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
     return total
 
 
+def _counted(share):
+    """Weight of a cell with this share inside the outline, and its derivative: 1 from a half on, 0 up to a quarter, where the middle lies far outside and the stresses there mean nothing, with a smooth passage between."""
+    t = np.clip(4 * share - 1, 0, 1)
+    return t * t * (3 - 2 * t), 24 * t * (1 - t)
+
+
 def _weighted(v, w, how, parameter):
     """Smooth maximum of numbers with weights, which count like the number of equal ones, and its derivatives with respect to the numbers and the weights."""
     if how == "cells":
         p = 20.0 if parameter is None else float(parameter)
         if not p >= 1:
             raise ValueError(f"exponent {p} of the p-norm: at least 1 is needed")
-        m = np.abs(v).max()
+        m = np.abs(v[w > 0]).max(initial=0)
         if m == 0:
             return 0.0, np.zeros_like(v), np.zeros_like(v)
-        r = np.abs(v) / m
+        r = np.where(w > 0, np.abs(v) / m, 0)
         s = np.sum(w * r**p)
         return float(m * s**(1 / p)), np.sign(v) * w * r**(p - 1) * s**(1 / p - 1), m / p * s**(1 / p - 1) * r**p
     rho = 50.0 if parameter is None else float(parameter)
     if not rho > 0:
         raise ValueError(f"factor {rho} of the KS function: it must be positive")
-    e = np.exp(rho * (v - v.max()))
+    m = v[w > 0].max()
+    e = np.where(w > 0, np.exp(np.minimum(rho * (v - m), 0)), 0)
     s = np.sum(w * e)
-    return float(v.max() + np.log(s) / rho), w * e / s, e / s / rho
+    return float(m + np.log(s) / rho), w * e / s, e / s / rho
 
 
 class InertiaRelief(Static):

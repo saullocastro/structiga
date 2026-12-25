@@ -4,6 +4,7 @@ import pytest
 from shapes import rect, si
 from structiga import measures as me
 from structiga import strength as st
+from structiga.analyses import _counted, _weighted
 from test_varying import MOVES, curved, derivatives, loaded
 
 S = dict(Xt=1500., Xc=1100., Yt=50., Yc=180., S12=70., S23=60.)
@@ -243,6 +244,35 @@ def test_zones_and_means():
     assert np.allclose(at(c.averaged(.05), uv[:2]), y, rtol=3e-3)
 
 
+def test_trimmed_imperfect():
+    """Strength of an imperfect trimmed shell at a step of a path: the hole and the amplitude."""
+    sc = pytest.importorskip("structcad")
+
+    def make(x=.32, dent=1e-3):
+        m = sc.Model(x=x)
+        s = si.Structure.from_shape(m.rect(.6, .4) - m.disk((m["x"], .21, 0), .05), si.isotropic(70e9, .3, .002, limit=3e8), elements=6)
+        at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
+        s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (2e4, 0, 0)), s.shells[0].add_pressure(500.)
+        X = s.shells[0].patch.P
+        wave = np.stack([0 * X[..., 0], 0 * X[..., 0], np.sin(5 * X[..., 0]) * np.sin(7 * X[..., 1])], -1)
+        return s.imperfect(np.r_[wave.ravel(), np.zeros(s.n - wave.size)], si.Value(dent, {"dent": 1.}), normalize=False)
+    f = lambda **k: make(**k).nonlinear(initialInc=.5, maxInc=.5, **NEWTON).strength(st.von_mises(3e8))
+    g = f().gradient().parameters
+    for n, x, h in ("x", .32, 1e-5), ("dent", 1e-3, 1e-6):
+        assert np.isclose((f(**{n: x + h}).bound - f(**{n: x - h}).bound) / 2 / h, g[n], rtol=2e-4), n
+
+
+def test_cells_next_to_the_outline():
+    """Cells that lie mostly outside have no part in the bound, whatever the values there, and the weight is smooth: with p = 200 the bound is the largest value inside."""
+    w, dw = _counted(np.array([0., .1, .25, .26, .375, .49, .5, 1.]))
+    assert np.allclose(w[[0, 1, 2, 4, 6, 7]], [0, 0, 0, .5, 1, 1]) and np.all(np.diff(w) >= 0)
+    share = np.linspace(.01, .99, 50)
+    assert np.allclose((_counted(share + 1e-6)[0] - _counted(share - 1e-6)[0]) / 2e-6, _counted(share)[1], atol=1e-4) and dw[0] == dw[-1] == 0
+    for how in "cells", "ks_cells":
+        v, dv, _ = _weighted(np.array([1., 2., 1e6]), np.array([1., 1., 0.]), how, 200.)
+        assert np.isclose(v, 2, rtol=1e-12) and np.allclose(dv, [0, 1, 0])
+
+
 def test_metal_and_composite():
     """A structure with both: every shell has its own strengths, and the blade of metal is checked with the equivalent stress."""
     r = ribbed().static()
@@ -260,7 +290,8 @@ def test_refusals():
                      (lambda: st.tsai_wu().away_from("rivets", distance=.1), "rivets"), (lambda: st.tsai_wu().averaged(0), "distance 0"), (lambda: r.strength(st.tsai_wu(), how="mean"), "'mean'"),
                      (lambda: r.strength(st.tsai_wu().away_from("joints", distance=.01)), "no joints"), (lambda: r.strength(st.tsai_wu().averaged(.001)), "quadrature points"),
                      (lambda: r.strength(st.hashin()), "S23"), (lambda: r.reserve_factor(st.tsai_wu(), cross_ply(False, -7500.).static()), "fixed loads alone"),
-                     (lambda: r.reserve_factor(me.von_mises(1.), pressed().static()), "another geometry"), (lambda: s.nonlinear().first_failure(st.tsai_wu()), "does not reach")]:
+                     (lambda: r.reserve_factor(me.von_mises(1.), pressed().static()), "another geometry"), (lambda: s.nonlinear().first_failure(st.tsai_wu()), "does not reach"),
+                     (lambda: ribbed().nonlinear().first_failure(st.tsai_wu()), "is trimmed")]:
         with pytest.raises(ValueError, match=words):
             f()
 

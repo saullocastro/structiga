@@ -165,3 +165,42 @@ With hard simple supports, where the rotation along the edge is held, both progr
 
 Constant fields give the matrices of constant laminates to 1e-16 and all results to 1e-8 or better. Gradients of 17 results with respect to the geometry, the control values and the numbers of functions agree with differences of several step sizes in both theories, also for trimmed structures with
 a moving hole and a moving blade (`tests/test_varying.py`).
+
+## Strength, stresses between plies, flutter
+
+| Problem | structiga | reference |
+|---|---|---|
+| Laminate of T300/5208, worked example of a university course, reserve factors of Tsai and Wu | 7.2765598, 13.3944173; 4.2787623 with cooling | 7.276559802, 13.39441731; 4.278762324 [4] |
+| All criteria, 200 random plane stresses each, and the laminate of [4] | index 1 on the surface of failure to 1e-12 and 1e-7 | the conditions as they are written in the sources, with laminate theory written out for the test |
+| Simply supported plate, sinusoidal pressure, largest stresses | within 4.3e-4, third order | closed solution |
+| Clamped laminate [30/-45/90/0], stresses at three points | within 1.5e-3 of the largest | Quad4 of structfea on 16, 32 and 64 elements a side, extrapolated |
+| Means over a disk and values outside a zone, bent plate | within 3e-3 and 1e-2 | integrals of the closed solution |
+| Reserve factor with loads that stay | index of the combined state 1 to 1e-9 | definition |
+| First failure on a path with different steps | the same to 1e-13 | |
+| Wedge with a force and a moment at its tip, stresses between the plies | within the square of the angle | exact solution of Michell |
+| One laminate written in constant and in polar axes | difference 0.29, 0.027, 4e-4 with 6, 12 and 24 elements | |
+| Beck's column, critical load, frequency | 20.05096, 11.0156 | 20.050954, 11.015558 |
+| Leipholz' column | 40.05385 | 40.053737 |
+| Beck's column with b = 1e-4 | 10.93894 | 10.938852 |
+
+[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree in all digits given. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
+(references in {class}`~structiga.flutter.Flutter`). With transverse shear and a length of 100 thicknesses, the load of Beck's column is lower by 7e-4.
+
+Published first ply failure loads of plates that could be read in full were all for a force at a point. The stress of plate theory is infinite there, so such a load depends on the mesh, and none is used here.
+
+Largest indices next to corners and joints on finer and finer meshes: [](strength.md).
+
+Gradients agree with central differences of several step sizes: reserve factors to 2e-6 (whole shells) and 2e-5 (moving outlines), means over disks to 2e-3, first failure on a path to 1e-5, stresses between plies of laminates that vary to 3e-6, contact with such laminates on a path to 1e-4, critical loads of flutter to 1e-5 and of a structure to
+1e-4 (`tests/test_strength.py`, `tests/test_interlaminar_varying.py`, `tests/test_contact.py`, `tests/test_flutter.py`).
+
+Times with one thread, 60 x 60 cubic elements with four plies, 11907 unknowns, 57600 points with three heights in each ply (static analysis 0.8 s):
+
+| Bound over all places with its gradient | constant laminate | with fields |
+|---|---|---|
+| Tsai and Wu | 0.6 s | 1.2 s |
+| Hashin, four modes | 0.7 s | 1.3 s |
+| Tsai and Wu without the neighbourhood of the supports | 0.8 s | 1.2 s |
+| Tsai and Wu, means over disks | 4.9 s | 5.6 s |
+| stresses between the plies | 1.0 s | 3.1 s |
+
+The critical load of a column by flutter takes 0.1 s.

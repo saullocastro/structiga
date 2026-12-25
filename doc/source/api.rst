@@ -84,6 +84,25 @@ Stresses and strength
 .. autoclass:: structiga.measures.Measure
    :members:
 
+.. automodule:: structiga.strength
+
+.. autofunction:: structiga.strength.tsai_wu
+.. autofunction:: structiga.strength.tsai_hill
+.. autofunction:: structiga.strength.hashin
+.. autofunction:: structiga.strength.max_stress
+.. autofunction:: structiga.strength.max_strain
+
+.. autoclass:: structiga.strength.Criterion
+
+.. autoclass:: structiga.strength.Strength
+   :members:
+
+.. autoclass:: structiga.strength.ReserveWithFixed
+   :members:
+
+.. autoclass:: structiga.strength.FirstFailure
+   :members:
+
 Joints
 ------
 
@@ -129,6 +148,11 @@ Results of the analyses
    :members:
 
 .. autoclass:: structiga.analyses.InertiaRelief
+   :members:
+
+.. automodule:: structiga.flutter
+
+.. autoclass:: structiga.flutter.Flutter
    :members:
 
 Post-buckling

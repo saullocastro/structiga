@@ -12,4 +12,5 @@ notebooks/trimmed_panel
 notebooks/contact
 notebooks/knockdown_cylinder
 notebooks/steered_panel
+notebooks/sized_panel
 ```

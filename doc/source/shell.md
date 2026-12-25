@@ -102,7 +102,19 @@ A steered tow has a constant width. Where neighbouring paths are shifted copies 
 {math}`t = t_0 / \lvert \cos(\theta - \varphi) \rvert` as a field. It warns if the angle changes across that axis, where the formula does not hold.
 {meth}`~structiga.Shell.fibre_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
 
-What is not in the theory: the stresses between the plies that come from the change of the stiffness itself. `interlaminar` is therefore refused for such laminates, and the direct form of the gradients for fields with a chart.
+### Stresses between the plies
+
+`interlaminar` follows from the equilibrium of the layers, {math}`\tau_{\alpha 3} = -\int \sigma_{\alpha\beta,\beta}\, dz`. In a laminate that varies, the stiffness of a ply changes from point to point, and this loads the interfaces even where the resultants are constant. The equation is integrated up to surfaces at a constant share t of each ply, which are
+inclined if the thickness changes:
+
+```{math}
+T_\alpha = -\Big(\int_{z_0}^{z(t)} \sigma_{\alpha\beta}\, dz\Big)_{,\beta} = \tau_{\alpha 3} - \sigma_{\alpha\beta}\, z_{,\beta} ,
+```
+
+where T is the traction on such a surface per area of the reference surface. It is zero at both faces, and only first derivatives of integrals are needed. The result has the stresses in the axes of the laminate at that point. The mean over the thickness is no longer the shear force divided by the thickness, because an inclined ply carries a part of it with
+its membrane force. A wedge under a force and a moment at its tip agrees with the exact solution of Michell up to the square of the angle.
+
+The theory is that of slow changes: thickness and angle must vary over lengths that are large against the thickness. A ply that ends (a drop) has a stress concentration at its end that this theory does not contain. The direct form of the gradients is refused for fields with a chart.
 
 ## Membrane locking
 

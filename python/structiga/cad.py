@@ -40,7 +40,7 @@ class _Part(Shell):
         cut = np.any(part != 1, (1, 3)) & np.any(part != 0, (1, 3))
         area = np.bincount(np.repeat(np.arange(r.status.size), np.diff(r.start)), r.weights, r.status.size)
         rates = np.zeros((r.status.size, len(P.names)))
-        np.add.at(rates, r.outline_element, r.outline_rates)
+        np.add.at(rates[:, :r.outline_rates.shape[1]], r.outline_element, r.outline_rates)       # an imperfect shell has the amplitudes as further parameters
         i, j = np.nonzero(np.repeat(np.repeat(cut, k[0], 0), k[1], 1) & (area.reshape(shape) > 0))
         n = np.ravel_multi_index((i, j), shape)
         uv, w = self.points

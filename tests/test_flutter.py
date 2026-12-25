@@ -100,9 +100,10 @@ def blade(x=(0, 0, 0), theory="thin", steady=False):
 @pytest.mark.parametrize("theory, damping, steady", [("thin", (0, 0), False), ("shear", (0, 0), False), ("thin", (.3, 2e-3), False), ("shear", (0, 1e-3), False), ("thin", (0, 1e-3), True)])
 def test_gradients(theory, damping, steady):
     """Critical load for the geometry, the control values of the angle and a thickness, against models built again."""
-    f = lambda x: blade(x, theory, steady).flutter(damping)
+    f = lambda x: blade(x, theory, steady).flutter(damping, modes=12)       # those of the search only: the load is that of the whole model
     r = f((0, 0, 0))
     assert r.kind == ("divergence" if steady else "flutter")
+    assert np.isclose(blade((0, 0, 0), theory, steady).flutter(damping).load_factor, r.load_factor, rtol=1e-9)
     g = r.gradient()
     for i, x in enumerate((np.sum(g.P * DP) + np.sum(g.w * DW), np.sum(g.fields["angle"].ravel() * DA), .001 * g.parameters["t"])):
         e = [(f(h * np.eye(3)[i]).load_factor - f(-h * np.eye(3)[i]).load_factor) / 2 / h for h in (2e-3, 1e-3)]

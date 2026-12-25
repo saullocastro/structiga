@@ -108,6 +108,8 @@ s.contact_results(path.d[-1])                                          # pressur
 The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see {mod}`structiga.contact`. Rigid bodies allow any sliding. Between
 shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.
 
+With laminates that vary, the face follows the thickness and the offset at every point, and the stiffness of the contact those of the sections there. The gradients contain both.
+
 Gradients of nonlinear results contain the contact, also for the numbers of the rigid body and for moving outlines. The linear analyses do not know the contact, and refuse gradients in a structure that has one. A strip pressed on a floor and
 a strip wrapped around a cylinder agree with the beam solutions to 2e-5 and 1e-8 (`tests/test_contact.py`). The [example](notebooks/contact) shows both kinds.
 

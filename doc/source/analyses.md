@@ -6,6 +6,7 @@ One shell and a structure of several shells have the same analyses. All solvers 
 |---|---|---|
 | {meth}`~structiga.Shell.static` | {math}`K d = f` | {class}`~structiga.analyses.Static` |
 | {meth}`~structiga.Shell.buckling` | {math}`(K + \lambda K_G)\,\phi = 0` | {class}`~structiga.analyses.Buckling` |
+| {meth}`~structiga.Shell.flutter` | {math}`(K + \lambda S)\,\phi + s\, C \phi + s^2 M \phi = 0`, with {math}`S = K_G - K_L` not symmetric | {class}`~structiga.flutter.Flutter` |
 | {meth}`~structiga.Shell.frequencies` | {math}`K \phi = \omega^2 M \phi` | {class}`~structiga.analyses.Frequencies` |
 | {meth}`~structiga.Shell.nonlinear` | {math}`f_{int}(d) = \lambda f_{ext}(d)` | {class}`~structiga.analyses.Nonlinear` |
 
@@ -91,6 +92,32 @@ With transverse shear the rotary inertia is included by default, because the she
 Pressures with `follower=True` and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
 the load is conservative, for example for a pressure on a shell whose edges are fixed. Buckling loads of other cases come from a matrix that is not symmetric,
 and their gradients use the left modes as well. Nonlinear paths, critical points, the branches from them and their gradients take such loads too. Koiter's method and buckling about a loaded state need a symmetric matrix and refuse them.
+
+Forces along edges, on surfaces and along curves turn with the shell too: `add_edge_force(..., follower=True)`, `add_surface_force(..., follower=True)`, `add_curve_force(..., follower=True)`. The force keeps its size per undeformed length or area and its components along the tangents and the normal of the shell. Forces at single points
+cannot do this here, because a thin shell has no rotation of its own at a point.
+
+## Flutter
+
+Under loads without a potential a structure can lose its stability by a vibration that grows, while its stiffness is not singular. A static analysis then finds nothing or a wrong load:
+
+```python
+column.add_edge_force("u1", (-1, 0, 0), follower=True)
+f = column.flutter()                                 # no damping
+f.load_factor, f.frequency, f.kind                   # kind: "flutter" or "divergence"
+f.gradient().parameters
+column.flutter(damping=(0, 1e-4)).load_factor        # C = a M + b K
+```
+
+Without damping two frequencies meet at the critical load and become a pair of complex numbers. With damping a pair of roots crosses the imaginary axis. The load factor is refined with the matrices of the whole model, and its gradient uses the left and the right mode at the critical point.
+
+| Column | no damping | {math}`b = 10^{-4}` | {math}`b = 10^{-2}` | a = 0.1, {math}`b = 10^{-3}` | a = 0.1, b = 0 |
+|---|---|---|---|---|---|
+| Beck, force at the end, {math}`P L^2 / EI` | 20.051 | 10.939 | 10.966 | 17.550 | 20.051 |
+
+**A small damping of the material halves the critical load.** This is a property of the equations, known since Ziegler, and no error of the solution: as b falls to zero the load tends to 10.94 and not to 20.05. A damping proportional to the mass works against it, and their ratio decides. The value without damping is not on the safe side. If the
+damping is not known, vary both numbers. The frequencies of a real structure also depend on what makes the force: a jet or a flow brings its own mass and damping, which are not modelled.
+
+The state before the instability is linear, as in linear buckling. If the load has a potential, `flutter` finds divergence at the buckling load, and `buckling` is faster.
 
 ## Temperature
 

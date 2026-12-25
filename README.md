@@ -8,9 +8,10 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - exact gradients of the stiffness, mass and geometric stiffness matrices, of the internal forces and of the results, with respect to
   control points and to the design parameters of the CAD model
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
-- stresses, failure indices and limit loads, with gradients as well
+- stresses, limit loads and the strength of laminates (Tsai-Wu, Tsai-Hill, Hashin, largest stress and strain): reserve factors, first ply failure on nonlinear paths, one bound for all plies and points, zones and means where stresses have no limit, with gradients as well
+- stability under forces that turn with the shell: flutter and divergence, with damping
 - post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
-- laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
+- laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
 - frequencies and buckling about loaded states, temperatures, inertia relief
 - contact without friction in the nonlinear analysis, with rigid bodies and between shells
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels

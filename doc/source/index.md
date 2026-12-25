@@ -17,6 +17,7 @@ shell
 structures
 analyses
 postbuckling
+strength
 gradients
 verification
 examples
