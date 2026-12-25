@@ -1082,6 +1082,8 @@ class Nonlinear:
         # below 1e-8 lies the rounding of the membrane forces of thin shells; a prescribed displacement enlarges the reference
         # force of the criterion by the ratio of membrane and bending stiffness, so it needs a smaller number
         an.relTOL = 1e-11 if np.any(d0) else 1e-7
+        if not np.any(d0) and np.abs(Z.T @ ref).max() <= 1e-9 * np.abs(ref).max():
+            an.absTOL = 1e-9 * np.abs(ref).max()                # the supports take the whole load, as in a held plate that is heated: no free force is left to compare with
         for k, v in (options or {}).items():
             if not hasattr(an, k):
                 raise ValueError(f"unknown option {k!r} of structsolve.Analysis")

@@ -71,6 +71,11 @@ def _negative(J):
     return int(np.sum(np.linalg.eigvalsh(A.toarray()) < 0))
 
 
+def _length(model):
+    """Size of the control nets in the norm of the vectors, for displacements that may be zero."""
+    return max(float(np.linalg.norm(s.patch.P - s.patch.P.reshape(-1, 3).mean(0))) for s in model.shells)
+
+
 def _tangent(model, d, lam):
     J = model.calc_KT(d)
     return J - lam * model.calc_KL(d) if model.follower else J
@@ -196,7 +201,7 @@ class BranchPoint:
             q, lam, beta = q + step, lam + dl, beta + y0[-1] + dl * y1[-1] + t * g
             if not np.isfinite(lam) or abs(lam - start) > 10 * max(abs(start), 1e-300):
                 raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: start closer to it")
-            if abs(dl) <= 1e-10 * abs(lam) and np.linalg.norm(step) <= 1e-7 * np.linalg.norm(q):
+            if abs(dl) <= 1e-10 * abs(lam) and np.linalg.norm(step) <= max(1e-7 * np.linalg.norm(q), 1e-12 * _length(s)):
                 break
         else:
             raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: the iteration does not converge")
@@ -473,7 +478,7 @@ def _between(model, a, b, t):
     """Equilibrium state on the path between two states (free displacements, load factor) at the part t of the chord."""
     Z, d0 = model.reduction
     c = np.r_[b[0] - a[0], 0.0]
-    size = np.linalg.norm(c)
+    size, still = np.linalg.norm(c), np.linalg.norm(c) <= 1e-9 * _length(model)                  # still: nothing moves before the buckling, the load is the coordinate
     q, lam = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
     goal = c[:-1] @ q
     for _ in range(30):
@@ -481,10 +486,10 @@ def _between(model, a, b, t):
         J, f = _tangent(model, d, lam), model.calc_fext(d)
         lu = splu(sp.csc_matrix(Z.T @ J @ Z))
         y0, y1 = lu.solve(-(Z.T @ (model.calc_fint(d) - lam * f))), lu.solve(Z.T @ (f - J @ d0))
-        dl = (goal - c[:-1] @ (q + y0)) / (c[:-1] @ y1)
+        dl = 0.0 if still else (goal - c[:-1] @ (q + y0)) / (c[:-1] @ y1)
         step = y0 + dl * y1
         q, lam = q + step, lam + dl
-        if np.linalg.norm(step) <= 1e-9 * max(np.linalg.norm(q), size):
+        if np.linalg.norm(step) <= max(1e-9 * np.linalg.norm(q), 1e-9 * size, 1e-13 * _length(model)):
             return q, lam
     raise RuntimeError(f"no state was found on the path between the load factors {a[1]:.6g} and {b[1]:.6g}: use smaller steps")
 
@@ -564,7 +569,7 @@ def critical_points(path, most=None, last=None, again=False):
             except (ValueError, RuntimeError):
                 if depth > 12:
                     raise
-        if abs(change) > 1 and np.linalg.norm(c) <= 1e-6 * np.linalg.norm(b["q"]) or depth > 24:
+        if abs(change) > 1 and np.linalg.norm(c) <= 1e-6 * np.linalg.norm(b["q"]) and abs(b["lam"] - a["lam"]) <= 1e-6 * abs(b["lam"]) or depth > 24:
             return [MultiplePoint(model, a["d"], a["lam"], abs(change))]
         m = state(*_between(model, (a["q"], a["lam"]), (b["q"], b["lam"]), 0.4837))      # not at a round part, where symmetric steps would meet the point itself
         if turned:

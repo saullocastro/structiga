@@ -374,7 +374,9 @@ class Model:
 
         Notes
         -----
-        The control points move to :math:`P + \sum_k a_k \hat P_k`, so a mode is an exact change of the surface. Functions are interpolated at the Greville points. Loads per area and weights belong to the imperfect surface.
+        The control points move to :math:`P + \sum_k a_k \hat P_k`, so a mode is an exact change of the surface. Functions are interpolated at the Greville points; on trimmed shells
+        they are fitted at the quadrature points, so they need not exist in the cutouts. A field of a finite element mesh has kinks: its fits on the two sides of a joint differ a
+        little, less with a finer mesh. Loads per area and weights belong to the imperfect surface.
         """
         from .imperfect import imperfect
         return imperfect(self, shapes, amplitudes, names, normalize)

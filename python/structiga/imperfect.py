@@ -17,6 +17,15 @@ def _greville(patch):
     return np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
 
 
+def _fit(shell, uv, f):
+    """Control points of the displacements f at the quadrature points of a trimmed shell, by least squares. Functions that reach the material little or not at all go on smoothly from the others."""
+    R, (n, m) = shell.patch.functions(uv)[0], shell.patch.P.shape[:2]
+    second = lambda k: sp.diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(max(k - 2, 0), k))
+    S = sp.vstack([sp.kron(second(n), sp.identity(m)), sp.kron(sp.identity(n), second(m))])
+    A = sp.csc_matrix(R.T @ R)
+    return splu(A + 1e-9 * A.diagonal().max() * sp.csc_matrix(S.T @ S)).solve(R.T @ f)
+
+
 def _net(model, shape, k):
     """Displacements of all control points for one shape, (m, 3)."""
     m = 3 * int(model._first[-1])
@@ -28,7 +37,7 @@ def _net(model, shape, k):
     else:
         r = []
         for i, s in enumerate(model.shells):
-            P, uv = s.patch, _greville(s.patch)
+            P, uv = s.patch, s.points[0] if s.trimmed else _greville(s.patch)     # inside the material only: a field of a mesh ends at the cutouts
             R, X = P.functions(uv), P.P.reshape(-1, 3)
             f = np.asarray(shape(R[0] @ X), float)
             if f.shape == (len(uv),):                           # along the normal
@@ -41,7 +50,7 @@ def _net(model, shape, k):
                 raise ValueError(f"shape {k} of the imperfection: the function returns the shape {f.shape} for {len(uv)} points, ({len(uv)},) or ({len(uv)}, 3) is needed")
             if not np.all(np.isfinite(f)):
                 raise ValueError(f"shape {k} of the imperfection is not finite at the point {(R[0] @ X)[np.flatnonzero(~np.isfinite(f).all(1))[0]]} of the surface of shell {i}")
-            r.append(splu(sp.csc_matrix(R[0])).solve(f))
+            r.append(_fit(s, uv, f) if s.trimmed else splu(sp.csc_matrix(R[0])).solve(f))
         v = np.concatenate(r)
     if not np.all(np.isfinite(v)):
         raise ValueError(f"shape {k} of the imperfection has values that are not finite")
