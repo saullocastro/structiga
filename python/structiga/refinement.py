@@ -1,0 +1,675 @@
+r"""Models with locally refined meshes, estimates of the error of a result, and refinement until a tolerance is reached.
+
+The basis is that of :class:`structiga.LocalPatch`. ``model.refined(...)`` divides elements near named places; :func:`estimate` tells how far a result is from that of a model with halved elements and which elements
+are to blame; :func:`adapt` repeats both.
+"""
+import warnings
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.spatial import cKDTree
+
+from .hierarchy import LocalPatch, blossoms
+from .model import unrecorded
+
+__all__ = ["Adapted", "BucklingLoad", "Compliance", "Displacement", "Estimate", "Frequency", "StrengthBound", "adapt", "estimate", "transfer"]
+
+
+# ---- the same model on another mesh ----
+def _fits(patch, uv, elements, single, what):
+    """Points of a joint, a support or a load given by the user must still integrate over the finer elements."""
+    if elements is not None:
+        raise ValueError(f"{what} is given with the elements of its points, which a finer mesh does not have: add it to the refined model")
+    if single or len(uv) < 2:
+        return
+    e = patch.element_at(uv)
+    between = uv[:-1, None] + (uv[1:] - uv[:-1])[:, None] * (np.arange(1, 16) / 16)[:, None]
+    few = np.setdiff1d(np.r_[e, patch.element_at(between.reshape(-1, 2))], np.flatnonzero(np.bincount(e) >= 2))
+    if len(few) > 2:                                            # the first and the last element may be cut by the ends
+        raise ValueError(f"{what} has fewer than two points in {len(few)} elements of the refined mesh: add it to the refined model with more points, or use join()")
+
+
+def _replay(new, log):
+    patches = [s.patch for s in new.shells]
+    for name, args, kwargs in log:
+        if name in ("constrain", "add_load_vector") or (name in ("fix", "fix_shear") and hasattr(new, "patch") and not isinstance(args[0] if args else kwargs["where"], str)):
+            raise ValueError(f"{name} was called with numbers of unknowns or control points, which a finer mesh does not have: use edges, curves and points, or add it to the refined model")
+        for a in (*args, *kwargs.values()):
+            if type(a).__name__ == "Curve":
+                _fits(patches[a.patch], a.uv, a.elements, a.single, repr(a))
+            elif type(a).__name__ == "Joint":
+                for p, uv in zip(a.patches, a.uv):
+                    _fits(patches[p], uv, a.elements, False, repr(a))
+        getattr(new, name)(*args, **kwargs)
+
+
+def _late(entry):
+    return entry[0] == "add_contact"                            # contacts belong to the imperfect geometry
+
+
+def rebuilt(model, patches):
+    """The model on other meshes of the same surfaces: all calls that defined it are repeated.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model.
+    patches : list of Patch
+        One for every shell.
+
+    Returns
+    -------
+    Shell or Structure
+        New model.
+
+    Raises
+    ------
+    ValueError
+        If a call cannot be repeated.
+    """
+    from .cad import CadStructure
+    from .imperfect import _moved
+    from .shell import Shell
+    from .structure import Structure
+    shifts = [np.array(np.broadcast_to(p._shift, (p.n, 3))) for p in patches]
+    bent = any(np.any(s) for s in shifts)
+    perfect = []
+    for p, s in zip(patches, shifts):                           # joints are looked for and supports are made on the perfect geometry, as at the first time
+        q = p._with(p.P - s.reshape(p.P.shape), p.w, p.dP, p.dw, p.names) if bent else p
+        q.T, q.base = p.T, p.base
+        perfect.append(q)
+
+    def shell(s, p):
+        if s.trimmed:
+            raise ValueError("a trimmed patch that is given by its quadrature points: a finer mesh needs its CAD face, see Structure.from_shape")
+        new = Shell(p, s.section, s.quadrature, s.theory)
+        _replay(new, [e for e in s._log if not _late(e)])
+        return new
+    with unrecorded():
+        if isinstance(model, CadStructure):
+            new = object.__new__(CadStructure)
+            new.shape, new.faces, new.splines = model.shape, model.faces, model.splines
+            new._build(perfect, [s.section for s in model.shells], [s.theory for s in model.shells], model.penalty, model._hinges)
+            for s, t in zip(new.shells, model.shells):
+                _replay(s, t._log)
+                s._log = list(t._log)
+        elif model.shells[0] is model:
+            new = shell(model, perfect[0])
+        else:
+            new = Structure([shell(s, p) for s, p in zip(model.shells, perfect)], model._auto, model.penalty, model.tol)
+            for s, t in zip(new.shells, model.shells):
+                s._log = list(t._log)
+        if model.shells[0] is not model:
+            _replay(new, [e for e in model._log if not _late(e)])
+        if bent:
+            new = _moved(new, np.concatenate(shifts), {})
+        if hasattr(model, "_amplitudes"):
+            new._amplitudes = model._amplitudes
+        _replay(new, [e for e in model._log if _late(e)])
+        new._log = list(model._log)
+    return new
+
+
+# ---- places ----
+NAMED = "joints", "supports", "corners", "forces", "holes", "outline"
+
+
+def _outlines(model, holes):
+    r = []
+    for s in model.shells:
+        for c in getattr(getattr(s, "_spline", None), "outline", ()):
+            if c.slit or (holes and not c.loop):
+                continue
+            uv = np.clip(c.at(np.linspace(0, 1, 201))[0], (s.patch.U[0], s.patch.V[0]), (s.patch.U[-1], s.patch.V[-1]))
+            r.append(s.patch.evaluate(uv))
+    return r
+
+
+def _points(model, where):
+    from .strength import _Zone
+    X = []
+    for w in where if isinstance(where, list) and not np.all([np.isscalar(x) and not isinstance(x, str) for x in where]) else [where]:
+        if isinstance(w, str) and w in NAMED:
+            if w in ("holes", "outline"):
+                x = _outlines(model, w == "holes")
+            else:
+                z = object.__new__(_Zone)
+                z.model, z.of = model, []
+                getattr(z, "_" + w)()
+                x = [model.shells[i].patch.evaluate(uv) for i, uv, _, _ in z.of]
+            if not x:
+                raise ValueError(f"the model has no {w} near which elements could be divided")
+            X += x
+            continue
+        try:
+            x = np.atleast_2d(np.array(w, float))
+        except (TypeError, ValueError):
+            x = None
+        if x is not None and x.ndim == 2 and x.shape[1] == 3 and np.all(np.isfinite(x)):
+            X.append(x)
+        elif x is None and hasattr(model, "edges_at"):
+            X += [np.array([e.at(float(f)) for f in np.linspace(0, 1, 201)], float) for e in model.edges_at(w)]
+        else:
+            raise ValueError(f"place {w!r}: use {', '.join(NAMED)}, points in space" + (", or tags, functions and edges of the CAD shape" if hasattr(model, "edges_at") else ""))
+    return np.concatenate(X)
+
+
+def _extent(patch):
+    """Middle, radius and longest side of every element, from its corners."""
+    B = patch.boxes
+    X = np.stack([patch.evaluate(np.stack(c, 1)) for c in ((B[:, 0], B[:, 1]), (B[:, 2], B[:, 1]), (B[:, 2], B[:, 3]), (B[:, 0], B[:, 3]), ((B[:, 0] + B[:, 2]) / 2, (B[:, 1] + B[:, 3]) / 2))])
+    return X[4], np.linalg.norm(X[:4] - X[4], axis=2).max(0), np.linalg.norm(X[:4] - np.roll(X[:4], -1, 0), axis=2).max(0)
+
+
+def _filled(shell):
+    """Elements that contain material."""
+    r = np.zeros(len(shell.patch.boxes), bool)
+    r[np.unique(shell.patch.element_at(shell.points[0]))] = True
+    return r
+
+
+def _halved(x, times):
+    for _ in range(times):
+        x = np.sort(np.r_[x, (x[1:] + x[:-1]) / 2])
+    return x
+
+
+def _alike(shell, i, other):
+    """The patch of a shell with the elements divided as in another one."""
+    if not isinstance(other, LocalPatch):
+        return shell.patch
+    p = shell.patch if isinstance(shell.patch, LocalPatch) else LocalPatch(shell.patch, [])
+    if any(len(np.unique(a)) != len(np.unique(b)) for a, b in zip(p.levels[0].knots, other.levels[0].knots)):
+        raise ValueError(f"shell {i}: {p.levels[0].shape} and {other.levels[0].shape} functions on the coarse meshes, they must be equal")
+    marks = other._marks()[1]
+    for k, m in enumerate(p._marks()[1]):                       # what is divided already stays divided
+        marks[k:k + 1] = [marks[k] | m if k < len(marks) else m]
+    uv, void = shell.points[0], []                              # elements in the holes of the pattern, as far as they have no material here
+    for l in np.unique(other.void[:, 0]):
+        v = other.void[other.void[:, 0] == l]
+        i, j = (np.clip(np.searchsorted(k, x, "right") - 1, 0, len(k) - 2) for k, x in zip([_halved(b, l) for b in p.levels[0].breaks], uv.T))
+        void.append(v[~np.isin(v[:, 1] * 2**32 + v[:, 2], i * 2**32 + j)])
+    return shell._divided([], p._remade(marks, np.concatenate(void) if void else None))
+
+
+def refined(model, where, distance, size, levels, elements, like):
+    if (where is None) + (elements is None) + (like is None) != 2:
+        raise ValueError("give the places, the elements or a model with the same mesh, one of them")
+    if like is not None:
+        if len(like.shells) != len(model.shells):
+            raise ValueError(f"a model with {len(like.shells)} shells is no pattern for one with {len(model.shells)}")
+        return rebuilt(model, [_alike(s, i, t.patch) for i, (s, t) in enumerate(zip(model.shells, like.shells))])
+    if elements is not None:
+        if model.shells[0] is model and not isinstance(elements, dict):
+            elements = {0: elements}
+        if not isinstance(elements, dict) or set(elements) - set(range(len(model.shells))):
+            raise ValueError(f"elements of a structure: a dict from the numbers of the shells, 0 to {len(model.shells) - 1}, is needed")
+        return rebuilt(model, [s._divided(elements[i]) if i in elements and len(elements[i]) else s.patch for i, s in enumerate(model.shells)])
+    if not distance >= 0 or (size is not None and not size > 0) or (size is None and not levels >= 1):
+        raise ValueError(f"distance {distance}, size {size}, levels {levels}: the distance must not be negative, the others must be positive")
+    tree, patches, divided = cKDTree(_points(model, where)), [], False
+    level = lambda p: p.leaves[:, 0] if isinstance(p, LocalPatch) else np.zeros(len(p.boxes), int)
+    for s in model.shells:
+        p = first = s.patch
+        ok, start = _filled(s), level(first)
+        while True:
+            c, r, L = _extent(p)
+            at = first.element_at((p.boxes[:, :2] + p.boxes[:, 2:]) / 2)
+            near = (tree.query(c)[0] - r <= distance * (1 + 1e-9)) & ok[at]
+            e = near & (L > size * (1 + 1e-6) if size is not None else level(p) < start[at] + levels)
+            if not e.any():
+                break
+            p, divided = s._divided(e, p), True
+        patches.append(p)
+    if not divided and size is None:
+        raise ValueError(f"no element is closer than {distance:.3g} to {where!r}")
+    return rebuilt(model, patches)
+
+
+# ---- displacements on a finer mesh ----
+def transfer(coarse, fine):
+    """Matrix from the unknowns of a model to those of a model refined from it, for the same fields.
+
+    Parameters
+    ----------
+    coarse, fine : Shell or Structure
+        The models.
+
+    Returns
+    -------
+    scipy.sparse.csr_matrix
+        Shape (fine.n, coarse.n).
+
+    Raises
+    ------
+    ValueError
+        If an element of the finer model is not a part of an element of the other one.
+
+    Notes
+    -----
+    An active function of the level l has the coefficient that the B-spline of this level has on an element of the level l in its support. There the coarse field is one polynomial, and its polar form at the knots of the function
+    is the coefficient. So every row needs one element, and nothing is solved.
+    """
+    if len(coarse.shells) != len(fine.shells):
+        raise ValueError(f"models with {len(coarse.shells)} and {len(fine.shells)} shells")
+    blocks, shear = [], []
+    for a, b in zip(coarse.shells, fine.shells):
+        C = b.patch._from(a.patch)
+        C = sp.diags(1 / b.patch.w.ravel()) @ C @ sp.diags(a.patch.w.ravel())
+        blocks.append(sp.kron(C, sp.identity(3)))
+        if a.theory == "shear":
+            shear.append(sp.kron(C, sp.identity(2)))
+    return sp.block_diag(blocks + shear, format="csr")
+
+
+# ---- results whose error is estimated ----
+class Compliance:
+    """Work of the loads f . d of the linear analysis."""
+
+    def _solve(self, model):
+        return model.static()
+
+    def _value(self, s):
+        return s.compliance
+
+    def _dual(self, s, d):
+        return s.f
+
+    def __repr__(self):
+        return "compliance"
+
+
+class Displacement(Compliance):
+    """Displacement of a point in a direction, linear analysis.
+
+    Parameters
+    ----------
+    uv : tuple of float
+        Parameters of the point.
+    direction : array_like
+        Vector; the result is its product with the displacement.
+    shell : int, optional
+        Number of the shell.
+    """
+
+    def __init__(self, uv, direction, shell=0):
+        self.uv, self.direction, self.shell = tuple(map(float, uv)), np.reshape(np.array(direction, float), 3), int(shell)
+
+    def _load(self, s):
+        return s.shell._k.load([(self.shell, "point", "point", self.direction, *self.uv)], [])
+
+    def _value(self, s):
+        return float(self._load(s) @ s.d)
+
+    def _dual(self, s, d):
+        return self._load(s)
+
+    def __repr__(self):
+        return f"displacement at {self.uv} of shell {self.shell}"
+
+
+class StrengthBound(Compliance):
+    """Bound of the failure index of the linear analysis, as in :class:`structiga.strength.Strength`.
+
+    Parameters
+    ----------
+    criterion : structiga.strength.Criterion
+        The criterion, also with ``away_from`` or a measure.
+    how, parameter, shell : optional
+        As in ``static().strength``.
+
+    Notes
+    -----
+    The points of the bound are those of the given mesh, for the finer model as well. So the estimate is for the error of the stresses at these points. That the index can be larger between the points is not contained, and next to
+    a re-entrant corner or a single force the index has no limit: there the loop would go on for ever, use ``away_from``.
+    """
+
+    def __init__(self, criterion, how="pnorm", parameter=None, shell=None):
+        self.criterion, self.how, self.parameter, self.shell, self._parts = criterion, how, parameter, shell, None
+
+    def _start(self, s):
+        from .analyses import _measure, _zone
+        from .strength import Strength
+        how = Strength(s, self.criterion, None, self.how, self.parameter, self.shell).how
+        r = _measure(s.shell, self.criterion, s.d, None, self.shell, how, self.parameter, True, True, 1.0, True)[1]
+        zone = _zone(s.shell, self.criterion)
+        self._how, self._parts = how, [(i, uv, share, 1.0 if zone is None else zone.factor(s.shell.shells[i].patch.evaluate(uv))) for i, uv, share, _ in r]
+
+    def _evaluate(self, model, d, slope):
+        from .analyses import _counted, _factors, _weighted
+        r, m = [], self.criterion
+        for i, uv, share, one in self._parts:
+            x, back = m._at(model.shells[i], d[model._places(i)], uv, True, 1.0)
+            v, dv = m._value(x)
+            r.append((i, back, v, dv, np.reshape(one, (-1,) + (1,) * (v.ndim - 1)), np.repeat(_counted(share)[0], v[0].size)))
+        value, c, _ = _weighted(np.concatenate([(x[2] * x[4]).ravel() for x in r]), np.concatenate([x[5] for x in r]), self._how, self.parameter)
+        if not slope:
+            return value
+        l, k = np.zeros(model.n), 0
+        for i, back, v, dv, one, _ in r:
+            l[model._places(i)] += back(_factors(c[k:k + v.size].reshape(v.shape) * one, dv)).d
+            k += v.size
+        return l
+
+    def _value(self, s):
+        return self._evaluate(s.shell, s.d, False)
+
+    def _dual(self, s, d):
+        return self._evaluate(s.shell, d, True)
+
+    def __repr__(self):
+        return f"bound of {self.criterion!r}"
+
+
+class BucklingLoad:
+    """Load factor of linear buckling.
+
+    Parameters
+    ----------
+    number : int, optional
+        Number of the eigenvalue, 0 for the lowest.
+    """
+
+    def __init__(self, number=0):
+        self.number = int(number)
+
+    def __repr__(self):
+        return f"buckling load {self.number}"
+
+
+class Frequency(BucklingLoad):
+    """Angular natural frequency.
+
+    Parameters
+    ----------
+    number : int, optional
+        Number of the frequency, 0 for the lowest.
+    """
+
+    def __repr__(self):
+        return f"frequency {self.number}"
+
+
+class Estimate:
+    r"""Error of a result of a model, estimated with a model that has all elements halved. Made by :func:`estimate`.
+
+    Attributes
+    ----------
+    value : float
+        The result of the model.
+    error : float
+        Result of the finer model less `value`, with its sign.
+    corrected : float
+        The result of the finer model.
+    indicators : list of numpy.ndarray
+        For every shell the share of every element in the error, not negative.
+    unknowns, fine_unknowns : int
+        Sizes of both models.
+    model, finer : Shell or Structure
+        Both models.
+    goal : object
+        The result.
+
+    Notes
+    -----
+    For a result J, linear or linearised, with the solution d, the adjoint state z of J and the matrix K,
+
+    .. math::
+
+        J(d_{h/2}) - J(d_h) = (z_{h/2} - z_h) \cdot r, \qquad r = f - K_{h/2}\, d_h ,
+
+    where the solutions of the model are written with the functions of the finer one. This is the dual weighted residual [1]_ with the finer model in the place of the exact adjoint state. Each function of the finer model has one term of this sum: its
+    residual times its coefficient. These terms are given to the elements in the support of the function. The functions have the sum 1, so no derivatives and no jumps of forces are needed, and joints and supports are contained.
+
+    **This is not a bound.** It is the distance to the finer model. If the error falls by the factor q with halved elements, the estimate is the share 1 - 1/q of the true error: nearly all of it for smooth solutions, a half for an error
+    of the first order, as at re-entrant corners. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory and the penalty of the joints at a given size are not
+    contained; the change of the penalty with the size is.
+
+    References
+    ----------
+    .. [1] R. Becker and R. Rannacher, "An optimal control approach to a posteriori error estimation in finite element methods", *Acta Numerica* 10 (2001) 1-102. doi:10.1017/S0962492901000010
+    """
+
+    def __init__(self, model, finer, goal, value, corrected, indicators):
+        self.model, self.finer, self.goal, self.value, self.corrected, self.indicators = model, finer, goal, float(value), float(corrected), indicators
+        self.error, self.unknowns, self.fine_unknowns = self.corrected - self.value, model.n, finer.n
+
+    def __repr__(self):
+        return f"Estimate({self.goal!r} = {self.value:.6g}, error {self.error:.2g}, {self.unknowns} unknowns)"
+
+    def elements(self, share=0.6):
+        """The fewest elements that have together a given share of the sum of the indicators.
+
+        Parameters
+        ----------
+        share : float, optional
+            Between 0 and 1.
+
+        Returns
+        -------
+        dict
+            Numbers of the elements for every shell that has some, as ``refined(elements=...)`` takes them.
+
+        Raises
+        ------
+        ValueError
+            If the share is not between 0 and 1.
+        """
+        if not 0 < share <= 1:
+            raise ValueError(f"share {share}: it must be positive and at most 1")
+        a = np.concatenate(self.indicators)
+        o = np.argsort(-a, kind="stable")
+        c = np.cumsum(a[o])
+        if not c[-1] > 0:
+            return {}
+        take = np.zeros(len(a), bool)
+        take[o[:np.searchsorted(c, share * c[-1] * (1 - 1e-12)) + 1]] = True
+        parts = np.split(take, np.cumsum([len(x) for x in self.indicators])[:-1])
+        return {i: np.flatnonzero(p) for i, p in enumerate(parts) if p.any()}
+
+
+def _shares(model, fine, terms):
+    """Terms of the sum, one for every free unknown of the finer model, on the elements of the model."""
+    Z = sp.csc_matrix(fine.reduction[0])
+    big = sp.csc_matrix(abs(Z))
+    main = np.zeros(Z.shape[1], int)                            # the unknown to which a free one belongs
+    col = np.repeat(np.arange(Z.shape[1]), np.diff(big.indptr))
+    o = np.lexsort((big.data, col))
+    main[col[o]] = big.indices[o]
+    each, r = np.bincount(main, np.abs(terms), fine.n), []
+    for i, (a, b) in enumerate(zip(model.shells, fine.shells)):
+        x = each[fine._places(i)]
+        n = b.patch.n
+        x = x[:3 * n].reshape(-1, 3).sum(1) + (x[3 * n:].reshape(-1, 2).sum(1) if len(x) > 3 * n else 0)
+        _, count, ids, _, _ = b.patch._leaf
+        leaf = np.repeat(np.arange(len(count)), count)
+        full = _filled(b)[leaf]                                 # elements without material get nothing
+        weight = np.bincount(ids[full], minlength=n)
+        B = b.patch.boxes
+        up = a.patch.element_at((B[:, :2] + B[:, 2:]) / 2)
+        r.append(np.bincount(up[leaf[full]], x[ids[full]] / weight[ids[full]], len(a.patch.boxes)))
+    return r
+
+
+def _solve(Z):
+    from .analyses import _lu
+    return _lu(Z.T @ Z).solve
+
+
+def estimate(model, goal, state=None):
+    """Error of a result, estimated with all elements halved, and the elements to which it belongs.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model, without contacts.
+    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+        The result.
+    state : object, optional
+        The result of ``model.static()``, ``model.buckling()`` or ``model.frequencies()``, if it is there already.
+
+    Returns
+    -------
+    Estimate
+        Estimate with its sign, the corrected value and one indicator per element.
+
+    Raises
+    ------
+    ValueError
+        If the model has contacts or cannot be repeated on a finer mesh.
+
+    Notes
+    -----
+    The price is one factorisation of a model with about four times as many unknowns, so one estimate costs more than the analysis. In return `corrected` is a better result. See :class:`Estimate` for the equations and for what the estimate does not see.
+    """
+    if model._contacts:
+        raise ValueError("the error is estimated for linear analyses: the model has contacts")
+    fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+    E, Z = transfer(model, fine), fine.reduction[0]
+    coordinates = _solve(Z)
+    free = lambda v: coordinates(Z.T @ v)
+    if isinstance(goal, BucklingLoad):
+        return _eigenvalue(model, fine, goal, state, E, Z, free)
+    s, t = state or goal._solve(model), goal._solve(fine)
+    if isinstance(goal, StrengthBound):
+        goal._start(s)
+    d = E @ s.d
+    z, y = s.adjoint(goal._dual(s, s.d)), t.adjoint(goal._dual(t, d))
+    terms = (Z.T @ (t.f - t.K @ d)) * free(y - E @ z)
+    return Estimate(model, fine, goal, goal._value(s), goal._value(t), _shares(model, fine, terms))
+
+
+def _eigenvalue(model, fine, goal, state, E, Z, free):
+    from . import gradients as gr
+    from .analyses import _lu
+    i, sway = goal.number, isinstance(goal, Frequency)
+    s = state or (model.frequencies(i + 1) if sway else model.buckling(i + 1))
+    if i >= len(s.values):
+        raise ValueError(f"eigenvalue {i} was not computed: there are {len(s.values)}")
+    value, v = float(s.values[i]), E @ s.modes[:, i]
+    if sway:
+        A, B, lam = fine.calc_K0(), -fine.calc_M(s.rotary), value**2
+    else:
+        if s._left is not None:
+            raise ValueError("the loads that follow the shell are not conservative: no estimate for this buckling load")
+        t = fine.static()
+        load = lambda u: fine.calc_KG(u, s._with) - (fine.calc_KL() if fine.follower else 0 * t.K)
+        A, B, lam = t.K, load(t.d), value
+        u = E @ s.prebuckling.d
+    a, b, q = sp.csr_matrix(Z.T @ A @ Z), sp.csr_matrix(Z.T @ B @ Z), free(v)
+    lu, mu = _lu(a + lam * (1 + 1e-7) * b), lam
+    for _ in range(12):                                         # inverse iteration from the coarse mode; the quotient has the square of its error
+        q = lu.solve(b @ q)
+        q /= np.sqrt(abs(q @ (a @ q)))
+        last, mu = mu, -(q @ (a @ q)) / (q @ (b @ q))
+        if abs(mu - last) < 1e-11 * abs(mu):
+            break
+    w = Z @ q
+    v = v / np.sqrt(abs(v @ (A @ v)))
+    w = w * np.sign(w @ (A @ v))
+    # in terms of the change of the eigenvalue: lam (w - v) . (A + lam B) v for modes with v . A v = 1
+    if sway:
+        new = float(np.sqrt(mu))
+        terms = 0.5 * value * (Z.T @ (A @ v + lam * (B @ v))) * free(w - v)
+    else:
+        new = float(mu)
+        terms = lam * (Z.T @ (A @ v + lam * (load(u) @ v))) * free(w - v)
+        terms = np.abs(terms)
+        l = lam**2 * gr.d_KG(fine, t.d, w, w, s._with).d        # and by the stresses before the buckling
+        m = s.modes[:, i] / np.sqrt(abs(s.modes[:, i] @ (s.prebuckling.K @ s.modes[:, i])))
+        z = s.prebuckling.adjoint(lam**2 * gr.d_KG(model, s.prebuckling.d, m, m, s._with).d)
+        terms = terms + np.abs((Z.T @ (t.f - t.K @ u)) * free(t.adjoint(l) - E @ z))
+    return Estimate(model, fine, goal, value, new, _shares(model, fine, terms))
+
+
+class Adapted:
+    """Result of :func:`adapt`.
+
+    Attributes
+    ----------
+    model : Shell or Structure
+        The last model, on which the last estimate was made.
+    estimate : Estimate
+        The last estimate.
+    history : list of tuple
+        (unknowns, value, estimated error) of every mesh.
+    reached : bool
+        Whether the tolerance was reached.
+    """
+
+    def __init__(self, estimate, history, reached):
+        self.model, self.estimate, self.history, self.reached = estimate.model, estimate, history, reached
+
+    def __repr__(self):
+        return f"Adapted({self.estimate!r}, {len(self.history)} meshes, tolerance {'reached' if self.reached else 'not reached'})"
+
+
+def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2.0):
+    r"""Divide the elements to which the error belongs until the estimated error is below a tolerance.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model to start from. Its mesh must see the solution roughly: a buckle must span at least two elements.
+    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+        The result.
+    tolerance : float
+        Relative error of the result.
+    share : float, optional
+        Share of the indicators of the elements that are divided in each step.
+    most : int, optional
+        Largest number of meshes.
+    unknowns : int, optional
+        No mesh with more unknowns than this is made.
+    safety : float, optional
+        The estimate times this number is compared with the tolerance. 2 is right for an error that halves with the elements, the slowest that is common.
+
+    Returns
+    -------
+    Adapted
+        Last model with its estimate, and the history.
+
+    Raises
+    ------
+    ValueError
+        If the tolerance, the share or the safety is not possible.
+
+    Warns
+    -----
+    RuntimeWarning
+        If the tolerance is not reached.
+
+    Notes
+    -----
+    Elements are chosen by their share of the sum of all indicators (Doerfler's criterion [1]_). The tolerance is met by the estimate, not by a proof; see :class:`Estimate`.
+
+    References
+    ----------
+    .. [1] W. Doerfler, "A convergent adaptive algorithm for Poisson's equation", *SIAM Journal on Numerical Analysis* 33 (1996) 1106-1124. doi:10.1137/0733054
+
+    Examples
+    --------
+    >>> import structiga as si
+    >>> P = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (4, 4))
+    >>> s = si.Shell(P, si.isotropic(70e9, 0.3, 0.01))
+    >>> s.clamp("u0")
+    >>> s.add_edge_force("u1", (0, 0, 1))
+    >>> si.refinement.adapt(s, si.refinement.Compliance(), 1e-3).reached
+    True
+    """
+    if not tolerance > 0 or not safety >= 1 or not 0 < share <= 1:
+        raise ValueError(f"tolerance {tolerance}, safety {safety}, share {share}: the tolerance must be positive, the safety at least 1, the share between 0 and 1")
+    history = []
+    while True:
+        e = estimate(model, goal)
+        history.append((model.n, e.value, e.error))
+        if safety * abs(e.error) <= tolerance * abs(e.corrected):
+            return Adapted(e, history, True)
+        more = e.elements(share)
+        if len(history) < most and more:
+            new = rebuilt(model, [s._divided(more[i]) if i in more else s.patch for i, s in enumerate(model.shells)])
+            if new.n <= unknowns:
+                model = new
+                continue
+        warnings.warn(f"{goal!r}: the estimated error is {abs(e.error / e.corrected):.2g}, the tolerance {tolerance:g} with the safety {safety:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
+        return Adapted(e, history, False)

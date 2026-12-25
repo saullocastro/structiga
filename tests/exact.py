@@ -149,3 +149,34 @@ def sheared_elastica(EA, EI, GA, L, F):
     r = solve_bvp(f, lambda a, b: np.array([a[0], a[1], a[2], b[3]]), s, y, tol=1e-9, max_nodes=20000)
     assert r.success
     return r.y[0, -1] - L, r.y[1, -1]
+
+
+def hole_in_square(r, half=.5, terms=12):
+    """Largest stress at the rim of a round hole of radius r in the middle of a square of side 2 half, over the uniform tension at two of its sides.
+
+    Michell's series of Airy's function in polar coordinates with the terms cos(n t), n even: the rim is free exactly, the forces at the sides are met by least squares."""
+    def stresses(n, k, x, t):
+        """(rr, tt, rt) of x^k cos(n t)."""
+        c, s = np.cos(n * t), np.sin(n * t)
+        return np.array([(k - n * n) * x**(k - 2) * c, k * (k - 1) * x**(k - 2) * c, n * (k - 1) * x**(k - 2) * s])
+    log = lambda x, t: np.array([1 / x**2, -1 / x**2, 0 * x])
+    fields = [lambda x, t: 2 * r * r * log(x, t) - stresses(0, 2, x, t)]
+    for n in range(2, 2 * terms, 2):
+        for k in (n, n + 2):                                    # each growing term with the two decaying ones that free the rim
+            at = [stresses(n, j, r, np.pi / 4 / n) for j in (-n, 2 - n, k)]
+            a = np.linalg.solve(np.array([at[0][::2], at[1][::2]]).T, -at[2][::2])
+            f = lambda x, t, n=n, k=k, a=a: a[0] * stresses(n, -n, x, t) + a[1] * stresses(n, 2 - n, x, t) + stresses(n, k, x, t)
+            size = np.abs(f(half, 0.1)).max()
+            fields.append(lambda x, t, f=f, size=size: f(x, t) / size)
+    y = half * (np.polynomial.legendre.leggauss(60)[0] + 1) / 2
+    A, b = [], []
+    for X, Y, side in ((np.full(60, half), y, 0), (y, np.full(60, half), 1)):
+        x, t = np.hypot(X, Y), np.arctan2(Y, X)
+        c, s = np.cos(t), np.sin(t)
+        rows = np.array([f(x, t) for f in fields])
+        rr, tt, rt = rows[:, 0], rows[:, 1], rows[:, 2]
+        A += [(rr * c * c + tt * s * s - 2 * rt * s * c if side == 0 else rr * s * s + tt * c * c + 2 * rt * s * c).T, ((rr - tt) * s * c + rt * (c * c - s * s)).T]
+        b += [np.full(60, 1. - side), np.zeros(60)]
+    A, b = np.concatenate(A), np.concatenate(b)
+    q = np.linalg.lstsq(A, b, rcond=None)[0]
+    return sum(k * f(np.array([r]), np.array([np.pi / 2]))[1, 0] for k, f in zip(q, fields)), np.abs(A @ q - b).max()

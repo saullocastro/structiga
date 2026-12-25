@@ -2,7 +2,9 @@
 import numpy as np
 import scipy.sparse as sp
 
+from .hierarchy import LocalPatch
 from .joints import Curve, Joint, _normals, _Surface
+from .model import recorded, unrecorded
 from .patch import EDGES, Patch
 from .section import Section, Value, isotropic
 from .shell import Shell
@@ -21,6 +23,17 @@ class _Part(Shell):
         inside = lambda uv: np.clip(uv, [x[0] for x in g], [x[-1] for x in g])      # rounding
         return inside(r.points), r.weights, np.repeat(own, np.diff(r.start)), (inside(r.outline_points), r.outline_rates)
 
+    def _divided(self, elements, patch=None):
+        p = (patch or self.patch).split(elements)
+        while self._spline is not None:                         # until all elements in the holes that matter are known, see LocalPatch
+            rule = _local_rule(self._spline, p)
+            q = p._remade(p._marks()[1], p.leaves[rule[2] == 0])
+            if len(q.leaves) == len(p.leaves):
+                q._rule = rule                                  # the model takes it from here
+                return q
+            p = q
+        return p
+
     def cells(self):
         """Points that stay in their places when the outline moves, for integrands with kinks as the pressure of a contact: Gauss points of the whole elements, and the middle points of (p + 1) (q + 1) cells of every cut element
         with the area of the cell inside the face as the weight. Places, weights, and the derivatives of the weights with respect to the parameters of the face."""
@@ -38,6 +51,10 @@ class _Part(Shell):
         shape = r.status.shape
         part = r.status.reshape(shape[0] // k[0], k[0], shape[1] // k[1], k[1])
         cut = np.any(part != 1, (1, 3)) & np.any(part != 0, (1, 3))
+        if isinstance(P, LocalPatch):                           # the rule of a cut element is that of all rectangles between the lines that it contains
+            x = [(np.array(a)[:-1] + np.array(a)[1:]) / 2 for a in self._lines]
+            e = P.element_at(np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2))
+            cut = (np.bincount(e, cut.ravel(), len(P.boxes)) > 0)[e].reshape(cut.shape)
         area = np.bincount(np.repeat(np.arange(r.status.size), np.diff(r.start)), r.weights, r.status.size)
         rates = np.zeros((r.status.size, len(P.names)))
         np.add.at(rates[:, :r.outline_rates.shape[1]], r.outline_element, r.outline_rates)       # an imperfect shell has the amplitudes as further parameters
@@ -129,8 +146,11 @@ def _grid(spline, size):
     return tuple(r)
 
 
-def _rule(spline, grid, p, q):
+def _rule(spline, grid, patch):
     """Points and weights of a trimmed face, with Gauss points of the degrees in whole elements, and its outline."""
+    p, q = patch.p, patch.q
+    if isinstance(patch, LocalPatch):
+        return patch._rule if hasattr(patch, "_rule") else _local_rule(spline, patch)
     degree = min(4 * max(p, q) - 2, 30)
     r = spline.trimmed_quadrature(degree, *grid)
     s, n = r.status.ravel(), np.diff(r.start)
@@ -147,6 +167,34 @@ def _rule(spline, grid, p, q):
         raise ValueError(f"face {spline.face.index} has no area")
     uv = np.concatenate([r.points[cut], np.stack([u.ravel(), v.ravel()], 1)])[o]
     return (uv, np.r_[r.weights[cut], w.ravel()][o]), (r.outline_points, r.outline_rates), r.status
+
+
+def _local_rule(spline, patch):
+    """The same for a locally refined patch: level by level, with the lines of the level where it has elements, and coarse lines elsewhere."""
+    p, q, L, degree = patch.p, patch.q, patch.leaves, min(4 * max(patch.p, patch.q) - 2, 30)
+    status, uv, w, at, moving = np.zeros(len(L), int), [], [], [], []
+    for l, level in enumerate(patch.levels):
+        e = np.flatnonzero(L[:, 0] == l)
+        if not len(e):
+            continue
+        lines = [np.union1d(patch.levels[0].breaks[k], np.concatenate([x[L[e, 1 + k]], x[L[e, 1 + k] + 1]])) for k, x in enumerate(level.breaks)]
+        r = spline.trimmed_quadrature(degree, *lines)
+        k = np.ravel_multi_index([np.searchsorted(g, x[L[e, 1 + c]]) for c, (g, x) in enumerate(zip((r.u, r.v), level.breaks))], r.status.shape)
+        status[e] = r.status.ravel()[k]
+        own = np.full(r.status.size, -1)
+        own[k[status[e] == 2]] = e[status[e] == 2]
+        o = own[np.repeat(np.arange(r.status.size), np.diff(r.start))]
+        uv.append(r.points[o >= 0]), w.append(r.weights[o >= 0]), at.append(o[o >= 0])
+        own[k] = e
+        o = own[r.outline_element] >= 0
+        moving.append((r.outline_points[o], r.outline_rates[o]))
+    full = np.flatnonzero(status == 1)
+    g = patch._gauss(p + 1, q + 1, full)
+    at = np.concatenate(at + [np.repeat(full, (p + 1) * (q + 1))])
+    o = np.argsort(at, kind="stable")
+    if not len(o):
+        raise ValueError(f"face {spline.face.index} has no area")
+    return (np.concatenate(uv + [np.stack(g[:2], 1)])[o], np.concatenate(w + [g[2]])[o]), (np.concatenate([m[0] for m in moving]), np.concatenate([m[1] for m in moving])), status
 
 
 def _tangent(spline, uv, d_uv, t, d_t):
@@ -336,7 +384,7 @@ class CadStructure(Structure):
     """
 
     def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
-        from structcad.splines import edge_quadrature, splines
+        from structcad.splines import splines
         self.shape, self.faces, self.splines = shape, list(shape.faces), splines(shape)
         if not self.faces:
             raise ValueError("the shape has no faces")
@@ -346,7 +394,7 @@ class CadStructure(Structure):
             raise ValueError(f"size {size} of the elements: it must be positive")
         if isinstance(elements, list) and len(elements) != len(self.faces):
             raise ValueError(f"knot lines for {len(elements)} faces, the shape has {len(self.faces)}")
-        self.elements, self.status, shells, creases = [], [], [], []
+        patches, chosen = [], []
         for i, (f, s) in enumerate(zip(self.faces, self.splines)):
             p, q = (max(int(degree), k) for k in s.degrees)
             if size is not None:
@@ -356,12 +404,23 @@ class CadStructure(Structure):
             else:
                 g = s.grid(self._pick(elements, f, "number of elements") if isinstance(elements, dict) else 8 if elements is None else elements)
             new = [x[np.abs(x[:, None] - np.unique(k)).min(1) > 1e-10 * np.ptp(k)] for x, k in zip(g, s.knots)]
-            patch = Patch.from_spline(s).refine((p, q), knots=new)
-            g = np.unique(patch.U), np.unique(patch.V)
-            rule, outline, status = (None, None, None) if s.whole else _rule(s, g, p, q)
+            patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
-            section = section if isinstance(section, Section) else section(f)
-            shells.append(_Part(patch, section, rule, theory, outline))
+            chosen.append(section if isinstance(section, Section) else section(f))
+        with unrecorded():
+            self._build(patches, chosen, [theory] * len(patches), penalty, hinges)
+
+    def _build(self, patches, sections, theories, penalty, hinges):
+        """Shells, joints and poles on given meshes of the faces."""
+        from structcad.splines import edge_quadrature
+        self._hinges = hinges
+        self.elements, self.status, shells, creases = [], [], [], []
+        for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
+            g = np.unique(patch.U), np.unique(patch.V)
+            rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch)
+            if outline is not None and len(patch.names) > len(s.names):         # the amplitudes of an imperfection do not move the outline
+                outline = outline[0], np.hstack([outline[1], np.zeros((len(outline[0]), len(patch.names) - len(s.names)))])
+            shells.append(_Part(patch, sections[i], rule, theories[i], outline))
             if not s.whole:
                 shells[-1]._spline, shells[-1]._lines = s, g
             self.elements.append(g)
@@ -502,7 +561,20 @@ class CadStructure(Structure):
                         r.append((i, n))
         return r
 
+    def _chosen(self, method, key, x):
+        """Edges or faces in the place of a rule that chooses them."""
+        if key not in ("where", "faces") or not (callable(x) or isinstance(x, list) and any(callable(y) for y in x)):
+            return x
+        faces = lambda: [self.faces[i] for i in self.shells_at(x)]
+        if key == "faces" or method in ("add_surface_force", "add_pressure"):
+            return faces()
+        try:
+            return self.edges_at(x)
+        except ValueError:
+            return faces()
+
     # -- supports
+    @recorded
     def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None):
         """Fix or prescribe displacements of edges, faces or a vertex.
 
@@ -559,6 +631,7 @@ class CadStructure(Structure):
                 if hold or rotation:
                     self.add_support(c, directions if hold else "", rotation, value if hold else 0.0, penalty)
 
+    @recorded
     def clamp(self, where, exact=True, penalty=None):
         """Hold the displacements of edges and the rotation about them.
 
@@ -571,6 +644,7 @@ class CadStructure(Structure):
         """
         self.fix(where, rotation=True, exact=exact, penalty=penalty)
 
+    @recorded
     def symmetry(self, where, normal, penalty=None):
         """Edges on a plane of symmetry.
 
@@ -590,6 +664,7 @@ class CadStructure(Structure):
         self.fix(where, normal, rotation="plane", penalty=penalty)
 
     # -- loads
+    @recorded
     def add_edge_force(self, where, f, follower=False):
         """Force along edges, of constant direction or turning with the shell.
 
@@ -605,6 +680,7 @@ class CadStructure(Structure):
         for c in self._curves_at(where, False, np.reshape(np.array(f, float), 3)):
             self.add_curve_force(c, f, follower)
 
+    @recorded
     def add_edge_moment(self, where, m):
         """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
 
@@ -618,6 +694,7 @@ class CadStructure(Structure):
         for c in self._curves_at(where, False):
             self.add_curve_moment(c, m)
 
+    @recorded
     def add_point_force(self, where, F):
         """Force of constant direction at a vertex.
 
@@ -635,6 +712,7 @@ class CadStructure(Structure):
         """
         self.add_curve_force(self._vertex(where), F)
 
+    @recorded
     def add_surface_force(self, where, f, follower=False):
         """Force on faces, of constant direction or turning with the shell.
 
@@ -650,6 +728,7 @@ class CadStructure(Structure):
         for i in self.shells_at(where):
             self.shells[i].add_surface_force(f, follower)
 
+    @recorded
     def add_pressure(self, where, p, follower=False):
         """Pressure on faces, positive along the normal of the face.
 
@@ -665,6 +744,7 @@ class CadStructure(Structure):
         for i in self.shells_at(where):
             self.shells[i].add_pressure(p, follower)
 
+    @recorded
     def add_gravity(self, g):
         """Weight of all faces.
 
@@ -677,6 +757,7 @@ class CadStructure(Structure):
             s.add_gravity(g)
 
     # -- joints at a distance
+    @recorded
     def tie(self, where, faces, rotation=True, penalty=None):
         r"""Join edges to faces that they do not touch, by rigid arms along the normals of the faces.
 

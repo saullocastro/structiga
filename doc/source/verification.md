@@ -83,7 +83,22 @@ extrapolated from two meshes with the error {math}`h^2`; for the wing the two ex
 | | shear | 0.73604 | 212.10, 487.74 | 11.843, 14.028 |
 | | thin | 0.73571 | 212.12, 488.04 | 11.875, 14.038 |
 
-The largest open differences are 1.1 % in the second load factor of the panel and 0.9 % in the second frequency of the cylinder; the finest meshes of both programs still move there.
+The largest differences, 1.1 % in the second load factor of the panel and 0.9 % in the second frequency of the cylinder, have two causes (`verification/structfea_modes.py`):
+
+- **Load factors of stiffened shells.** The geometric stiffness of Quad4 contains only the displacement normal to each element. A blade that bends in its own plane with the skin does not lose stiffness by its compression there, so the loads come out too high. The closed solution decides: a T-shaped cantilever 4.8 m long, against Euler's load.
+- **A support at one point.** The cylinder is held along its axis at one point. In a membrane the displacement under a single force grows with the logarithm of the mesh size, so this support gets softer with every mesh and the second frequency has no limit. Neither program is wrong; the model has no answer. Halved elements at the point add
+  the same compliance each time, {math}`(3 - \nu)(1 + \nu) \ln 2 / (2 \pi E h)` from Kelvin's solution, within 1 %.
+
+| | structiga | Quad4 as it is | Quad4 with all displacements in {math}`K_G` |
+|---|---|---|---|
+| T-shaped column, load over Euler's | 0.99967 | 1.5993 (A / A of the flange = 1.6) | 0.99968 |
+| the same in structiga with the normal displacement only | 1.5994 | | |
+| Panel, first two load factors, shear | 2.376, 2.717 | 2.384 to 2.391, 2.745 to 2.760 | 2.371 to 2.378, 2.718 to 2.720 |
+| the same in structiga with the normal displacement only | 2.390, 2.751 | | |
+| Cylinder free along its axis, frequencies 1 to 3 | 1795.1, 1954.2, 1955.5 | 1794.6, 1953.7, 1954.0 | |
+| Cylinder held at a point, second frequency, halved 0 to 5 times there | 1936, 1927, 1916, 1899, 1876, 1848 | 1944, 1933, 1926 on three meshes | |
+
+The values of Quad4 are extrapolated from pairs of meshes, except in the last row.
 
 A cut line that wanders through the elements: clamped plate, degree 3, whose loaded side lies at different places inside a row of elements (`verification/trimmed.py cut`). All results change smoothly with the length of the plate. Without the
 remedies of {func}`structiga.supports.condition` the condition number has no limit, and scaling alone leaves false buckling modes:

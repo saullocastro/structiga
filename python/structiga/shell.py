@@ -6,7 +6,8 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from . import _core
-from .model import Model, _flat, _force
+from .model import Model, _flat, _force, recorded
+from .hierarchy import LocalPatch
 from .patch import EDGES
 from .section import Laminate, Value, _rates
 from .supports import Pole, Tilt
@@ -166,13 +167,13 @@ class Shell(Model):
         self.patch, self.section, self.theory = patch, section, theory
         self.quadrature = (patch.p + 1, patch.q + 1) if quadrature is None else quadrature
         self._rules = self._make_rules()
-        self.trimmed = bool(self._rules[2])
+        self.trimmed = not self._whole_rule
         self.outline = None if outline is None else self._check_outline(*outline)
         self._k = _core.Model()
         self._into(self._k)
         m = section.direction
         if m is not None:
-            g = np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
+            g = patch.centres()
             R, P = patch.functions(g), patch.P.reshape(-1, 3)
             N = np.cross(R[1] @ P, R[2] @ P)
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
@@ -187,16 +188,20 @@ class Shell(Model):
     def _make_rules(self):
         """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
         P, q = self.patch, self.quadrature
+        self._whole_rule = isinstance(q, str) or len(q) != 2 or np.ndim(q[0]) == 0
+        local = isinstance(P, LocalPatch)                       # its elements are not those between the lines, so their points are a list
         if isinstance(q, str):
             if q != "greville":
                 raise ValueError(f"quadrature {q!r}: use 'greville', two numbers of Gauss points, or points and weights")
+            if local:
+                raise ValueError("quadrature 'greville': a locally refined patch has no such rule, use numbers of Gauss points")
             return greville_rule(P.U, P.p), greville_rule(P.V, P.q), []
         if len(q) != 2:
             raise ValueError(f"quadrature with {len(q)} members: two numbers of Gauss points, or points and weights are needed")
         if np.ndim(q[0]) == 0:
             if min(q) < 2:
                 raise ValueError(f"quadrature {q}: at least 2 points in each direction")
-            return _core.gauss(P.U, P.p, int(q[0])), _core.gauss(P.V, P.q, int(q[1])), []
+            return _core.gauss(P.U, P.p, int(q[0])), _core.gauss(P.V, P.q, int(q[1])), P._gauss(int(q[0]), int(q[1])) if local else []
         uv, w = np.array(q[0], float), np.array(q[1], float).ravel()
         if uv.shape != (len(w), 2) or not len(w) or not np.all(np.isfinite(uv)) or not np.all(np.isfinite(w)):
             raise ValueError(f"quadrature points of shape {uv.shape} with {len(w)} weights: finite arrays of the shapes (m, 2) and (m,) are needed")
@@ -231,13 +236,17 @@ class Shell(Model):
             return np.stack(given[:2], 1), given[2]
         return np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
+    def _divided(self, elements, patch=None):
+        """The patch with some elements divided."""
+        return (patch or self.patch).split(elements)
+
     def _into(self, kernel, outline=False):
         """Add the patch to a kernel, on request with the points of the outline in the place of those of the surface."""
         P, r = self.patch, self._rules
         if outline:
             uv = np.zeros((0, 2)) if self.outline is None else self.outline[0]
             r = (*r[:2], [uv[:, 0], uv[:, 1], np.ones(len(uv))])
-        return kernel.add(P.p, P.q, P.U, P.V, P.w.ravel(), P.P.ravel(), *r)
+        return P._into(kernel, *r)
 
     def _material(self):
         s, m = self.section, self.section.direction
@@ -328,6 +337,7 @@ class Shell(Model):
             raise ValueError(f"load {par} is not finite")
         self._loads.append((kind, where, np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
 
+    @recorded
     def add_point_force(self, uv, F):
         """Force of constant direction at a point.
 
@@ -351,6 +361,7 @@ class Shell(Model):
             raise ValueError(f"the edge {_edge(edge)!r} of a trimmed patch: a load along the outline is given by a Curve, or by a tag in Structure.from_shape")
         return _edge(edge)
 
+    @recorded
     def add_edge_force(self, edge, f, follower=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
@@ -381,6 +392,7 @@ class Shell(Model):
         """
         self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(f) if follower else np.reshape(f, 3))
 
+    @recorded
     def add_edge_moment(self, edge, m):
         r"""Moment about an edge that turns with the shell.
 
@@ -398,6 +410,7 @@ class Shell(Model):
         """
         self._add("moment", self._load_edge(edge), m)
 
+    @recorded
     def add_surface_force(self, f, follower=False):
         """Force on the whole surface, of constant direction or turning with the shell.
 
@@ -415,6 +428,7 @@ class Shell(Model):
         """
         self._add("turned" if follower else "surface", "surface", _force(f) if follower else np.reshape(f, 3))
 
+    @recorded
     def add_gravity(self, g):
         """Weight.
 
@@ -432,6 +446,7 @@ class Shell(Model):
             raise ValueError("the section has no mass per area")
         self._add("gravity", "surface", np.reshape(np.asarray(g, float), 3))
 
+    @recorded
     def add_pressure(self, p, follower=False):
         r"""Pressure, positive along the normal :math:`X_{,u} \times X_{,v}`.
 
@@ -444,6 +459,7 @@ class Shell(Model):
         """
         self._add("follower" if follower else "pressure", "surface", p)
 
+    @recorded
     def add_temperature(self, change, slope=0.0):
         r"""Change of the temperature of the whole shell, constant along the surface and linear over the thickness.
 
@@ -488,6 +504,7 @@ class Shell(Model):
                 r[n] = r.get(n, 0.0) + v * s.heat[:, k]
         return s.heat @ T, r
 
+    @recorded
     def add_load_vector(self, f):
         """Constant forces at the control points.
 
@@ -498,6 +515,7 @@ class Shell(Model):
         """
         self._vector = self._vector + np.reshape(np.asarray(f, float), self.n)
 
+    @recorded
     def add_contact(self, body):
         """Let the shell touch a rigid body in the nonlinear analysis, without friction.
 
@@ -521,6 +539,7 @@ class Shell(Model):
         self._contacts.append(c)
 
     # -- supports
+    @recorded
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
 
@@ -548,6 +567,7 @@ class Shell(Model):
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 
+    @recorded
     def fix_shear(self, where, directions="uv"):
         r"""Hold transverse shear strains, for ``theory="shear"``.
 
@@ -578,6 +598,7 @@ class Shell(Model):
         dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
 
+    @recorded
     def clamp(self, edge, method=None):
         r"""Fix an edge and its tangent plane.
 
@@ -618,6 +639,7 @@ class Shell(Model):
         self.constrain(t.matrix)
         self._supports.append(f"clamp({edge!r}, 'exact')")
 
+    @recorded
     def symmetry(self, edge):
         r"""Make an edge lie on a plane of symmetry.
 
@@ -635,7 +657,7 @@ class Shell(Model):
         -----
         The edge stays in its plane, and the second row of control points moves with the first one within the plane. Then the tangent across the
         edge stays normal to the plane for displacements of any size. This is exact if the second row lies across the plane from the first one and the weights
-        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them. With transverse shear the strain
+        of the two rows are proportional, as in arcs that start at the plane and in all patches refined from them. With local refinement the ratio less 1, times the slope of the functions of its level, is the same on all levels. With transverse shear the strain
         :math:`\gamma` across the edge is held as well, so that the director stays in the plane.
         """
         a, b = self.patch.edge(edge), self.patch.edge(edge, 1)
@@ -643,7 +665,7 @@ class Shell(Model):
         t = X[b] - X[a]
         n = t.sum(0) / np.linalg.norm(t.sum(0))
         L = np.linalg.norm(t, axis=1).max()
-        if np.linalg.norm(t - (t @ n)[:, None] * n, axis=1).max() > 1e-7 * L or np.ptp(X[a] @ n) > 1e-7 * np.ptp(X, 0).max() or np.ptp(w[b] / w[a]) > 1e-7:
+        if np.linalg.norm(t - (t @ n)[:, None] * n, axis=1).max() > 1e-7 * L or np.ptp(X[a] @ n) > 1e-7 * np.ptp(X, 0).max() or np.ptp((w[b] / w[a] - 1) * self.patch._slopes(a)) > 1e-7:
             raise ValueError(f"the surface does not meet a plane of symmetry at a right angle at the edge {edge}, or the first two rows of weights are not proportional")
         i, m = np.arange(len(a)), len(a)
         C = [sp.csr_matrix((np.tile(n, m), (np.repeat(i, 3), (3 * a[:, None] + np.arange(3)).ravel())), shape=(m, self.n))]
@@ -655,6 +677,7 @@ class Shell(Model):
         if self.theory == "shear":
             self.fix_shear(edge, edge[0])
 
+    @recorded
     def pole(self, edge):
         r"""Close the shell at a side of the patch that is one point, as the apex of a dome.
 

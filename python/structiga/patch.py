@@ -1,10 +1,13 @@
 """NURBS patches: geometry from arrays or from a structCAD face, refinement, and the chain rule to the design parameters."""
+import weakref
+
 import numpy as np
 import scipy.sparse as sp
 
 from . import _core
 
 EDGES = ("u0", "u1", "v0", "v1")
+_KERNELS = weakref.WeakKeyDictionary()                         # the kernel of a patch for single evaluations, with the arrays from which it was made
 
 
 def _knots(name, U, p, n):
@@ -120,9 +123,120 @@ class Patch:
 
     # -- geometry
     def _kernel(self):
+        now = self.U, self.V, self.P, self.w
+        old = _KERNELS.get(self)
+        if old is not None and all(np.array_equal(a, b) for a, b in zip(now, old[1])):
+            return old[0]
         k = _core.Model()
-        k.add(self.p, self.q, self.U, self.V, self.w.ravel(), self.P.ravel(), self.p + 1, self.q + 1)
+        self._into(k, _core.gauss(self.U, self.p, self.p + 1), _core.gauss(self.V, self.q, self.q + 1), [])
+        _KERNELS[self] = k, [np.array(a) for a in now]
         return k
+
+    def _into(self, kernel, gu, gv, pts):
+        """Add the patch to a model of the kernel, with rules along u and v, and points of the surface if it is not whole."""
+        return kernel.add(self.p, self.q, self.U, self.V, self.w.ravel(), self.P.ravel(), gu, gv, pts)
+
+    def _with(self, P, w=None, dP=None, dw=None, names=()):
+        """The same mesh with another geometry."""
+        return Patch(self.p, self.q, self.U, self.V, np.reshape(P, self.P.shape), self.w if w is None else w, dP, dw, names)
+
+    # -- elements
+    @property
+    def boxes(self):
+        """Ends of the elements in the parameters.
+
+        Returns
+        -------
+        numpy.ndarray
+            (u0, v0, u1, v1) of every element, shape (n_elements, 4). The element (i, j) has the number ``i * n_v + j``.
+        """
+        x, y = np.unique(self.U), np.unique(self.V)
+        i, j = (k.ravel() for k in np.indices((len(x) - 1, len(y) - 1)))
+        return np.stack([x[i], y[j], x[i + 1], y[j + 1]], 1)
+
+    def element_at(self, uv):
+        """Numbers of the elements in which points lie.
+
+        Parameters
+        ----------
+        uv : array_like
+            Parameters of the points, shape (m, 2). A point on a line belongs to the element above it.
+
+        Returns
+        -------
+        numpy.ndarray
+            Numbers as in `boxes`.
+        """
+        i, j = (np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2) for U, x in zip((self.U, self.V), self._places(uv).T))
+        return i * (len(np.unique(self.V)) - 1) + j
+
+    def centres(self):
+        """One natural point for every control point: the means of the inner knots of its function (Greville).
+
+        Returns
+        -------
+        numpy.ndarray
+            Parameters (u, v), shape (n, 2).
+        """
+        return np.stack(np.meshgrid(*self.greville(), indexing="ij"), -1).reshape(-1, 2)
+
+    def _slopes(self, side):
+        return 1.0
+
+    def _edge_points(self, name):
+        """As many points on an edge as it has control points, at which its functions are independent."""
+        k = "uv".index(name[0])
+        return np.insert(self.greville()[1 - k][:, None], k, (self.U, self.V)[k][0 if name[1] == "0" else -1], 1)
+
+    def _marks(self):
+        return self, []
+
+    def _remade(self, marks, void=None):
+        from .hierarchy import LocalPatch
+        return LocalPatch(self, marks, void)
+
+    def split(self, elements):
+        r"""Divide elements into four without changing the surface, and the others only where the functions need it.
+
+        Parameters
+        ----------
+        elements : array_like of int
+            Numbers of the elements, rows of `boxes`, or a mask over all elements.
+
+        Returns
+        -------
+        structiga.hierarchy.LocalPatch
+            Patch with truncated hierarchical B-splines, with the derivatives of its control points, `T` and `base`. It can be divided again.
+
+        Raises
+        ------
+        ValueError
+            If a number does not exist, or the levels would become too many.
+
+        See Also
+        --------
+        refine : Uniform refinement.
+        structiga.Shell.refined : Refinement near places of a model, with its supports and loads.
+
+        Notes
+        -----
+        See :class:`structiga.hierarchy.LocalPatch`. The neighbours of the elements are divided as well: a single finer element would not contain any new function.
+        """
+        n, e = len(self.boxes), np.asarray(elements)
+        if e.dtype == bool and e.shape == (n,):
+            e = np.flatnonzero(e)
+        e = np.unique(e.astype(int).ravel())
+        if len(e) and (e[0] < 0 or e[-1] >= n):
+            raise ValueError(f"elements {e[0]} to {e[-1]}: the patch has 0 to {n - 1}")
+        coarse, marks = self._marks()
+        at = np.stack([np.zeros(n, int), *np.indices([len(np.unique(U)) - 1 for U in (self.U, self.V)]).reshape(2, -1)], 1) if coarse is self else self.leaves
+        cells = [len(np.unique(U)) - 1 for U in (coarse.U, coarse.V)]
+        while len(e) and len(marks) <= at[e, 0].max():
+            marks.append(np.zeros((cells[0] << len(marks), cells[1] << len(marks)), bool))
+        for l in range(len(marks)):
+            k = e[at[e, 0] == l]
+            marks[l][at[k, 1], at[k, 2]] = True
+        return self._remade(marks)
 
     def _places(self, uv):
         """Points as an array, refused if one is outside the patch."""
@@ -342,7 +456,7 @@ class Patch:
         Patch
             New patch without parameters.
         """
-        return Patch(self.p, self.q, self.U, self.V, np.asarray(P, float).reshape(self.P.shape), self.w if w is None else w)
+        return self._with(P, w)
 
     # -- structCAD
     def to_structcad(self, model):

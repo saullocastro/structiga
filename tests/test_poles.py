@@ -156,7 +156,7 @@ def test_dome_with_and_without_a_pole():
     a, b = cap(True), cap(False)
     assert [x.poles for x in a.splines] == [("v1",), ("v1",)] and not any(x.poles for x in b.splines)
     a, b = a.static(), b.static()
-    assert np.isclose(a.compliance, b.compliance, rtol=2e-4) and a.accuracy < 2e-3 and b.accuracy < 1e-8
+    assert np.isclose(a.compliance, b.compliance, rtol=2e-4) and a.accuracy < 2e-5 and b.accuracy < 1e-8
     # the frequencies too: those of the flat face are left out
     fa, fb = a.shell.frequencies(4).values, b.shell.frequencies(12).values
     assert np.all(np.abs(fb[:, None] / fa - 1).min(0) < 1e-3)

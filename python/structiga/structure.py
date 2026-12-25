@@ -4,7 +4,7 @@ import scipy.sparse as sp
 
 from . import _core
 from .joints import Curve, Joint, _Line, _normals, _size, _soft, _tree, find_joint, find_joints
-from .model import Model, _force
+from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES
 from .shell import Shell
 
@@ -129,9 +129,11 @@ class Structure(Model):
         self._start(shells)
         self._start_outline()
         self.joints, self.penalty, self.tol = [], float(penalty), tol
+        self._auto = joints
         if joints == "auto":
-            for j in find_joints([s.patch for s in shells], tol):
-                self.add_joint(j)
+            with unrecorded():
+                for j in find_joints([s.patch for s in shells], tol):
+                    self.add_joint(j)
 
     @property
     def _k(self):
@@ -195,6 +197,7 @@ class Structure(Model):
         return [f"{n} of shell {i}" for i, s in enumerate(self.shells) for n in s._supports]
 
     # -- joints
+    @recorded
     def join(self, a, *others, displacement="penalty", rotation=True, penalty=None, arms=(0.0, 0.0)):
         """Join shells along a curve.
 
@@ -241,6 +244,23 @@ class Structure(Model):
             for l in self._links[n:]:
                 l["shared"] = displacement == "shared"          # forces pass here as well: _soft must know
 
+    def _grow(self, patches, uv, d_uv):
+        """Factors of the sizes of the elements at the points of a joint, (n, 2). At a pole the elements have no width, and the penalty, which goes with 1 / h^3, would have no limit. The factor stops the fall of h within the first row of
+        elements. It depends on the parameters u, v only, so all derivatives stay exact; where the curve moves on the patch it is 1."""
+        r = np.ones((len(uv[0]), 2))
+        for k, (i, x) in enumerate(zip(patches, uv)):
+            P = self.shells[i].patch
+            X, B = P.P.reshape(-1, 3), P.boxes
+            for e in EDGES if not np.any(d_uv) else ():
+                if np.ptp(X[P.edge(e)], 0).max() < 1e-9 * np.ptp(X, 0).max():
+                    c, far = "uv".index(e[0]), e[1] == "1"
+                    end = B[:, c + 2 * far]
+                    end = end.max() if far else end.min()
+                    size = np.max((B[:, c + 2] - B[:, c])[B[:, c + 2 * far] == end])
+                    r[:, k] *= (1 + (size / np.maximum(abs(x[:, c] - end), 1e-3 * size))**4)**.25
+        return r
+
+    @recorded
     def add_joint(self, joint, displacement=True, rotation=True, penalty=None):
         """Join shells at given points.
 
@@ -273,7 +293,7 @@ class Structure(Model):
         for i, k in _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)]):
             s = [i, k]
             el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])
-            self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [], False)
+            self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [], False, self._grow([joint.patches[i], joint.patches[k]], [joint.uv[i], joint.uv[k]], joint.d_uv[s]))
             self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
                        names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False)
         self.joints.append(joint)
@@ -298,6 +318,7 @@ class Structure(Model):
         self._stiffen(len(self._links) - 1)
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
+    @recorded
     def add_contact(self, a, b):
         """Let shells touch a rigid body or other shells in the nonlinear analysis, without friction.
 
@@ -353,6 +374,7 @@ class Structure(Model):
         return self.shells_at(where)
 
     # -- supports and loads along curves
+    @recorded
     def add_support(self, curve, directions="xyz", rotation=False, value=0.0, penalty=None):
         r"""Hold a shell along a curve or at single points, by a penalty.
 
@@ -406,7 +428,7 @@ class Structure(Model):
             v = float(value) * np.array(directions, float) / np.linalg.norm(directions)
         v = Q @ v
         el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
-        self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v, rotation == "plane")
+        self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v, rotation == "plane", self._grow([curve.patch] * 2, [curve.uv] * 2, curve.d_uv))
         self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single, plane=rotation == "plane")
 
     def _load_curve(self, curve, kind, par):
@@ -423,6 +445,7 @@ class Structure(Model):
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 
+    @recorded
     def add_curve_force(self, curve, f, follower=False):
         """Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.
 
@@ -447,6 +470,7 @@ class Structure(Model):
         else:
             self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
 
+    @recorded
     def add_curve_moment(self, curve, m):
         """Moment about a curve that turns with the shell, see ``Shell.add_edge_moment``.
 

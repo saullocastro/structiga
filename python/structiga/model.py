@@ -1,4 +1,8 @@
 """What a single shell and a structure of several have in common: matrices, constraints and analyses."""
+import contextlib
+import functools
+import inspect
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -22,6 +26,52 @@ def _force(f):
     return f
 
 
+_building = [False]                                             # inside a recorded method, or while a model is built: calls belong to that and are not recorded
+
+
+def _kept(x):
+    """Copy of arrays and lists, which the user may change after the call."""
+    if isinstance(x, np.ndarray):
+        return x.copy()
+    return type(x)(_kept(y) for y in x) if type(x) in (list, tuple, set) else x
+
+
+def recorded(f):
+    """Note calls that define supports, loads and joints, so that :meth:`Model.refined` can repeat them on another mesh.
+
+    Parameters
+    ----------
+    f : callable
+        Method of a model.
+
+    Returns
+    -------
+    callable
+        The method that also notes its call, with copies of the arrays and with the edges and faces in the place of the rules that choose them: a rule may give something else when it is asked again.
+    """
+    names = list(inspect.signature(f).parameters)[1:]
+
+    @functools.wraps(f)
+    def call(self, *args, **kwargs):
+        if _building[0]:
+            return f(self, *args, **kwargs)
+        with unrecorded():
+            r = f(self, *args, **kwargs)
+        self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
+        return r
+    return call
+
+
+@contextlib.contextmanager
+def unrecorded():
+    """Do not note the calls inside this block."""
+    before, _building[0] = _building[0], True
+    try:
+        yield
+    finally:
+        _building[0] = before
+
+
 class Model:
     """Equations of one or more patches. Not used directly: see :class:`Shell` and :class:`Structure`.
 
@@ -29,7 +79,7 @@ class Model:
     """
 
     def _start(self, shells):
-        self.shells = shells
+        self.shells, self._log = shells, []
         self._first = np.cumsum([0] + [s.patch.n for s in shells])
         self.n = m = 3 * int(self._first[-1])                   # the displacements of all shells, then the shear variables of those that have them
         self._shear = []
@@ -41,6 +91,9 @@ class Model:
         self._warm = {}                                         # temperatures that the tables of varying sections contain
         self._curves, self._links, self._contacts, self._K0, self._ext = [], [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
+
+    def _chosen(self, method, key, x):
+        return x
 
     def _start_outline(self):
         """Kernel with the points of the moving outlines, for the terms of the gradients that belong to them."""
@@ -334,6 +387,7 @@ class Model:
         return K + self._csr(self._k.tangent(_flat(d), [], True)) if self._heated() else K
 
     # -- constraints
+    @recorded
     def constrain(self, C, values=None):
         r"""Impose linear constraints :math:`C d = \lambda c`.
 
@@ -465,6 +519,84 @@ class Model:
             raise ValueError(f"no field has the name {sorted(set(values) - have)}: the sections have {sorted(have)}")
         sections = {id(s.section): s.section._replaced(values, done) if s._varies else s.section for s in self.shells}
         return _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
+
+    def refined(self, where=None, distance=0.0, size=None, levels=1, elements=None, like=None):
+        """The same model with smaller elements in some places: same geometry, sections, supports and loads.
+
+        Parameters
+        ----------
+        where : str, array_like or list, optional
+            Places near which elements are divided: ``"holes"`` (the outlines of holes), ``"outline"`` (of trimmed shells), ``"joints"``, ``"supports"``, ``"corners"``, ``"forces"`` (at points);
+            points in space, shape (3,) or (m, 3); in a structure from a CAD shape also what selects edges there: tags, functions, edges, tuples of two tags. Several of them in a list.
+        distance : float, optional
+            Elements closer than this to a place are divided (length). 0: those that touch it.
+        size : float, optional
+            Elements there are divided until no side is longer. By default they are divided `levels` times.
+        levels : int, optional
+            How many times elements are divided, if no `size` is given.
+        elements : array_like or dict, optional
+            In the place of `where`: numbers of the elements to be divided once, as in ``shell.patch.boxes``. For a structure a dict from the number of the shell.
+        like : Shell or Structure, optional
+            In the place of `where`: a refined model with the same coarse meshes, whose elements are divided in the same way. In an optimisation the mesh must be the same for all designs, but with moving places other elements are near.
+            If a hole moves, elements inside it can be divided in addition.
+
+        Returns
+        -------
+        Shell or Structure
+            A new model. It can be refined again.
+
+        Raises
+        ------
+        ValueError
+            If there is no such place, or a support, load or joint of the model is given by numbers of unknowns or by points that do not fit the new mesh.
+
+        See Also
+        --------
+        structiga.Patch.split : The same for a patch.
+        structiga.refinement.adapt : Elements chosen by the estimated error of a result.
+        transfer : Displacements of this model on the refined one.
+
+        Notes
+        -----
+        All calls that defined the model are repeated on the new mesh, in their order. The penalties of joints and supports follow the size of the elements, as always. The basis is described in
+        :class:`structiga.LocalPatch`; it divides some neighbours in addition.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> P = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (6, 6))
+        >>> s = si.Shell(P, si.isotropic(70e9, 0.3, 0.01))
+        >>> s.clamp("u0")
+        >>> s.add_point_force((1, 1), (0, 0, 1))
+        >>> t = s.refined("forces", distance=0.1, size=0.05)
+        >>> len(s.patch.boxes), len(t.patch.boxes)
+        (36, 87)
+        """
+        from .refinement import refined
+        return refined(self, where, distance, size, levels, elements, like)
+
+    def transfer(self, d, finer):
+        """Displacements of this model as displacements of a model that was refined from it.
+
+        Parameters
+        ----------
+        d : array_like
+            Unknowns of this model.
+        finer : Shell or Structure
+            Model made with :meth:`refined` from this one, once or several times.
+
+        Returns
+        -------
+        numpy.ndarray
+            Unknowns of the finer model for the same field: the functions of this model are sums of those of the finer one.
+
+        Raises
+        ------
+        ValueError
+            If the field is not contained in the finer model.
+        """
+        from .refinement import transfer
+        return transfer(self, finer) @ np.asarray(d, float).ravel()
 
     # -- analyses
     def static(self, inertia_relief=False):

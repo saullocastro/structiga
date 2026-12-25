@@ -1,28 +1,47 @@
 // Joints between patches: contributions to all vectors, matrices and derivatives. They are lines, so their cost is small and one thread is enough.
 #include "assemble.hpp"
 
-void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane) {
+void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane, const Arr &grow) {
   const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb}; const IArr *el[2] = {&ela, &elb};
   j.ground = ground; j.single = single; j.plane = plane; for (int s = 0; s < 2; s++) { j.arm[s] = arm.at(s); if (el[s]->size() && (el[s]->ndim() != 2 || el[s]->shape(0) != n || el[s]->shape(1) != 2)) throw std::invalid_argument("joint: elements of the wrong shape"); }
   for (int k = 0; k < 9; k++) j.Q[k / 3][k % 3] = Q.empty() ? (k % 4 == 0) : Q.at(k);
   if (!v.empty()) j.v = V3(v.at(0), v.at(1), v.at(2));
   for (int s = 0; s < 2; s++) { if (j.patch[s] < 0 || j.patch[s] >= (int)sh.size()) throw std::invalid_argument("joint with patch " + std::to_string(j.patch[s]) + " of " + std::to_string(sh.size()));
     if (uv[s]->ndim() != 2 || r[s]->ndim() != 2 || uv[s]->shape(0) != n || r[s]->shape(0) != n || uv[s]->shape(1) != 2 || r[s]->shape(1) != 2) throw std::invalid_argument("joint: arrays of points, tangents and weights do not fit"); }
+  if (grow.size() && (grow.ndim() != 2 || grow.shape(0) != n || grow.shape(1) != 2)) throw std::invalid_argument("joint: factors of the sizes of the elements of the wrong shape");
   int last[4] = {-1, -1, -1, -1};
-  for (int k = 0; k < n; k++) { Joint::Pt p; int f[4]; p.w = w[k];
-    for (int s = 0; s < 2; s++) { const Shell &S = sh[j.patch[s]]; const double u = uv[s]->at(k, 0), v = uv[s]->at(k, 1);
-      const Rule A = Rule::point(S.U, S.p, S.nu, u, span(S.ru, *el[s], k, 0)), B = Rule::point(S.W, S.q, S.nv, v, span(S.rv, *el[s], k, 1)); p.u[s] = A.span[0].pt[0]; p.v[s] = B.span[0].pt[0]; const int a0 = f[2 * s] = A.span[0].first, b0 = f[2 * s + 1] = B.span[0].first;
+  for (int k = 0; k < n; k++) { Joint::Pt p; int f[4], leaf[2]; Site z[2]; p.w = w[k];
+    for (int s = 0; s < 2; s++) { const int e[2] = {el[s]->size() ? el[s]->at(k, 0) : 0, el[s]->size() ? el[s]->at(k, 1) : 0}; const Shell &S = sh[j.patch[s]]; z[s] = S.site(uv[s]->at(k, 0), uv[s]->at(k, 1), el[s]->size() ? e : nullptr);
+      p.u[s] = z[s].u; p.v[s] = z[s].v; leaf[s] = z[s].leaf; f[2 * s] = S.local ? z[s].leaf : z[s].a; f[2 * s + 1] = S.local ? 0 : z[s].b;
       for (int c = 0; c < 2; c++) p.g.r[s][c] = r[s]->at(k, c);
-      p.g.s[s][0] = S.U[a0 + S.p + 1] - S.U[a0 + S.p]; p.g.s[s][1] = S.W[b0 + S.q + 1] - S.W[b0 + S.q]; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
-    if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) sh[j.patch[s]].ids(f[2 * s], f[2 * s + 1], j.group.back().id[s]); std::copy(f, f + 4, last); }
+      const double by = grow.size() ? grow.at(k, s) : 1.0; p.g.s[s][0] = z[s].hu * by; p.g.s[s][1] = z[s].hv * by; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
+    if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) { sh[j.patch[s]].ids(z[s], j.group.back().id[s]); j.group.back().leaf[s] = leaf[s]; } std::copy(f, f + 4, last); }
     p.k = k; j.group.back().pt.push_back(p); }
   joint.push_back(std::move(j)); ready = false; }
 int Model::curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el) {
-  const Shell &S = sh.at(patch); Curve c; c.patch = patch; int last[2] = {-1, -1};
-  for (int k = 0; k < (int)w.size(); k++) { CurvePt p; const Rule A = Rule::point(S.U, S.p, S.nu, uv.at(k, 0), span(S.ru, el, k, 0)), B = Rule::point(S.W, S.q, S.nv, uv.at(k, 1), span(S.rv, el, k, 1)); p.w = w[k]; p.t[0] = r.at(k, 0); p.t[1] = r.at(k, 1); p.u = A.span[0].pt[0]; p.v = B.span[0].pt[0];
-    if (A.span[0].first != last[0] || B.span[0].first != last[1]) { c.group.emplace_back(); S.ids(last[0] = A.span[0].first, last[1] = B.span[0].first, c.group.back().id); }
+  const Shell &S = sh.at(patch); Curve c; c.patch = patch; int last[3] = {-1, -1, -1};
+  for (int k = 0; k < (int)w.size(); k++) { CurvePt p; const int e[2] = {el.size() ? el.at(k, 0) : 0, el.size() ? el.at(k, 1) : 0}; const Site z = S.site(uv.at(k, 0), uv.at(k, 1), el.size() ? e : nullptr); p.w = w[k]; p.t[0] = r.at(k, 0); p.t[1] = r.at(k, 1); p.u = z.u; p.v = z.v;
+    const int f[3] = {z.leaf, z.a, z.b}; if (!std::equal(f, f + 3, last)) { c.group.emplace_back(); S.ids(z, c.group.back().id); c.group.back().leaf = z.leaf; std::copy(f, f + 3, last); }
     c.group.back().pt.push_back(p); }
   curves.push_back(std::move(c)); return (int)curves.size() - 1; }
+
+int Model::add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const IArr &count_, const IArr &ids_, const IArr &plain_, const Arr &E_, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) {
+  const auto list = [](const IArr &x) { return std::vector<int>(x.data(), x.data() + x.size()); }; const std::vector<int> count = list(count_), ids = list(ids_), plain = list(plain_);
+  auto L = std::make_shared<Local>(); L->U = U; L->W = V; L->lx = lx; L->ly = ly; L->E.assign(E_.data(), E_.data() + E_.size()); const int m = (int)count.size(), nb = (p + 1) * (q + 1), nn = (int)w.size();
+  if (U.empty() || U.size() != V.size() || leaf.ndim() != 2 || leaf.shape(0) != m || leaf.shape(1) != 5 || (int)plain.size() != m || pts.empty()) throw std::invalid_argument("locally refined patch: arrays that do not fit");
+  for (size_t l = 0; l < U.size(); l++) for (int c = 0; c < 2; c++) { Knots k = c ? V[l] : U[l]; k.erase(std::unique(k.begin(), k.end()), k.end()); (c ? L->y : L->x).push_back(k); }
+  const int ny = (int)L->y[0].size() - 1, base = ((int)L->x[0].size() - 1) * ny; L->node.assign(base, {-1, -1}); L->first.assign(base + 1, 0); size_t at = 0, e = 0; int last = 0;
+  for (int k = 0; k < m; k++) { Leaf f; const int l = f.level = leaf.at(k, 0), i = leaf.at(k, 1), j = leaf.at(k, 2); f.a = leaf.at(k, 3); f.b = leaf.at(k, 4);
+    if (count[k] > MAXN) throw std::invalid_argument("an element of the locally refined patch has " + std::to_string(count[k]) + " functions, at most " + std::to_string(MAXN) + " are possible: use a lower degree");
+    f.id.assign(ids.begin() + at, ids.begin() + at + count[k]); at += count[k]; for (int d : f.id) if (d < 0 || d >= nn) throw std::invalid_argument("locally refined patch: function " + std::to_string(d) + " of " + std::to_string(nn));
+    f.e0 = plain[k] ? -1 : (int)e; if (!plain[k]) e += (size_t)count[k] * nb; L->nmax = std::max(L->nmax, count[k]);
+    int t = (i >> l) * ny + (j >> l); if (t < last) throw std::invalid_argument("the leaves are not in the order of the elements"); last = t; L->first[t + 1]++;
+    for (int s = l - 1; s >= 0; s--) { if (L->node[t].child < 0) { L->node[t].child = (int)L->node.size(); L->node.resize(L->node.size() + 4, {-1, -1}); } t = L->node[t].child + 2 * ((i >> s) & 1) + ((j >> s) & 1); }
+    L->node[t].leaf = k; L->leaf.push_back(std::move(f)); }
+  if (at != ids.size() || e != L->E.size()) throw std::invalid_argument("locally refined patch: functions or matrices left over");
+  for (auto &x : L->node) if ((x.leaf < 0) == (x.child < 0)) throw std::invalid_argument("the leaves do not cover the patch once");
+  for (int t = 0; t < base; t++) L->first[t + 1] += L->first[t];
+  sh.emplace_back(p, q, U[0], V[0], w, P, gu, gv, pts, L); sh.back().off = this->nn; this->nn += sh.back().nn; number(); return (int)sh.size() - 1; }
 
 // ---- fields at a point ---- values of both sides: base vectors (_1, _2) in the order a, a, b, b, and the jump of the value
 static void base(const Model &m, const Joint &j, const Point *x, V3 *G) {
