@@ -11,6 +11,7 @@ import cad_shapes as cs  # noqa: E402
 import structiga as si  # noqa: E402
 from cad_shapes import E, NU, RHO  # noqa: E402
 from structiga import gradients as gr  # noqa: E402
+from structiga.analyses import _measure  # noqa: E402
 
 at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
 STRESS = si.measures.von_mises(1e6)
@@ -70,26 +71,27 @@ def wing(elements=None, load=1., **p):
     return s
 
 
-def results(s, nonlinear, order, gradients):
-    """Pairs of values and derivatives, or the values alone."""
+def results(s, nonlinear, order, known=None):
+    """Pairs of values and derivatives, and the nonlinear state; or, with the state of the model next to it, the values alone."""
     r, f, b, m = s.static(), s.frequencies(2), s.buckling(2), dict(how="integral", parameter=order)
     v = dict(mass=s.mass(), compliance=r.compliance, stress=r.measure_value(STRESS, **m), frequency=f.values[0], buckling=b.values[0])
     if nonlinear:
-        n = s.nonlinear(initialInc=1., maxInc=1.)
-        v.update(displacement=n.displacement_gradient((.99, .5), (0, 0, 1.)).value, final_stress=n.measure_value(STRESS, **m))
-    if not gradients:
+        n = s.nonlinear(initialInc=1., maxInc=1.) if known is None else None
+        d = n.d[-1] if known is None else cs.state_next_to(s, known)
+        v.update(displacement=s.shells[0].displacement(s.split(d)[0], [(.99, .5)])[0, 2], final_stress=_measure(s, STRESS, d, None, None, "integral", order, False, True))
+    if known is not None:
         return v
     g = [gr.d_mass(s), r.compliance_gradient(), r.measure_gradient(STRESS, **m), f.gradient(0), b.gradient(0)]
     if nonlinear:
         g += [n.displacement_gradient((.99, .5), (0, 0, 1.)), n.measure_gradient(STRESS, **m)]
-    return {k: (x, y.parameters) for (k, x), y in zip(v.items(), g)}
+    return {k: (x, y.parameters) for (k, x), y in zip(v.items(), g)}, d if nonlinear else r.d
 
 
 @functools.lru_cache(1)
 def start(build, nonlinear, order):
     """The structure that is not changed and its results with gradients, once for all parameters."""
     s = build()
-    return s, results(s, nonlinear, order, True)
+    return s, *results(s, nonlinear, order)
 
 
 @pytest.mark.parametrize("build, values, nonlinear, order, tol", [
@@ -98,11 +100,11 @@ def start(build, nonlinear, order):
 def test_against_structures_built_again(build, values, nonlinear, order, tol):
     """The solutions are exact to about 1e-9, which hides very small derivatives: these are measured by the value itself.
     The derivative of an integral over a moving part assumes an exact quadrature, which the mean of the stresses reaches by dividing the elements."""
-    s, exact = start(build, nonlinear, order)
+    s, exact, known = start(build, nonlinear, order)
     for name, v in values.items():
         errors = {k: [] for k in exact}
         for h in (3e-4 * v, 3e-3 * v):
-            a, b = (results(build(elements=s.elements, **{name: v + e}), nonlinear, order, False) for e in (h, -h))
+            a, b = (results(build(elements=s.elements, **{name: v + e}), nonlinear, order, known) for e in (h, -h))
             for k, (x, g) in exact.items():
                 g = g.get(name, 0)
                 errors[k].append(abs((a[k] - b[k]) / (2 * h) - g) / max(abs(g), 1e-2 * abs(x / v)))
@@ -185,8 +187,8 @@ def test_nonlinear_wing(name, value):
 
     def values(e):
         q = wing(s.elements, 10., **{name: value * (1 + e)})
-        n = wing_path(q)
-        return np.array([q.shells[0].displacement(q.split(n.d[-1])[0], TIP[0])[0, 2], n.measure_value(STRESS, **MEAN), n.d[-1] @ q.calc_fext()])
+        x = cs.state_next_to(q, d)
+        return np.array([q.shells[0].displacement(q.split(x)[0], TIP[0])[0, 2], _measure(q, STRESS, x, None, None, "integral", MEAN["parameter"], False, True), x @ q.calc_fext()])
     v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])
     size = np.maximum(np.abs(g), 1e-2 * np.abs(v / value))
     e = [np.abs((values(h) - values(-h)) / (2 * h * value) - g) / size for h in (3e-3, 3e-4)]

@@ -63,3 +63,16 @@ def wing(x=.71, r=.03, ch=1., xs=.4537, t=.003, sw=.2, **kw):
     w = m.loft([foil(0., m["ch"], 0), foil(2., .6, m["sw"])], ruled=True)
     s = rib_spar_grid(w, ribs=[((0, m["x"], 0), (0, 1, 0)), ((0, 1.43, 0), (0, 1, 0))], spars=[((m["xs"], 0, 0), (1, 0, 0))], holes=[(0, (.28, m["x"], .01), m["r"])])
     return s, {"skin": m["t"], "rib": .002, "spar": .004}
+
+
+def state_next_to(q, d):
+    """Equilibrium under the full load of a model built again, by Newton's method from the state d of the model itself: a few steps in the place of the whole path."""
+    from structiga.analyses import _lu
+    Z = q.reduction[0]
+    for _ in range(12):
+        K = q.calc_KT(d) - q.calc_KL(d) if q.follower else q.calc_KT(d)
+        step = Z @ _lu(Z.T @ K @ Z).solve(Z.T @ (q.calc_fext(d) - q.calc_fint(d)))
+        d = d + step
+        if np.linalg.norm(step) < 1e-7 * np.linalg.norm(d):     # the residual would not do: a thin shell has soft directions. The error left is the square of this
+            return d
+    raise RuntimeError("Newton's method does not converge")

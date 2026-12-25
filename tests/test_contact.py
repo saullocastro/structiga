@@ -6,8 +6,10 @@ import pytest
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
+import cad_shapes  # noqa: E402
 from shapes import rect, roof, si
 from structiga import contact as ct
+from structiga.analyses import _measure
 
 E, NU, H, L = 70e9, .3, .005, 1.
 D = E * H**3 / 12 / (1 - NU**2)
@@ -156,8 +158,8 @@ def test_gradients_of_the_analysis(theory):
 
     def value(**k):
         q = tongue(theory=theory, **k)
-        r = path(q)
-        return np.array([q.shells[0].displacement(q.split(r.d[-1])[0], tip[0])[0, 2], r.measure_value(mises, **stress)])
+        d = cad_shapes.state_next_to(q, n.d[-1])
+        return np.array([q.shells[0].displacement(q.split(d)[0], tip[0])[0, 2], _measure(q, mises, d, None, None, "integral", stress["parameter"], False, True)])
     v0 = value()
     for name, v, h in ("x", .463, 1e-5), ("r", .052, 1e-5), ("t", .004, 1e-7), ("gap", .002, 1e-7), ("ball", -.3, 1e-7):
         if theory == "shear" and name not in ("x", "t"):

@@ -20,8 +20,9 @@ def fd(f, h):
 
 def check(exact, f, steps, tol=1e-5):
     """The error of the central difference falls with the square of the step, down to rounding."""
-    e = [np.abs(fd(f, h) - exact).max() / np.abs(exact).max() for h in steps]
-    assert e[-1] < tol and (e[-1] < .03 * e[0] or e[-1] < 3e-7), (exact, e)
+    error = lambda h: np.abs(fd(f, h) - exact).max() / np.abs(exact).max()
+    e = error(steps[-1])
+    assert e < tol and (e < 3e-7 or e < .03 * error(steps[0])), (exact, e)
 
 
 BASE = roof(2, .7, 3, 3, 3, 3)
@@ -81,6 +82,7 @@ RESULTS = {
     "nonlinear frequency": lambda s: s.frequencies(2, state=s.nonlinear(**PATH)).gradient(0)}
 
 
+@pytest.mark.filterwarnings("ignore:ply 2. the thickness of steered tows")
 @pytest.mark.parametrize("theory,name", [(t, n) for t in ("shear", "thin") for n in RESULTS if t == "shear" or n not in ("shear stress", "shear force")])
 def test_gradients(theory, name):
     """For the geometry, with fields that stay in space, for the control values of three fields and for the numbers of functions."""
@@ -203,8 +205,9 @@ def test_trimmed_structure(theory):
             e.append(np.abs(fd - x) / np.maximum(np.abs(x), 1e-2 * np.abs(v0 / v)))
         assert np.all(np.min(e, 0) < 1e-3), (name, e)
     for i, x in ((1, [sum(np.sum(q.fields[k] * a) for k, a in along.items()) for q in g]), (2, [q.parameters["T"] * 10 for q in g])):
-        e = [np.abs((results(ribbed(theory, h * np.eye(3)[i])[0]) - results(ribbed(theory, -h * np.eye(3)[i])[0])) / (2 * h) - x) / np.maximum(np.abs(x), 1e-3 * np.abs(v0)) for h in (1e-2, 1e-3)]
-        assert np.all(e[1] < 1e-5), (i, e)
+        h = 1e-3 * np.eye(3)[i]                                 # the other tests of the fields take several steps
+        e = np.abs((results(ribbed(theory, h)[0]) - results(ribbed(theory, -h)[0])) / 2e-3 - x) / np.maximum(np.abs(x), 1e-3 * np.abs(v0))
+        assert np.all(e < 1e-5), (i, e)
 
 
 # ---- buckling about loaded states, limit points, imperfections ----

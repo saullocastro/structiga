@@ -109,3 +109,12 @@ def test_tangent_that_is_not_finite(capfd):
         LimitPoint(s, 1e160 * np.random.default_rng(0).standard_normal(s.n), 1.)
     out = capfd.readouterr()
     assert "illegal" not in out.out + out.err
+
+
+def test_symmetry_classes_of_a_cylinder():
+    """The lowest modes of a closed cylinder have five and seven waves around; one eighth with symmetry holds only even numbers. Exact solution in trigonometric functions, except for the bending at the ends before buckling."""
+    from symmetry_classes import fourier, iga
+    r, x = dict(iga(0., "thin", (20, 12))), fourier()
+    for ours, theirs in (("sss", "ss*"), ("ssa", "sa*"), ("sas", "sa*"), ("aas", "aa*"), ("aaa", "as*")):
+        assert np.isclose(r[ours], x[theirs][0], rtol=4e-3), (ours, r[ours], x[theirs])
+    assert x["sa*"][1] == 5 and r["ssa"] < .96 * r["sss"]

@@ -219,7 +219,7 @@ class BranchPoint:
         b = back.solve(Z.T @ np.asarray(mode, float)) if mode is not None else near(J, self._K, 1)[1][:, 0].real
         b = b / np.linalg.norm(b) * np.abs(J.diagonal()).mean()
         border = sp.csc_matrix(b[:, None])
-        beta, start = 0.0, lam
+        beta, start, steps = 0.0, lam, []
         for self.iterations in range(1, 26):
             d = Z @ q + lam * d0
             f, KL = s.calc_fext(d), s.calc_KL(d) if follow else None
@@ -246,9 +246,11 @@ class BranchPoint:
             dl, t = la.solve(A / np.abs(A).max(0), r) / np.abs(A).max(0)
             step = y0[:-1] + dl * y1[:-1] + t * v
             q, lam, beta = q + step, lam + dl, beta + y0[-1] + dl * y1[-1] + t * g
-            if not np.isfinite(lam) or abs(lam - start) > 10 * max(abs(start), 1e-300):
+            steps.append(np.linalg.norm(step))
+            stalled = len(steps) > 9 and min(steps[-4:]) > max(0.1 * min(steps[:-4]), 1e-3 * max(steps))        # no progress; near the end rounding may keep the steps up
+            if not np.isfinite(lam) or abs(lam - start) > 10 * max(abs(start), 1e-300) or stalled:
                 raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: start closer to it")
-            if abs(dl) <= 1e-10 * abs(lam) and np.linalg.norm(step) <= max(1e-7 * np.linalg.norm(q), 1e-12 * _length(s)):
+            if abs(dl) <= 1e-10 * abs(lam) and steps[-1] <= max(1e-7 * np.linalg.norm(q), 1e-12 * _length(s)):
                 break
         else:
             raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: the iteration does not converge")
@@ -668,7 +670,7 @@ def critical_points(path, most=None, last=None, again=False):
         if turned:
             m["turned"], b = (m["lam"] - a["lam"]) * (b["lam"] - m["lam"]) < 0, dict(b, turned=False)
         r = points(a, m, depth + 1)
-        return r + points(m, b, depth + 1)
+        return r if most is not None and len(r) >= most else r + points(m, b, depth + 1)
 
     def crossing(s):
         """The negative eigenvalue next to zero, which is the one that has changed its sign, and its mode."""
@@ -1316,7 +1318,7 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
         opt = {**dict(final_load_factor=None, maxArcLength=1e30), **options}
         stop = _until_unstable(m, most * reference, opt.pop("stop_criterion", None))
         for shorter in (1, 4, 16):
-            path = Nonlinear(m, method, dict(opt, initialInc=initialInc / shorter * reference, maxInc=_arc(m, maxInc / shorter * reference), stop_criterion=stop))
+            path = Nonlinear(m, method, dict(opt, initialInc=initialInc / shorter * reference, maxInc=_arc(maxInc / shorter * reference), stop_criterion=stop))
             try:
                 with warnings.catch_warnings():             # only the first critical point counts, not where the solver went after it
                     warnings.filterwarnings("ignore", "the path turns", RuntimeWarning)
@@ -1344,5 +1346,5 @@ def _until_unstable(model, most, own):
     return stop
 
 
-def _arc(model, inc):
+def _arc(inc):
     return float(np.sqrt(2) * inc) if inc else inc              # arc length of a step of the load factor `inc` in the linear range

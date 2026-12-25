@@ -33,8 +33,9 @@ FAST static void add_btHb(int nen, int na, int ca, int nb, int cb, const double 
   for (int j = 0; j < nen; j++) {
     double HB[18][3]; for (int r = 0; r < m; r++) for (int b = 0; b < cb; b++) { double s = 0; for (int l = 0; l < nb; l++) s += H[r * ld + cb * l + b] * Rb[l][j]; HB[r][b] = s; }
     const int ni = sym ? j + 1 : nen; double *K = Ke + c * nen * j;
-    for (int k = 0; k < na; k++) { const double *R = Ra[k];
-      for (int a = 0; a < ca; a++) for (int b = 0; b < cb; b++) { const double h = HB[ca * k + a][b]; double *q = K + (cb * a + b) * nen; for (int i = 0; i < ni; i++) q[i] += R[i] * h; } } } }
+    for (int a = 0; a < ca; a++) for (int b = 0; b < cb; b++) { double *q = K + (cb * a + b) * nen; double h[6]; for (int k = 0; k < na; k++) h[k] = HB[ca * k + a][b];
+      if (na == 5) { const double *R0 = Ra[0], *R1 = Ra[1], *R2 = Ra[2], *R3 = Ra[3], *R4 = Ra[4]; for (int i = 0; i < ni; i++) q[i] += R0[i] * h[0] + R1[i] * h[1] + R2[i] * h[2] + R3[i] * h[3] + R4[i] * h[4]; }     // in one pass
+      else for (int k = 0; k < na; k++) { const double *R = Ra[k], g = h[k]; for (int i = 0; i < ni; i++) q[i] += R[i] * g; } } } }
 
 struct Point {                                                         // a quadrature point: functions and their derivatives 1, _1, _2, _11, _22, _12
   int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6];

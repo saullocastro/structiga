@@ -12,19 +12,20 @@ part() {
 }
 export -f part
 g=tests/test_trimmed_gradients.py; c=tests/test_contact.py
-named="$g $c tests/test_nonlinear.py tests/test_postbuckling.py tests/test_imperfect.py tests/test_structure_gradients.py tests/test_shear_gradients.py tests/test_structure_nonlinear.py"
+named="$g $c tests/test_nonlinear.py tests/test_postbuckling.py tests/test_imperfect.py tests/test_structure_gradients.py tests/test_shear_gradients.py tests/test_structure_nonlinear.py tests/test_varying.py tests/test_critical_points.py"
 {
-    echo "$g -k test_nonlinear_wing"
     echo "tests $(printf -- '--ignore=%s ' $named)"               # rest
+    echo "$g -k test_nonlinear_wing"
+    echo "tests/test_postbuckling.py tests/test_imperfect.py"
+    echo "tests/test_varying.py"
     echo "$g -k 'built_again and wing'"
-    echo "tests/test_postbuckling.py -k cylinder_structfea"
-    echo "tests/test_postbuckling.py tests/test_imperfect.py -k 'not cylinder_structfea'"
     echo "tests/test_structure_gradients.py tests/test_shear_gradients.py"
     echo "$g -k 'not wing and not high_order and not curved-values3 and not shear-values4'"
     echo "$g -k high_order"
-    echo "tests/test_structure_nonlinear.py $c -k 'not gradients_of_the_analysis'"
-    echo "tests/test_nonlinear.py"
     echo "$c -k gradients_of_the_analysis"
     echo "$g -k 'curved-values3 or shear-values4'"
+    echo "tests/test_critical_points.py"
+    echo "tests/test_structure_nonlinear.py $c -k 'not gradients_of_the_analysis'"
+    echo "tests/test_nonlinear.py"
 } | xargs -P 3 -d '\n' -n 1 bash -c 'part "$0"'
 [ -e "$T/failed" ]; bad=$?; rm -r "$T"; exit $((1 - bad))
