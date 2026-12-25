@@ -210,6 +210,23 @@ def test_varying_laminate(theory):
         assert np.isclose((r(s(h)).value - r(s(-h)).value) / 2 / h, sum(np.sum(r(s(0)).fields[k] * a) for k, a in ALONG.items()), rtol=2e-6)
 
 
+def test_stresses_between_the_plies():
+    """The least squares of the local patches and the interpolation of the others go to the same stresses."""
+    def make(P):
+        s = si.Shell(P, si.Laminate([si.Ply(.01, 140e9, 10e9, .3, 5e9, 5e9, 4e9, angle=a) for a in (30., -20., 75.)], (0, 1, 0)), theory="shear")
+        for e in ("u0", "u1", "v0", "v1"):
+            s.fix(e)
+        s.add_pressure(-1e4)
+        return s
+    P, uv = roof(1., .5, 1., 3, 6, 6), [(.3, .4), (.7, .2), (.52, .47)]
+    a = make(P)
+    for _ in range(2):
+        a = a.refined(elements=everything(a))
+    b = make(P.refine((3, 3), (4, 4)))
+    x, y = (s.interlaminar(s.static().d, uv, True) for s in (a, b))
+    assert a.n == b.n and np.abs(x - y).max() < .02 * np.abs(y).max()
+
+
 def test_supports():
     """Planes of symmetry whose edges have functions of several levels, and a pole beside which the mesh is divided."""
     def quarter(n):

@@ -200,9 +200,9 @@ def refined(model, where, distance, size, levels, elements, like):
             raise ValueError(f"a model with {len(like.shells)} shells is no pattern for one with {len(model.shells)}")
         return rebuilt(model, [_alike(s, i, t.patch) for i, (s, t) in enumerate(zip(model.shells, like.shells))])
     if elements is not None:
-        if model.shells[0] is model:
+        if model.shells[0] is model and not isinstance(elements, dict):
             elements = {0: elements}
-        elif not isinstance(elements, dict) or set(elements) - set(range(len(model.shells))):
+        if not isinstance(elements, dict) or set(elements) - set(range(len(model.shells))):
             raise ValueError(f"elements of a structure: a dict from the numbers of the shells, 0 to {len(model.shells) - 1}, is needed")
         return rebuilt(model, [s._divided(elements[i]) if i in elements and len(elements[i]) else s.patch for i, s in enumerate(model.shells)])
     if not distance >= 0 or (size is not None and not size > 0) or (size is None and not levels >= 1):
