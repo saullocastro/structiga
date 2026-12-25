@@ -975,6 +975,8 @@ class Frequencies(Eigenvalues):
         V = V / np.sqrt(np.sum(V * (M @ V), 0))
         if state is not None and lam[0] < -1e-9 * np.abs(lam).max():
             raise ValueError(f"the loaded state is not stable: the square of the lowest frequency is {lam[0]:.6g}")
+        # what the rounding of K leaves of a rigid motion is zero; compared with each other alone, several such numbers would look like frequencies
+        lam = np.where(np.abs(lam) <= 2e-14 * np.sum(np.abs(V) * (abs(K) @ np.abs(V)), 0), 0.0, lam)
         self._eig = lam
         self._all = np.sqrt(np.maximum(lam, 0))
         self._zero = 1e-5 * self._all.max()

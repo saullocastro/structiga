@@ -37,7 +37,7 @@ In mean_fint(const Model &m, const In &d0_, const In &d1_, double w0, double w1,
 // its derivative with respect to d1, not symmetric
 py::tuple mean_tangent(const Model &m, const In &d0_, const In &d1_, double w0, double w1, bool heat) {
   const double *d0 = ptr(d0_, m.nd, "d0"), *d1 = ptr(d1_, m.nd, "d1"); auto data = m.zeros(); double *dat = data.mutable_data();
-  m.assemble(m.surface(), dat, 5, 1, 3, false, [&](const Shell &s, const Point &x, double *H, double *) { Two q; const Material &M = s.law(x); q.set(s, x, d0, d1, w0, w1, M); double e[6], N[6]; const int n = s.thick ? 21 : 15; if (heat) q.heat(M.heat, N); else { q.mean(e); q.apply(e, N); }
+  m.assemble(m.surface(true), dat, 5, 1, 3, false, [&](const Shell &s, const Point &x, double *H, double *) { Two q; const Material &M = s.law(x); q.set(s, x, d0, d1, w0, w1, M); double e[6], N[6]; const int n = s.thick ? 21 : 15; if (heat) q.heat(M.heat, N); else { q.mean(e); q.apply(e, N); }
     for (int i = 0; i < n; i++) { V3 a[5], Mb[5], out[5]; double z[3][2] = {}, yb[3][2] = {}, B[6]; (i < 15 ? a[i / 3][i % 3] : z[(i - 15) / 2][(i - 15) % 2]) = 1; const Strains E = strains_of(q.M, a, q.shear(z)); const V3 tb = back(q.M, a, E, N, Mb); q.apply(E.e, B); q.split(1, heat ? nullptr : B, Mb, tb, out, yb);
       if (s.thick && !heat && (i == 15 || i == 16)) { double r[2]; q.slide(M, z[0], r); for (int k = 0; k < 2; k++) yb[0][k] += w1 * r[k]; }
       for (int k = 0; k < 15; k++) H[i * n + k] = out[k / 3][k % 3]; if (s.thick) for (int k = 0; k < 6; k++) H[i * n + 15 + k] = yb[k / 2][k % 2]; } });
@@ -90,7 +90,7 @@ In rate_fint(const Model &m, const In &d_, const In &v_) {
 // its derivative with respect to v, the stiffness of the material, symmetric; or with respect to d
 py::tuple rate_tangent(const Model &m, const In &d_, const In &v_, bool by_d) {
   const double *d = ptr(d_, m.nd, "d"), *v = ptr(v_, m.nd, "v", !by_d); auto data = m.zeros(); double *dat = data.mutable_data();
-  m.assemble(m.surface(), dat, 5, 1, 3, !by_d, [&](const Shell &s, const Point &x, double *H, double *) { Two q; const Material &M = s.law(x); q.set(s, x, d, d, 0, 1, M); const int n = s.thick ? 21 : 15; V3 u[5]; double vy[3][2] = {}, N[6]; Strains V;
+  m.assemble(m.surface(true), dat, 5, 1, 3, !by_d, [&](const Shell &s, const Point &x, double *H, double *) { Two q; const Material &M = s.law(x); q.set(s, x, d, d, 0, 1, M); const int n = s.thick ? 21 : 15; V3 u[5]; double vy[3][2] = {}, N[6]; Strains V;
     if (by_d) { x.all(s.loc(v), u, 1, 5); if (s.thick) x.shear(s.shear(v), vy); V = strains_of(q.M, u, q.shear(vy)); q.apply(V.e, N); }
     for (int i = 0; i < n; i++) { V3 a[5], out[5]; double z[3][2] = {}, yb[3][2] = {}, B[6]; (i < 15 ? a[i / 3][i % 3] : z[(i - 15) / 2][(i - 15) % 2]) = 1; const Strains E = strains_of(q.M, a, q.shear(z)); q.apply(E.e, B);
       if (by_d) { V3 Mb[5]; const V3 t = back(q.M, a, E, N, Mb) + back(q.M, u, V, B, Mb); q.split(0, nullptr, Mb, t, out, yb); q.split(1, nullptr, Mb, t, out, yb); }
