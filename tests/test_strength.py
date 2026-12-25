@@ -1,7 +1,7 @@
 """Failure criteria, reserve factors, first ply failure, places that are left out and means: against closed solutions, published values and differences."""
 import numpy as np
 import pytest
-from shapes import rect, roof, si
+from shapes import rect, si
 from structiga import measures as me
 from structiga import strength as st
 from test_varying import MOVES, curved, derivatives, loaded
@@ -159,3 +159,114 @@ def test_first_failure_on_a_path(how, heat):
         assert np.isclose(r.load_factor / strip().static().strength(c).reserve_factor, .12856099 / .11262555, rtol=1e-6)     # the arm of the force gets shorter
     e = [(f(.01 + t).load_factor - f(.01 - t).load_factor) / 2 / t for t in (1e-4, 5e-5)]
     assert np.isclose((4 * e[1] - e[0]) / 3, r.gradient().parameters["h"], rtol=1e-5)
+
+
+@pytest.mark.filterwarnings("ignore:ply 2. the thickness of steered tows")
+@pytest.mark.parametrize("name, how", [("tsai_wu", "pnorm"), ("hashin", "ks")])
+def test_reserve_with_fixed_loads(name, how):
+    """Loads that grow over loads that stay: the derivative has one adjoint solution for each of them."""
+    def make(x):
+        cold = curved(x)
+        cold._loads.clear(), cold.add_temperature(-15.)
+        return curved(x, size=.2).static().reserve_factor(ALL[name], cold.static(), how)
+    r = make((0, 0, 0))
+    assert .5 * r.reserve_factor < r.bound <= r.reserve_factor
+    both = curved(size=.2 * r.reserve_factor)
+    both.add_temperature(-15.)
+    assert np.isclose(both.static().strength(ALL[name]).index, 1, rtol=1e-9)
+    for k, x in enumerate(derivatives(r.gradient())):
+        f = lambda h: make(h * np.eye(3)[k]).bound
+        e = [(f(h) - f(-h)) / 2 / h for h in ((4e-4, 2e-4) if k == 0 else (2e-3, 1e-3))]
+        assert np.isclose((4 * e[1] - e[0]) / 3, x, rtol=5e-6), (k, x, e)
+
+
+PLATE = .5, .4, .0015, dict(E1=140e3, E2=10e3, nu12=.3, G12=5e3, G13=5e3, G23=3.5e3)
+
+
+def pressed(n=8):
+    """Thin plate [0/90/90/0] on simple supports under sin(pi x / a) sin(pi y / b)."""
+    a, b, h, p = PLATE
+    s = si.Shell(rect(a, b, 4, n, n), si.Laminate([si.Ply(h, angle=t, **p, strengths=S) for t in (0, 90, 90, 0)], (1, 0, 0)))
+    for e in ("u0", "u1", "v0", "v1"):
+        s.fix(e)
+    uv, w = s.points
+    f = np.zeros(s.n)
+    f[2::3] = s.patch.functions(uv)[0].T @ (.03 * np.sin(np.pi * uv[:, 0]) * np.sin(np.pi * uv[:, 1]) * w * a * b)
+    s.add_load_vector(f)
+    return s
+
+
+def closed(uv):
+    """Stresses (points, 12 places, 3) of the closed solution of this plate, in the axes of the plies, by plate theory written out here."""
+    a, b, h, p = PLATE
+    al, be, q = np.pi / a, np.pi / b, si.Ply(1., **p)._Q()
+    turn = q[np.ix_([1, 0, 2], [1, 0, 2])]
+    D = 2 / 3 * h**3 * (7 * q + turn)
+    W = .03 / (D[0, 0] * al**4 + 2 * (D[0, 1] + 2 * D[2, 2]) * al**2 * be**2 + D[1, 1] * be**4)
+    ss, cc = np.sin(np.pi * uv[:, 0]) * np.sin(np.pi * uv[:, 1]), np.cos(np.pi * uv[:, 0]) * np.cos(np.pi * uv[:, 1])
+    k = W * np.stack([al**2 * ss, be**2 * ss, -2 * al * be * cc], 1)
+    r = [z * h * (k @ turn)[:, [1, 0, 2]] * [1, 1, -1] if i in (1, 2) else z * h * k @ q for i in range(4) for z in (i - 2, i - 1.5, i - 1)]
+    return np.stack(r, 1)
+
+
+def test_plate_under_pressure():
+    """Stresses at every quadrature point, ply and height, and the largest index, against the closed solution and the formulas of the sources."""
+    error = []
+    for n in (8, 16):
+        s = pressed(n)
+        r, exact = s.static(), closed(s.points[0])
+        x = s.stresses(r.d, s.points[0], True).reshape(exact.shape[:2] + (5,))[..., :3]
+        error.append(np.abs(x - exact).max() / np.abs(exact).max())
+    assert error[0] < 5e-4 and 7 < error[0] / error[1] < 9     # third order at the points of quadrature
+    for name in ("tsai_wu", "tsai_hill", "rotem", "max_stress"):
+        i = r.strength(ALL[name]).index
+        assert np.isclose(max(by_definition(name, y / i) for y in exact.reshape(-1, 3)), 1, rtol=2e-3), name
+
+
+def test_zones_and_means():
+    """The factor near the supports and the mean over a disk at single points, against the closed solution."""
+    a, b, h, p = PLATE
+    r, uv = pressed().static(), np.array([[.5, .5], [.3, .42], [.15, .5], [.21, .5]])
+    c = me.stress("11", 3, "top")
+    at = lambda c, uv: np.array([r.measure_value(c, x) for x in uv])
+    raw = at(c, uv)
+    s = np.clip((uv[:, 0] * a - .06) / .06, 0, 1)
+    assert np.allclose(at(c.away_from("supports", distance=.06, width=.06), uv), raw * s * s * (3 - 2 * s), rtol=1e-2)       # the edge is known at its quadrature points
+    x, w = np.polynomial.legendre.leggauss(12)
+    ra, t = np.meshgrid((x + 1) / 2, np.arange(24) / 12 * np.pi, indexing="ij")
+    w = w[:, None] * ra * (1 - ra**2)**2
+    disk = uv[:2, None] + .05 * np.stack([ra * np.cos(t) / a, ra * np.sin(t) / b], -1).reshape(-1, 2)
+    y = closed(disk.reshape(-1, 2))[:, 11, 0].reshape(2, -1) @ w.ravel() / w.sum()
+    assert np.allclose(at(c.averaged(.05), uv[:2]), y, rtol=3e-3)
+
+
+def test_metal_and_composite():
+    """A structure with both: every shell has its own strengths, and the blade of metal is checked with the equivalent stress."""
+    r = ribbed().static()
+    a, v = r.strength(st.hashin()), r.strength(st.von_mises(3e8), shell=0)
+    ply = a.by_ply()
+    assert set(ply) == {(0, 0), (1, 0), (1, 1), (1, 2), (1, 3)} and np.isclose(max(ply.values()), a.index) and np.isclose(ply[0, 0], v.index, rtol=1e-12)
+    assert ply[a.place["shell"], a.place["ply"]] == a.index and a.place["mode"] in st.FAILS
+    assert np.allclose(r.shell.shells[a.place["shell"]].patch.evaluate(a.place["uv"])[0], a.place["X"])
+
+
+def test_refusals():
+    s = cross_ply()
+    r = s.static()
+    for f, words in [(lambda: st.hashin(shear=2.), "share 2"), (lambda: st.max_strain(None), "limits of the strains"), (lambda: st.tsai_wu(dict(Xt=1., Xc=-1.)), "Xc|positive|missing"),
+                     (lambda: st.tsai_wu().away_from("rivets", distance=.1), "rivets"), (lambda: st.tsai_wu().averaged(0), "distance 0"), (lambda: r.strength(st.tsai_wu(), how="mean"), "'mean'"),
+                     (lambda: r.strength(st.tsai_wu().away_from("joints", distance=.01)), "no joints"), (lambda: r.strength(st.tsai_wu().averaged(.001)), "quadrature points"),
+                     (lambda: r.strength(st.hashin()), "S23"), (lambda: r.reserve_factor(st.tsai_wu(), cross_ply(False, -7500.).static()), "fixed loads alone"),
+                     (lambda: r.reserve_factor(me.von_mises(1.), pressed().static()), "another geometry"), (lambda: s.nonlinear().first_failure(st.tsai_wu()), "does not reach")]:
+        with pytest.raises(ValueError, match=words):
+            f()
+
+
+def test_structfea_stresses():
+    """Clamped laminate [30/-45/90/0] under pressure: largest stresses along and across the fibres and in shear at three points; Quad4 elements of structfea on 16, 32 and 64 elements a side, extrapolated (verification/strength.py structfea)."""
+    s = si.Shell(rect(200., 160., 4, 16, 16), si.Laminate([si.Ply(.5, angle=t, **PLATE[3]) for t in (30., -45., 90., 0.)], (1, 0, 0)), theory="shear")
+    for e in ("u0", "u1", "v0", "v1"):
+        s.clamp(e), s.fix_shear(e)
+    s.add_pressure(.02)
+    v = np.abs(s.stresses(s.static().d, [[.5, .5], [.25, .5], [.375, .25]], True)[..., :3]).max((1, 2))
+    assert np.allclose(v, [[43.248, 5.234, .329], [19.290, 2.675, .422], [27.013, 3.828, 1.243]], rtol=1.5e-3, atol=.003)

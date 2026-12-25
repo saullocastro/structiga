@@ -714,12 +714,11 @@ class ReserveWithFixed:
         m.other = []
         g = _measure(a, m, self.result.d, *self._options)
         e = self.result._propagate(g.d) + g
-        for r, x in ((self.fixed, m.other),):
-            o = None
-            for i, y in x:
-                y = gr._embed(r.shell, i, 0.0, y.P, y.w, y.d, y._own, y.moved, y.fields)
-                o = y if o is None else o + y
-            e = e + r._propagate(o.d) + o
+        r, o = self.fixed, None
+        for i, y in m.other:
+            y = gr._embed(r.shell, i, 0.0, y.P, y.w, y.d, y._own, y.moved, y.fields)
+            o = y if o is None else o + y
+        e = e + r._propagate(o.d) + o
         e = e * -self.bound**2
         e.value, e.d = self.bound, None
         return e
