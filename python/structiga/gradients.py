@@ -344,7 +344,11 @@ def _energy(model, name, *args):
 def _temperature(model, kind, d, *vectors):
     """Derivative of the work of the temperature, kind as in the kernel. The place of the derivatives with respect to C has those to the six resultants."""
     d = np.zeros(model.n) if d is None else _flat(d)
-    t, o = (None if k is None else list(k.adjoint(kind, d, *vectors, heat=True)) for k in (model._k, model._ko))
+    return _heat(model, *(None if k is None else list(k.adjoint(kind, d, *vectors, heat=True)) for k in (model._k, model._ko)))
+
+
+def _heat(model, t, o):
+    """Gradient from the arrays of the kernel for the forces of a temperature, and from those for the outlines."""
     n, t[4] = np.asarray(t[4]).reshape(-1, 36)[:, :6], np.zeros(36 * len(model.shells))
     t[7] = np.zeros(0)
     g = _get(model, t, o, heat=True)
