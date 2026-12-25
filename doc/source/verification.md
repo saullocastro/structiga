@@ -160,6 +160,7 @@ Times on the same computer with one thread: on 100 x 100 cubic elements the thir
 [3] Z. Wu, P. M. Weaver, G. Raju, B. C. Kim, "Buckling analysis and optimisation of variable angle tow composite plates", *Thin-Walled Structures* 60 (2012) 163-172, doi:10.1016/j.tws.2012.07.008, Table 3: the published method and finite elements.
 
 The finite elements of structfea give 0.970 for the first of the two modes of the cylinder, on all meshes: their geometric stiffness leaves out the displacements in the surface. The Fourier solution without them gives 0.968.
+The effect grows as the number of waves m around falls, with the factor {math}`1 + 1 / m^2`. A long tube that buckles as a column (m = 1, `verification/tube_column.py`) gives 0.988 of Euler's load with structiga, as the Fourier solution, and 1.98 with structfea.
 With hard simple supports, where the rotation along the edge is held, both programs agree to 3e-5; with soft ones a boundary layer slows down the convergence of both.
 
 Constant fields give the matrices of constant laminates to 1e-16 and all results to 1e-8 or better. Gradients of 17 results with respect to the geometry, the control values and the numbers of functions agree with differences of several step sizes in both theories, also for trimmed structures with
