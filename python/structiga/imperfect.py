@@ -21,9 +21,10 @@ def _fit(shell, uv, f, weights=None):
     """Control points of the displacements f at the quadrature points of a trimmed shell, by least squares. Functions that reach the material little or not at all go on smoothly from the others."""
     P = shell.patch
     R, (n, m) = P.functions(uv)[0], P.P.shape[:2]
-    second = lambda k: sp.diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(max(k - 2, 0), k))
-    S = sp.vstack([sp.kron(second(n), sp.identity(m)), sp.kron(sp.identity(n), second(m))])
-    if isinstance(P, LocalPatch):                               # no rows and columns: the second derivatives over the whole patch instead, in units of the elements
+    if not isinstance(P, LocalPatch):
+        second = lambda k: sp.diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(max(k - 2, 0), k))
+        S = sp.vstack([sp.kron(second(n), sp.identity(m)), sp.kron(sp.identity(n), second(m))])
+    else:                               # no rows and columns: the second derivatives over the whole patch instead, in units of the elements
         g = P._gauss(P.p + 1, P.q + 1)
         B, D = P.boxes, P.functions(np.stack(g[:2], 1))
         h = np.repeat(B[:, 2:] - B[:, :2], (P.p + 1) * (P.q + 1), 0)
