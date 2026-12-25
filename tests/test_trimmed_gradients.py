@@ -71,10 +71,10 @@ def wing(elements=None, **p):
 def results(s, nonlinear, order, gradients):
     """Pairs of values and derivatives, or the values alone."""
     r, f, b, m = s.static(), s.frequencies(2), s.buckling(2), dict(how="integral", parameter=order)
-    v = dict(mass=s.mass(), compliance=r.compliance, stress=r.measure_gradient(STRESS, **m).value, frequency=f.values[0], buckling=b.values[0])
+    v = dict(mass=s.mass(), compliance=r.compliance, stress=r.measure_value(STRESS, **m), frequency=f.values[0], buckling=b.values[0])
     if nonlinear:
         n = s.nonlinear(initialInc=1., maxInc=1.)
-        v.update(displacement=n.displacement_gradient((.99, .5), (0, 0, 1.)).value, final_stress=n.measure_gradient(STRESS, **m).value)
+        v.update(displacement=n.displacement_gradient((.99, .5), (0, 0, 1.)).value, final_stress=n.measure_value(STRESS, **m))
     if not gradients:
         return v
     g = [gr.d_mass(s), r.compliance_gradient(), r.measure_gradient(STRESS, **m), f.gradient(0), b.gradient(0)]
@@ -85,11 +85,10 @@ def results(s, nonlinear, order, gradients):
 
 @pytest.mark.parametrize("build, values, nonlinear, order, tol", [
     (plate, dict(r=.12, x=.47, t=.01), True, 6, 1e-4), (slide, dict(y=.17, a=.115, x=.42), True, 6, 1e-3), (tied, dict(y=.17, t=.01, h=.05, x=.3), True, 6, 3e-4),
-    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), False, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 2, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 2, 1e-3)])
+    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), False, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 8, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 8, 1e-3)])
 def test_against_structures_built_again(build, values, nonlinear, order, tol):
     """The solutions are exact to about 1e-9, which hides very small derivatives: these are measured by the value itself.
-    The derivative of an integral over a moving part assumes an exact quadrature; on the coarse wing only the mean square of the stresses is
-    integrated well enough."""
+    The derivative of an integral over a moving part assumes an exact quadrature, which the mean of the stresses reaches by dividing the elements."""
     s = build()
     exact = results(s, nonlinear, order, True)
     for name, v in values.items():
@@ -127,3 +126,26 @@ def test_stiffness_of_the_stresses(theory):
     n = sum(x.patch.n for x in s.shells)
     dP, dw = rng.normal(size=(n, 3)) * 1e-3, rng.normal(size=n) * 1e-2
     assert np.isclose(a @ gr.dKG_dp(s, (dP, dw), u, du, False) @ b, np.sum(g.P * dP) + np.sum(g.w * dw) + g.d @ du, rtol=1e-8)
+
+
+@pytest.mark.parametrize("name, value", [("xs", .4537), ("sw", .2)])
+def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
+    """Means that weigh the peaks, on a wing of 2424 unknowns, against wings built again with two steps. With the points of the stiffness the derivative of order 8 was wrong by 490 % for the spar."""
+    s = wing()
+    r = s.static()
+    kinds = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), dict(how="ks_integral", parameter=2.)]
+    g = [r.measure_gradient(STRESS, **k) for k in kinds]
+    peak = np.max([STRESS.values(x, q, x.points[0], True).max() for x, q in zip(s.shells, s.split(r.d))])
+    assert g[0].value < g[1].value < 1.05 * peak
+    errors = []
+    for h in (1e-3, 1e-4):
+        a, b = (wing(elements=s.elements, **{name: value * (1 + e)}).static() for e in (h, -h))
+        errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(kinds, g)])
+    assert np.max(errors[-1]) < 3e-6 and np.max(errors[0]) < 1e-3
+
+
+def test_mean_that_does_not_converge_is_refused():
+    r = plate().static()
+    for order, text in ((1e4, "10000"), (1e6, "1e.06")):                    # the second one overflows
+        with pytest.raises(ValueError, match=f"order {text} is not accurate"):
+            r.measure_gradient(STRESS, how="integral", parameter=order)

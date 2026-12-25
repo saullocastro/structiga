@@ -122,10 +122,10 @@ def test_energy_of_an_open_joint(theory):
     assert abs(K - K.T).max() < 1e-10 * abs(K).max()
     g = gr.d_KT(s, d, d, v)                                                 # d' K(d) v for other sections: the thickness enters membrane, bending and shear stiffness of the joint
     form = lambda t: d @ divided_with_support(theory, t).calc_KT(d) @ v
-    part = si.isotropic(E, NU, H * 1.001, RHO).C - si.isotropic(E, NU, H * .999, RHO).C
-    shear = si.isotropic(E, NU, H * 1.001, RHO).shear - si.isotropic(E, NU, H * .999, RHO).shear
+    part = si.isotropic(E, NU, H * 1.0001, RHO).C - si.isotropic(E, NU, H * .9999, RHO).C
+    shear = si.isotropic(E, NU, H * 1.0001, RHO).shear - si.isotropic(E, NU, H * .9999, RHO).shear
     exact = sum(np.sum(x.A * part[:3, :3]) + np.sum(x.B * part[:3, 3:]) + np.sum(x.D * part[3:, 3:]) + np.sum(x.shear * shear) for x in g.shells)
-    assert np.isclose(form(H * 1.001) - form(H * .999), exact, rtol=1e-5)
+    assert abs(form(H * 1.0001) - form(H * .9999) - exact) < 1e-8 * abs(form(H)) and abs(exact) > 1e-5 * abs(form(H))      # the factors along and across differ by 3e5, which costs digits
 
 
 def divided_with_support(theory, t):

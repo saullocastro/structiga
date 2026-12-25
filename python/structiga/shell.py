@@ -540,8 +540,7 @@ class Shell(Model):
         ValueError
             If the shear angle reaches 90 degrees at a point, where the shell has no director.
         """
-        uv = np.atleast_2d(np.asarray(uv, float))
-        self.patch.functions(uv)
+        uv = self.patch._places(uv)
         e, f = self._k.strains(0, uv, _flat(d), linear)
         if self.theory == "shear" and np.isnan(e).any() and np.isfinite(d).all():
             k = int(np.flatnonzero(np.isnan(e).any(axis=1))[0])

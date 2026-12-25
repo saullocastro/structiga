@@ -11,6 +11,15 @@ from .structure import Structure
 
 class _Part(Shell):
     _kinks = True
+    _spline = _lines = None                                     # of a trimmed face, for finer rules
+
+    def finer(self, m, n, degree=30):
+        """Rule of a degree with the rows of elements along u and v divided into m and n parts: places, weights, numbers of the elements, places and rates of the outline and their elements."""
+        g = [np.append(np.concatenate([a + (b - a) * np.arange(k) / k for a, b, k in zip(x[:-1], x[1:], c)]), x[-1]) for x, c in zip(self._lines, (m, n))]
+        r = self._spline.trimmed_quadrature(degree, *g)
+        own = np.add.outer(np.repeat(np.arange(len(m)), m) * len(n), np.repeat(np.arange(len(n)), n)).ravel()
+        inside = lambda uv: np.clip(uv, [x[0] for x in g], [x[-1] for x in g])      # rounding
+        return inside(r.points), r.weights, np.repeat(own, np.diff(r.start)), (inside(r.outline_points), r.outline_rates)
 
 
 def value(model, expr):
@@ -69,6 +78,12 @@ def panel_sections(model, panel, E, nu, rho=0.0):
             return isotropic(E, nu, t, rho, offset=Value(s * e, {k: s * x for k, x in e.d.items()}))
         return section
     return {tag: make(tag) for tag in panel["thickness"]}
+
+
+def _along(shells):
+    """Degree of the rule along edges. The product of two functions of the degrees (p, p) along an oblique line has the degree 4p; the rest is for curved edges. The derivatives of the points are those for fixed places on the curve,
+    although the ends of the intervals move with the knot lines: gradients are exact only as far as the rule is."""
+    return min(4 * max(max(s.patch.p, s.patch.q) for s in shells) + 4, 30)
 
 
 def _grid(spline, size):
@@ -319,6 +334,8 @@ class CadStructure(Structure):
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             section = section if isinstance(section, Section) else section(f)
             shells.append(_Part(patch, section, rule, theory, outline))
+            if not s.whole:
+                shells[-1]._spline, shells[-1]._lines = s, g
             self.elements.append(g)
             self.status.append(status)
             creases += _creases(s, patch, g, i)
@@ -331,7 +348,7 @@ class CadStructure(Structure):
                 m = 3 * (len(k) - 1)
                 a, b = (3 * k[1:, None] + np.arange(3)).ravel(), np.tile(3 * k[0] + np.arange(3), len(k) - 1)
                 shells[i].constrain(sp.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.tile(np.arange(m), 2), np.r_[a, b])), shape=(m, shells[i].n)))
-        n = 3 * max(max(s.patch.p, s.patch.q) for s in shells)      # with 2p + 1, results had a kink where the end of an edge met a knot line
+        n = _along(shells)
         number = {f.index: i for i, f in enumerate(self.faces)}
         self._edges = {}
         for q in edge_quadrature(self.splines, n, self.elements):
@@ -686,7 +703,7 @@ class CadStructure(Structure):
             g = list(self.elements[b.n])
             g[k] = np.r_[g[k], uv[1:-1, k]]
             g[k] = np.sort(g[k])[np.r_[True, np.diff(np.sort(g[k])) > 1e-9 * np.ptp(g[k])]]
-            q = next(q for q in edge_quadrature([b.spline], 3 * max(max(self.shells[i].patch.p, self.shells[i].patch.q) for i in (b.n, *S)), [g]) if q.edge.index == e.index)
+            q = next(q for q in edge_quadrature([b.spline], _along([self.shells[i] for i in (b.n, *S)]), [g]) if q.edge.index == e.index)
             side = _Side(b.n, b.spline, q.sides[0], q)
             part = owner[np.clip(np.searchsorted(cuts, q.f) - 1, 0, len(owner) - 1)]
             for i in np.unique(part):

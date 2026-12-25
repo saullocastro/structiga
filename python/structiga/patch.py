@@ -124,6 +124,15 @@ class Patch:
         k.add(self.p, self.q, self.U, self.V, self.w.ravel(), self.P.ravel(), self.p + 1, self.q + 1)
         return k
 
+    def _places(self, uv):
+        """Points as an array, refused if one is outside the patch."""
+        uv = np.atleast_2d(np.asarray(uv, float))
+        lo, hi = np.array([self.U[0], self.V[0]]), np.array([self.U[-1], self.V[-1]])
+        bad = np.any(~((uv >= lo) & (uv <= hi)), axis=1)
+        if bad.any():
+            raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
+        return uv
+
     def functions(self, uv):
         """Rational functions and their derivatives at points.
 
@@ -142,11 +151,7 @@ class Patch:
         ValueError
             If a point is outside the patch.
         """
-        uv = np.atleast_2d(np.asarray(uv, float))
-        lo, hi = np.array([self.U[0], self.V[0]]), np.array([self.U[-1], self.V[-1]])
-        bad = np.any(~((uv >= lo) & (uv <= hi)), axis=1)
-        if bad.any():
-            raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
+        uv = self._places(uv)
         ids, R = self._kernel().functions(0, uv)
         ptr = np.arange(0, ids.size + 1, ids.shape[1])
         return [sp.csr_matrix((R[:, k].ravel(), ids.ravel(), ptr), shape=(len(uv), self.n)) for k in range(6)]

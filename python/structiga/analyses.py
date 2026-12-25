@@ -232,6 +232,23 @@ class Static:
         """
         return _point_gradient(self, uv, direction, self.d, shell)
 
+    def measure_value(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
+        """Value of :meth:`measure_gradient` alone, without the solution of an adjoint equation.
+
+        Parameters
+        ----------
+        measure : structiga.measures.Measure
+            What is measured.
+        uv, shell, how, parameter : optional
+            As in :meth:`measure_gradient`.
+
+        Returns
+        -------
+        float
+            The value.
+        """
+        return _measure(self.shell, measure, self.d, uv, shell, how, parameter, True, True)
+
     def measure_gradient(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
         r"""Value and derivative of a strain, resultant, stress or failure index, at a point or as a smooth maximum.
 
@@ -245,8 +262,9 @@ class Static:
             Number of the shell of a structure. By default all shells.
         how, parameter : optional
             Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value. ``"integral"``: the mean of order p over the area,
-            :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 8 by default, below the largest value. It hardly depends on the mesh, and it is the only one for trimmed shells with a moving
-            outline. Its derivative is that of the exact integral. The higher p, the finer must be the elements at the peaks of the stresses for the quadrature to follow.
+            :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 8 by default, below the largest value. ``"ks_integral"``: :math:`\frac1\rho \ln \frac1A \int e^{\rho v} dA` with :math:`\rho = 50`
+            by default, also below it. Both hardly depend on the mesh, and they are the only ones for trimmed shells with a moving outline. There the integral is computed with elements that are divided until it
+            has converged, so that its derivative is that of the number that is returned.
 
         Returns
         -------
@@ -257,7 +275,7 @@ class Static:
         Raises
         ------
         ValueError
-            If the shell does not exist or the measure does not suit it.
+            If the shell does not exist or the measure does not suit it, or if the integral of a trimmed shell does not converge to 1e-4.
         """
         g = _measure(self.shell, measure, self.d, uv, shell, how, parameter, True)
         v, e = g.value, self._propagate(g.d) + g
@@ -303,58 +321,101 @@ def _area(shell, uv, c):
     return J, R[1].T @ g[0] + R[2].T @ g[1], gw
 
 
-def _integral(model, measure, d, use, p, linear):
-    """Mean of order p of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
-    r, I, A = [], 0.0, 0.0
-    peak = 0.0
+def _converged(shell, field, f, tol=1e-9, most=8):
+    """Rule for the integral of 1 + f(v) over a trimmed shell, with elements divided where it is not yet accurate: places, weights, outline, area ratios and values v at the places, and the relative error that is
+    left. field(uv) gives the area ratios and the values.
+
+    The derivative of the integral is that of its sum only as far as the sum is the integral, because the points in cut elements move with the outline."""
+    lines = shell._lines
+    parts, last = [np.ones(len(x) - 1, int) for x in lines], None
+    size = [len(p) for p in parts]
+    while True:
+        for degree in (20, 30) if last is None else (30,):      # the first comparison is with a lower degree
+            uv, w, own, outline = shell.finer(*parts, degree)
+            J, v = field(uv)
+            each = np.bincount(own, w * J * (1 + np.sum(f(v), 1)), size[0] * size[1]).reshape(size)
+            last = each if degree == 20 else last
+        if not np.all(np.isfinite(each)):
+            return uv, w, outline, J, v, np.inf
+        change = np.abs(each - last)
+        error = change.sum() / each.sum()
+        if error < tol or max(p.max() for p in parts) >= most:
+            return uv, w, outline, J, v, float(error)
+        more = change > 0.1 * tol * each.sum() / np.sqrt(each.size)
+        parts, last = [np.where(more.any(1 - k), 2 * p, p) for k, p in enumerate(parts)], each
+
+
+def _integral(model, measure, d, use, how, p, linear, only=False):
+    """Mean of order p, or of Kreisselmeier and Steinhauser, of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
+    r, I, A, error = [], 0.0, 0.0, 0.0
+    value_at = lambda s, q, X, at: measure._value(np.einsum("lci,mi->mlc", X, s.strains(q, at, linear)[0]))
+    top = -np.inf
     for i in use:
-        s, q, (at, w) = model.shells[i], d[model._places(i)], model.shells[i].points
-        e = s.strains(q, at, linear)[0]
+        s, q = model.shells[i], d[model._places(i)]
         X, dX = measure._matrix(s)
-        v, dv = measure._value(np.einsum("lci,mi->mlc", X, e))
-        peak = max(peak, np.abs(v).max())
-        r.append((i, s, q, at, w, e, X, dX, v, dv))
-    if peak == 0:
-        raise ValueError("the measure is zero everywhere: its mean has no derivative")
+        v = value_at(s, q, X, s.points[0])[0]
+        top = max(top, (np.abs(v) if how == "integral" else v).max())
+        r.append((i, s, q, X, dX))
+    if how == "integral":
+        if top == 0:
+            raise ValueError("the measure is zero everywhere: its mean has no derivative")
+        f = np.errstate(over="ignore")(lambda v: (np.abs(v) / top)**p)
+        df = lambda v: p / top * (np.abs(v) / top)**(p - 1) * np.sign(v)
+    else:
+        f = np.errstate(over="ignore")(lambda v: np.exp(p * (v - top)))
+        df = lambda v: p * f(v)
+    rules = []
+    for i, s, q, X, dX in r:
+        measure._matrix(s)                                      # a failure index keeps the strengths of the last shell
+        field = lambda at: (_area(s, at, np.ones(len(at)))[0], value_at(s, q, X, at)[0])
+        if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is not None:      # points that move with the outline
+            at, w, outline, J, v, e = _converged(s, field, f)
+            error = max(error, e)
+        else:
+            (at, w), outline = s.points, s.outline
+            J, v = field(at)
+        rules.append((at, w, outline))
+        I, A = I + np.sum(w * J * np.sum(f(v), 1)), A + np.sum(w * J)
+    if not error <= 1e-4:                                       # also if the powers overflow
+        raise ValueError(f"the mean of the order {p:g} is not accurate: the quadrature of the stresses in the cut elements still changes by {error:.1g} of the integral, so that its derivative would be wrong: use a lower order or more elements")
+    value, factor = (float(top * (I / A)**(1 / p)), top * (I / A)**(1 / p) / p) if how == "integral" else (float(top + np.log(I / A) / p), 1 / p)
+    if only:
+        return value
     total = None
-    for i, s, q, at, w, e, X, dX, v, dv in r:
-        J = _area(s, at, w)[0]
-        f = np.sum((np.abs(v) / peak)**p, 1)                    # all places over the thickness count
-        I, A = I + np.sum(w * J * f), A + np.sum(w * J)
-    value = float(peak * (I / A)**(1 / p))
-    for i, s, q, at, w, e, X, dX, v, dv in r:                   # d value = value / p (dI / I - dA / A)
-        f = np.sum((np.abs(v) / peak)**p, 1)
-        c = value / p * w * (f / I - 1 / A)
-        J, gP, gw = _area(s, at, c)
-        k = (value / I / peak * (w * J)[:, None] * (np.abs(v) / peak)**(p - 1) * np.sign(v))[..., None] * dv
+    for (i, s, q, X, dX), (at, w, outline) in zip(r, rules):    # d value = factor (dI / I - dA / A)
+        measure._matrix(s)
+        e = s.strains(q, at, linear)[0]
+        v, dv = measure._value(np.einsum("lci,mi->mlc", X, e))
+        J, gP, gw = _area(s, at, factor * w * (np.sum(f(v), 1) / I - 1 / A))
+        k = (factor / I * (w * J)[:, None] * df(v))[..., None] * dv
         a = gr.d_strains(s, q, at, np.einsum("mlc,lci->mi", k, X), linear)
         moved = {}
-        if s.outline is not None and len(s.outline[0]):
-            uv, rates = s.outline
-            v = measure._value(np.einsum("lci,mi->mlc", X, s.strains(q, uv, linear)[0]))[0]
-            moved = dict(zip(s.patch.names, ((value / p * _area(s, uv, np.ones(len(uv)))[0] * (np.sum((np.abs(v) / peak)**p, 1) / I - 1 / A)) @ rates).tolist()))
+        if outline is not None and len(outline[0]):
+            uv, rates = outline
+            v = value_at(s, q, X, uv)[0]
+            moved = dict(zip(s.patch.names, ((factor * _area(s, uv, np.ones(len(uv)))[0] * (np.sum(f(v), 1) / I - 1 / A)) @ rates).tolist()))
         g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}, moved)
         total = g if total is None else total + g
     total.value = value
     return total
 
 
-def _measure(model, measure, d, uv, shell, how, parameter, linear):
-    """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements."""
+def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False):
+    """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone."""
     if shell is not None and not 0 <= shell < len(model.shells):
         raise ValueError(f"shell {shell} does not exist: there are {len(model.shells)}")
     use = range(len(model.shells)) if shell is None else [shell]
     if uv is not None and len(use) > 1:
         raise ValueError("points (u, v) belong to one shell: give its number")
-    if how == "integral":
+    if how in ("integral", "ks_integral"):
         if uv is not None:
-            raise ValueError("how='integral' is a mean over the whole shell: points (u, v) have no meaning for it")
-        p = 8.0 if parameter is None else float(parameter)
-        if not p >= 1:
-            raise ValueError(f"exponent {p} of the mean: at least 1 is needed")
-        return _integral(model, measure, d, use, p, linear)
+            raise ValueError(f"how={how!r} is a mean over the whole shell: points (u, v) have no meaning for it")
+        p = {"integral": 8.0, "ks_integral": 50.0}[how] if parameter is None else float(parameter)
+        if not (p >= 1 if how == "integral" else p > 0):
+            raise ValueError(f"exponent {p} of the mean: at least 1 is needed" if how == "integral" else f"factor {p} of the KS mean: it must be positive")
+        return _integral(model, measure, d, use, how, p, linear, only)
     if uv is None and any(model.shells[i].outline is not None for i in use):
-        raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area")
+        raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area, or 'ks_integral'")
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
@@ -364,6 +425,8 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear):
         r.append((i, s, q, at, e, X, dX) + measure._value(np.einsum("lci,mi->mlc", X, e)))
     v = np.concatenate([x[7].ravel() for x in r])
     value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
+    if only:
+        return value
     total, first = None, 0
     for i, s, q, at, e, X, dX, v, dv in r:
         k = c[first:first + v.size].reshape(v.shape)[..., None] * dv
@@ -939,6 +1002,23 @@ class Nonlinear:
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
+
+    def measure_value(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
+        """Value of :meth:`measure_gradient` alone, without the solution of an adjoint equation.
+
+        Parameters
+        ----------
+        measure : structiga.measures.Measure
+            What is measured.
+        uv, i, shell, how, parameter : optional
+            As in :meth:`measure_gradient`.
+
+        Returns
+        -------
+        float
+            The value.
+        """
+        return _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False, True)
 
     def measure_gradient(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
         """Value and derivative of a strain, resultant, stress or failure index at a fixed load factor.
