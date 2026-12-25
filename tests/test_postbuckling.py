@@ -255,7 +255,7 @@ def test_cylinder_structfea():
     planes of symmetry does not matter."""
     import cad_shapes as cs
     s = cs.eighth(0., theory="shear")
-    K = pb.knockdown(s, cs.buckles, [.0009, -.0009])
+    K = pb.knockdown(s, cs.buckles, [.0009, -.0009], initialInc=.2)
     assert [p.kind for p in K.points] == ["limit"] * 2 and np.allclose(K.load_factors, .4287, rtol=3e-3)
 
 

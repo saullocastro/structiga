@@ -71,17 +71,21 @@ def wing(elements=None, load=1., **p):
     return s
 
 
-def results(s, nonlinear, order, known=None):
-    """Pairs of values and derivatives, and the nonlinear state; or, with the state of the model next to it, the values alone."""
-    r, f, b, m = s.static(), s.frequencies(2), s.buckling(2), dict(how="integral", parameter=order)
-    v = dict(mass=s.mass(), compliance=r.compliance, stress=r.measure_value(STRESS, **m), frequency=f.values[0], buckling=b.values[0])
+def results(s, nonlinear, order, known=None, static=None):
+    """Pairs of values and derivatives, and the nonlinear state; or, with the state of the model next to it, the values alone. Without the order of the mean stress this is left out."""
+    r, f, b, m = static or s.static(), s.frequencies(2), s.buckling(2), dict(how="integral", parameter=order)
+    v = dict(mass=s.mass(), compliance=r.compliance, frequency=f.values[0], buckling=b.values[0])
+    if order:
+        v["stress"] = r.measure_value(STRESS, **m)
     if nonlinear:
         n = s.nonlinear(initialInc=1., maxInc=1.) if known is None else None
         d = n.d[-1] if known is None else cs.state_next_to(s, known)
         v.update(displacement=s.shells[0].displacement(s.split(d)[0], [(.99, .5)])[0, 2], final_stress=_measure(s, STRESS, d, None, None, "integral", order, False, True))
     if known is not None:
         return v
-    g = [gr.d_mass(s), r.compliance_gradient(), r.measure_gradient(STRESS, **m), f.gradient(0), b.gradient(0)]
+    g = [gr.d_mass(s), r.compliance_gradient(), f.gradient(0), b.gradient(0)]
+    if order:
+        g.append(r.measure_gradient(STRESS, **m))
     if nonlinear:
         g += [n.displacement_gradient((.99, .5), (0, 0, 1.)), n.measure_gradient(STRESS, **m)]
     return {k: (x, y.parameters) for (k, x), y in zip(v.items(), g)}, d if nonlinear else r.d
@@ -96,7 +100,7 @@ def start(build, nonlinear, order):
 
 @pytest.mark.parametrize("build, values, nonlinear, order, tol", [
     (plate, dict(r=.12, x=.47, t=.01), True, 6, 1e-4), (slide, dict(y=.17, a=.115, x=.42), True, 6, 1e-3), (tied, dict(y=.17, t=.01, h=.05, x=.3), True, 6, 3e-4),
-    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (wing, dict(x=.71, r=.03, xs=.4537), False, 8, 1e-3), (wing, dict(ch=1., t=.003, sw=.2), False, 8, 1e-3)])
+    (curved, dict(R=.5, a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (shear, dict(a=1.2, r=.06, z=.21, t=.004), True, 6, 1e-4), (wing, dict(x=.71, r=.03), False, 8, 1e-3), (wing, dict(ch=1., t=.003), False, 8, 1e-3)])
 def test_against_structures_built_again(build, values, nonlinear, order, tol):
     """The solutions are exact to about 1e-9, which hides very small derivatives: these are measured by the value itself.
     The derivative of an integral over a moving part assumes an exact quadrature, which the mean of the stresses reaches by dividing the elements."""
@@ -147,20 +151,27 @@ HIGH = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), d
 def high_means():
     s = wing()
     r = s.static()
-    return s, r, [r.measure_gradient(STRESS, **k) for k in HIGH]
+    return s, r, [r.measure_gradient(STRESS, **k) for k in HIGH], results(s, False, None, static=r)[0]
 
 
 @pytest.mark.parametrize("name, value", [("xs", .4537), ("sw", .2)])
 def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
-    """Means that weigh the peaks, on a wing of 2424 unknowns, against wings built again with two steps. With the points of the stiffness the derivative of order 8 was wrong by 490 % for the spar."""
-    s, r, g = high_means()
+    """Means that weigh the peaks, on a wing of 2424 unknowns, against wings built again with two steps. With the points of the stiffness the derivative of order 8 was wrong by 490 % for the spar.
+    The same wings confirm the other linear results, as in the test above."""
+    s, r, g, exact = high_means()
     peak = np.max([STRESS.values(x, q, x.points[0], True).max() for x, q in zip(s.shells, s.split(r.d))])
     assert g[0].value < g[1].value < 1.05 * peak
-    errors = []
+    errors, others = [], []
     for h in (1e-3, 1e-4):
-        a, b = (wing(elements=s.elements, **{name: value * (1 + e)}).static() for e in (h, -h))
+        wings = [wing(elements=s.elements, **{name: value * (1 + e)}) for e in (h, -h)]
+        a, b = (x.static() for x in wings)
         errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x.parameters[name] - 1) for k, x in zip(HIGH, g)])
+        if others and max(others[0]) < 1e-3:                    # the better step counts, as above
+            continue
+        u, v = (results(x, False, None, r.d, y) for x, y in zip(wings, (a, b)))
+        others.append([abs((u[k] - v[k]) / (2 * h * value) - y.get(name, 0)) / max(abs(y.get(name, 0)), 1e-2 * abs(x / value)) for k, (x, y) in exact.items()])
     assert np.max(errors[-1]) < 3e-6 and np.max(errors[0]) < 1e-3
+    assert np.max(np.min(others, 0)) < 1e-3, others
 
 
 MEAN, TIP = dict(how="integral", parameter=8), ((.99, .5), (0, 0, 1.))

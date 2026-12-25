@@ -438,9 +438,24 @@ def _area(shell, uv, c):
     return J, R[1].T @ g[0] + R[2].T @ g[1], gw
 
 
-def _converged(shell, field, f, tol=1e-9, most=8):
+def _finer(shell, parts, degree):
+    """Rule with divided elements, area ratios and points in space. The shell keeps the last eight: the states of a path or of a motion ask for the same ones."""
+    of = shell.patch, shell._spline
+    if getattr(shell, "_kept", (None, None))[0] != of:
+        shell._kept = of, {}
+    kept, key = shell._kept[1], (degree, *(p.tobytes() for p in parts))
+    if key not in kept:
+        rule = shell.finer(*parts, degree)
+        R, X = shell.patch.functions(rule[0]), shell.patch.P.reshape(-1, 3)
+        if len(kept) == 8:
+            kept.pop(next(iter(kept)))
+        kept[key] = *rule, np.linalg.norm(np.cross(R[1] @ X, R[2] @ X), axis=1), R[0] @ X
+    return kept[key]
+
+
+def _converged(shell, values, f, tol=1e-9, most=8):
     """Rule for the integral of 1 + f(v) over a trimmed shell, with elements divided where it is not yet accurate: places, weights, outline, area ratios and values v at the places, and the relative error that is
-    left. field(uv) gives the area ratios and the values.
+    left. values(uv, X) gives the values at places with the points X in space.
 
     The derivative of the integral is that of its sum only as far as the sum is the integral, because the points in cut elements move with the outline."""
     lines = shell._lines
@@ -448,8 +463,8 @@ def _converged(shell, field, f, tol=1e-9, most=8):
     size = [len(p) for p in parts]
     while True:
         for degree in (20, 30) if last is None else (30,):      # the first comparison is with a lower degree
-            uv, w, own, outline = shell.finer(*parts, degree)
-            J, v = field(uv)
+            uv, w, own, outline, J, X = _finer(shell, parts, degree)
+            v = values(uv, X)
             each = np.bincount(own, w * J * (1 + np.sum(f(v), 1)), size[0] * size[1]).reshape(size)
             last = each if degree == 20 else last
         if not np.all(np.isfinite(each)):
@@ -466,13 +481,13 @@ def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
     """Mean of order p, or of Kreisselmeier and Steinhauser, of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
     r, I, A, error, zone = [], 0.0, 0.0, 0.0, _zone(model, measure)
 
-    def value_at(s, q, at):
+    def value_at(s, q, at, X=None):
         v = measure._value(measure._at(s, q, at, linear, load)[0])[0].reshape(len(at), -1)
-        return (v if zone is None else v * zone.factor(s.patch.evaluate(at))[:, None],)
+        return v if zone is None else v * zone.factor(s.patch.evaluate(at) if X is None else X)[:, None]
     top = -np.inf
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
-        v = value_at(s, q, s.points[0])[0]
+        v = value_at(s, q, s.points[0])
         top = max(top, (np.abs(v) if how == "integral" else v).max())
         r.append((i, s, q))
     if how == "integral":
@@ -485,13 +500,12 @@ def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
         df = lambda v: p * f(v)
     rules = []
     for i, s, q in r:
-        field = lambda at: (_area(s, at, np.ones(len(at)))[0], value_at(s, q, at)[0])
         if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is not None:      # points that move with the outline
-            at, w, outline, J, v, e = _converged(s, field, f)
+            at, w, outline, J, v, e = _converged(s, lambda at, X: value_at(s, q, at, X), f)
             error = max(error, e)
         else:
             (at, w), outline = s.points, s.outline
-            J, v = field(at)
+            J, v = _area(s, at, np.ones(len(at)))[0], value_at(s, q, at)
         rules.append((at, w, outline))
         I, A = I + np.sum(w * J * np.sum(f(v), 1)), A + np.sum(w * J)
     if not error <= 1e-4:                                       # also if the powers overflow
@@ -511,7 +525,7 @@ def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
         a, moved = back(_factors((k * one).reshape(u.shape), dv)), {}
         if outline is not None and len(outline[0]):
             uv, rates = outline
-            v = value_at(s, q, uv)[0]
+            v = value_at(s, q, uv)
             moved = dict(zip(s.patch.names, ((factor * _area(s, uv, np.ones(len(uv)))[0] * (np.sum(f(v), 1) / I - 1 / A)) @ rates).tolist()))
         g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, gr._add(moved, a.moved), a.fields)
         g = g if near is None else _plus(g, near)

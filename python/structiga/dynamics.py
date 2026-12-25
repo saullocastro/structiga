@@ -497,8 +497,13 @@ class Transient:
         Z, m, floor = self._eq.Z, self._moves, 1e-13 * self._length
         size = lambda x: np.abs(x[:m]).max()
         lu, previous, last = None, (), np.inf
+        first = equations(d, previous)
+        if key is None:                                         # the predicted state can stretch a thin shell so much that the last one is the better start
+            other = equations(d0, previous)
+            if not np.abs(Z.T @ first[0]).max() < np.abs(Z.T @ other[0]).max():
+                d, first = d0, other
         for k in range(25):
-            r, matrix = equations(d, previous)
+            r, matrix = equations(d, previous) if k else first
             if not np.all(np.isfinite(r)):
                 raise _Step("the forces are not finite")
             if key is not None:                                 # a linear system: its factors depend on the size of the step and the factor of a flow alone

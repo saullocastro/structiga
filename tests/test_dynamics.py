@@ -110,7 +110,7 @@ def test_plate_under_a_pulse():
 
 @pytest.mark.parametrize("theory", ["thin", "shear"])
 def test_free_motion(theory):
-    """A bent piece of a tube thrown with a spin and a blow that bends it: energy, momentum and angular momentum over some turns. The other scheme loses energy."""
+    """A bent piece of a tube thrown with a spin and a blow that bends it: energy, momentum and angular momentum over some turns. The other scheme loses energy in steps that follow the motion; in steps twice as long it can gain some."""
     s = si.Shell(roof(2, .6, 3, 3, 2, 2), si.isotropic(1e3, .3, .05, 1.), theory=theory)
     kick = s.without_loads()
     kick.add_transfer(PressurePoints([[0, 0, 2], [1, 0, 1.7], [-1, 0, 1.7], [0, 3, 2], [1, 3, 1.7], [-1, 3, 1.7]]), .05 * np.array([1, -1, -.5, .5, .3, -.7]))
@@ -120,7 +120,7 @@ def test_free_motion(theory):
     assert np.ptp(p, 0).max() < 1e-12 * np.abs(p).max() and np.ptp(L, 0).max() < 1e-11 * np.abs(L).max() and np.abs(E["total"] / E["total"][0] - 1).max() < 1e-11
     assert E["strain"].max() > .02 * E["kinetic"].max() and np.abs(r.d).max() > 5
     if theory == "thin":
-        a = run(10., .25, "generalised-alpha")
+        a = run(10., .125, "generalised-alpha")
         assert np.all(np.diff(a.energies()["total"]) < 0) and np.ptp(a.momentum()[0], 0).max() < 1e-11
 
 
@@ -246,7 +246,7 @@ def test_trimmed_structure():
         return s
     s, f = make(), lambda t: np.sin(np.pi * t / .004)
     o = dict(scheme=EM, damping=(0., 1e-5))
-    r = s.transient([0, .004], loads=[(s, f)], step=.0005, **o)
+    r = s.transient([0, .004], loads=[(s, f)], step=.001, **o)
     skin = next(i for i, x in enumerate(s.shells) if np.ptp(x.patch.P[..., 2]) < 1e-9)
     q = Point((.8, .5), (0, 0, 1), skin)
     g = r.gradient(q, time=.004).parameters

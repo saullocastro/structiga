@@ -12,7 +12,7 @@ import time
 
 LIMIT, SIDE_BY_SIDE = 280, 3                                    # seconds for a part, processes
 G, C, P = "tests/test_trimmed_gradients.py", "tests/test_contact.py", "tests/test_postbuckling.py"
-NAMED = [G, C, P] + [f"tests/test_{n}.py" for n in ("nonlinear", "imperfect", "structure_gradients", "shear_gradients", "structure_nonlinear", "varying", "critical_points", "strength", "flutter", "interlaminar_varying", "refinement")]
+NAMED = [G, C, P] + [f"tests/test_{n}.py" for n in ("nonlinear", "imperfect", "structure_gradients", "shear_gradients", "structure_nonlinear", "varying", "critical_points", "strength", "flutter", "interlaminar_varying", "refinement", "dynamics", "vibration", "panel_flutter", "transfer")]
 PARTS = [
     ["tests"] + [f"--ignore={f}" for f in NAMED],
     [G, "-k", "built_again and wing"],
@@ -26,6 +26,8 @@ PARTS = [
     [P, "-k", "cylinder_structfea"],
     [G, "-k", "not high_order and not built_again and not nonlinear_wing"],
     ["tests/test_strength.py", "tests/test_interlaminar_varying.py"],
+    ["tests/test_dynamics.py"],
+    ["tests/test_vibration.py", "tests/test_panel_flutter.py", "tests/test_transfer.py"],
     ["tests/test_critical_points.py"],
     ["tests/test_refinement.py"],
     ["tests/test_flutter.py"],
