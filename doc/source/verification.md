@@ -114,3 +114,29 @@ The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, 
 
 The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.54 s, {math}`K` with the rule for the joints 0.89 s (0.62 s when repeated), {math}`K_G` 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
 {math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.38 s.
+
+## Post-buckling, loaded states, temperature
+
+| Problem | structiga | reference |
+|---|---|---|
+| Hinged strip, b for the deflection in lengths | 1.23369 | 1.23370, {math}`\pi^2 / 8` (elastica) |
+| Hinged square plate, straight edges that can move, {math}`\nu = 0.3`, b for thicknesses, a / h = 500 | 0.34124 | 0.34125, {math}`3 (1 - \nu^2) / 8`, derived from the equations of von Karman; the nonlinear branch gives the same |
+| Ring under pressure that follows it, b for radii | 0.84376 | 0.84375 = 27/32, confirmed by a boundary value problem for the elastica |
+| Cylinder R / t = 4000, axisymmetric imperfection t / 1000, knock-down factor | 0.9505 (path), 0.9514 (two modes) | 0.9514, {math}`(1 - \Lambda)^2 = \tfrac32 \sqrt{3 (1 - \nu^2)}\, \lvert \delta / t \rvert\, \Lambda` [1] |
+| The same, t / 100 | 0.848, 0.855 | 0.854 |
+| Held plate, temperature at buckling | within 1e-6 | {math}`\alpha T = \pi^2 h^2 / (6 (1 + \nu) a^2)` |
+| Free strip of two metals, curvature | within 1e-8 | Timoshenko's formula |
+| Closed cylinder R / t = 100, eighth, pattern of buckles of 0.3 t, limit | 0.4284, 0.4280 (both signs) | 0.4287 (Quad4, structfea, extrapolated) |
+| The same with windows of 50 mm | 0.351, 0.288 | 0.355 to 0.359, 0.288 to 0.292 (Quad4) |
+| Plate bent by 1.12 h, frequencies about this state | 52.83, 74.36, 101.43 | 52.81, 74.32, 101.40 (Quad4, extrapolated) |
+| Free folded plate with inertia relief, work | 0.1589, rising | 0.1594 (Quad4, extrapolated) |
+
+[1] J. W. Hutchinson and W. T. Koiter, ["Postbuckling theory"](https://groups.seas.harvard.edu/hutchinson/papers/317.pdf), 1970, equation (7), asymptotic for small imperfections. The path leaves the law with growing amplitude, as it must; the two modes follow it longer because they are the same approximation.
+
+With windows the finite elements converge only in proportion to their size, as the buckle sits at the edge of the window; the two numbers are extrapolations with h and with {math}`h^2`. Their agreement is not better than 1 to 2 %.
+Values of the finite elements: `verification/knockdown_reference.py` and `verification/structfea_reference.py relief | state`. structfea has no thermal loads, so these are compared with closed solutions only.
+
+Derivatives of limit points, branch points, buckling loads and frequencies about loaded states, with and without temperature, in both theories, agree with shells built again for several step sizes to 1e-7 or better (`tests/test_postbuckling.py`, `tests/test_thermal_relief.py`).
+
+Times on the same computer with one thread: on 100 x 100 cubic elements the third and fourth derivatives of the energy along three vectors with the derivatives for all control points 0.9 s, against 0.7 s for one tangent stiffness; an imperfect copy of the shell 0.1 s. For a plate with 5547 unknowns: a branch point
+4 s, its coefficients a and b 0.8 s, its gradient 0.8 s, Koiter's method with one mode 2.4 s and with three 4.2 s.

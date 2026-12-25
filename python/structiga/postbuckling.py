@@ -81,7 +81,7 @@ def _tangent(model, d, lam):
     return J - lam * model.calc_KL(d) if model.follower else J
 
 
-def _near_null(J, K, m, seed=0):
+def _near_null(J, K, m, seed=0, tol=1e-8):
     """The m modes of the eigenvalues nearest to zero of J x = e K x, in order of their size, scaled to x' K x = 1."""
     lu, X = splu(sp.csc_matrix(J)), np.random.default_rng(seed).standard_normal((J.shape[0], m + 4))
     last = None
@@ -91,7 +91,7 @@ def _near_null(J, K, m, seed=0):
         e, V = np.linalg.eigh(X.T @ (J @ X))
         o = np.argsort(np.abs(e))
         X, e = X @ V[:, o], e[o]
-        if last is not None and np.all(np.abs(e[:m] - last) <= 1e-8 * np.abs(e[m - 1]) + 1e-15):
+        if last is not None and np.all(np.abs(e[:m] - last) <= tol * np.abs(e[m - 1]) + 1e-15):
             break
         last = e[:m]
     return e[:m], X[:, :m]
@@ -209,7 +209,7 @@ class BranchPoint:
         self.defect = float(abs(beta) * np.linalg.norm(b) / max(np.linalg.norm(lam * (Z.T @ (f - full @ d0))), 1e-300))
         if self.defect > 1e-6:
             raise ValueError(f"the path does not branch at the load factor {lam:.6g}: a force of {self.defect:.2g} of the load is missing along the mode. It is a limit point, or an imperfection turns the path aside")
-        e = _near_null(J + 1e-9 * abs(J).max() * sp.identity(n), self._K, 2)[0]
+        e = _near_null(J + 1e-9 * abs(J).max() * sp.identity(n), self._K, 2, tol=1e-3)[0]
         if abs(e[1]) < 1e-6:
             raise ValueError(f"several modes buckle together at the load factor {lam:.6g}: their branches cannot be told by one mode. Use a model of one symmetric part, an imperfection, or Koiter")
         size = largest(s, V)

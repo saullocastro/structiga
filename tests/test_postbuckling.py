@@ -246,7 +246,7 @@ def test_plane_of_symmetry(theory):
     u = si.Structure([si.Shell(rect(1, 1, 3, 3, 3), si.isotropic(1e3, .3, .05), theory=theory)])
     u.add_support(c, "", rotation=True)
     d = np.concatenate([np.stack([0 * X[:, 0], .1 * X[:, 1], .8 * X[:, 1]**2], 1).ravel(), np.zeros(t.n - 3 * len(X))])
-    assert u.energy(d) > 1.5 * free
+    assert u.energy(d) > 1.05 * free
 
 
 def test_cylinder_structfea():

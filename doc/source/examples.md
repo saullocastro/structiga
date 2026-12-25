@@ -10,4 +10,5 @@ notebooks/stiffened_panel
 notebooks/sandwich_panel
 notebooks/trimmed_panel
 notebooks/contact
+notebooks/knockdown_cylinder
 ```

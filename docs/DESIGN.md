@@ -96,3 +96,15 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Interlaminar stresses**: resultants interpolated at Greville points, then differentiated. This is smoother than derivatives inside the elements and gives a linear map with an exact adjoint.
 - **Contact**: the penalty is the missing stiffness across the thickness, plus a term of the element for curved opponents. Cut elements are watched at fixed cells whose area changes, because moving points have no simple derivative.
 - **Left out**: friction, large sliding between shells, contact in linear analyses, Nitsche, shear theory at the tips of cones.
+
+## How the sixth step is built (`iga_postbuckling`)
+- **Imperfections** (`imperfect.py`) move control points; the kernel copies the model with its joints and rules. Conditions that depend on the geometry (clamps, poles) are made again. Amplitudes are ordinary design parameters. On trimmed shells functions are fitted inside the material.
+- **Fourth derivative of the energy**: adjoint kind 4 in the kernel, by one more level of dual numbers. It gives the exact b and the derivatives of the buckling load about a loaded state. No difference quotients.
+- **Critical points** (`postbuckling.py`): inertia of the tangent from the pivots of a symmetric factorisation, bisection, then Newton. Branch points use a system with one unfolding force along the mode; its value at the end tells whether the path branches. The transposed system gives the gradient, and refuses parameters that act as imperfections.
+- **Checked against the path**: Newton can run to a neighbouring critical point. A maximum must not lie below its two states, a branch point must lie between them. A jump of the solver to another path is found by going on from the last good state with short steps. A continuation of the critical point from one amplitude to the next was built and
+  removed: it was ten times faster but could not tell whether another point comes first.
+- **Koiter's method** with several modes: exact third and fourth derivatives, second order fields orthogonal to all modes, a small arc length solver for the reduced energy.
+- **Temperature**: a load, linear in the strains, so all derivatives of the energy serve it as well. Its load stiffness is symmetric.
+- **Inertia relief**: orthogonality to the rigid motions in the mass instead of a chosen support.
+- **Plane of symmetry**: the penalty of a clamp also held the turn of the normal in the plane, with an energy of the fourth order. Linear results did not show it; limit loads were 3 to 4 % too high and grew with the penalty. The comparison with finite elements found it.
+- **Left out**: edge moments in the expansions, gradients of the buckling load about a loaded state with a follower pressure, laminates whose angle or thickness varies along the shell (this needs a material per integration point in the kernel).

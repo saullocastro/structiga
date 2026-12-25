@@ -98,6 +98,40 @@ Results of the analyses
 .. autoclass:: structiga.analyses.LimitPoint
    :members:
 
+.. autoclass:: structiga.analyses.InertiaRelief
+   :members:
+
+Post-buckling
+-------------
+
+.. automodule:: structiga.postbuckling
+
+.. autofunction:: structiga.postbuckling.critical_points
+
+.. autoclass:: structiga.postbuckling.BranchPoint
+   :members:
+
+.. autoclass:: structiga.postbuckling.MultiplePoint
+   :members:
+
+.. autoclass:: structiga.postbuckling.Branch
+   :members:
+
+.. autoclass:: structiga.postbuckling.Koiter
+   :members:
+
+.. autofunction:: structiga.postbuckling.knockdown
+
+.. autoclass:: structiga.postbuckling.Knockdown
+   :members:
+
+.. autoclass:: structiga.postbuckling.StateBuckling
+   :members:
+
+.. automodule:: structiga.imperfect
+
+.. autofunction:: structiga.imperfect.largest
+
 Derivatives
 -----------
 
@@ -113,6 +147,7 @@ Derivatives
 
 .. autofunction:: structiga.gradients.d_fint
 .. autofunction:: structiga.gradients.d_KT
+.. autofunction:: structiga.gradients.d_KT_along
 .. autofunction:: structiga.gradients.d_KG
 .. autofunction:: structiga.gradients.d_M
 .. autofunction:: structiga.gradients.d_fext

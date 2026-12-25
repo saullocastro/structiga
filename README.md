@@ -9,6 +9,8 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
   control points and to the design parameters of the CAD model
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
 - stresses, failure indices and limit loads, with gradients as well
+- post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
+- frequencies and buckling about loaded states, temperatures, inertia relief
 - contact without friction in the nonlinear analysis, with rigid bodies and between shells
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
 - shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces

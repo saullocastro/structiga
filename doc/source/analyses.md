@@ -9,6 +9,8 @@ One shell and a structure of several shells have the same analyses. All solvers 
 | {meth}`~structiga.Shell.frequencies` | {math}`K \phi = \omega^2 M \phi` | {class}`~structiga.analyses.Frequencies` |
 | {meth}`~structiga.Shell.nonlinear` | {math}`f_{int}(d) = \lambda f_{ext}(d)` | {class}`~structiga.analyses.Nonlinear` |
 
+What comes after buckling, and what imperfections do, has its own page: [](postbuckling.md).
+
 ## Accuracy of the linear equations
 
 `static()` reports two numbers. `backward_error` says how well the solution fulfils the equations, against the size of the terms in each row; iterative refinement brings it to rounding, else the analysis is refused. `accuracy`
@@ -49,8 +51,8 @@ limit = path.limit_point(0)          # the first change between growing and fall
 limit.load_factor, limit.gradient().parameters
 ```
 
-The equilibrium and the condition that the tangent is singular are solved together, in 3 or 4 iterations. A bifurcation is refused: there the load does no work on the mode, and the load factor
-has no gradient of this kind.
+The equilibrium and the condition that the tangent is singular are solved together, in 3 or 4 iterations. A bifurcation is refused here: there the load does no work on the mode.
+{meth}`~structiga.analyses.Nonlinear.critical_points` finds both kinds and tells them apart.
 
 ### Iterations in thin shells
 
@@ -79,6 +81,8 @@ structsolve also takes a residual that goes up and down for a failure; `too_slow
 
 `shell.frequencies(k, state=path)` gives the frequencies about the last state of a nonlinear path, `state=(path, i)` about step i, and `state=shell.static()` about a linear state, for loads far below
 buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
+`path.frequencies(k)` returns the frequencies of all stable states of a path. `shell.buckling(k, state=(path, i))` estimates the buckling load from such a state: the rotations up to there are in it, and the estimate becomes better the closer the state is. All have gradients,
+which contain the change of the state.
 
 With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.
 
@@ -87,3 +91,27 @@ With transverse shear the rotary inertia is included by default, because the she
 Pressures with `follower=True` and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
 the load is conservative, for example for a pressure on a shell whose edges are fixed. Buckling loads of other cases come from a matrix that is not symmetric,
 and their gradients use the left modes as well.
+
+## Temperature
+
+`shell.add_temperature(change, slope)` heats a shell by `change` at its reference surface and by `slope` per length along the normal. Like every load it is multiplied by the load factor. The plies need coefficients of expansion:
+`isotropic(..., alpha=)`, `Ply(..., alpha1=, alpha2=)`. The strains that the temperature would cause in a free ply are taken off before the stresses are computed. Integrated over the thickness this is a load made of six resultants,
+
+```{math}
+\Pi_T = -\lambda \int (N_T \cdot \varepsilon + M_T \cdot \kappa)\, dA, \qquad (N_T, M_T) = \int \bar Q\, \alpha\, (1, z)\,(T_0 + z T_1)\, dz .
+```
+
+In a laminate that is not symmetric a constant temperature bends the shell. The strains depend on the displacements, so {math}`\Pi_T` has second derivatives: a load stiffness, which is exact and symmetric. Linear buckling therefore gives the
+temperature at which a held plate buckles. Stresses, resultants and failure indices contain the free strains; a function that is called with displacements alone takes the load factor 1, `load_factor=` changes it. Interlaminar stresses with a temperature are refused.
+All results have gradients with respect to the geometry, the thicknesses, the angles and the temperatures. Material constants do not depend on the temperature.
+
+## Inertia relief
+
+An aircraft in flight has no supports. `shell.static(inertia_relief=True)` balances the loads by the inertia forces of the acceleration that they cause:
+
+```{math}
+K d = f - M R\, a, \qquad (R^T M R)\, a = R^T f, \qquad R^T M d = 0,
+```
+
+with the six rigid motions {math}`R`. The last equation fixes the displacements, which are then those relative to the mean motion; no point has to be chosen. The result gives the linear and angular acceleration, and gradients that contain the
+change of the mass. Supports may hold some of the motions, as planes of symmetry do. If they hold all, or if displacements are prescribed, the analysis is refused.
