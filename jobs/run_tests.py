@@ -1,4 +1,4 @@
-"""All checks, three processes side by side: python jobs/run_tests.py [options of pytest]. The exit code is 1 if one fails.
+"""All checks, three processes side by side (or as many as the variable NP says): python jobs/run_tests.py [options of pytest]. The exit code is 1 if one fails.
 
 The parts below wait in one queue, the longest first. Tests that share a reference which is computed once stay in one part. Every test runs once: the first part takes the files that are not named, and a long test that has its own part is left out of the others by the same words.
 Each part is a copy (fork) of this process, which has loaded the libraries already."""
@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-LIMIT, SIDE_BY_SIDE = 280, 3                                    # seconds for a part, processes
+LIMIT, SIDE_BY_SIDE = 280, int(os.environ.get("NP", 3))            # seconds for a part, processes
 G, C, P = "tests/test_trimmed_gradients.py", "tests/test_contact.py", "tests/test_postbuckling.py"
 NAMED = [G, C, P] + [f"tests/test_{n}.py" for n in ("nonlinear", "imperfect", "structure_gradients", "shear_gradients", "structure_nonlinear", "varying", "critical_points", "strength", "flutter", "interlaminar_varying", "refinement", "dynamics", "vibration", "panel_flutter", "transfer")]
 PARTS = [
