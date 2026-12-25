@@ -88,9 +88,51 @@ def _tilts(model, pairs):
     return total
 
 
-def _factor(K):
-    lu = splu(sp.csc_matrix(K))
-    return lu.solve
+class _Factor:
+    """Factors of a symmetric positive definite matrix, kept for several right-hand sides, and solutions with iterative refinement."""
+
+    def __init__(self, K):
+        self.K, self.size = sp.csr_matrix(K), abs(K).tocsr()
+        self.use = np.flatnonzero(self.size.diagonal() > 0)     # unknowns without stiffness stay zero
+        A = self.K if len(self.use) == K.shape[0] else self.K[self.use][:, self.use]
+        try:                                                    # no pivoting is needed: the ordering for symmetric matrices gives far fewer entries
+            self.lu = splu(sp.csc_matrix(A), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(SymmetricMode=True))
+        except RuntimeError as e:
+            raise ValueError(f"the linear equations cannot be solved: the stiffness matrix is singular ({e})") from None
+
+    def once(self, b):
+        q = np.zeros(len(b))
+        q[self.use] = self.lu.solve(b[self.use])
+        return q
+
+    def solve(self, b):
+        """Solution and its backward error: refined until it is as small as rounding allows, or no longer falls."""
+        def error(q):
+            r, s = b - self.K @ q, self.size @ np.abs(q) + np.abs(b)
+            return r, float(np.max(np.abs(r[s > 0]) / s[s > 0], initial=0.0)) if np.all(np.isfinite(q)) else np.inf
+        q = self.once(b)
+        r, e = error(q)
+        for _ in range(10):
+            if not 1e-15 < e < np.inf:
+                break
+            new = q + self.once(r)
+            r_new, e_new = error(new)
+            better, fast = e_new < e, e_new < 0.5 * e
+            if better:
+                q, r, e = new, r_new, e_new
+            if not fast:
+                break
+        return q, e
+
+    def rounding(self, q):
+        """Changes of the solution q, in three columns, when all entries of the matrix are changed up or down at random by 8 units in the last place, about the rounding of their assembly."""
+        rng, r = np.random.default_rng(0), []
+        T = sp.triu(self.K).tocoo()
+        a, i, j = T.data * (8 * np.finfo(float).eps), T.row, T.col
+        for _ in range(3):
+            v = a * rng.choice([-1.0, 1.0], len(a))
+            r.append(self.once(np.bincount(i, v * q[j], len(q)) + np.bincount(j, np.where(i == j, 0, v) * q[i], len(q))))
+        return np.stack(r, 1)
 
 
 def _modes(shell, V):
@@ -111,11 +153,15 @@ class Static:
         Displacements of the control points, shape (n,).
     f : numpy.ndarray
         External force, shape (n,).
+    backward_error : float
+        Smallest relative change of the single entries of the stiffness and the loads for which the solution would be exact. About 1e-15 is the rounding of the numbers.
+    accuracy : float
+        Estimated relative error of the displacements by rounding, relative to the largest one. It has nothing to do with the error of the mesh.
 
     Raises
     ------
     ValueError
-        If the supports leave rigid motions free, or the equations were not solved.
+        If the supports leave rigid motions free, or the equations were not solved: a backward error above 1e-10 or an accuracy worse than 1e-2.
 
     Notes
     -----
@@ -129,6 +175,22 @@ class Static:
     The compliance :math:`f \cdot d` without prescribed displacements is its own adjoint. Supports with constant coefficients are kept as they are when the geometry changes. If the
     coefficients depend on the geometry, :math:`C(P)\, d = c`, the terms :math:`-\psi^T C'^T \lambda - \mu^T C' d` are added, with the reactions
     :math:`C^T \lambda = f - K d` and :math:`C^T \mu = l - K \psi`.
+
+    The equations :math:`A q = b` are solved with the factors of :math:`A` and iterative refinement, until the backward error
+
+    .. math::
+
+        \omega = \max_i \frac{|b - A q|_i}{(|A| |q| + |b|)_i}
+
+    stops to fall [1]_. The residual relative to the load is no measure: in a slender structure the terms :math:`|A| |q|` are many times larger than the load that is left of them, so the exact solution, rounded to
+    16 digits, has a large residual as well. How much of the solution is lost with the last digit of :math:`A` depends on the structure, not on the solver. The `accuracy` is the change of the displacements
+    when all entries of :math:`A` are changed at random by 8 units in the last place, the largest of three samples. This covers the differences between models of the same structure in other units of length. For a
+    cantilever 4 m long with an I section of 50 mm it is 1e-5.
+
+    References
+    ----------
+    .. [1] M. Arioli, J. W. Demmel and I. S. Duff, "Solving sparse linear systems with sparse backward error", *SIAM Journal on Matrix Analysis and Applications* 10 (1989) 165-190.
+       doi:10.1137/0610013
     """
 
     def __init__(self, shell):
@@ -138,15 +200,14 @@ class Static:
         Z, d0 = shell.reduction
         self._Kr = sp.csr_matrix(Z.T @ self.K @ Z)
         b = Z.T @ (self.f - self.K @ d0)
-        q = np.asarray(_structsolve().solve(self._Kr, b, silent=True)).ravel()
-        error = lambda: np.linalg.norm(self._Kr @ q - b) / max(np.linalg.norm(b), 1e-300) if np.any(b) else 0.0
-        if 1e-10 < error() < 1e-2:                              # a step of iterative refinement: stiff membranes and penalties cost digits
-            q = q + np.asarray(_structsolve().solve(self._Kr, b - self._Kr @ q, silent=True)).ravel()
-        if not error() <= 1e-6:
-            hint = "; the penalty of the joints may be too large" if len(shell.shells) > 1 else ""
-            raise ValueError(f"the linear equations were not solved: relative residual {error():.3g}{hint}")
+        self._factor = _Factor(self._Kr)
+        q, self.backward_error = self._factor.solve(b)
         self.d = Z @ q + d0
-        self._solve = None
+        m = 3 * shell._first[-1]                                # the displacements, without shear variables
+        self.accuracy = float(np.abs((Z @ self._factor.rounding(q))[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
+        if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
+            hint = "; the penalty of the joints may be too large" if shell._links else ""
+            raise ValueError(f"the linear equations were not solved: backward error {self.backward_error:.3g}, estimated error of the displacements {self.accuracy:.3g}{hint}")
 
     @property
     def reactions(self):
@@ -183,10 +244,8 @@ class Static:
         numpy.ndarray
             Displacements with zero at the supports, shape (n,).
         """
-        if self._solve is None:
-            self._solve = _factor(self._Kr)
         Z = self.shell.reduction[0]
-        return Z @ self._solve(Z.T @ np.asarray(l, float))
+        return Z @ self._factor.solve(Z.T @ np.asarray(l, float))[0]
 
     def _propagate(self, l):
         """Derivative of l . d for a constant vector l."""
