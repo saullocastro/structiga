@@ -189,6 +189,8 @@ class Ply:
         Names of the thickness and of the angle as design parameters. Plies with the same name change together. Derivatives with respect to angles are per degree.
     alpha1, alpha2 : float, optional
         Thermal expansion along and across the fibres (per degree), 0 by default.
+    strengths : dict, optional
+        Strengths of the material, which the criteria of :mod:`structiga.strength` use if they are not given others: ``Xt, Xc, Yt, Yc, S12, S13, S23``; or ``limit`` for the allowed equivalent stress of an isotropic material.
 
     Raises
     ------
@@ -200,7 +202,8 @@ class Ply:
     Laminate
     """
 
-    def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0):
+    def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
+        self.strengths = None if strengths is None else dict(strengths)
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
         self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (E1, E2, nu12, G12, G13, G23))
         self.h, self.angle = (x if _varies(x) else float(x) for x in (h, angle))
@@ -406,7 +409,7 @@ def _laminate(plies, h, angle, offset, shear=True, stresses=True):
     return r
 
 
-def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
+def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -425,6 +428,8 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
         Distance from the reference surface to the middle of the thickness, as in :class:`Laminate`; 0 by default.
     alpha : float, optional
         Thermal expansion (per degree), 0 by default.
+    limit : float, optional
+        Allowed equivalent stress of von Mises, for the criteria of :mod:`structiga.strength`.
 
     Returns
     -------
@@ -435,9 +440,11 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
     Raises
     ------
     ValueError
-        If `E` or `h` is not positive or `nu` is outside (-1, 0.5].
+        If `E` or `h` is not positive, `nu` is outside (-1, 0.5], or the limit is not positive.
     """
+    if limit is not None and not limit > 0:
+        raise ValueError(f"limit {limit} of the equivalent stress: it must be positive")
     if not (E > 0 and (_varies(h) or h > 0) and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     G = E / 2 / (1 + nu)
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha)], offset=offset)
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], offset=offset)

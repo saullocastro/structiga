@@ -22,7 +22,8 @@ def smooth_maximum(v, how="pnorm", parameter=None):
     v : array_like
         The numbers, any shape. For ``"pnorm"`` their absolute values are taken.
     how : str, optional
-        ``"pnorm"``, the default, or ``"ks"`` for the function of Kreisselmeier and Steinhauser.
+        ``"pnorm"``, the default, or ``"ks"`` for the function of Kreisselmeier and Steinhauser. ``"largest"`` is the largest number itself, whose derivative is that of this one number: it jumps where another one takes
+        its place.
     parameter : float, optional
         Exponent p, 20 by default, or the factor :math:`\rho`, 50 by default.
 
@@ -47,6 +48,10 @@ def smooth_maximum(v, how="pnorm", parameter=None):
     The p-norm scales with the numbers; :math:`\rho` has the inverse unit of the numbers and suits indices of the order of 1.
     """
     v = np.asarray(v, float)
+    if how == "largest":
+        d = np.zeros_like(v)
+        d.flat[np.argmax(v)] = 1.0
+        return float(v.max()), d
     if how == "pnorm":
         p = 20.0 if parameter is None else float(parameter)
         if not p >= 1:
@@ -63,7 +68,7 @@ def smooth_maximum(v, how="pnorm", parameter=None):
             raise ValueError(f"factor {rho} of the KS function: it must be positive")
         e = np.exp(rho * (v - v.max()))
         return float(v.max() + np.log(e.sum()) / rho), e / e.sum()
-    raise ValueError(f"smooth maximum {how!r}: use 'pnorm' or 'ks'")
+    raise ValueError(f"smooth maximum {how!r}: use 'pnorm', 'ks' or 'largest'")
 
 
 class Measure:
@@ -85,6 +90,109 @@ class Measure:
 
     def __init__(self, kind, row, ply=None, position=None):
         self.kind, self.row, self.ply, self.position = kind, row, ply, position
+
+    _zone = _distance = None                                    # places that are left out, distance of the mean
+
+    def away_from(self, *places, distance, width=None):
+        r"""The same measure without the places next to joints, supports or corners.
+
+        Parameters
+        ----------
+        *places
+            Any of ``"joints"`` (lines where shells meet), ``"supports"`` (held edges and curves), ``"corners"`` (corners of whole patches, and corners of the outline of trimmed faces), ``"forces"`` (points of single forces), or arrays of
+            points in space, shape (m, 3), which stay where they are when the shape changes.
+        distance : float
+            Values closer than this distance, measured in a straight line in the undeformed state, count as zero.
+        width : float, optional
+            From `distance` to `distance` + `width` the factor of the values grows smoothly from 0 to 1. Half of `distance` by default.
+
+        Returns
+        -------
+        Measure
+            Copy of the measure.
+
+        Raises
+        ------
+        ValueError
+            If a place is unknown, or a distance is not positive; at the use, if the model has no such place or nothing is left.
+
+        See Also
+        --------
+        averaged : The other way to a number that converges.
+
+        Notes
+        -----
+        At corners, at the ends of joints and under single forces, the stresses of the theory of plates and shells grow without bound as the mesh gets finer. Their largest value is then a property of the mesh. What is left out here has to be checked in another way: by a
+        detailed model, by tests, or by :meth:`averaged`.
+
+        With the distance r to the closest of the places, the factor is :math:`s^2 (3 - 2 s)`, :math:`s = (r - \mathrm{distance}) / \mathrm{width}`. It belongs to the model, not to a list of points, so nothing jumps when the shape changes, and the gradients contain the
+        motion of the joints and of the points. Lines are known at their quadrature points, a fraction of an element apart; at half the spacing c between two of them the distance is too large by :math:`c^2 / 8 r`.
+        """
+        import copy
+        if not places or not distance > 0 or not (width is None or width > 0):
+            raise ValueError(f"places {places} with the distance {distance} and the width {width}: at least one place and positive distances are needed")
+        for p in places:
+            if isinstance(p, str) and p not in ("joints", "supports", "corners", "forces"):
+                raise ValueError(f"unknown place {p!r}: use 'joints', 'supports', 'corners', 'forces' or points")
+        m = copy.copy(self)
+        m._zone = [p if isinstance(p, str) else np.array(p, float).reshape(-1, 3) for p in places], float(distance), float(distance / 2 if width is None else width)
+        return m
+
+    def averaged(self, distance):
+        r"""The same measure for strains that are averaged over a neighbourhood of every point.
+
+        Parameters
+        ----------
+        distance : float
+            Radius of the neighbourhood, in a straight line in the undeformed state.
+
+        Returns
+        -------
+        Measure
+            Copy of the measure.
+
+        Raises
+        ------
+        ValueError
+            If the distance is not positive or the measure is not one of the strains of the point; at the use, if the elements are too large for the distance.
+
+        See Also
+        --------
+        away_from
+
+        Notes
+        -----
+        The strains in the material axes are replaced by
+
+        .. math::
+
+            \bar e(X) = \frac{\int \psi(|Y - X|)\, e(Y)\, dA}{\int \psi(|Y - X|)\, dA}, \qquad \psi(r) = (1 - r^2 / a^2)^2 \text{ for } r < a,
+
+        over the part of the same shell within the distance a, and stresses and indices follow from them. Where the laminate is the same everywhere, this is the mean of the stresses. A stress that grows like :math:`r^{-s}`, s < 1, next to a corner has a finite
+        mean, which converges with the mesh and falls like :math:`a^{-s}`. So the distance is a property of the material and must come from tests, as in the average stress criterion for notched laminates [1]_, where the mean is taken along a line ahead of
+        the notch and is close to 3.8 mm for the laminates tested there. A mean over a disk at the edge of a notch is not the same number: calibrate the distance with the mean that is used.
+
+        References
+        ----------
+        .. [1] J. M. Whitney and R. J. Nuismer, "Stress fracture criteria for laminated composites containing stress concentrations", *Journal of Composite Materials* 8 (1974) 253-265. doi:10.1177/002199837400800303
+        """
+        import copy
+        if not distance > 0:
+            raise ValueError(f"distance {distance} of the mean: it must be positive")
+        if type(self)._at not in (Measure._at, FailureIndex._at):
+            raise ValueError("only measures of the strains, resultants and stresses at a point can be averaged")
+        m = copy.copy(self)
+        m._distance = float(distance)
+        return m
+
+    def _strains(self, shell, d, uv, linear):
+        """Strains at points, or their means, and the way back."""
+        if self._distance is None:
+            from .gradients import d_strains
+            return shell.strains(d, uv, linear)[0], lambda k: d_strains(shell, d, uv, k, linear)
+        from .strength import _Mean
+        m = _Mean(shell, d, uv, linear, self._distance)
+        return m.value, m.gradient
 
     def _matrix(self, shell):
         """Matrices from the strains to the components that the measure needs, shape (places, components, strains), and their derivatives for the parameters of the section."""
@@ -121,15 +229,14 @@ class Measure:
 
     def _at(self, shell, d, uv, linear, load=1.0):
         """Components at points, shape (m, places, components), and the way back: factors of them -> gradient of their sum at a fixed state."""
-        from .gradients import d_strains
         if shell._varies:
             return self._at_varying(shell, d, uv, linear, load)
         X, dX = self._matrix(shell)
-        e = shell.strains(d, uv, linear)[0]
+        e, pull = self._strains(shell, d, uv, linear)
         x0, dx0 = self._offset(shell) if shell._hot and self.kind != "strain" else (0.0, {})
 
         def back(k):
-            g = d_strains(shell, d, uv, np.einsum("mlc,lci->mi", k, X), linear)
+            g = pull(np.einsum("mlc,lci->mi", k, X))
             g._own = {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}
             for n, x in dx0.items():
                 g._own[n] = g._own.get(n, 0.0) - load * float(np.einsum("mlc,lc->", k, x))
@@ -146,8 +253,8 @@ class Measure:
 
     def _at_varying(self, shell, d, uv, linear, load):
         """As _at, for a laminate that varies over the shell: every point has its own matrices."""
-        from .gradients import _add, d_strains
-        s, e, thin = shell.section, shell.strains(d, uv, linear)[0], shell.theory == "thin"
+        from .gradients import _add
+        s, (e, pull), thin = shell.section, self._strains(shell, d, uv, linear), shell.theory == "thin"
         T = load * np.array(shell._temperature, float)
         rates = [{n: load * v for n, v in getattr(t, "d", {}).items()} for t in shell._temperature]
         plies = self.kind in ("stress", "index")
@@ -183,7 +290,7 @@ class Measure:
                 else:
                     ke[:, 6:], S[:, i - 6] = k1[:, None] * c.shear[:, i - 6], k1[:, None] * e[:, 6:]
                     sink = c._chain(None, (S + np.swapaxes(S, 1, 2)) / 2)
-            g = d_strains(shell, d, uv, ke, linear)
+            g = pull(ke)
             if sink is not None:
                 g._own, g.fields = _add(g._own, sink.own), _add(g.fields, sink.fields)
                 gP, gw = c.place.to_net(sink.X)
@@ -210,7 +317,7 @@ class Measure:
         Returns
         -------
         numpy.ndarray
-            Shape (m, places): one place for a component, all plies with three positions each for a failure index.
+            Shape (m, places): one place for a component, all plies with three positions each for a failure index. Criteria with several modes add an axis for them.
         """
         return self._value(self._at(shell, d, uv, linear, load_factor)[0])[0]
 
@@ -226,9 +333,11 @@ def _warm(shell, pick):
     return full(s._r["Y"], T), r
 
 
-def _plies(shell):
+def _plies(shell, matrices=True):
     if not isinstance(shell.section, Laminate):
         raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+    if not matrices:
+        return None
     n = 6 if shell.theory == "thin" else 8
     return shell.section._r["X"][..., :n], {a: x["X"][..., :n] for a, x in zip(shell.section.names, shell.section._d)}
 
@@ -337,9 +446,12 @@ class FailureIndex(Measure):
 
     Parameters
     ----------
-    strengths : dict or sequence
+    strengths : dict or sequence, optional
         Strengths of all plies, or one entry per ply, with None for plies that are not checked. A dictionary has any of the keys ``Xt, Xc`` (tension and compression along
         the fibres), ``Yt, Yc`` (across), ``S12``, ``S13``, ``S23`` (shear), all positive. Stresses without a strength are ignored. ``S13, S23`` alone check the shear between and in the plies.
+        By default the strengths that the plies bring themselves, see :class:`structiga.Ply`.
+    interaction : float, optional
+        The number c in :math:`F_{12} = c \sqrt{F_{11} F_{22}}`, -0.5 by default, between -1 and 1. It can only be measured under biaxial stress.
 
     Raises
     ------
@@ -348,6 +460,7 @@ class FailureIndex(Measure):
 
     See Also
     --------
+    structiga.strength : Other criteria, reserve factors and first ply failure.
     von_mises : For isotropic plies.
 
     Notes
@@ -356,7 +469,7 @@ class FailureIndex(Measure):
 
     .. math::
 
-        f_1 = \frac1{X_t} - \frac1{X_c}, \quad F_{11} = \frac1{X_t X_c}, \quad F_{12} = -\tfrac12 \sqrt{F_{11} F_{22}}, \quad F_{66} = \frac1{S_{12}^2},
+        f_1 = \frac1{X_t} - \frac1{X_c}, \quad F_{11} = \frac1{X_t X_c}, \quad F_{12} = c \sqrt{F_{11} F_{22}}, \quad F_{66} = \frac1{S_{12}^2},
 
     and the same for 2, 13 and 23. The index is the inverse of the factor by which the stresses can grow,
 
@@ -372,15 +485,20 @@ class FailureIndex(Measure):
        doi:10.1177/002199837100500106
     """
 
-    kind = "index"
+    kind, modes = "index", ("",)
 
-    def __init__(self, strengths):
-        self.strengths = strengths
+    def __init__(self, strengths=None, interaction=-0.5):
+        self.strengths, self.interaction = strengths, float(interaction)
+        if not abs(self.interaction) < 1:
+            raise ValueError(f"interaction {interaction}: it must lie between -1 and 1, or the criterion has no closed surface")
 
-    @staticmethod
-    def _form(s):
+    def _form(self, s):
         F, f = np.zeros((5, 5)), np.zeros(5)
         s = dict(s or {})
+        if "limit" in s:                                        # an isotropic material: the equivalent stress
+            if not s["limit"] > 0 or len(s) > 1:
+                raise ValueError(f"strengths {s}: a positive limit alone stands for the equivalent stress of von Mises")
+            return _VonMises._form(self, s)
         for i, (t, c) in enumerate((("Xt", "Xc"), ("Yt", "Yc"))):
             if (t in s) != (c in s):
                 raise ValueError(f"strengths {t} and {c} are needed together, got {s}")
@@ -392,42 +510,51 @@ class FailureIndex(Measure):
         for i, (t, c) in enumerate((("Xt", "Xc"), ("Yt", "Yc"))):
             if t in s:
                 f[i], F[i, i] = 1 / s[t] - 1 / s[c], 1 / (s[t] * s[c])
-        F[0, 1] = F[1, 0] = -0.5 * np.sqrt(F[0, 0] * F[1, 1])
+        F[0, 1] = F[1, 0] = self.interaction * np.sqrt(F[0, 0] * F[1, 1])
         for i, k in ((2, "S12"), (3, "S13"), (4, "S23")):
             if k in s:
                 F[i, i] = 1 / s[k]**2
         return F, f
 
+    def _of(self, shell):
+        """Strengths of the plies of a shell."""
+        plies = getattr(shell.section, "plies", ())
+        s = [p.strengths for p in plies] if self.strengths is None else [self.strengths] * len(plies) if isinstance(self.strengths, dict) else list(self.strengths)
+        if len(s) != len(plies):
+            raise ValueError(f"{len(s)} entries of strengths for {len(plies)} plies")
+        return s
+
+    def _at(self, shell, d, uv, linear, load=1.0):
+        _plies(shell, False)
+        self._now = self._of(shell), shell.section.plies
+        return super()._at(shell, d, uv, linear, load)
+
     def _places(self, n, thin):
-        s = [self.strengths] * n if isinstance(self.strengths, dict) else list(self.strengths)
-        if len(s) != n:
-            raise ValueError(f"{len(s)} entries of strengths for {n} plies")
-        use = self._prepare(s, thin)
+        use = self._prepare(*self._now, thin)
         k = np.repeat(use, 3)[:, None]
         return np.broadcast_to(k, (len(k), 5)), np.broadcast_to(np.tile(np.arange(3), len(use))[:, None], (len(k), 5)), np.broadcast_to(np.arange(5), (len(k), 5))
 
-    def _prepare(self, s, thin):
-        """Matrices of the criterion for the plies that are checked, and their numbers."""
+    def _used(self, s):
         use = [k for k, e in enumerate(s) if e]
         if not use:
             raise ValueError("no ply has a strength")
+        return use
+
+    def _prepare(self, s, plies, thin):
+        """Matrices of the criterion for the plies that are checked, and their numbers."""
+        use = self._used(s)
         if thin and any(k in e for e in s if e for k in ("S13", "S23")):
             raise ValueError("strengths S13 and S23 need a shell with theory='shear'")
         self._F, self._f = (np.repeat(a, 3, 0) for a in map(np.array, zip(*[self._form(s[k]) for k in use])))
         return use
 
     def _offset(self, shell):
-        n = len(_plies(shell)[0])
-        s = [self.strengths] * n if isinstance(self.strengths, dict) else list(self.strengths)
-        use = [k for k, e in enumerate(s) if e]
+        use = self._used(self._now[0])
         return _warm(shell, lambda Y: Y[use].reshape(-1, 5))
 
     def _matrix(self, shell):
         X, d = _plies(shell)
-        s = [self.strengths] * len(X) if isinstance(self.strengths, dict) else list(self.strengths)
-        if len(s) != len(X):
-            raise ValueError(f"{len(s)} entries of strengths for {len(X)} plies")
-        use = self._prepare(s, shell.theory == "thin")
+        use = self._prepare(*self._now, shell.theory == "thin")
         flat = lambda x: x[use].reshape((-1,) + x.shape[2:])
         return flat(X), {a: flat(x) for a, x in d.items()}
 
@@ -443,8 +570,9 @@ class _VonMises(FailureIndex):
     def __init__(self, limit):
         self.strengths = {"limit": float(limit)}
 
-    @staticmethod
-    def _form(s):
+    interaction = -0.5
+
+    def _form(self, s):
         F = np.diag([1.0, 1, 3, 3, 3]) / s["limit"]**2
         F[0, 1] = F[1, 0] = -0.5 / s["limit"]**2
         return F, np.zeros(5)

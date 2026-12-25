@@ -332,13 +332,14 @@ class Static:
             What is measured.
         uv : array_like, optional
             Points, shape (m, 2). By default all quadrature points.
-        shell : int, optional
-            Number of the shell of a structure. By default all shells.
+        shell : int or list of int, optional
+            Number of the shell of a structure, or several. By default all shells.
         how, parameter : optional
             Smooth maximum over all points and places, see :func:`structiga.measures.smooth_maximum`. Not used for a single value. ``"integral"``: the mean of order p over the area,
             :math:`(\frac1A \int |v|^p dA)^{1/p}` with p = 8 by default, below the largest value. ``"ks_integral"``: :math:`\frac1\rho \ln \frac1A \int e^{\rho v} dA` with :math:`\rho = 50`
             by default, also below it. Both hardly depend on the mesh, and they are the only ones for trimmed shells with a moving outline. There the integral is computed with elements that are divided until it
-            has converged, so that its derivative is that of the number that is returned.
+            has converged, so that its derivative is that of the number that is returned. ``"cells"`` and ``"ks_cells"``: the p-norm and the KS function over points that stay where they are when an outline moves, as in
+            :class:`structiga.strength.Strength`; for whole shells the same as ``"pnorm"`` and ``"ks"``.
 
         Returns
         -------
@@ -355,6 +356,48 @@ class Static:
         v, e = g.value, self._propagate(g.d) + g
         e.value, e.d = v, None
         return e
+
+    def strength(self, criterion, how="pnorm", parameter=None, shell=None):
+        """Largest failure index, reserve factor, and a smooth bound with gradients.
+
+        Parameters
+        ----------
+        criterion : structiga.measures.Measure
+            For example :func:`structiga.strength.tsai_wu`.
+        how : str, optional
+            Smooth bound: ``"pnorm"``, the default, or ``"ks"``.
+        parameter : float, optional
+            Its exponent, 20 by default, or factor, 50 by default.
+        shell : int or list of int, optional
+            Shells that are checked. By default all.
+
+        Returns
+        -------
+        structiga.strength.Strength
+            Index, place and bound.
+        """
+        from .strength import Strength
+        return Strength(self, criterion, None, how, parameter, shell)
+
+    def reserve_factor(self, criterion, fixed, how="pnorm", parameter=None, shell=None):
+        """Factor of these loads up to first ply failure, while the loads of another solution stay as they are.
+
+        Parameters
+        ----------
+        criterion : structiga.measures.FailureIndex
+            For example :func:`structiga.strength.tsai_wu`.
+        fixed : Static
+            Solution of the same shell with the fixed loads, such as the temperature after curing or the weight. Without such loads, :meth:`strength` has the reserve factor.
+        how, parameter, shell : optional
+            As in :meth:`strength`.
+
+        Returns
+        -------
+        structiga.strength.ReserveWithFixed
+            The factor, a smooth bound and its gradient.
+        """
+        from .strength import ReserveWithFixed
+        return ReserveWithFixed(self, fixed, criterion, how, parameter, shell)
 
     def compliance_gradient(self):
         """Derivative of the compliance.
@@ -421,8 +464,11 @@ def _converged(shell, field, f, tol=1e-9, most=8):
 
 def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
     """Mean of order p, or of Kreisselmeier and Steinhauser, of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
-    r, I, A, error = [], 0.0, 0.0, 0.0
-    value_at = lambda s, q, at: measure._value(measure._at(s, q, at, linear, load)[0])
+    r, I, A, error, zone = [], 0.0, 0.0, 0.0, _zone(model, measure)
+
+    def value_at(s, q, at):
+        v = measure._value(measure._at(s, q, at, linear, load)[0])[0].reshape(len(at), -1)
+        return (v if zone is None else v * zone.factor(s.patch.evaluate(at))[:, None],)
     top = -np.inf
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
@@ -456,25 +502,56 @@ def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
     total = None
     for (i, s, q), (at, w, outline) in zip(r, rules):           # d value = factor (dI / I - dA / A)
         x, back = measure._at(s, q, at, linear, load)
-        v, dv = measure._value(x)
+        u, dv = measure._value(x)
+        place, one = (None, 1.0) if zone is None else _seen(zone, s, at)
+        v = u.reshape(len(at), -1) * one
         J, gP, gw = _area(s, at, factor * w * (np.sum(f(v), 1) / I - 1 / A))
-        k = (factor / I * (w * J)[:, None] * df(v))[..., None] * dv
-        a, moved = back(k), {}
+        k = factor / I * (w * J)[:, None] * df(v)
+        near = None if zone is None else zone.gradient(i, place, np.sum(k * u.reshape(k.shape), 1))
+        a, moved = back(_factors((k * one).reshape(u.shape), dv)), {}
         if outline is not None and len(outline[0]):
             uv, rates = outline
             v = value_at(s, q, uv)[0]
             moved = dict(zip(s.patch.names, ((factor * _area(s, uv, np.ones(len(uv)))[0] * (np.sum(f(v), 1) / I - 1 / A)) @ rates).tolist()))
-        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, moved, a.fields)
+        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, gr._add(moved, a.moved), a.fields)
+        g = g if near is None else _plus(g, near)
         total = g if total is None else total + g
     total.value = value
     return total
 
 
-def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0):
-    """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone."""
-    if shell is not None and not 0 <= shell < len(model.shells):
-        raise ValueError(f"shell {shell} does not exist: there are {len(model.shells)}")
-    use = range(len(model.shells)) if shell is None else [shell]
+def _zone(model, measure):
+    if getattr(measure, "_zone", None) is None:
+        return None
+    from .strength import _Zone
+    return _Zone(model, *measure._zone)
+
+
+def _seen(zone, s, at):
+    from .fields import _Place
+    p = _Place(s.patch, at)
+    return p, zone.factor(p.X)[:, None]
+
+
+def _plus(g, near):
+    """Sum with a gradient that has no part for the displacements."""
+    d = g.d
+    g = g + near
+    g.d = d
+    return g
+
+
+def _factors(k, dv):
+    """Factors of the components from those of the values: dv holds the derivatives, or does it itself."""
+    return dv(k) if callable(dv) else k[..., None] * dv
+
+
+def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0, each=False):
+    """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone; each: and all values, as (shell, points, shares of the cells, values)."""
+    use = range(len(model.shells)) if shell is None else [int(k) for k in np.atleast_1d(shell)]
+    for k in use:
+        if not 0 <= k < len(model.shells):
+            raise ValueError(f"shell {k} does not exist: there are {len(model.shells)}")
     if uv is not None and len(use) > 1:
         raise ValueError("points (u, v) belong to one shell: give its number")
     if how in ("integral", "ks_integral"):
@@ -484,27 +561,67 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
         if not (p >= 1 if how == "integral" else p > 0):
             raise ValueError(f"exponent {p} of the mean: at least 1 is needed" if how == "integral" else f"factor {p} of the KS mean: it must be positive")
         return _integral(model, measure, d, use, how, p, linear, only, load)
-    if uv is None and any(model.shells[i].outline is not None for i in use):
-        raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area, or 'ks_integral'")
+    cells = how in ("cells", "ks_cells")
+    if uv is None and not cells and not (how == "largest" and only) and any(model.shells[i].outline is not None for i in use):
+        raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area, or 'ks_integral', or 'cells' for a bound over points that stay")
+    zone = _zone(model, measure)
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
-        at = s.points[0] if uv is None else np.atleast_2d(np.asarray(uv, float))
+        at, share, rates = (s.points[0], None, None) if uv is None else (np.atleast_2d(np.asarray(uv, float)), None, None)
+        if cells and uv is None and s.outline is not None:
+            if getattr(s, "_spline", None) is None:
+                raise ValueError(f"how={how!r}: the shell {i} is a trimmed patch without its CAD face; use Structure.from_shape, or how='integral'")
+            at, share, rates = s.shares()
         x, back = measure._at(s, q, at, linear, load)
-        r.append((i, back) + measure._value(x))
-    v = np.concatenate([x[2].ravel() for x in r])
-    value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
+        v, dv = measure._value(x)
+        place, one = (None, 1.0) if zone is None else _seen(zone, s, at)
+        r.append((i, back, v, dv, at, share, rates, place, np.reshape(one, (-1,) + (1,) * (v.ndim - 1)) if zone is not None else 1.0))
+    if zone is not None and not any(np.any(x[8]) for x in r):
+        raise ValueError(f"no point is farther than {zone.distance:.3g} from the places that are left out")
+    v = np.concatenate([(x[2] * x[8]).ravel() for x in r])
+    if cells:                                                   # twice the share of the cell in the shell, so that cells with a half or more keep their full weight
+        weight = np.concatenate([np.repeat(np.ones(len(x[4])) if x[5] is None else 2 * x[5], x[2][0].size) for x in r])
+        value, c, by = _weighted(v, weight, how, parameter)
+    else:
+        value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
     if only:
-        return value
+        return (value, [(x[0], x[4], np.ones(len(x[4])) if x[5] is None else x[5], x[2] * x[8]) for x in r]) if each else value
     total, first = None, 0
-    for i, back, v, dv in r:
-        k = c[first:first + v.size].reshape(v.shape)[..., None] * dv
+    for i, back, v, dv, at, share, rates, place, one in r:
+        k = c[first:first + v.size].reshape(v.shape)
+        moved = {}
+        if share is not None:
+            w = 2 * by[first:first + v.size].reshape(len(at), -1).sum(1)
+            moved = dict(zip(model.shells[i].patch.names, (w @ rates).tolist()))
         first += v.size
-        a = back(k)
-        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, a._own, None, a.fields)
+        a = back(_factors(k * one, dv))
+        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, a._own, gr._add(moved, a.moved), a.fields)
+        if zone is not None:
+            g = _plus(g, zone.gradient(i, place, np.sum((k * v).reshape(len(at), -1), 1)))
         total = g if total is None else total + g
     total.value = value
     return total
+
+
+def _weighted(v, w, how, parameter):
+    """Smooth maximum of numbers with weights, which count like the number of equal ones, and its derivatives with respect to the numbers and the weights."""
+    if how == "cells":
+        p = 20.0 if parameter is None else float(parameter)
+        if not p >= 1:
+            raise ValueError(f"exponent {p} of the p-norm: at least 1 is needed")
+        m = np.abs(v).max()
+        if m == 0:
+            return 0.0, np.zeros_like(v), np.zeros_like(v)
+        r = np.abs(v) / m
+        s = np.sum(w * r**p)
+        return float(m * s**(1 / p)), np.sign(v) * w * r**(p - 1) * s**(1 / p - 1), m / p * s**(1 / p - 1) * r**p
+    rho = 50.0 if parameter is None else float(parameter)
+    if not rho > 0:
+        raise ValueError(f"factor {rho} of the KS function: it must be positive")
+    e = np.exp(rho * (v - v.max()))
+    s = np.sum(w * e)
+    return float(v.max() + np.log(s) / rho), w * e / s, e / s / rho
 
 
 class InertiaRelief(Static):
@@ -1278,8 +1395,8 @@ class Nonlinear:
             Points, shape (m, 2). By default all quadrature points.
         i : int, optional
             Number of the step, the last by default.
-        shell : int, optional
-            Number of the shell of a structure. By default all shells.
+        shell : int or list of int, optional
+            Number of the shell of a structure, or several. By default all shells.
         how, parameter : optional
             As in :meth:`Static.measure_gradient`.
 
@@ -1292,6 +1409,50 @@ class Nonlinear:
         v, e = g.value, self.gradient(g.d, i) + g
         e.value, e.d = v, None
         return e
+
+    def strength(self, criterion, i=-1, how="pnorm", parameter=None, shell=None):
+        """Largest failure index, reserve factor, and a smooth bound with gradients.
+
+        Parameters
+        ----------
+        criterion : structiga.measures.Measure
+            For example :func:`structiga.strength.tsai_wu`.
+        i : int, optional
+            Number of the step, the last by default.
+        how : str, optional
+            Smooth bound: ``"pnorm"``, the default, or ``"ks"``.
+        parameter : float, optional
+            Its exponent, 20 by default, or factor, 50 by default.
+        shell : int or list of int, optional
+            Shells that are checked. By default all.
+
+        Returns
+        -------
+        structiga.strength.Strength
+            Index, place and bound.
+        """
+        from .strength import Strength
+        return Strength(self, criterion, i, how, parameter, shell)
+
+    def first_failure(self, criterion, how="largest", parameter=None, shell=None):
+        """Load factor at which the path first reaches the failure index 1.
+
+        Parameters
+        ----------
+        criterion : structiga.measures.Measure
+            For example :func:`structiga.strength.hashin`.
+        how : str, optional
+            ``"largest"``, the default, for the largest index itself; ``"pnorm"`` or ``"ks"`` for its smooth bound.
+        parameter, shell : optional
+            As in :meth:`strength`.
+
+        Returns
+        -------
+        structiga.strength.FirstFailure
+            Load factor, state and gradient.
+        """
+        from .strength import FirstFailure
+        return FirstFailure(self, criterion, how, parameter, shell)
 
     def critical_points(self, most=None, last=None):
         """Limit points and branch points on the path, told from each other and found exactly.

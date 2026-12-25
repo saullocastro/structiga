@@ -178,7 +178,7 @@ class Shell(Model):
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
                 raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
-        self._loads, self._tilts, self._temperature = [], [], [0.0, 0.0]
+        self._loads, self._tilts, self._temperature, self._held = [], [], [0.0, 0.0], []        # _held: edges that are fixed
         self._evaluate()
         self._fill(self._k, 0)
         self._start([self])
@@ -518,6 +518,8 @@ class Shell(Model):
             raise ValueError(f"directions {directions!r}: use the letters x, y, z")
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
+        if isinstance(where, str):
+            self._held.append(where)
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 

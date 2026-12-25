@@ -112,7 +112,7 @@ def _moved(model, D, rates, sections=None):
             t._fill(t._k, 0)
             if t._ko is not None:
                 t._fill(t._ko, 0, True)
-        for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_contacts", "_curves", "_links"):
+        for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_held", "_contacts", "_curves", "_links"):
             setattr(t, x, list(getattr(s, x)))
         t.shells = [t]
         for j, (row, c) in enumerate(s._tilts):                 # conditions that depend on the geometry

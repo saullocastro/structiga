@@ -24,6 +24,14 @@ class _Part(Shell):
     def cells(self):
         """Points that stay in their places when the outline moves, for integrands with kinks as the pressure of a contact: Gauss points of the whole elements, and the middle points of (p + 1) (q + 1) cells of every cut element
         with the area of the cell inside the face as the weight. Places, weights, and the derivatives of the weights with respect to the parameters of the face."""
+        return self._cells()[:3]
+
+    def shares(self):
+        """The same points with the share of every cell that lies inside the face, 1 for the Gauss points of whole elements, and its derivatives."""
+        uv, w, rates, full = self._cells()
+        return uv, w / full, rates / full[:, None]
+
+    def _cells(self):
         P, k = self.patch, (self.patch.p + 1, self.patch.q + 1)
         lines = [np.append((a[:-1, None] + np.diff(a)[:, None] * np.arange(n) / n).ravel(), a[-1]) for a, n in zip(self._lines, k)]
         r = self._spline.trimmed_quadrature(1, *lines)
@@ -39,7 +47,7 @@ class _Part(Shell):
         e = [np.clip(np.searchsorted(a, x, "right") - 1, 0, len(a) - 2) for a, x in zip(self._lines, uv.T)]
         whole = ~cut[e[0], e[1]]
         middle = np.stack([(a[:-1] + a[1:])[m] / 2 for a, m in zip((r.u, r.v), (i, j))], 1)
-        return np.concatenate([uv[whole], middle]), np.r_[w[whole], area[n]], np.concatenate([np.zeros((whole.sum(), len(P.names))), rates[n]])
+        return np.concatenate([uv[whole], middle]), np.r_[w[whole], area[n]], np.concatenate([np.zeros((whole.sum(), len(P.names))), rates[n]]), np.r_[w[whole], np.outer(np.diff(r.u), np.diff(r.v))[i, j]]
 
 
 def value(model, expr):
