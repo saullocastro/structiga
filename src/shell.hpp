@@ -23,6 +23,7 @@ namespace iga {
 struct Material {
   double C[6][6];                // [A B; B D] in the frame f1, f2 (the rotation by a constant angle is done before)
   double S[2][2];                // transverse shear stiffness in the same frame
+  double heat[6] = {};           // forces and moments of the temperature, in the same frame: N = C e - heat
   bool vec = false;              // f1: projection of m on the surface, or along A1
   V3 m;
 };
@@ -78,23 +79,24 @@ template <class T> inline void strain_t(const V<T> *g, const Forms<T> &f, const 
   forms_t(g, f, N, Sg); }
 
 // first derivatives of the energy with respect to G, g, y, and to C (6 x 6, symmetric) and S (2 x 2); y, SG and SC may be null.
-// `more`: strains that are added to those of g, and Sm: the derivatives with respect to them. With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear)
-template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr, const T *more = nullptr, T *Sm = nullptr) {
+// `more`: strains that are added to those of g, and Sm: the derivatives with respect to them. With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear).
+// With `heat` it is the density heat . strains, linear in the strains: the work of the temperature. SC then has the derivatives with respect to the six numbers
+template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr, const T *more = nullptr, T *Sm = nullptr, const double *heat = nullptr) {
   const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6], ls[2], ns[2]; V<T> v; turn(R.c, t); strain(F, g, f, y, s, v); if (more) for (int i = 0; i < 6; i++) s[i] += more[i];
   const T area = given ? T(1.0) : F.j;
   if (given) for (int i = 0; i < 6; i++) n[i] = T(given[i]);
   else { for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * s[3 * a] + t[i][1] * s[3 * a + 1] + t[i][2] * s[3 * a + 2];
-    for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; } }          // forces and moments in the frame
+    for (int i = 0; i < 6; i++) { n[i] = T(heat ? heat[i] : 0.0); if (!heat) for (int k = 0; k < 6; k++) n[i] += l[k] * M.C[i][k]; } }          // forces and moments in the frame
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * area;
   if (Sm) for (int i = 0; i < 6; i++) Sm[i] = N[i];
-  if (SC) for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) SC[6 * i + k] = l[i] * l[k] * F.j * 0.5;
+  if (SC) for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) SC[6 * i + k] = heat ? (i ? T(0.0) : l[k] * F.j) : l[i] * l[k] * F.j * 0.5;
   if (y) {
     for (int i = 0; i < 2; i++) ls[i] = R.c[i][0] * y[0][0] + R.c[i][1] * y[0][1];
-    for (int i = 0; i < 2; i++) ns[i] = given ? T(given[6 + i]) : ls[0] * M.S[i][0] + ls[1] * M.S[i][1];
-    if (SS) for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) SS[2 * i + k] = ls[i] * ls[k] * F.j * 0.5;
+    for (int i = 0; i < 2; i++) ns[i] = given ? T(given[6 + i]) : heat ? T(0.0) : ls[0] * M.S[i][0] + ls[1] * M.S[i][1];
+    if (SS) for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) SS[2 * i + k] = heat ? T(0.0) : ls[i] * ls[k] * F.j * 0.5;
     for (int a = 0; a < 2; a++) Sy[0][a] += (R.c[0][a] * ns[0] + R.c[1][a] * ns[1]) * area; }
   strain_t(g, f, y, v, N, Sg, Sy); if (!SG) return;
-  T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; if (!given) Jb += l[i] * n[i]; } forms_t(G, F, N, SG); if (y && !given) Jb += ls[0] * ns[0] + ls[1] * ns[1]; Jb = Jb * 0.5;
+  T Jb(0.0); for (int i = 0; i < 6; i++) { N[i] = -N[i]; if (!given) Jb += l[i] * n[i]; } forms_t(G, F, N, SG); if (y && !given) Jb += ls[0] * ns[0] + ls[1] * ns[1]; if (!heat) Jb = Jb * 0.5;
   // reverse sweep through c, the frame and J:  cb = dW/dc = 2 J (N c E + M c K) + J q y',  L = c^-1,  Lb = -c' cb c'
   T cb[2][2], Lb[2][2];
   for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) { cb[i][k] = T(0.0);
@@ -111,11 +113,11 @@ template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*
 template <class T> inline V<T> v0(const V<T> *g, const T *mm) { return (g[2] * mm[0] + g[3] * mm[1] + g[4] * mm[2]) * -1.0; }
 // second derivatives of the energy with respect to g (N = 15) and y (N = 21, the last six in the order y, y_1, y_2), symmetric: material part E' Ch E,
 // and forces times second derivatives of q. The forces belong to the strains of g and y, or to the strains sm if they are given (Newton with mixed
-// integration points, see energy.cpp)
-template <int N, class T> inline void hessian(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, T H[N][N], const T *sm = nullptr) {
-  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], s[6], E[6][15], CE[6][15]; turn(R.c, t); stiffness(t, F.j, M, Ch);
+// integration points, see energy.cpp). With `heat` the forces are these, there is no stiffness C, and only the second part is left
+template <int N, class T> inline void hessian(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, T H[N][N], const T *sm = nullptr, const double *heat = nullptr) {
+  const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], s[6], E[6][15], CE[6][15]; turn(R.c, t); if (heat) for (auto &r : Ch) for (T &c : r) c = T(0.0); else stiffness(t, F.j, M, Ch);
   V<T> v; if (N <= 15) y = nullptr; strain(F, g, f, y, s, v);
-  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : s[k]); }
+  for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : s[k]); if (heat) for (int k = 0; k < 3; k++) n[i] += t[k][i % 3] * (heat[i / 3 * 3 + k]) * F.j; }
   // rows of E; only the entries that are not zero: membrane 0-5, bending 0-5 and the block of its own second derivative
   for (int I = 0; I < 6; I++) { T u[6]; for (int k = 0; k < 6; k++) u[k] = T(k == I ? 1.0 : 0.0); V<T> r[5]; forms_t(g, f, u, r); if (y && I > 2) { const T c(I < 5 ? -1.0 : -2.0); r[I - 1] += v * c; raise_g(g, f.a3, f.i, y[0], v, g[I - 1] * c, r); }
     for (int k = 0; k < 15; k++) E[I][k] = r[k / 3][k % 3]; }
@@ -144,7 +146,7 @@ template <int N, class T> inline void hessian(const V<T> *G, const V<T> *g, cons
     for (int a = 0; a < 3; a++) { for (int m = 0; m < 6; m++) Y[a][m] = T((a == 0 && m == 2) || (a == 1 && m == 5) || (a == 2 && (m == 3 || m == 4)) ? 1.0 : 0.0); raise_y(g, f.a3, f.i, v, g[2 + a] * (a < 2 ? -1.0 : -2.0), Y[a]); }
     for (int i = 0; i < 6; i++) for (int m = 0; m < 6; m++) { T q(0.0); for (int l = 0; l < 3; l++) q += Ch[i][3 + l] * Y[l][m]; CY[i][m] = q; }
     for (int k = 0; k < 15; k++) for (int m = 0; m < 6; m++) { T q(0.0); if (k < 6) for (int i = 0; i < 6; i++) q += E[i][k] * CY[i][m]; else { const int i = k / 3 + 1; q = E[i][k] * CY[i][m]; } H[k][15 + m] = q; }
-    for (int m = 0; m < 6; m++) for (int k = m; k < 6; k++) { T q(0.0); for (int l = 0; l < 3; l++) q += Y[l][m] * CY[3 + l][k]; if (k < 2) for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) q += R.c[i][m] * R.c[j][k] * F.j * M.S[i][j]; H[15 + m][15 + k] = q; }
+    for (int m = 0; m < 6; m++) for (int k = m; k < 6; k++) { T q(0.0); for (int l = 0; l < 3; l++) q += Y[l][m] * CY[3 + l][k]; if (k < 2 && !heat) for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) q += R.c[i][m] * R.c[j][k] * F.j * M.S[i][j]; H[15 + m][15 + k] = q; }
     // moments times the second derivatives of -a_ab . v(a1, a2, y), with v0 = -m_ab a_ab: forward differentiation of the reverse sweep
     using Q = D<T>; V<Q> x[2]; Q z[2]; const V<Q> w0(v0(g, mm)); for (int l = 0; l < 6; l++) x[l / 3][l % 3] = Q(g[l / 3][l % 3], T(0.0)); for (int l = 0; l < 2; l++) z[l] = Q(y[0][l], T(0.0));
     for (int k = 0; k < 8; k++) { Q &seed = k < 6 ? x[k / 3][k % 3] : z[k - 6]; seed.e = T(1.0); const V<Q> c = cross(x[0], x[1]); const Q i = inv(sqrt(dot(c, c))); const V<Q> a = c * i, u = raise(x, a, i, z); V<Q> o[2]; Q oy[2]; raise_g(x, a, i, z, u, w0, o); raise_y(x, a, i, u, w0, oy); seed.e = T(0.0);

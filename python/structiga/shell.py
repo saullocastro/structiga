@@ -8,7 +8,7 @@ from scipy.sparse.linalg import spsolve
 from . import _core
 from .model import Model, _flat
 from .patch import EDGES
-from .section import Laminate
+from .section import Laminate, Value, _rates
 from .supports import Pole, Tilt
 
 
@@ -180,7 +180,7 @@ class Shell(Model):
         self._k.material(0, *self._material())
         self._start([self])
         self._start_outline()
-        self._loads, self._tilts = [], []
+        self._loads, self._tilts, self._temperature = [], [], [0.0, 0.0]
 
     def _make_rules(self):
         """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
@@ -348,6 +348,50 @@ class Shell(Model):
             If True, the pressure acts on the deformed surface, along its normal. By default on the reference surface.
         """
         self._add("follower" if follower else "pressure", "surface", p)
+
+    def add_temperature(self, change, slope=0.0):
+        r"""Change of the temperature of the whole shell, constant along the surface and linear over the thickness.
+
+        Parameters
+        ----------
+        change : float or Value
+            Change of the temperature at the reference surface (degrees) at the load factor 1.
+        slope : float or Value, optional
+            Its growth along the normal (degrees per length), 0 by default: the top of a plate of the thickness h is ``slope * h`` warmer than the bottom.
+
+        Raises
+        ------
+        ValueError
+            If the section does not know its thermal expansion.
+
+        Notes
+        -----
+        The resultants are :math:`N = A \varepsilon + B \kappa - \lambda N_T`, :math:`M = B \varepsilon + D \kappa - \lambda M_T`, where the stresses :math:`Q \alpha\, T(z)` of a section with held strains give
+        :math:`N_T, M_T`. Their work :math:`\int (N_T \cdot \varepsilon + M_T \cdot \kappa)\, dA` is that of a load, whose force :math:`\int \varepsilon'^T N_T + \kappa'^T M_T\, dA` depends on the
+        displacements and has a symmetric load stiffness. So the load factor multiplies the temperature together with all other loads, and all analyses contain it, buckling with the stresses that are left in a held shell too.
+        Stiffness and strength do not change with the temperature here.
+        """
+        if self.section.heat is None:
+            raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
+        if not np.isfinite([change, slope]).all():
+            raise ValueError(f"temperature {change} with the slope {slope} is not finite")
+        add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})
+        self._temperature = [add(a, b) for a, b in zip(self._temperature, (change, slope))]
+
+    @property
+    def _hot(self):
+        return any(self._temperature)
+
+    def _heat(self):
+        """Resultants of the temperature in the material axes, and their derivatives with respect to named parameters."""
+        s, T = self.section, np.array(self._temperature, float)
+        if s.heat is None:
+            return np.zeros(6), {}
+        r = {n: d @ T for n, d in zip(s.names, s.dheat)}
+        for k, t in enumerate(self._temperature):
+            for n, v in _rates(t).items():
+                r[n] = r.get(n, 0.0) + v * s.heat[:, k]
+        return s.heat @ T, r
 
     def add_load_vector(self, f):
         """Constant forces at the control points.
@@ -605,7 +649,7 @@ class Shell(Model):
         c, s = np.cos(np.radians(self.section.angle)), np.sin(np.radians(self.section.angle))
         return e @ self._turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
 
-    def resultants(self, d, uv, linear=False):
+    def resultants(self, d, uv, linear=False, load_factor=1.0):
         """Membrane forces and moments in the material axes.
 
         Parameters
@@ -616,6 +660,8 @@ class Shell(Model):
             Parameters of the points, shape (m, 2).
         linear : bool, optional
             As in :meth:`strains`.
+        load_factor : float, optional
+            Load factor of the state, which multiplies the temperature; 1 by default.
 
         Returns
         -------
@@ -627,6 +673,7 @@ class Shell(Model):
         They are second Piola-Kirchhoff resultants, referred to the reference surface. A positive moment stretches the side to which the normal points.
         """
         s = self.strains(d, uv, linear)[0] @ self._stiffness
+        s[:, :6] -= load_factor * self._heat()[0]
         return s[:, :3], s[:, 3:6]
 
     def shear_forces(self, d, uv, linear=False):
@@ -655,7 +702,7 @@ class Shell(Model):
             raise ValueError("the shear forces of a thin shell are reactions without a strain: use theory='shear'")
         return self.strains(d, uv, linear)[0][:, 6:] @ self.section.shear
 
-    def stresses(self, d, uv, linear=False):
+    def stresses(self, d, uv, linear=False, load_factor=1.0):
         """Stresses in the axes of the plies at the bottom, the middle and the top of every ply.
 
         Parameters
@@ -666,6 +713,8 @@ class Shell(Model):
             Parameters of the points, shape (m, 2).
         linear : bool, optional
             As in :meth:`strains`.
+        load_factor : float, optional
+            Load factor of the state, which multiplies the temperature; 1 by default.
 
         Returns
         -------
@@ -679,7 +728,7 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
-        return self.section.stresses(self.strains(d, uv, linear)[0])
+        return self.section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=False):
         r"""Transverse shear stresses from the equilibrium of the plies with the computed change of the strains along the surface.
@@ -715,10 +764,12 @@ class Shell(Model):
         the mesh or a shear load on the faces, is taken off in proportion to the height. This also works for thin shells, which have no shear strains.
         """
         from .interlaminar import _Recovery
+        from .measures import _cold
+        _cold(self)
         return _Recovery(self, d, uv, linear).value
 
     def energy(self, d):
-        """Strain energy.
+        """Strain energy, without the work of a temperature.
 
         Parameters
         ----------

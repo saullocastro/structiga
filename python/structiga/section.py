@@ -54,6 +54,9 @@ class Section:
         Further turn of the material direction about the normal (degrees), 0 by default.
     shear : array_like, optional
         Transverse shear stiffness, shape (2, 2) (force per length), in the order 13, 23, with the shear correction. Needed for ``theory="shear"`` only.
+    heat : array_like, optional
+        Resultants :math:`N_T, M_T` of the section with all strains held, for a uniform change of the temperature by one degree (first column) and for a temperature that grows by one
+        degree per unit of length along the normal (second column), shape (6, 2). Needed for ``Shell.add_temperature`` only.
 
     Raises
     ------
@@ -80,7 +83,7 @@ class Section:
     the plies are counted along the same normal.
     """
 
-    def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None):
+    def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None, heat=None):
         A, D = np.array(A, float), np.array(D, float)
         B = np.zeros((3, 3)) if B is None else np.array(B, float)
         for n, M in zip("ABD", (A, B, D)):
@@ -98,6 +101,9 @@ class Section:
             H = self.shear
             if H.shape != (2, 2) or not np.all(np.isfinite(H)) or abs(H[0, 1] - H[1, 0]) > 1e-9 * np.abs(H).max() or not np.linalg.eigvalsh(H)[0] > 0:
                 raise ValueError(f"the transverse shear stiffness must be a symmetric positive definite 2 x 2 matrix, got {self.shear.tolist()}")
+        self.heat = None if heat is None else np.array(heat, float)
+        if heat is not None and (self.heat.shape != (6, 2) or not np.all(np.isfinite(self.heat))):
+            raise ValueError(f"the resultants of the temperature must be a finite 6 x 2 matrix, got the shape {self.heat.shape}")
         self.mass = np.array([mass, 0.0, 0.0] if np.ndim(mass) == 0 else mass, float)
         if self.mass.shape != (3,) or self.mass[0] < 0 or self.mass[2] < 0:
             raise ValueError(f"mass {mass}: a value or (I0, I1, I2) with I0, I2 >= 0 is needed")
@@ -110,8 +116,9 @@ class Section:
         self.turn = np.block([[t, np.zeros((3, 3))], [np.zeros((3, 3)), t]])    # strains in the axes of the kernel -> material axes
         self.turn_shear = np.array([[c, s], [-s, c]])
         self.names, self.dC, self.dmass, self.dshear = (), np.zeros((0, 6, 6)), np.zeros((0, 3)), np.zeros((0, 2, 2))
+        self.dheat = np.zeros((0, 6, 2))
 
-    def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0, dshear=None):
+    def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0, dshear=None, dheat=None):
         """Declare a design parameter of the section, such as a thickness or a ply angle.
 
         Parameters
@@ -124,6 +131,8 @@ class Section:
             Derivative of the mass per area, or of the three moments. Zero by default.
         dshear : array_like, optional
             Derivative of the transverse shear stiffness, shape (2, 2). Zero by default.
+        dheat : array_like, optional
+            Derivative of the resultants of the temperature, shape (6, 2). Zero by default.
 
         Returns
         -------
@@ -145,6 +154,7 @@ class Section:
         self.dC = np.concatenate([self.dC, np.block([[A, B], [B, D]])[None]])
         self.dmass = np.concatenate([self.dmass, np.array([dmass, 0.0, 0.0] if np.ndim(dmass) == 0 else dmass, float).reshape(1, 3)])
         self.dshear = np.concatenate([self.dshear, np.zeros((1, 2, 2)) if dshear is None else np.array(dshear, float).reshape(1, 2, 2)])
+        self.dheat = np.concatenate([self.dheat, np.zeros((1, 6, 2)) if dheat is None else np.array(dheat, float).reshape(1, 6, 2)])
         return self
 
 
@@ -167,6 +177,8 @@ class Ply:
         Density (mass per volume), 0 by default.
     h_name, angle_name : str, optional
         Names of the thickness and of the angle as design parameters. Plies with the same name change together. Derivatives with respect to angles are per degree.
+    alpha1, alpha2 : float, optional
+        Thermal expansion along and across the fibres (per degree), 0 by default.
 
     Raises
     ------
@@ -178,7 +190,8 @@ class Ply:
     Laminate
     """
 
-    def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None):
+    def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0):
+        self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
         self.h, self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (h, E1, E2, nu12, G12, G13, G23))
         self.angle, self.rho, self.h_name, self.angle_name = float(angle), float(rho), h_name, angle_name
         self._dh, self._dangle = _rates(h, h_name), _rates(angle, angle_name)
@@ -267,14 +280,14 @@ class Laminate(Section):
         self._base = np.array([p.h for p in self.plies]), np.array([p.angle for p in self.plies])
         self.offset = float(offset)
         r = self._r = self._compute(*self._base, self.offset)
-        super().__init__(r["C"][:3, :3], r["C"][:3, 3:], r["C"][3:, 3:], r["I"], direction, angle, r["H"])
+        super().__init__(r["C"][:3, :3], r["C"][:3, 3:], r["C"][3:, 3:], r["I"], direction, angle, r["H"], r["E"])
         self.z, self._d = r["z"], []
         for n in dict.fromkeys(n for p in self.plies + [None] for x in ((p._dh, p._dangle) if p else (_rates(offset),)) for n in x):
             step = [np.array([1e-30j * x.get(n, 0.0) for x in y]) for y in ([p._dh for p in self.plies], [p._dangle for p in self.plies])]
             d = self._compute(self._base[0] + step[0], self._base[1] + step[1], self.offset + 1e-30j * _rates(offset).get(n, 0.0))
             d = {k: np.imag(v) / 1e-30 for k, v in d.items()}
             self._d.append(d)
-            self.vary(n, d["C"][:3, :3], d["C"][:3, 3:], d["C"][3:, 3:], d["I"], d["H"])
+            self.vary(n, d["C"][:3, :3], d["C"][:3, 3:], d["C"][3:, 3:], d["I"], d["H"], d["E"])
 
     def _compute(self, h, angle, offset):
         """Everything that depends on thicknesses and angles, in arrays that may be complex."""
@@ -288,6 +301,10 @@ class Laminate(Section):
         G = np.swapaxes(R, 1, 2) @ (np.array([[p.G13, p.G23] for p in self.plies])[:, :, None] * R)
         m = [np.tensordot(z[1:]**k - z[:-1]**k, Q, 1) / k for k in (1, 2, 3)]
         C = np.block([[m[0], m[1]], [m[1], m[2]]])
+        free = np.array([p._Q() @ (p.alpha1, p.alpha2, 0) for p in self.plies])      # stresses in the ply axes per degree with the strains held
+        t = np.einsum("kji,kj->ki", T, free)
+        t = [(z[1:]**k - z[:-1]**k) / k @ t for k in (1, 2, 3)]
+        E = np.stack([np.r_[t[0], t[1]], np.r_[t[1], t[2]]], 1)
         rho = np.array([p.rho for p in self.plies])
         I = np.array([np.sum(rho * (z[1:]**k - z[:-1]**k)) / k for k in (1, 2, 3)])
         # tau(z) = f0 + f1 (z - z_k) + f2 (z^2 - z_k^2) / 2 per unit of Q in the ply k
@@ -302,22 +319,25 @@ class Laminate(Section):
             Hi = Hi + np.sum((w / 2 * (z[1:] - z[:-1]))[:, None, None] * (np.swapaxes(f, 1, 2) @ np.linalg.inv(G) @ f), 0)
         H = np.linalg.inv(Hi)
         # stresses in the ply axes at the bottom, the middle and the top of every ply, for the strains (6) and the transverse shear strains (2)
-        X = []
+        X, Y = [], []
         for t in (0.0, 0.5, 1.0):
             y = z[:-1] + (z[1:] - z[:-1]) * t
             f = f0 + f1 * (y - z[:-1])[:, None, None] + f2 * (y**2 - z[:-1]**2)[:, None, None] / 2
             x = np.zeros((len(h), 5, 8), z.dtype)
             x[:, :3, :3], x[:, :3, 3:6], x[:, 3:, 6:] = S, S * y[:, None, None], R @ f @ H
             X.append(x)
-        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1), Q=Q, R=R)
+            Y.append(np.stack([free, free * y[:, None]], 2))
+        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1), Q=Q, R=R, E=E, Y=np.stack(Y, 1))
 
-    def stresses(self, strains):
+    def stresses(self, strains, temperature=(0.0, 0.0)):
         """Stresses in the axes of the plies.
 
         Parameters
         ----------
         strains : array_like
             Strains and curvatures in the material axes of the section, shape (m, 6), or with the transverse shear strains (m, 8), as from ``Shell.strains``.
+        temperature : tuple of float, optional
+            Change of the temperature at the reference surface, and its slope along the normal. Zero by default.
 
         Returns
         -------
@@ -327,12 +347,13 @@ class Laminate(Section):
         """
         e = np.atleast_2d(np.asarray(strains, float))
         r = np.einsum("ktij,mj->mkti", self._r["X"][..., :e.shape[1]], e)
+        r[..., :3] -= self._r["Y"] @ np.asarray(temperature, float)
         if e.shape[1] == 6:
             r[..., 3:] = np.nan
         return r
 
 
-def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0):
+def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -349,6 +370,8 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0):
         Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.
     offset : float or Value, optional
         Distance from the reference surface to the middle of the thickness, as in :class:`Laminate`; 0 by default.
+    alpha : float, optional
+        Thermal expansion (per degree), 0 by default.
 
     Returns
     -------
@@ -364,4 +387,4 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0):
     if not (E > 0 and h > 0 and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     G = E / 2 / (1 + nu)
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name)], offset=offset)
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha)], offset=offset)

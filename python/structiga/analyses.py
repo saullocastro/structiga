@@ -2,6 +2,7 @@
 import warnings
 
 import numpy as np
+import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
@@ -406,10 +407,10 @@ def _converged(shell, field, f, tol=1e-9, most=8):
         parts, last = [np.where(more.any(1 - k), 2 * p, p) for k, p in enumerate(parts)], each
 
 
-def _integral(model, measure, d, use, how, p, linear, only=False):
+def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
     """Mean of order p, or of Kreisselmeier and Steinhauser, of a measure over the area, with the derivatives as in _measure. The outline of a trimmed shell adds the integrand there times the area that it sweeps."""
     r, I, A, error = [], 0.0, 0.0, 0.0
-    value_at = lambda s, q, at: measure._value(measure._at(s, q, at, linear)[0])
+    value_at = lambda s, q, at: measure._value(measure._at(s, q, at, linear, load)[0])
     top = -np.inf
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
@@ -442,7 +443,7 @@ def _integral(model, measure, d, use, how, p, linear, only=False):
         return value
     total = None
     for (i, s, q), (at, w, outline) in zip(r, rules):           # d value = factor (dI / I - dA / A)
-        x, back = measure._at(s, q, at, linear)
+        x, back = measure._at(s, q, at, linear, load)
         v, dv = measure._value(x)
         J, gP, gw = _area(s, at, factor * w * (np.sum(f(v), 1) / I - 1 / A))
         k = (factor / I * (w * J)[:, None] * df(v))[..., None] * dv
@@ -457,7 +458,7 @@ def _integral(model, measure, d, use, how, p, linear, only=False):
     return total
 
 
-def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False):
+def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0):
     """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone."""
     if shell is not None and not 0 <= shell < len(model.shells):
         raise ValueError(f"shell {shell} does not exist: there are {len(model.shells)}")
@@ -470,14 +471,14 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False):
         p = {"integral": 8.0, "ks_integral": 50.0}[how] if parameter is None else float(parameter)
         if not (p >= 1 if how == "integral" else p > 0):
             raise ValueError(f"exponent {p} of the mean: at least 1 is needed" if how == "integral" else f"factor {p} of the KS mean: it must be positive")
-        return _integral(model, measure, d, use, how, p, linear, only)
+        return _integral(model, measure, d, use, how, p, linear, only, load)
     if uv is None and any(model.shells[i].outline is not None for i in use):
         raise ValueError(f"how={how!r} is a sum over quadrature points, and those of a trimmed shell change with its outline: use how='integral', the mean of order p over the area, or 'ks_integral'")
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
         at = s.points[0] if uv is None else np.atleast_2d(np.asarray(uv, float))
-        x, back = measure._at(s, q, at, linear)
+        x, back = measure._at(s, q, at, linear, load)
         r.append((i, back) + measure._value(x))
     v = np.concatenate([x[2].ravel() for x in r])
     value, c = (float(v[0]), np.ones(1)) if len(v) == 1 else smooth_maximum(v, how, parameter)
@@ -492,6 +493,157 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False):
         total = g if total is None else total + g
     total.value = value
     return total
+
+
+class InertiaRelief(Static):
+    r"""Linear static solution of a model that can move as a rigid body, with its loads balanced by inertia forces.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model with mass, whose supports, such as planes of symmetry, leave at least one rigid motion free.
+
+    Attributes
+    ----------
+    d : numpy.ndarray
+        Displacements relative to the axes that move with the mass: orthogonal to all free rigid motions in the sense of the mass matrix, shape (n,).
+    f : numpy.ndarray
+        Loads together with the inertia forces, shape (n,). They are in equilibrium.
+    acceleration : numpy.ndarray
+        Acceleration of the control points as a rigid body, shape (n,).
+    center : numpy.ndarray
+        Centre of mass, shape (3,).
+    linear, angular : numpy.ndarray
+        Acceleration of the centre of mass and angular acceleration, shape (3,) each.
+
+    Raises
+    ------
+    ValueError
+        If no rigid motion is free, the model has no mass, or displacements are prescribed; or if the equations were not solved, as in :class:`Static`.
+
+    See Also
+    --------
+    Static : Model with supports.
+
+    Notes
+    -----
+    With the free rigid motions in the columns of :math:`R`, the accelerations follow from :math:`R^T M R\, \alpha = R^T f`, and [1]_
+
+    .. math::
+
+        K d = f - M R \alpha, \qquad R^T M d = 0 .
+
+    The right side is orthogonal to :math:`R`, so the singular equations have a solution, and the second condition chooses the rigid part of :math:`d`. A support that holds the body without stress would change this part
+    only; strains and stresses are the same. In the isogeometric shell a small rigid rotation is an exact field of the control points, so :math:`K R = 0` up to rounding.
+
+    With :math:`\psi` from :math:`K \psi = l + M R b`, :math:`b = -(R^T M R)^{-1} R^T l`, :math:`R^T M \psi = 0`, a function :math:`J = l \cdot d` has the derivative
+
+    .. math::
+
+        J' = \psi^T (f' - K' d - M' R \alpha - M R' \alpha) + b^T (R'^T M d + R^T M' d) .
+
+    References
+    ----------
+    .. [1] A. R. Barnett, T. W. Widrick and D. R. Ludwiczak, "Closed-form static analysis with inertia relief and displacement-dependent loads using a MSC/NASTRAN DMAP alter", NASA TM-106836, 1995.
+    """
+
+    def __init__(self, shell):
+        gr._no_contact(shell, "linear static analysis")
+        if not all(s.section.mass[0] > 0 for s in shell.shells):
+            raise ValueError("inertia relief: a section has no mass per area")
+        self.shell = shell
+        self.K, self.M, load = shell.calc_K0(), shell.calc_M(), shell.calc_fext()
+        Z, d0 = shell.reduction
+        if np.any(d0) or any(np.any(l["value"]) for l in shell._links):
+            raise ValueError("inertia relief: displacements are prescribed; the loads must be forces")
+        X = np.concatenate([s.patch.P.reshape(-1, 3) for s in shell.shells])
+        self._rigid = lambda a: np.r_[(a[:3] + np.cross(a[3:], X)).ravel(), np.zeros(shell.n - X.size)]
+        m = self._rigid(np.r_[1.0, np.zeros(5)]) @ (self.M @ np.stack([self._rigid(e) for e in np.eye(6)], 1))
+        self.center = np.array([self._rigid(np.eye(6)[k]) @ (self.M @ X_) for k, X_ in enumerate(np.r_[(np.eye(3)[k] * X).ravel(), np.zeros(shell.n - X.size)] for k in range(3))]) / m[0]
+        # rigid motions in units of the size of the model, about the centre of mass
+        L = np.ptp(X, 0).max()
+        T = np.block([[np.eye(3), np.stack([np.cross(self.center, e) for e in np.eye(3)], 1)], [np.zeros((3, 3)), np.eye(3)]]) @ np.diag([1, 1, 1] + 3 * [1 / L])
+        R = np.stack([self._rigid(t) for t in T.T], 1)
+        rows = shell._constraints()[0]
+        G = R.T @ (self.K @ R) / np.abs(self.K).max()           # supports by penalty
+        if rows:
+            C = sp.vstack(rows) @ R
+            G = G + C.T @ C
+        e, V = np.linalg.eigh(G)
+        free = e < 1e-13 * max(e[-1], 1.0)
+        if not free.any():
+            raise ValueError("inertia relief: the supports leave no rigid motion free, use static()")
+        N = T @ V[:, free]                                      # the same motions as velocity of the origin and spin
+        self._N, self._R = N, R @ V[:, free]
+        MR = self.M @ self._R
+        self._mass, self._MR = np.linalg.inv(self._R.T @ MR), MR
+        a = self._mass @ (self._R.T @ load)
+        self._a = N @ a
+        self.acceleration, self.angular = self._R @ a, self._a[3:]
+        self.linear = self._a[:3] + np.cross(self.angular, self.center)
+        self.f = load - MR @ a
+        # hold as many unknowns as there are motions, where they are largest
+        Y = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self._R)
+        Kr = sp.csr_matrix(Z.T @ self.K @ Z)
+        k = np.sqrt(np.maximum(Kr.diagonal(), 0))               # the unknowns of trimmed shells are scaled
+        held = la.qr((k[:, None] * Y).T, pivoting=True, mode="economic")[2][:Y.shape[1]]
+        keep = np.setdiff1d(np.arange(Y.shape[0]), held)
+        self._Z = sp.csr_matrix(sp.csc_matrix(Z)[:, keep])
+        self._factor = _Factor(Kr[keep][:, keep])
+        q, self.backward_error = self._factor.solve(self._Z.T @ self.f)
+        d = self._Z @ q
+        n = 3 * shell._first[-1]
+        self.accuracy = float(np.abs(self._centred(self._factor.rounding(self.K, self._Z, d)))[:n].max() / max(np.abs(self._centred(d)[:n]).max(), 1e-300))
+        self.d = self._centred(d)
+        if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
+            raise ValueError(f"the linear equations were not solved: backward error {self.backward_error:.3g}, estimated error of the displacements {self.accuracy:.3g}")
+
+    def _centred(self, d):
+        return d - self._R @ (self._mass @ (self._MR.T @ d))
+
+    def adjoint(self, l):
+        """Solution for another load, which is balanced in the same way.
+
+        Parameters
+        ----------
+        l : array_like
+            Shape (n,).
+
+        Returns
+        -------
+        numpy.ndarray
+            Displacements, shape (n,).
+        """
+        l = np.asarray(l, float)
+        return self._centred(self._Z @ self._factor.solve(self._Z.T @ (l - self._MR @ (self._mass @ (self._R.T @ l))))[0])
+
+    def _propagate(self, l):
+        s, psi, l = self.shell, self.adjoint(l), np.asarray(l, float)
+        b = -self._mass @ (self._R.T @ l)
+        spin, u = (self._N @ b)[3:], self._R @ b
+        g = gr.d_fext(s, psi) - gr.d_KT(s, None, psi, self.d) - gr.d_M(s, psi, self.acceleration) + gr.d_M(s, u, self.d)
+        # the rigid motions are fields of the control points and change with them: a + w x P
+        n = 3 * s._first[-1]
+        Mp, Md = ((self.M @ v)[:n].reshape(-1, 3) for v in (psi, self.d))
+        P = np.cross(self._a[3:], Mp) + np.cross(Md, spin)
+        for i, x in enumerate(s.shells):
+            t = P[s._first[i]:s._first[i + 1]]
+            (g if s.shells[0] is s else g.shells[i]).P += t.reshape(x.patch.P.shape)
+        t = _tilts(s, [(self.f - self.K @ self.d, psi), (l + self.M @ u - self.K @ psi, self.d)])
+        return g if t is None else g - t
+
+    def compliance_gradient(self):
+        """Derivative of the compliance.
+
+        Returns
+        -------
+        structiga.gradients.ShapeGradient
+            Derivative of the work of the loads and inertia forces on the displacements, ``f . d``, which is that of the loads alone.
+        """
+        load = self.shell.calc_fext()
+        g = self.gradient(load) + gr.d_fext(self.shell, self.d)
+        g.value = self.compliance
+        return g
 
 
 class Eigenvalues:
@@ -819,6 +971,8 @@ class Nonlinear:
         Attributes of ``structsolve.Analysis``.
     mixed : bool, optional
         As in ``Shell.nonlinear``. True by default.
+    start : tuple, optional
+        State from which an arc length path goes on: free displacements, load factor, and the change of both in the last step. Used by :class:`structiga.postbuckling.Branch`; by default the path starts at the unloaded shell.
 
     Attributes
     ----------
@@ -874,9 +1028,9 @@ class Nonlinear:
        doi:10.1016/j.cma.2016.10.023
     """
 
-    def __init__(self, shell, method="NR", options=None, mixed=True):
+    def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
-        self.shell = shell
+        self.shell, self._start = shell, start                  # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
         Z, d0 = shell.reduction
         ref = shell.calc_fext()
         full = lambda c, lbd: Z @ c + lbd * d0
@@ -896,9 +1050,9 @@ class Nonlinear:
                 return sp.csr_matrix(Z.T @ shell.calc_K0() @ Z)
             d = full(c, inc)
             # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
-            start = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1]))
+            known = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1])) or (start is not None and np.array_equal(c, start[0]))
             self.tangents += 1
-            K = shell._with_contacts(shell._csr(shell._k.tangent(d, [] if start or not mixed or "d" not in last else last["d"])), d)
+            K = shell._with_contacts(shell._csr(shell._k.tangent(d, [] if known or not mixed or "d" not in last else last["d"])), d)
             last["d"] = d
             if shell.follower:
                 K = K - inc * shell.calc_KL(d)
@@ -934,7 +1088,16 @@ class Nonlinear:
             if k == "control_vector":
                 v = Z.T @ np.asarray(v, float)
             setattr(an, k, v)
+        if start is not None:                                   # as if the step from the branch point had been made by the solver
+            q, lam, dq, dl = start
+            u = splu(sp.csc_matrix(Z.T @ shell.calc_K0() @ Z)).solve(Z.T @ (ref - shell.calc_K0() @ d0))
+            size = float(np.sqrt(dq @ dq / (u @ u) + dl**2))
+            an.restart_state = dict(method=method.removeprefix("arc_length_"), c=q, lbd=float(lam), dc_last=dq, dlbd_last=float(dl), arc_length=size, arc_length_last=size,
+                                    max_arc_length_inc=float((options or {}).get("maxInc", 10 * size)), total_arc_length=0.0, s_tan_prev=1.0, dq_first=None, dq_prev=None, gdc_sign=1.0, ctrl_sign=1.0, switches_left=0, step_num=2)
+            an.minInc = float((options or {}).get("minInc", 1e-6 * size))
         an.static(NLgeom=True, silent=True)
+        if start is not None:                                   # the state itself is the first of the path
+            an.increments.insert(0, float(lam)), an.cs.insert(0, np.array(q))
         self.analysis = an
         self.load_factors, self._free = np.array(an.increments, float), [np.array(c) for c in an.cs]
         if len(self.load_factors) == 0:
@@ -1079,7 +1242,7 @@ class Nonlinear:
         float
             The value.
         """
-        return _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False, True)
+        return _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False, True, self.load_factors[i])
 
     def measure_gradient(self, measure, uv=None, i=-1, shell=None, how="pnorm", parameter=None):
         """Value and derivative of a strain, resultant, stress or failure index at a fixed load factor.
@@ -1102,10 +1265,56 @@ class Nonlinear:
         structiga.gradients.ShapeGradient
             As from :meth:`Static.measure_gradient`, for the exact strains.
         """
-        g = _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False)
+        g = _measure(self.shell, measure, self.d[i], uv, shell, how, parameter, False, False, self.load_factors[i])
         v, e = g.value, self.gradient(g.d, i) + g
         e.value, e.d = v, None
         return e
+
+    def critical_points(self, most=None, last=None):
+        """Limit points and branch points on the path, told from each other and found exactly.
+
+        Parameters
+        ----------
+        most : int, optional
+            Stop after so many points. By default all.
+        last : int, optional
+            Number of the last step that is looked at. By default all.
+
+        Returns
+        -------
+        list
+            See :func:`structiga.postbuckling.critical_points`.
+        """
+        from .postbuckling import critical_points
+        return critical_points(self, most, last)
+
+    def frequencies(self, k=1, rotary=None):
+        """Frequencies about all stable states of the path, from the unloaded shell on.
+
+        Parameters
+        ----------
+        k : int, optional
+            Number of frequencies, 1 by default.
+        rotary : bool, optional
+            As in ``Shell.frequencies``.
+
+        Returns
+        -------
+        tuple
+            Load factors, shape (m,), with 0 first; and a list of m :class:`Frequencies`, each with values, modes and gradients. The list ends before the first state that is not stable.
+        """
+        path = self._start is None
+        lam, r = [0.0] if path else [], [Frequencies(self.shell, k, rotary, None if not np.any(self.shell.reduction[1]) else (self, 0))] if path and not np.any(self.shell.reduction[1]) else []
+        lam = lam[:len(r)]
+        for i in range(len(self.d)):
+            try:
+                r.append(Frequencies(self.shell, k, rotary, (self, i)))
+            except ValueError as e:
+                if "not stable" not in str(e):
+                    raise
+                break
+            lam.append(float(self.load_factors[i]))
+        return np.array(lam), r
 
     def limit_point(self, number=0):
         """Limit point near which the path turns, found exactly.
@@ -1125,7 +1334,7 @@ class Nonlinear:
         ValueError
             If the path does not turn that often.
         """
-        lam = np.r_[0.0, self.load_factors]
+        lam = np.r_[0.0 if self._start is None else self._start[1] - self._start[3], self.load_factors]
         turn = np.flatnonzero(np.diff(lam[1:]) * np.diff(lam[:-1]) < 0)
         if not 0 <= number < len(turn):
             raise ValueError(f"limit point {number}: the load factors of the path turn {len(turn)} times")
@@ -1189,6 +1398,8 @@ class LimitPoint:
     .. [1] A. Griewank and G. W. Reddien, "Characterization and computation of generalized turning points", *SIAM Journal on Numerical Analysis* 21 (1984) 176-185.
        doi:10.1137/0721012
     """
+
+    kind = "limit"
 
     def __init__(self, shell, d, load_factor):
         self.shell = s = shell

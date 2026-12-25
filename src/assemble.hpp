@@ -143,6 +143,9 @@ struct Model {
   mutable Layout lay; mutable bool ready = false;
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
+  // the same model with other control points: joints, supports and curves keep their places (u, v)
+  Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
+  void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }
   void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
   // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
   void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v);      // joint.cpp
@@ -231,12 +234,12 @@ inline void moved(int nc, const double *c, int n0, int n, const double *f, doubl
   for (int d = 0; d < 2; d++) for (int k = 0; k < n; k++) for (int a = 0; a < nc; a++) r[d] += c[nc * k + a] * f[nc * to[d][n0 + k] + a]; }
 
 // energy.cpp
-In fint(const Model &m, const In &d);
-In dfint(const Model &m, const In &d, const In &dP, const In &dw);
-py::tuple tangent(const Model &m, const In &d, const In &previous);
+In fint(const Model &m, const In &d, bool heat);
+In dfint(const Model &m, const In &d, const In &dP, const In &dw, bool heat);
+py::tuple tangent(const Model &m, const In &d, const In &previous, bool heat);
 py::tuple geometric(const Model &m, const In &d, bool stress);
-py::tuple dmatrix(const Model &m, int kind, const In &d, const In &dP, const In &dw, const In &dd);
-py::tuple adjoint(const Model &m, int kind, const In &d, const In &a, const In &b);
+py::tuple dmatrix(const Model &m, int kind, const In &d, const In &dP, const In &dw, const In &dd, bool heat);
+py::tuple adjoint(const Model &m, int kind, const In &d, const In &a, const In &b, const In &c, bool heat);
 py::tuple strains(const Model &m, int patch, const Arr &uv, const In &d, bool linear);
 py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c, const In &d, bool linear);
 // joint.cpp: the same for the joints, added to the results of the patches
@@ -245,7 +248,7 @@ void joint_dfint(const Model &m, const double *d, const double *dP, const double
 void joint_tangent(const Model &m, const double *d, const double *previous, double *dat);
 void joint_geometric(const Model &m, const double *d, bool stress, double *dat);
 void joint_dmatrix(const Model &m, int kind, const double *d, const double *dP, const double *dw, const double *dd, double *dat);
-void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A, bool prescribed = false);
+void joint_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, Adj &A, bool prescribed = false, const double *c = nullptr);
 py::tuple joint_state(const Model &m, int j, const In &d, double factor);
 In prescribed(const Model &m);
 py::tuple prescribed_adjoint(const Model &m, const In &a);

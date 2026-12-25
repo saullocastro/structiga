@@ -111,19 +111,30 @@ class Measure:
     def _value(self, x):
         return x[..., 0], np.ones_like(x)
 
-    def _at(self, shell, d, uv, linear):
+    def _offset(self, shell):
+        """The share of the temperature at the load factor 1, which is taken off, shape (places, components), and its derivatives."""
+        if self.kind == "resultant":
+            n, dn = shell._heat()
+            at = lambda v: np.r_[v, 0.0, 0.0][self.row].reshape(1, 1)
+            return at(n), {a: at(v) for a, v in dn.items()}
+        return _warm(shell, lambda Y: Y[self.ply, self.position, self.row:self.row + 1][None])
+
+    def _at(self, shell, d, uv, linear, load=1.0):
         """Components at points, shape (m, places, components), and the way back: factors of them -> gradient of their sum at a fixed state."""
         from .gradients import d_strains
         X, dX = self._matrix(shell)
         e = shell.strains(d, uv, linear)[0]
+        x0, dx0 = self._offset(shell) if shell._hot and self.kind != "strain" else (0.0, {})
 
         def back(k):
             g = d_strains(shell, d, uv, np.einsum("mlc,lci->mi", k, X), linear)
             g._own = {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}
+            for n, x in dx0.items():
+                g._own[n] = g._own.get(n, 0.0) - load * float(np.einsum("mlc,lc->", k, x))
             return g
-        return np.einsum("lci,mi->mlc", X, e), back
+        return np.einsum("lci,mi->mlc", X, e) - load * x0, back
 
-    def values(self, shell, d, uv, linear=False):
+    def values(self, shell, d, uv, linear=False, load_factor=1.0):
         """Values at points of a shell.
 
         Parameters
@@ -136,13 +147,26 @@ class Measure:
             Parameters of the points, shape (m, 2).
         linear : bool, optional
             As in ``Shell.strains``.
+        load_factor : float, optional
+            Load factor of the state, which multiplies a temperature; 1 by default.
 
         Returns
         -------
         numpy.ndarray
             Shape (m, places): one place for a component, all plies with three positions each for a failure index.
         """
-        return self._value(self._at(shell, d, uv, linear)[0])[0]
+        return self._value(self._at(shell, d, uv, linear, load_factor)[0])[0]
+
+
+def _warm(shell, pick):
+    """Stresses of the temperature with held strains, those that `pick` takes from the array (plies, heights, 5), and their derivatives."""
+    s, T = shell.section, np.array(shell._temperature, float)
+    full = lambda Y, t: pick(np.concatenate([Y @ t, np.zeros(Y.shape[:2] + (2,))], -1))
+    r = {n: full(x["Y"], T) for n, x in zip(s.names, s._d)}
+    for k, t in enumerate(shell._temperature):
+        for n, v in getattr(t, "d", {}).items():
+            r[n] = r.get(n, 0.0) + full(s._r["Y"], v * np.eye(2)[k])
+    return full(s._r["Y"], T), r
 
 
 def _plies(shell):
@@ -152,14 +176,20 @@ def _plies(shell):
     return shell.section._r["X"][..., :n], {a: x["X"][..., :n] for a, x in zip(shell.section.names, shell.section._d)}
 
 
+def _cold(shell):
+    if shell._hot:
+        raise ValueError("interlaminar stresses from the equilibrium of the plies are not available with a temperature")
+
+
 class _Interlaminar(Measure):
     """Transverse shear stresses from the equilibrium of the plies: one of them, or an index of both at all heights."""
 
     def __init__(self, row=None, ply=None, position=None, strengths=None):
         self.row, self.ply, self.position, self.strengths = row, ply, position, strengths
 
-    def _at(self, shell, d, uv, linear):
+    def _at(self, shell, d, uv, linear, load=1.0):
         from .interlaminar import _Recovery
+        _cold(shell)
         r = _Recovery(shell, d, uv, linear)
         v = r.value
         if self.strengths is None:
@@ -220,6 +250,8 @@ class FailureIndex(Measure):
        doi:10.1177/002199837100500106
     """
 
+    kind = "index"
+
     def __init__(self, strengths):
         self.strengths = strengths
 
@@ -243,6 +275,12 @@ class FailureIndex(Measure):
             if k in s:
                 F[i, i] = 1 / s[k]**2
         return F, f
+
+    def _offset(self, shell):
+        n = len(_plies(shell)[0])
+        s = [self.strengths] * n if isinstance(self.strengths, dict) else list(self.strengths)
+        use = [k for k, e in enumerate(s) if e]
+        return _warm(shell, lambda Y: Y[use].reshape(-1, 5))
 
     def _matrix(self, shell):
         X, d = _plies(shell)

@@ -232,9 +232,18 @@ class Model:
         Returns
         -------
         bool
-            True with a follower pressure or an edge moment.
+            True with a follower pressure, an edge moment or a temperature.
         """
-        return any(l[1] in ("follower", "moment") for l in self._load_list())
+        return self._heated() or any(l[1] in ("follower", "moment") for l in self._load_list())
+
+    def _heated(self):
+        """Whether there is a temperature; its resultants are handed to the kernel."""
+        hot = any(s._hot for s in self.shells)
+        if hot:
+            for i, s in enumerate(self.shells):
+                for k in (self._k, self._ko) if self._ko else (self._k,):
+                    k.heat(i, s.section.turn.T @ s._heat()[0])
+        return hot
 
     def calc_fext(self, d=None):
         """External force of all loads.
@@ -250,6 +259,8 @@ class Model:
             Shape (n,).
         """
         f = self._nodal() + self._k.load(self._load_list(), _flat(d))
+        if self._heated():
+            f = f + self._k.fint(np.zeros(self.n) if d is None else _flat(d), True)
         return f + self._k.prescribed() if any(np.any(l["value"]) for l in self._links) else f
 
     def calc_KL(self, d=None):
@@ -266,7 +277,8 @@ class Model:
             Shape (n, n), not symmetric in general; to be subtracted from the tangent stiffness.
         """
         follow = [l for l in self._load_list() if l[1] in ("follower", "moment")]
-        return self._csr(self._k.load_tangent(follow, _flat(d))) if follow else sp.csr_matrix((self.n, self.n))
+        K = self._csr(self._k.load_tangent(follow, _flat(d))) if follow else sp.csr_matrix((self.n, self.n))
+        return K + self._csr(self._k.tangent(_flat(d), [], True)) if self._heated() else K
 
     # -- constraints
     def constrain(self, C, values=None):
@@ -331,17 +343,58 @@ class Model:
         """
         return [c.results(_flat(d)) for c in self._contacts]
 
+    def imperfect(self, shapes, amplitudes=1.0, names=None, normalize=None):
+        r"""The same model with an imperfect surface that has no stress without load.
+
+        Parameters
+        ----------
+        shapes : array_like, callable or list
+            Shape of the imperfection, or several: a vector of the model, shape (n,), such as a buckling mode or a displacement; or a function of positions, shape (m, 3), that returns displacement
+            vectors, shape (m, 3), or displacements along the normals, shape (m,). A field of structCAD, ``mesh.field(mesh.imperfection(modes, amplitude))``, is such a function. Matrices have modes in the columns.
+        amplitudes : float, Value or list, optional
+            Factor of every shape, 1 by default. A :class:`structiga.Value` can depend on design parameters, for example on the thickness.
+        names : str or list of str, optional
+            Names of the amplitudes as design parameters: gradients then contain the derivatives with respect to them.
+        normalize : bool, optional
+            Divide the shapes by their largest displacement, so that the amplitude is the largest deviation. By default True for vectors and False for functions.
+
+        Returns
+        -------
+        Shell or Structure
+            New model with the same sections, loads, supports and joints. The control points of the shapes are held when the geometry changes: gradients with respect to the geometry do not contain a change of a mode.
+
+        Raises
+        ------
+        ValueError
+            If a shape does not fit the model, is zero or not finite, or the model has contacts.
+
+        See Also
+        --------
+        structiga.postbuckling.knockdown : Load-carrying capacity against the amplitude.
+
+        Notes
+        -----
+        The control points move to :math:`P + \sum_k a_k \hat P_k`, so a mode is an exact change of the surface. Functions are interpolated at the Greville points. Loads per area and weights belong to the imperfect surface.
+        """
+        from .imperfect import imperfect
+        return imperfect(self, shapes, amplitudes, names, normalize)
+
     # -- analyses
-    def static(self):
+    def static(self, inertia_relief=False):
         """Linear static analysis.
+
+        Parameters
+        ----------
+        inertia_relief : bool, optional
+            Balance the loads of a model that can move as a rigid body by the inertia forces of its acceleration, see :class:`structiga.analyses.InertiaRelief`. False by default.
 
         Returns
         -------
         structiga.analyses.Static
             Displacements, reactions, and gradients of functions of them.
         """
-        from .analyses import Static
-        return Static(self)
+        from .analyses import InertiaRelief, Static
+        return InertiaRelief(self) if inertia_relief else Static(self)
 
     def buckling(self, k=5, displacements=False):
         """Linear buckling analysis for the loads and prescribed displacements of the model.

@@ -11,6 +11,7 @@ from .joints import Curve, Joint
 from .section import Laminate, Ply, Section, Value, isotropic
 from .shell import Shell
 from .structure import Structure
+from . import postbuckling
 
 
 def threads(n=None):
@@ -42,4 +43,4 @@ def threads(n=None):
 
 
 __version__ = "0.1.0.dev0"
-__all__ = ["Curve", "Joint", "Laminate", "Patch", "Ply", "Section", "Shell", "Structure", "RepeatedEigenvalueError", "Value", "cad", "contact", "gradients", "isotropic", "joints", "measures", "threads"]
+__all__ = ["Curve", "Joint", "Laminate", "Patch", "Ply", "Section", "Shell", "Structure", "RepeatedEigenvalueError", "Value", "cad", "contact", "gradients", "isotropic", "joints", "measures", "postbuckling", "threads"]

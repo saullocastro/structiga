@@ -96,7 +96,8 @@ class Tilt:
 
     def __init__(self, shell, edge):
         P = self.patch = shell.patch
-        self.k = k = "uv".index(edge[0])
+        self.edge, self.k = edge, "uv".index(edge[0])
+        k = self.k
         end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
         g = P.greville()[1 - k]
         uv = np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1)
@@ -179,7 +180,8 @@ class Pole:
 
     def __init__(self, shell, edge):
         P = self.patch = shell.patch
-        self.k = k = "uv".index(edge[0])
+        self.edge, self.k = edge, "uv".index(edge[0])
+        k = self.k
         g = P.greville()[1 - k]
         end = (P.U, P.V)[k][0 if edge[1] == "0" else -1]
         R = self.R = P.functions(np.stack([np.full(len(g), end), g][::1 if k == 0 else -1], 1))

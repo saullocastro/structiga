@@ -119,47 +119,49 @@ void joint_dfint(const Model &m, const double *d, const double *dP, const double
     for (int s = 0; s < (j.ground ? 1 : 2); s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR); double *fl = S.loc(f), *fy = S.shear(f); const V3 t[3] = {vj * (s ? -1.0 : 1.0), v[2 * s], v[2 * s + 1]};
       for (int i = 0; i < x[s].nen; i++) { for (int r = 0; r < 3; r++) for (int a = 0; a < 3; a++) fl[3 * x[s].id[i] + a] += x[s].w * dR[r][i] * t[r][a]; if (fy) for (int a = 0; a < 2; a++) fy[2 * x[s].id[i] + a] += x[s].w * dR[0][i] * cy[s][a].v; } } }, [](auto &, auto &) {}); }
 
-void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_, const double *b_, Adj &A, bool prescribed) {
+void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_, const double *b_, Adj &A, bool prescribed, const double *c_) {
   m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { const bool th = thick(m, j); if (prescribed && dot(j.v, j.v) == 0) { A.points.insert(A.points.end(), 11, 0.0); return; }
-    V3 X[2][6], u[2][6], al[2][6], be[2][6]; V3 cX[4], cx[4], ca[4], cb[4], jx, ja, jb; double K[6], sr[2][2], se[2], y[2][2], ay[2][2], by[2][2], yx[2][2], ya[2][2], yb[2][2];
-    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), X[s]); reg(X[s] + 1, x[s]); const bool g = s && j.ground; x[s].all(g ? nullptr : S.loc(d_), u[s]); x[s].all(g ? nullptr : S.loc(a_), al[s]); x[s].all(g ? nullptr : S.loc(b_), be[s]); }
+    V3 X[2][6], u[2][6], al[2][6], be[2][6], ga[2][6]; V3 cX[4], cx[4], ca[4], cb[4], cc[4], jx, ja, jb, jc; double K[6], sr[2][2], se[2], y[2][2], ay[2][2], by[2][2], gy[2][2], yx[2][2], ya[2][2], yb[2][2], yc[2][2];
+    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), X[s]); reg(X[s] + 1, x[s]); const bool g = s && j.ground; x[s].all(g ? nullptr : S.loc(d_), u[s]); x[s].all(g ? nullptr : S.loc(a_), al[s]); x[s].all(g ? nullptr : S.loc(b_), be[s]); x[s].all(g ? nullptr : S.loc(c_), ga[s]); }
     if (prescribed) be[1][0] = j.v * -1.0;      // the jump along b is v
-    shear(m, j, x, d_, y); shear(m, j, x, a_, ay); shear(m, j, x, b_, by);
+    shear(m, j, x, d_, y); shear(m, j, x, a_, ay); shear(m, j, x, b_, by); shear(m, j, x, c_, gy);
     // make(reference, displacement, a, b) seeds a number, take(...) reads the derivatives with respect to P, d, a, b
     auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[4], g[4], SG[4], Sg[4], q, Sj; T SK[6], z[2][2], Sz[2][2], Sr[2][2], Se[2], more[5], Sm[5]; V<D1> h[4], H0[4], Sh[4], hj; D1 w[2][2], Sw[2][2], lin[5], rb[2]; auto J = [&](const V3 (*f)[6], int a) { return f[0][0][a] - f[1][0][a]; };
-      for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; G[i / 3][a] = T(X[s][r][a]); g[i / 3][a] = make(X[s][r][a], u[s][r][a], al[s][r][a], be[s][r][a]); } for (int a = 0; a < 3; a++) q[a] = make(0.0, J(u, a), J(al, a), J(be, a));
-      for (int i = 0; i < 4; i++) z[i / 2][i % 2] = make(0.0, y[i / 2][i % 2], ay[i / 2][i % 2], by[i / 2][i % 2]);
+      for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; G[i / 3][a] = T(X[s][r][a]); g[i / 3][a] = make(X[s][r][a], u[s][r][a], al[s][r][a], be[s][r][a], ga[s][r][a]); } for (int a = 0; a < 3; a++) q[a] = make(0.0, J(u, a), J(al, a), J(be, a), J(ga, a));
+      for (int i = 0; i < 4; i++) z[i / 2][i % 2] = make(0.0, y[i / 2][i % 2], ay[i / 2][i % 2], by[i / 2][i % 2], gy[i / 2][i % 2]);
       if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; H0[i / 3][a] = D1(X[s][r][a]); h[i / 3][a] = D1(X[s][r][a], u[s][r][a]); } for (int a = 0; a < 3; a++) hj[a] = D1(0.0, J(u, a));
         for (int i = 0; i < 4; i++) w[i / 2][i % 2] = D1(0.0, y[i / 2][i % 2]);
         residual<D1>(H0, h, hj, opt<D1>(th, w), p, k, lin); for (int i = 0; i < 5; i++) more[i] = D3(D2(0.0), D2(lin[i].e)); }
       joint_gradient<T>(G, g, q, opt<T>(th, z), p, held(k, kind == 3), SG, Sg, Sj, Sz, SK, Sr, Se, static_cast<const double *>(nullptr), kind == 3 ? more : nullptr, Sm);
-      for (int i = 0; i < 12; i++) take(cX[i / 3][i % 3], cx[i / 3][i % 3], ca[i / 3][i % 3], cb[i / 3][i % 3], SG[i / 3][i % 3], Sg[i / 3][i % 3]);
-      double skip; for (int a = 0; a < 3; a++) take(skip, jx[a], ja[a], jb[a], T(0.0), Sj[a]);
-      for (int i = 0; i < 4; i++) take(skip, yx[i / 2][i % 2], ya[i / 2][i % 2], yb[i / 2][i % 2], T(0.0), Sz[i / 2][i % 2]);
+      for (int i = 0; i < 12; i++) take(cX[i / 3][i % 3], cx[i / 3][i % 3], ca[i / 3][i % 3], cb[i / 3][i % 3], cc[i / 3][i % 3], SG[i / 3][i % 3], Sg[i / 3][i % 3]);
+      double skip; for (int a = 0; a < 3; a++) take(skip, jx[a], ja[a], jb[a], jc[a], T(0.0), Sj[a]);
+      for (int i = 0; i < 4; i++) take(skip, yx[i / 2][i % 2], ya[i / 2][i % 2], yb[i / 2][i % 2], yc[i / 2][i % 2], T(0.0), Sz[i / 2][i % 2]);
       K[4] = top(SK[4]); K[5] = top(SK[5]); for (int i = 0; i < 4; i++) { K[i] = top(SK[i]); sr[i / 2][i % 2] = top(Sr[i / 2][i % 2]); } for (int s = 0; s < 2; s++) se[s] = top(Se[s]);
       if constexpr (std::is_same_v<T, D3>) if (kind == 3) { V3 f; for (int a = 0; a < 3; a++) f[a] = Sm[2 + a].v.e.e; jx = f; if (k.single) { for (int i = 0; i < 4; i++) cx[i] = V3(); return; }      // forces of a and b together on the linear change of the angle and the jump
         const V<D1> lj(f), mx[2] = {lj * k.arm[0], lj * -k.arm[1]}; const auto A = angle<D1>(h, opt<D1>(th, w), p); angle_t<D1>(h, opt<D1>(th, w), p, A, D1(Sm[0].v.e.e), D1(Sm[1].v.e.e), Sh, Sw, mx, rb);
         for (int i = 0; i < 12; i++) { cx[i / 3][i % 3] = Sh[i / 3][i % 3].v; cX[i / 3][i % 3] += Sh[i / 3][i % 3].e; } for (int i = 0; i < 4; i++) yx[i / 2][i % 2] = th ? Sw[i / 2][i % 2].v : 0.0;
         for (int a = 0; a < 2; a++) sr[0][a] += rb[a].e;
         for (int s = 0; s < 2; s++) se[s] += dot(lj, A.m[s]).e * (s ? -1.0 : 1.0); } };
-    if (kind == 0) go(D1(), [](double X, double u, double a, double) { return D1(X + u, a); }, [](double &cX, double &cx, double &ca, double &, const D1 &G, const D1 &g) { cX = G.e + g.e; cx = g.e; ca = g.v; }, [](const D1 &c) { return c.e; });
-    if (kind == 1) go(D2(), [](double X, double u, double a, double b) { return D2(D1(X + u, a), D1(b)); },
-                      [](double &cX, double &cx, double &ca, double &cb, const D2 &G, const D2 &g) { cX = G.e.e + g.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
-    if (kind == 2) go(D3(), [](double X, double u, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
-                      [](double &cX, double &cx, double &ca, double &cb, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-    if (kind == 3) go(D3(), [](double X, double, double a, double b) { return D3(D2(D1(X, a), D1(b)), D2(0.0)); },
-                      [](double &cX, double &, double &ca, double &cb, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
+    if (kind == 0) go(D1(), [](double X, double u, double a, double, double) { return D1(X + u, a); }, [](double &cX, double &cx, double &ca, double &, double &, const D1 &G, const D1 &g) { cX = G.e + g.e; cx = g.e; ca = g.v; }, [](const D1 &c) { return c.e; });
+    if (kind == 1) go(D2(), [](double X, double u, double a, double b, double) { return D2(D1(X + u, a), D1(b)); },
+                      [](double &cX, double &cx, double &ca, double &cb, double &, const D2 &G, const D2 &g) { cX = G.e.e + g.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
+    if (kind == 2) go(D3(), [](double X, double u, double a, double b, double) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
+                      [](double &cX, double &cx, double &ca, double &cb, double &, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
+    if (kind == 3) go(D3(), [](double X, double, double a, double b, double) { return D3(D2(D1(X, a), D1(b)), D2(0.0)); },
+                      [](double &cX, double &, double &ca, double &cb, double &, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
+    if (kind == 4) go(D3(), [](double X, double u, double a, double b, double c) { return D3(D2(D1(X + u, a), D1(b)), D2(c)); },
+                      [](double &cX, double &cx, double &ca, double &cb, double &cc, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; cc = g.v.e.e; }, [](const D3 &c) { return c.e.e.e; });
     double at[11] = {};                                                 // derivatives with respect to (u, v) of a and of b, to the chart tangents of a and of b, the weight and the arms
-    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1, *P = S.P.data(), *d = gr ? nullptr : S.loc(d_), *a = gr ? nullptr : S.loc(a_), *b = gr ? nullptr : S.loc(b_); double *gw = S.loc(A.w.data(), 1);
-      const V3 qx[3] = {jx * sg, cx[2 * s], cx[2 * s + 1]}, qa[3] = {ja * sg, ca[2 * s], ca[2 * s + 1]}, qb[3] = {jb * sg, cb[2 * s], cb[2 * s + 1]};
+    for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1, *P = S.P.data(), *d = gr ? nullptr : S.loc(d_), *a = gr ? nullptr : S.loc(a_), *b = gr ? nullptr : S.loc(b_), *c = gr ? nullptr : S.loc(c_); double *gw = S.loc(A.w.data(), 1);
+      const V3 qx[3] = {jx * sg, cx[2 * s], cx[2 * s + 1]}, qa[3] = {ja * sg, ca[2 * s], ca[2 * s + 1]}, qb[3] = {jb * sg, cb[2 * s], cb[2 * s + 1]}, qc[3] = {jc * sg, cc[2 * s], cc[2 * s + 1]};
       for (int r = 0; r < 3; r++) at[8] += dot(al[s][r], qa[r]);
       if (S.thick && !gr) for (int i = 0; i < 2; i++) at[8] += ay[s][i] * ya[s][i];
-      double *mv = at + 2 * s; moved(3, cX[2 * s].x, 1, 2, X[s]->x, mv); moved(3, qx->x, 0, 3, u[s]->x, mv); moved(3, qa->x, 0, 3, al[s]->x, mv); if (b_ && !gr) moved(3, qb->x, 0, 3, be[s]->x, mv);
-      if (S.thick && !gr) { const std::pair<const double *, const double *> F[3] = {{d_, yx[s]}, {a_, ya[s]}, {b_, yb[s]}}; for (auto &f : F) if (f.first) { double z[3][2]; x[s].shear(S.shear(f.first), z); moved(2, f.second, 0, 1, z[0], mv); } }
+      double *mv = at + 2 * s; moved(3, cX[2 * s].x, 1, 2, X[s]->x, mv); moved(3, qx->x, 0, 3, u[s]->x, mv); moved(3, qa->x, 0, 3, al[s]->x, mv); if (b_ && !gr) moved(3, qb->x, 0, 3, be[s]->x, mv); if (c) moved(3, qc->x, 0, 3, ga[s]->x, mv);
+      if (S.thick && !gr) { const std::pair<const double *, const double *> F[4] = {{d_, yx[s]}, {a_, ya[s]}, {b_, yb[s]}, {c_, yc[s]}}; for (auto &f : F) if (f.first) { double z[3][2]; x[s].shear(S.shear(f.first), z); moved(2, f.second, 0, 1, z[0], mv); } }
       x[s].add(cX + 2 * s, S.loc(A.P.data()), 1, 2); if (!gr) x[s].add(qx, S.loc(A.d.data()), 0, 3);
-      S.weights(x[s], cX + 2 * s, 1, 2, P, X[s], gw); S.weights(x[s], qx, 0, 3, d, u[s], gw); S.weights(x[s], qa, 0, 3, a, al[s], gw); S.weights(x[s], qb, 0, 3, b, be[s], gw);
+      S.weights(x[s], cX + 2 * s, 1, 2, P, X[s], gw); S.weights(x[s], qx, 0, 3, d, u[s], gw); S.weights(x[s], qa, 0, 3, a, al[s], gw); S.weights(x[s], qb, 0, 3, b, be[s], gw); S.weights(x[s], qc, 0, 3, c, ga[s], gw);
       if (S.thick && !gr) { x[s].add_shear(yx + s, S.shear(A.d.data()), 1);
-        auto wy = [&](const double (*c)[2], const double *f, const double (*v)[2]) { const double e[3][2] = {{v[s][0], v[s][1]}}; S.weights(x[s], c + s, S.shear(f), e, gw, 1); }; wy(yx, d_, y); wy(ya, a_, ay); wy(yb, b_, by); }
+        auto wy = [&](const double (*c)[2], const double *f, const double (*v)[2]) { const double e[3][2] = {{v[s][0], v[s][1]}}; S.weights(x[s], c + s, S.shear(f), e, gw, 1); }; wy(yx, d_, y); wy(ya, a_, ay); wy(yb, b_, by); wy(yc, c_, gy); }
       double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * x[s].w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * x[s].w * K[2 + s]; for (int i : {0, 3}) A.S[4 * j.patch[s] + i] += 0.5 * x[s].w * K[4 + s]; }      // A = (C11 + C22) / 2, D = (C44 + C55) / 2, H = (S11 + S22) / 2
     const double w = x[0].w; A.v += w * at[8]; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * sr[i / 2][i % 2]; } for (int i = 0; i < 2; i++) at[9 + i] = w * se[i]; A.points.insert(A.points.end(), at, at + 11);
   }, [](auto &, auto &) {}); }

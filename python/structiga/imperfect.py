@@ -1,0 +1,145 @@
+r"""Imperfect shells: the reference is moved, so the start configuration has no stress.
+
+The surface of an imperfect model is :math:`X + \sum_k a_k \hat u_k` with the control points :math:`P + \sum_k a_k \hat P_k`. Since displacements and geometry use the same functions, a buckling mode is a change
+of the control points and nothing has to be fitted. Strains are counted from the moved surface: without load there are no stresses. The amplitudes are design parameters like all others.
+"""
+import copy
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from .patch import Patch
+from .section import _rates
+
+
+def _greville(patch):
+    return np.stack(np.meshgrid(*patch.greville(), indexing="ij"), -1).reshape(-1, 2)
+
+
+def _net(model, shape, k):
+    """Displacements of all control points for one shape, (m, 3)."""
+    m = 3 * int(model._first[-1])
+    if not callable(shape):
+        v = np.asarray(shape, float)
+        if v.size not in (m, model.n):
+            raise ValueError(f"shape {k} of the imperfection has {v.size} values: the model has {model.n} unknowns, {m} of them displacements")
+        v = v.ravel()[:m].reshape(-1, 3)
+    else:
+        r = []
+        for i, s in enumerate(model.shells):
+            P, uv = s.patch, _greville(s.patch)
+            R, X = P.functions(uv), P.P.reshape(-1, 3)
+            f = np.asarray(shape(R[0] @ X), float)
+            if f.shape == (len(uv),):                           # along the normal
+                n = np.cross(R[1] @ X, R[2] @ X)
+                L = np.linalg.norm(n, axis=1)
+                if not L.min() > 1e-12 * L.max():
+                    raise ValueError(f"shape {k} of the imperfection: the shell {i} has no normal at a pole; let the function return vectors")
+                f = f[:, None] * n / L[:, None]
+            if f.shape != (len(uv), 3):
+                raise ValueError(f"shape {k} of the imperfection: the function returns the shape {f.shape} for {len(uv)} points, ({len(uv)},) or ({len(uv)}, 3) is needed")
+            if not np.all(np.isfinite(f)):
+                raise ValueError(f"shape {k} of the imperfection is not finite at the point {(R[0] @ X)[np.flatnonzero(~np.isfinite(f).all(1))[0]]} of the surface of shell {i}")
+            r.append(splu(sp.csc_matrix(R[0])).solve(f))
+        v = np.concatenate(r)
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"shape {k} of the imperfection has values that are not finite")
+    return v
+
+
+def largest(model, v):
+    """Largest displacement of a field at the quadrature points and Greville points of the shells.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model.
+    v : array_like
+        Displacements of the control points, shape (n,).
+
+    Returns
+    -------
+    float
+        Largest length of the displacement vector.
+    """
+    v, r = np.asarray(v, float).ravel(), 0.0
+    for i, s in enumerate(model.shells):
+        uv = s.points[0] if s.trimmed else np.concatenate([s.points[0], _greville(s.patch)])
+        r = max(r, np.linalg.norm(s.patch.functions(uv)[0] @ v[3 * model._first[i]:3 * model._first[i + 1]].reshape(-1, 3), axis=1).max())
+    return float(r)
+
+
+def _moved(model, D, rates):
+    """The same model with the control points P + D; rates: {name: derivative of D}. Loads, supports, joints and curves keep their places (u, v)."""
+    if model._contacts:
+        raise ValueError("the model has contacts: make the imperfect model first, and add the contacts to it")
+    new = copy.copy(model)
+    a, single = model._first, model.shells[0] is model
+    core = model._k.moved(D.ravel())                            # brings the joints up to date first
+    shells = []
+    for i, s in enumerate(model.shells):
+        t = new if single else copy.copy(s)
+        P, part = s.patch, slice(a[i], a[i + 1])
+        names = P.names + tuple(n for n in rates if n not in P.names)
+        dP = np.zeros((len(names),) + P.P.shape)
+        dP[:len(P.names)] = P.dP
+        for n, r in rates.items():
+            dP[names.index(n)] += r[part].reshape(P.P.shape)
+        dw = np.concatenate([P.dw, np.zeros((len(names) - len(P.names),) + P.w.shape)])
+        t.patch = Patch(P.p, P.q, P.U, P.V, P.P + D[part].reshape(P.P.shape), P.w, dP, dw, names)
+        t.patch.T, t.patch.base, t.patch._shift = P.T, P.base, P._shift + D[part]                   # a change of the unrefined net still moves this one in the same way
+        if s.outline is not None and len(names) > len(P.names):
+            t.outline = s.outline[0], np.hstack([s.outline[1], np.zeros((len(s.outline[0]), len(names) - len(P.names)))])
+        t._k = core if single else s._k.moved(D[part].ravel())
+        if s._ko is not None:
+            t._ko = s._ko.moved(D[part].ravel())
+        for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_contacts", "_curves", "_links"):
+            setattr(t, x, list(getattr(s, x)))
+        t.shells = [t]
+        for j, (row, c) in enumerate(s._tilts):                 # conditions that depend on the geometry
+            c = type(c)(t, c.edge)
+            t._tilts[j], t._rows[row] = (row, c), c.matrix
+        t._red = t._K0 = t._ext = None
+        shells.append(t)
+    if single:
+        new._names = new.patch.names
+        return new
+    new.shells, new._core = shells, core
+    if model._ko is not None:
+        new._ko = model._ko.moved(D.ravel())
+    for x in ("_rows", "_values", "_supports", "_contacts", "_curves", "_links"):
+        setattr(new, x, list(getattr(model, x)))
+    new.joints = list(model.joints)
+    new._links = [dict(l, X=new._at(l["a"], l["uv"][0], l["arms"][0])) for l in model._links]
+    new._red = new._K0 = new._ext = None
+    new._names = tuple(dict.fromkeys(model._names + tuple(rates)))
+    return new
+
+
+def imperfect(model, shapes, amplitudes=1.0, names=None, normalize=None):
+    """See ``Shell.imperfect``."""
+    if callable(shapes) or (isinstance(shapes, np.ndarray) and shapes.ndim == 1):
+        shapes = [shapes]
+    elif isinstance(shapes, np.ndarray):                        # modes in the columns, as in the results
+        shapes = [shapes] if shapes.shape[1:] == (3,) and shapes.size == 3 * model._first[-1] else list(shapes.T)
+    shapes = list(shapes)
+    amplitudes = [amplitudes] * len(shapes) if np.ndim(amplitudes) == 0 else list(amplitudes)
+    names = [names] if names is None or isinstance(names, str) else list(names)
+    names = names * len(shapes) if len(names) == 1 else names
+    if not len(shapes) == len(amplitudes) == len(names) or not shapes:
+        raise ValueError(f"{len(shapes)} shapes of the imperfection with {len(amplitudes)} amplitudes and {len(names)} names")
+    D, rates = 0.0, {}
+    for k, (u, a, n) in enumerate(zip(shapes, amplitudes, names)):
+        if not np.isfinite(a):
+            raise ValueError(f"amplitude {a} of the shape {k}")
+        v = _net(model, u, k)
+        if (not callable(u)) if normalize is None else normalize:
+            big = largest(model, v)
+            if not big > 0:
+                raise ValueError(f"shape {k} of the imperfection is zero")
+            v = v / big
+        D = D + float(a) * v
+        for m, r in _rates(a, n).items():
+            rates[m] = rates.get(m, 0.0) + r * v
+    return _moved(model, D, rates)

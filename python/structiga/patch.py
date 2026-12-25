@@ -102,7 +102,7 @@ class Patch:
             self.names = tuple(f"p{i}" for i in range(n))
         if len(self.names) != n:
             raise ValueError(f"{len(self.names)} names for {n} parameters")
-        self.base, self.T = self, sp.identity(nu * nv, format="csr")
+        self.base, self.T, self._shift = self, sp.identity(nu * nv, format="csr"), 0.0      # _shift: imperfection added after the refinement
 
     def __repr__(self):
         return f"Patch(degrees {self.p}, {self.q}; {self.shape[0]} x {self.shape[1]} control points; {len(self.names)} parameters)"
@@ -302,7 +302,7 @@ class Patch:
         -----
         This is the transpose of the derivative of :math:`P^f = T(w P) / T w`, so nothing is differentiated numerically.
         """
-        b, w, P = self.base, self.w.ravel(), self.P.reshape(-1, 3)
+        b, w, P = self.base, self.w.ravel(), self.P.reshape(-1, 3) - self._shift
         g = np.asarray(gP, float).reshape(-1, 3) / w[:, None]
         h = self.T.T @ g
         gw = 0 if gw is None else np.asarray(gw, float).ravel()

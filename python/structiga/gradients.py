@@ -20,7 +20,7 @@ import numpy as np
 
 from .model import _flat
 
-__all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KG", "d_M", "d_fext", "d_KL", "d_strains", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
+__all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KT_along", "d_KG", "d_M", "d_fext", "d_KL", "d_strains", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
 
 
 class RepeatedEigenvalueError(ValueError):
@@ -113,6 +113,9 @@ class ShapeGradient:
         s = self.shell.section
         for n, dC, dm, dH in zip(s.names, s.dC, s.dmass, s.dshear):
             r[n] = r.get(n, 0.0) + float(np.sum(self.A * dC[:3, :3]) + np.sum(self.B * dC[:3, 3:]) + np.sum(self.D * dC[3:, 3:]) + self.mass @ dm + np.sum(self.shear * dH)) + self._own.get(n, 0.0)
+        for n, v in self._own.items():                          # parameters of the loads that no section has
+            if n not in s.names:
+                r[n] = r.get(n, 0.0) + v
         return r
 
     @property
@@ -256,6 +259,20 @@ def _energy(model, name, *args):
     return _get(model, getattr(model._k, name)(*args), getattr(model._ko, name)(*args) if model._ko else None, _joints(model))
 
 
+def _temperature(model, kind, d, *vectors):
+    """Derivative of the work of the temperature, kind as in the kernel. The place of the derivatives with respect to C has those to the six resultants."""
+    d = np.zeros(model.n) if d is None else _flat(d)
+    t, o = (None if k is None else list(k.adjoint(kind, d, *vectors, heat=True)) for k in (model._k, model._ko))
+    n, t[4] = np.asarray(t[4]).reshape(-1, 36)[:, :6], np.zeros(36 * len(model.shells))
+    t[7] = np.zeros(0)
+    g = _get(model, t, o)
+    for i, s in enumerate(model.shells):
+        own = {k: float(n[i] @ (s.section.turn.T @ v)) for k, v in s._heat()[1].items()}
+        x = g if model.shells[0] is model else g.shells[i]
+        x._own = _add(x._own, own)
+    return g
+
+
 def _loads(model, loads, *args):
     inner = [l for l in loads if l[2] == "surface"]
     curves = [model._curves[int(l[4])][0] for l in loads if l[2] == "curve"]
@@ -321,6 +338,27 @@ def d_KT(shell, d, a, b):
     """
     _no_contact(shell, "the second derivatives of the energy")
     return _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b))
+
+
+def d_KT_along(shell, d, a, b, c):
+    """Derivative of the third derivative of the energy, ``a' (d KT(d) / d c) b``, the change of the tangent stiffness along `c`.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    d : array_like or None
+        Displacements; None for zero.
+    a, b, c : array_like
+        Fixed vectors, shape (n,).
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        Its member `d` is the derivative with respect to the displacements: the fourth derivative of the energy along `a`, `b` and `c`.
+    """
+    _no_contact(shell, "the third derivatives of the energy")
+    return _energy(shell, "adjoint", 4, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b), _flat(c))
 
 
 def d_KG(shell, d, a, b, displacements=True):
@@ -391,6 +429,8 @@ def d_fext(shell, a, d=None):
     if any(np.any(l["value"]) for l in shell._links):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
     g.value += shell._nodal() @ _flat(a)
+    if shell._heated():
+        g = g + _temperature(shell, 0, d, _flat(a), [])
     for i, s in enumerate(shell.shells):                        # a weight is proportional to the mass per area
         for kind, where, par, u, v in s._loads:
             if kind == "gravity":
@@ -415,7 +455,8 @@ def d_KL(shell, d, a, b):
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
-    return _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b))
+    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b))
+    return g + _temperature(shell, 1, d, _flat(a), _flat(b)) if shell._heated() else g
 
 
 def d_strains(shell, d, uv, c, linear=False):
@@ -597,4 +638,5 @@ def dfext_dp(shell, p, d=None):
     numpy.ndarray
         Shape (n,).
     """
-    return shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p))
+    f = shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p))
+    return f + shell._k.dfint(np.zeros(shell.n) if d is None else _flat(d), *_direction(shell, p), True) if shell._heated() else f
