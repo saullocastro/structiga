@@ -1,19 +1,20 @@
 // Joints between patches: contributions to all vectors, matrices and derivatives. They are lines, so their cost is small and one thread is enough.
 #include "assemble.hpp"
 
-void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane) {
+void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane, const Arr &grow) {
   const int n = (int)w.size(); Joint j; j.patch[0] = a; j.patch[1] = b; j.a[0] = ad; j.a[1] = ar; const Arr *uv[2] = {&uva, &uvb}, *r[2] = {&ra, &rb}; const IArr *el[2] = {&ela, &elb};
   j.ground = ground; j.single = single; j.plane = plane; for (int s = 0; s < 2; s++) { j.arm[s] = arm.at(s); if (el[s]->size() && (el[s]->ndim() != 2 || el[s]->shape(0) != n || el[s]->shape(1) != 2)) throw std::invalid_argument("joint: elements of the wrong shape"); }
   for (int k = 0; k < 9; k++) j.Q[k / 3][k % 3] = Q.empty() ? (k % 4 == 0) : Q.at(k);
   if (!v.empty()) j.v = V3(v.at(0), v.at(1), v.at(2));
   for (int s = 0; s < 2; s++) { if (j.patch[s] < 0 || j.patch[s] >= (int)sh.size()) throw std::invalid_argument("joint with patch " + std::to_string(j.patch[s]) + " of " + std::to_string(sh.size()));
     if (uv[s]->ndim() != 2 || r[s]->ndim() != 2 || uv[s]->shape(0) != n || r[s]->shape(0) != n || uv[s]->shape(1) != 2 || r[s]->shape(1) != 2) throw std::invalid_argument("joint: arrays of points, tangents and weights do not fit"); }
+  if (grow.size() && (grow.ndim() != 2 || grow.shape(0) != n || grow.shape(1) != 2)) throw std::invalid_argument("joint: factors of the sizes of the elements of the wrong shape");
   int last[4] = {-1, -1, -1, -1};
   for (int k = 0; k < n; k++) { Joint::Pt p; int f[4], leaf[2]; Site z[2]; p.w = w[k];
     for (int s = 0; s < 2; s++) { const int e[2] = {el[s]->size() ? el[s]->at(k, 0) : 0, el[s]->size() ? el[s]->at(k, 1) : 0}; const Shell &S = sh[j.patch[s]]; z[s] = S.site(uv[s]->at(k, 0), uv[s]->at(k, 1), el[s]->size() ? e : nullptr);
       p.u[s] = z[s].u; p.v[s] = z[s].v; leaf[s] = z[s].leaf; f[2 * s] = S.local ? z[s].leaf : z[s].a; f[2 * s + 1] = S.local ? 0 : z[s].b;
       for (int c = 0; c < 2; c++) p.g.r[s][c] = r[s]->at(k, c);
-      p.g.s[s][0] = z[s].hu; p.g.s[s][1] = z[s].hv; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
+      const double by = grow.size() ? grow.at(k, s) : 1.0; p.g.s[s][0] = z[s].hu * by; p.g.s[s][1] = z[s].hv * by; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
     if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) { sh[j.patch[s]].ids(z[s], j.group.back().id[s]); j.group.back().leaf[s] = leaf[s]; } std::copy(f, f + 4, last); }
     p.k = k; j.group.back().pt.push_back(p); }
   joint.push_back(std::move(j)); ready = false; }

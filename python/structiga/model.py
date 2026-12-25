@@ -520,7 +520,7 @@ class Model:
         sections = {id(s.section): s.section._replaced(values, done) if s._varies else s.section for s in self.shells}
         return _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
 
-    def refined(self, where=None, distance=0.0, size=None, levels=1, elements=None):
+    def refined(self, where=None, distance=0.0, size=None, levels=1, elements=None, like=None):
         """The same model with smaller elements in some places: same geometry, sections, supports and loads.
 
         Parameters
@@ -536,6 +536,8 @@ class Model:
             How many times elements are divided, if no `size` is given.
         elements : array_like or dict, optional
             In the place of `where`: numbers of the elements to be divided once, as in ``shell.patch.boxes``. For a structure a dict from the number of the shell.
+        like : Shell or Structure, optional
+            In the place of `where`: a refined model with the same coarse meshes, whose elements are divided in the same way. In an optimisation the mesh must be the same for all designs, but with moving places other elements are near.
 
         Returns
         -------
@@ -570,7 +572,7 @@ class Model:
         (36, 96)
         """
         from .refinement import refined
-        return refined(self, where, distance, size, levels, elements)
+        return refined(self, where, distance, size, levels, elements, like)
 
     def transfer(self, d, finer):
         """Displacements of this model as displacements of a model that was refined from it.

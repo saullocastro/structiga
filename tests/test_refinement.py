@@ -187,8 +187,11 @@ def test_trimmed_gradients():
         shape, h = cs.panel(**k)
         s = si.Structure.from_shape(shape, {t: si.isotropic(E, NU, si.cad.value(shape.model, x), 2700.) for t, x in h.items()}, size=.08)
         s.clamp(on(lambda x, y, z: abs(x) < 1e-7)), s.fix(on(lambda x, y, z: abs(x - .6) < 1e-7), "yz"), s.add_edge_force(on(lambda x, y, z: abs(x - .6) < 1e-7), (-2e4, 0, 0))
-        return s.refined("holes", .02).refined((.42, .2, 0), .02)
+        return s.refined(like=pattern[0]) if pattern else s.refined("holes", .02).refined((.42, .2, 0), .02)
+    pattern = []
     s = panel()
+    pattern.append(s)
+    assert panel(y=.12, x=.27).n == s.n and all(np.array_equal(a.patch.boxes, b.patch.boxes) for a, b in zip(panel().shells, s.shells))
     g, b = s.static().compliance_gradient(), s.buckling(1).gradient()
     for k, x, h in (("y", .13, 1e-6), ("r", .05, 1e-6)):
         a, c = panel(**{k: x + h}), panel(**{k: x - h})
@@ -249,7 +252,7 @@ def test_imperfections_and_contact():
 def test_refusals():
     s = plate(4)
     for call, word in ((lambda: s.refined("nowhere", .1), "nowhere"), (lambda: s.refined((5., 5., 5.), .1), "no element"), (lambda: s.refined(elements=[99]), "99"), (lambda: s.refined("joints", .1), "joints"),
-                       (lambda: s.patch.split([3]).refine((4, 4)), "refine"), (lambda: s.patch.split([3]).greville(), "centres"), (lambda: s.patch.split([3]).edge("u0", 2), "row 2"),
+                       (lambda: s.refined(like=plate(5).refined((.5, .5, 0), .1)), "coarse meshes"), (lambda: s.patch.split([3]).refine((4, 4)), "refine"), (lambda: s.patch.split([3]).greville(), "centres"), (lambda: s.patch.split([3]).edge("u0", 2), "row 2"),
                        (lambda: rf.adapt(s, rf.Compliance(), 0.), "tolerance 0"), (lambda: rf.estimate(s, rf.Compliance()).elements(2.), "share 2")):
         with pytest.raises((ValueError, NotImplementedError), match=word):
             call()

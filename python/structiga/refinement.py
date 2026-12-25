@@ -168,9 +168,26 @@ def _filled(shell):
     return r
 
 
-def refined(model, where, distance, size, levels, elements):
-    if (where is None) == (elements is None):
-        raise ValueError("give the places or the elements, one of them")
+def _alike(shell, i, other):
+    """The patch of a shell with the elements divided as in another one."""
+    if not isinstance(other, LocalPatch):
+        return shell.patch
+    p = shell.patch if isinstance(shell.patch, LocalPatch) else LocalPatch(shell.patch, [])
+    if any(len(np.unique(a)) != len(np.unique(b)) for a, b in zip(p.levels[0].knots, other.levels[0].knots)):
+        raise ValueError(f"shell {i}: {p.levels[0].shape} and {other.levels[0].shape} functions on the coarse meshes, they must be equal")
+    marks = other._marks()[1]
+    for k, m in enumerate(p._marks()[1]):                       # what is divided already stays divided
+        marks[k:k + 1] = [marks[k] | m if k < len(marks) else m]
+    return shell._divided([], p._remade(marks))
+
+
+def refined(model, where, distance, size, levels, elements, like):
+    if (where is None) + (elements is None) + (like is None) != 2:
+        raise ValueError("give the places, the elements or a model with the same mesh, one of them")
+    if like is not None:
+        if len(like.shells) != len(model.shells):
+            raise ValueError(f"a model with {len(like.shells)} shells is no pattern for one with {len(model.shells)}")
+        return rebuilt(model, [_alike(s, i, t.patch) for i, (s, t) in enumerate(zip(model.shells, like.shells))])
     if elements is not None:
         if model.shells[0] is model:
             elements = {0: elements}
