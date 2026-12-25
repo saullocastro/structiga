@@ -57,19 +57,33 @@ Trimmed shells (`tests/test_trimmed.py`, `verification/trimmed.py`). The first f
 | Plate with a hole (Kirsch), stresses, error in the norm of the energy, 8, 16, 32 elements per side | p = 3: 16 %, 4.0 %, 0.18 %; p = 4: 11 %, 3.6 %, 0.08 % | 0 |
 | The same, largest stress | 2.970, 3.022 | 3 |
 | Clamped disk cut from a square, 16 elements: deflection, frequencies | 0.99995, 10.216, 21.269 | 1, 10.2158, 21.2604 |
-| Supported square cut obliquely, 16 elements: deflection, frequency, buckling | -2e-5, 2e-5, -1e-5 | 0 |
+| Supported square cut obliquely, 16 elements, degree 3: deflection, frequency, buckling | 2e-5, -9e-6, -6e-5 | 0 |
+| Thick circular plate with a pole, load x, degree 4, 8 elements, deflection | 6e-8 | closed Reissner-Mindlin solution |
+| Cantilever 4 m long with an I section of 50 mm, compliance | 4.70174e-5 | beam: 4.6999e-5 without, 4.7032e-5 with shear of the web |
+| Strip pressed on a floor by contact, 32 elements | 2e-5 | beam with one free contact length |
+| Strip wrapped around a cylinder, tip | -0.09428611 | elastica, equal digits |
 | Cone up to its tip under its weight, both membrane forces | within 1e-4 | membrane theory |
 | Cantilevers with blade, T and hat stiffeners of structCAD, deflection | within 3 % | beam theory; the webs overlap with the skin |
 
-Shapes with cutouts against Quad4 elements of structfea on the structCAD mesh of the same shape (`verification/trimmed_reference.py`). The finite element values are those of the finest mesh and still change in the last digit
-or two; work means the work of the loads:
+Shapes with cutouts against Quad4 elements of structfea on the structCAD mesh of the same shape (`verification/trimmed_reference.py`). The finite elements contain transverse shear, so `theory="shear"` is the one to compare. Their values are
+extrapolated from two meshes with the error {math}`h^2`; for the wing the two extrapolations differ as shown. Work means the work of the loads:
 
-| Shape | work | first frequency | load factor |
-|---|---|---|---|
-| Perforated plate | 0.23285; 0.23278 | 314.9; 313.3 | 19.17; 18.98 |
-| Pinched cylinder with windows | 1.567; 1.5785 | 1795; 1798 | 16.27; 16.41 |
-| Panel with cutout and three blades | 0.9983; 0.9988 | 581.5; 579.4 | 2.395; 2.389 |
-| Wing box with two ribs and a spar | 0.7355; 0.7349 | 212.1; 212.2 | 11.89; 11.95 |
+| Shape | | work | frequencies | load factors |
+|---|---|---|---|---|
+| Perforated plate | finite elements | 0.23288 | 313.12, 671.13 | 18.963, 32.97 |
+| | shear | 0.232885 | 312.98, 670.36 | 18.944, 32.905 |
+| | thin | 0.232885 | 314.88, 676.78 | 19.167, 33.485 |
+| Pinched cylinder with windows | finite elements | 1.59118 | 1794.6, 1916.6 | 16.173, 16.177 |
+| | shear | 1.59357 | 1793.8, 1899.7 | 16.166, 16.173 |
+| | thin | 1.57117 | 1794.9, 1900.9 | 16.268, 16.276 |
+| Panel with cutout and three blades | finite elements | 0.99921 | 578.85, 971.87 | 2.3828, 2.7439 |
+| | shear | 0.99908 | 578.84, 972.09 | 2.3693, 2.7137 |
+| | thin | 0.99873 | 581.48, 975.81 | 2.3933, 2.7361 |
+| Wing box with two ribs and a spar | finite elements | 0.7354 to 0.7357 | 212.14, 488.33 | 11.78 to 11.85, 14.05 |
+| | shear | 0.73604 | 212.10, 487.74 | 11.843, 14.028 |
+| | thin | 0.73571 | 212.12, 488.04 | 11.875, 14.038 |
+
+The largest open differences are 1.1 % in the second load factor of the panel and 0.9 % in the second frequency of the cylinder; the finest meshes of both programs still move there.
 
 A cut line that wanders through the elements: clamped plate, degree 3, whose loaded side lies at different places inside a row of elements (`verification/trimmed.py cut`). All results change smoothly with the length of the plate. Without the
 remedies of {func}`structiga.supports.condition` the condition number has no limit, and scaling alone leaves false buckling modes:
@@ -98,5 +112,5 @@ all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
 The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, {math}`K` 1.9 s, {math}`K_G` 2.6 s, {math}`M` 0.70 s, {math}`a^T (\partial K/\partial P)\, b` 0.64 s, the same for
 {math}`K_G` 1.1 s, {math}`\partial K/\partial p` 2.6 s. With the Greville points {math}`K` takes 0.22 s.
 
-The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.44 s, {math}`K` 0.56 s, {math}`K_G` 0.55 s, linear equations 6.4 s,
-{math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.36 s.
+The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.54 s, {math}`K` with the rule for the joints 0.89 s (0.62 s when repeated), {math}`K_G` 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
+{math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.38 s.

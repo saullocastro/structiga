@@ -53,6 +53,12 @@ Supports hold the director instead of the normal. {meth}`~structiga.Shell.fix_sh
 support), as in the solutions of Navier. Left free, it is a soft support, with a boundary layer as wide as the thickness. {meth}`~structiga.Shell.clamp` and
 {meth}`~structiga.Shell.symmetry` do what is needed for both theories.
 
+## Poles
+
+At a pole, as in the middle of a disk or a dome, one side of the patch is a point. The normal there is one vector, and so must be the director, although every control point of the side has its own shear strains. {meth}`~structiga.Shell.pole` ties them to one
+tilt. `Structure.from_shape` does this by itself. A thick disk with a lateral load, whose shear force at the pole is not zero, agrees with the closed solution to 6e-8 for degree 4 and 8 elements. At the tip of a cone there is no
+normal, and `theory="shear"` is refused.
+
 ## Laminates and sandwiches
 
 {class}`~structiga.Laminate` takes the plies and computes {math}`A, B, D`, the mass and the transverse shear stiffness. The shear stiffness follows from the equilibrium of the layers, not
@@ -61,7 +67,7 @@ from a factor of 5/6: this factor holds for one homogeneous layer, for which the
 - {meth}`~structiga.Shell.stresses` distributes the shear forces over the plies. It has gradients and enters the failure indices. For plates bent in both directions, the smaller of the two
   components can be a quarter too large, because each force is assumed to come from bending in its own direction.
 - {meth}`~structiga.Shell.interlaminar` integrates the equilibrium with the computed change of the strains. It converges to the three-dimensional solution of thin laminates, also with
-  `theory="thin"`, but needs degree 3 and has no gradient.
+  `theory="thin"`, but needs degree 3. Its gradients come from `measures.interlaminar` and `measures.delamination`, see [Gradients](gradients.md).
 
 Error of the first-order theory against three-dimensional elasticity, simply supported square plates under a sinusoidal pressure, materials of Pagano:
 

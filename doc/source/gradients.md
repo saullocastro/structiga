@@ -63,8 +63,13 @@ static.measure_gradient(index, how="ks", parameter=50)
 The maximum over a shell has no derivative where its place jumps, so a p-norm or the function of Kreisselmeier and Steinhauser takes its place. Both are upper bounds for the values at the quadrature
 points. They grow slowly with the number of points: a p-norm with {math}`p = 20` by up to 7 % when each element is divided into four. Keep the mesh fixed during a design, and compare the largest value itself when
 the mesh changes. In a trimmed shell the quadrature points appear and vanish, and a maximum over them has no derivative. There, `how="integral"` gives the mean of order p over the area instead, and other choices are refused if the outline
-moves. The mean lies below the largest value. The higher the order, the finer the elements must be at the peaks: in the wing of the tests with 2424 unknowns the derivative for the place of the spar is right to 1.5e-4 with p = 2 and to
-2 % with p = 4, and useless with p = 20.
+moves. The mean lies below the largest value.
+
+The derivative of this mean is that of the computed number, not of the exact integral. High orders on coarse meshes are not integrated exactly, and the difference mattered: for a wing with 2424 unknowns and p = 8 the derivative of
+the exact integral was off by a factor of six. Now orders from 2 to 40 agree with rebuilt wings to about 1e-6. Orders of 10000 and more are refused. The mean itself still needs elements that are fine enough at the peaks.
+
+Stresses between the plies come from the equilibrium of the layers: `measures.interlaminar("13", ply, position)` for one stress and `measures.delamination(S13, S23)` for the index
+{math}`\sqrt{(\tau_{13}/S_{13})^2 + (\tau_{23}/S_{23})^2}` at all interfaces, linear or nonlinear, also with a moving outline.
 
 The failure index is the inverse of the factor by which the stresses can grow, so it is proportional to the load. The
 [sandwich panel](notebooks/sandwich_panel) uses it as a constraint.
@@ -79,5 +84,7 @@ all branches along a given direction. Optimised shells often have such eigenvalu
 
 *Supports.* The supports are held as linear conditions with constant coefficients. For fixed points, clamped rows and planes of symmetry that stay where they are, this is the full
 derivative. The exact clamp and the clamp of a shell with transverse shear have coefficients that turn with the surface; their part is contained as well.
+
+*Contact*: linear results and limit points of a structure with contact, see [Structures](structures.md).
 
 *Joints* whose sides would move apart: see [Structures](structures.md).

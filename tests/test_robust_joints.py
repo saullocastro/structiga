@@ -207,6 +207,9 @@ def test_sides_that_give_way():
     assert _soft(t) == [(0., 1.)]
     t.shells[1].fix("v0", "xyz")
     assert _soft(t) == [(1., 1.)]
+    t = si.Structure([si.Shell(x, SEC) for x in (left, web, right)], joints="none")
+    t.join((0, "v0"), (1, "v0"), displacement="shared"), t.join((0, "v0"), (2, "v0"))
+    assert _soft(t)[1] == (0., 1.)                              # the web moves with the first plate, without a penalty
     t = make(left, web)
     t.shells[0].add_edge_force("v0", (0, 0, 1.))                # the web carries this force of the plate in its plane
     assert _soft(t) == [(0., 1.)]

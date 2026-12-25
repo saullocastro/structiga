@@ -1,6 +1,7 @@
 """Curves shared by patches: the interface for the points of a joint, and a finder for untrimmed patches."""
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 from .patch import EDGES
 
@@ -482,17 +483,28 @@ class _Seat:
         """Whether two seats on the same shell share a part of a line. Lines that only cross do not."""
         if np.any(self.lo > o.hi) or np.any(o.lo > self.hi) or (self.single and o.single):
             return False
-        if self.X.shape == o.X.shape and np.abs(self.X - o.X).max() <= 1e-9 * np.abs(self.X).max():
+        if self._same(o):
             return True
         if self.single or o.single:
             a, b = (o, self) if self.single else (self, o)
             return len(a.X) > 1 and bool(np.any(a._near(b.X, 1.5)))
-        return any(len(a.X) > 1 and np.sum(a._near(b.X, 0.0)) >= max(2, len(b.X) / 4) for a, b in ((self, o), (o, self)))
+        few = lambda X: X[np.unique(np.linspace(0, len(X) - 1, 24).astype(int))]             # so many points tell whether a quarter of the line is shared
+        for a, b in ((self, o), (o, self)):
+            if len(a.X) > 1:
+                near = a._near(few(b.X), 0.0)
+                if near.sum() >= max(2, len(near) / 4):
+                    return True
+        return False
 
     def along(self, o):
         """Whether the shell of another seat at the same line continues this one."""
-        k = np.argmin(np.sum((self.X[:, None] - o.X)**2, 2), 1)
-        return self.p == o.p or np.abs(np.sum(self.n * o.n[k], 1)).min() > ALONG
+        if self.p == o.p:
+            return True
+        k = slice(None) if self._same(o) else cKDTree(o.X).query(self.X)[1]
+        return bool(np.abs(np.sum(self.n * o.n[k], 1)).min() > ALONG)
+
+    def _same(self, o):
+        return self.X.shape == o.X.shape and np.abs(self.X - o.X).max() <= 1e-9 * np.abs(self.X).max()
 
 
 def _covers(Q, R):
@@ -543,7 +555,7 @@ def _soft(model):
     if not links:
         return []
     S, F = _seats(model)
-    on = [bool(np.any(l["Q"])) for l in links]
+    on = [bool(np.any(l["Q"])) or l.get("shared", False) for l in links]
     by = {}                                                     # links by shell
     for j, s in enumerate(S):
         for p in {t.p for t in s} if on[j] else ():

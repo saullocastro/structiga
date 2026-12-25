@@ -52,7 +52,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   matrices come from nested dual numbers. The penalty factors are functions of the geometry and the sections and are differentiated too.
 - **Interface**: a joint is points (u, v) on each patch, tangents and weights (`structiga.joints.Joint`). Whoever finds a curve, the finder here or the CAD kernel, fills these arrays. For trimmed
   patches nothing in the coupling changes.
-- **Penalty, no Nitsche**: measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor.
+- **Penalty, no Nitsche**: measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor. Step 5 separated the factors along and across the shell.
 - **Fixed joint points** (step 3 added the motion): (u, v) do not change with the design. A blade that slides over a skin needs d(u, v)/dp from the geometry; the term to add is the derivative of the joint energy with
   respect to (u, v), which needs one more derivative of the functions.
 - **Threads**: strips of elements in two colours. The strips depend on the mesh only, so the results do not depend on the number of threads.
@@ -69,7 +69,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Buckling**: the shapes from CAD bend before they buckle, and there the derivative of the complete tangent gives load factors that are far too low. The default is now the stiffness of the stresses only.
 - **Rigid arms** compare the ends `u + e (a3 - A3)`, so they need no rotation variable.
 - **Edges**: Gauss rules of the degree 3p. With 2p + 1 points, results had a kink where the end of an edge passed a knot line.
-- **Left out**: derivatives of a maximum over points of a trimmed shell (points come and go), shear deformable shells at poles, weaker penalties normal to the shell than in its plane.
+- **Left out**: derivatives of a maximum over points of a trimmed shell (points come and go). Shear deformable shells at poles and weaker penalties along the normal came with step 5.
 
 ## How the fourth step is built (`iga_shear`)
 - **Formulation**: hierarchic. The covariant transverse shear strains are unknowns with the functions of the patch, on top of the displacements of the thin shell. A rotated director would need a
@@ -83,4 +83,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Locking of the membrane**: Greville points for degrees 2 and 3, else a higher degree. Gauss rules with p points help only for p = 2; Gauss-Greville rules had no clear gain and some negative weights.
 - **Measures** (`measures.py`) are linear maps of the strains, then a function of them; so one kernel function (derivative of a weighted sum of strains) serves all stress gradients.
 - **Limit points**: Newton for the equilibrium together with a bordered singular tangent; the derivative of the tangent along two vectors existed already for the eigenvalues.
-- **Left out**: terms of the order h/R in the stiffness of thick curved shells, stretch across the thickness, gradients of `interlaminar`, the shear angle in the rotary inertia of a loaded state.
+- **Left out**: terms of the order h/R in the stiffness of thick curved shells, stretch across the thickness, the shear angle in the rotary inertia of a loaded state.
+
+## How the fifth step is built (`iga_robust`)
+- **Joints**: compliances of the two sides in series, `K^-1 = sum_s (h / (2 a A) I + (h^3 / (f D) + h / H) / (2 a) n n')`. f was measured by degree (0.1, 10, 1000 for 2, 3, 4) and is no option. The normals turn with the shell, so rigid motions cost nothing.
+- **Which side is soft** (`joints._soft`): the spring along the normal is a bending stiffness, so it must not carry what another shell carries in its plane. The first version had it on all sides, and a coarse quadratic wing was seven times too soft. The rule looks at
+  everything that meets at a line, once after each change of the model. The flags are constants for the gradients.
+- **Means of high order**: the derivative follows the quadrature that is used, by exact rates of the weights in the cut elements, not the transport of the exact integral.
+- **Linear equations**: equilibration, iterative refinement, componentwise backward error. The accuracy is estimated from three solutions with rounding noise in the *full* stiffness matrix: large terms cancel when constraints are eliminated, and noise in the reduced matrix
+  missed this at poles by a factor of 100.
+- **Poles**: linear constraints between the shear variables of the side; their coefficients depend on the geometry and are differentiated.
+- **Interlaminar stresses**: resultants interpolated at Greville points, then differentiated. This is smoother than derivatives inside the elements and gives a linear map with an exact adjoint.
+- **Contact**: the penalty is the missing stiffness across the thickness, plus a term of the element for curved opponents. Cut elements are watched at fixed cells whose area changes, because moving points have no simple derivative.
+- **Left out**: friction, large sliding between shells, contact in linear analyses, Nitsche, shear theory at the tips of cones.

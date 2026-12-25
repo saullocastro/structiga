@@ -27,18 +27,22 @@ structCAD to cut parts at their intersections. Parts that only touch are not con
 
 ### Supports on trimmed edges
 
-An edge that covers a whole side of a patch is held exactly, by its control points. Every other edge is held by the same penalty as a joint. In elements that the edge crosses obliquely, a strong penalty also makes the
-functions stiff, because they can vanish along the edge only by vanishing nearly everywhere. Errors of a simply supported square, cut at an angle of 17 degrees from a larger patch, with {math}`n` elements over its side
-(`verification/trimmed.py square`):
+An edge that covers a whole side of a patch is held exactly, by its control points. Every other edge is held by the same penalty as a joint. Errors of a simply supported square, cut at an angle of 17 degrees from a larger patch,
+with {math}`n` elements over its side (`verification/trimmed.py square`):
 
-| Degree, n | Deflection, {math}`\alpha = 10` | {math}`10^2` | {math}`10^3` | Buckling load, {math}`\alpha = 10` | {math}`10^2` | {math}`10^3` |
+| Degree, n | Deflection, {math}`\alpha = 10^2` | {math}`10^3` (default) | {math}`10^4` | Buckling load, {math}`\alpha = 10^2` | {math}`10^3` | {math}`10^4` |
 |---|---|---|---|---|---|---|
-| 2, 16 | -3e-3 | -6e-3 | -2.5e-2 | 3e-3 | 7e-3 | 2.6e-2 |
-| 3, 8 | 4e-5 | -2e-4 | -1e-3 | 3e-5 | 3e-4 | 1.3e-3 |
-| 3, 16 | 4e-5 | 5e-6 | -2e-5 | -8e-5 | -4e-5 | -1e-5 |
-| 4, 8 | 7e-5 | 9e-6 | -8e-6 | -1e-4 | -5e-5 | -3e-5 |
+| 2, 8 | 3.0e-2 | -5.3e-3 | -1.1e-2 | -2.2e-2 | 7.1e-3 | 1.2e-2 |
+| 2, 16 | 4.6e-3 | -1.7e-3 | -2.7e-3 | -3.3e-3 | 2.1e-3 | 3.0e-3 |
+| 3, 8 | 8.2e-4 | 9.5e-5 | -9.9e-5 | -7.0e-4 | -3.1e-5 | 2.1e-4 |
+| 3, 16 | 1.7e-4 | 2.3e-5 | -4e-7 | -2.0e-4 | -6.2e-5 | -3.7e-5 |
+| 4, 8 | 2.3e-5 | 1.2e-6 | -3.6e-5 | -6.6e-5 | -3.9e-5 | 9e-6 |
 
-Use degree 3 or more. On coarse meshes a smaller factor helps: `s.fix(edge, penalty=100)`.
+An untrimmed mesh of degree 2 has the errors 4.7e-3 and 1.2e-3 for 8 and 16 elements. The factor needs no tuning, because a joint is softer across the shell than along it, see below. With one stiffness for all directions the
+deflection was 34 % too small for degree 2 and 8 elements.
+
+The direction of the mesh against the edge has its own price, also without any support. At 45 degrees the error of degree 2 is up to 4.6 times that of a mesh along the edges. There the solution is still within 1.35 times the best
+approximation that this mesh can give, in the norm of the energy.
 
 ### Eccentric joints
 
@@ -55,7 +59,18 @@ The arms turn with the skin, so a rigid rotation of any size strains nothing. Th
 
 Two sides are kept together (displacement), and the angle between their normals is kept (rotation). The energy and the factors are in the Notes of
 {class}`~structiga.Structure`. The angle is compared through its cosine and sine, so the same formula serves smooth joints, kinks of any angle and
-joints that turn by any amount. Where three or more shells meet, the first one is the master and each of the others is joined to it, so T and cross joints need nothing special.
+joints that turn by any amount.
+
+The displacements are held by springs in series, one for each side, and each side is as soft as its shell: {math}`A / h` in the plane of the shell and {math}`D / h^3` along its normal, with {math}`h` the size of the elements. This removes the locking of
+oblique lines: functions that vanish along such a line vanish nearly everywhere, so a support with the stiffness {math}`A / h` along the normal takes the bending from the elements.
+
+The soft spring must not lie in the way of forces that another shell carries in its plane. A rib that ends at a skin which goes on as a web would hand its load over by the bending of the skin. So at a line where several shells meet
+
+- shells that continue each other are joined directly, the others to the first shell;
+- a side is soft along its normal only if every shell connected behind it continues it. Otherwise it has the stiffness of the plane in all directions;
+- the same holds if only this shell is supported there while others hang at it, or if a force acts on it that the others carry in their planes.
+
+`add_edge_force` of a CAD structure puts the force on the shell that carries it best in its plane. A coarse wing box with degree 2 (elements of 0.1 for a chord of 1) is 0.6 % off the converged work.
 
 The knots of the sides need not match. The points of a joint are Gauss points between all places where the curve crosses a knot line of either side.
 
@@ -69,15 +84,32 @@ divided into 2 x 2 patches with four different meshes (`verification/convergence
 
 | Degree, unknowns | {math}`\alpha = 10` | {math}`10^2` | {math}`10^3` | {math}`10^4` | {math}`10^5` |
 |---|---|---|---|---|---|
-| 3, 1668 | 5.6e-3 | 5.5e-4 | 1.9e-4 | 7.4e-4 | -1.2e-3 |
-| 3, 3132 | 3.7e-3 | 3.7e-4 | 3.7e-5 | 4.1e-6 | -1.8e-4 |
-| 4, 1968 | 5.6e-3 | 5.6e-4 | 5.7e-5 | -3.2e-6 | -3.1e-5 |
-| 4, 3540 | 3.7e-3 | 3.8e-4 | 3.8e-5 | 3.2e-6 | -3.8e-6 |
+| 3, 1668 | 6.3e-3 | 6.7e-4 | -5.9e-6 | -6.2e-4 | -3.3e-3 |
+| 3, 3132 | 4.1e-3 | 4.4e-4 | 4.4e-5 | -1.7e-5 | -1.3e-4 |
+| 4, 1968 | 5.6e-3 | 5.7e-4 | 5.8e-5 | 9.9e-6 | 3.0e-5 |
+| 4, 3540 | 3.8e-3 | 3.8e-4 | 3.8e-5 | 3.6e-6 | -1.3e-6 |
 
 The error falls like {math}`1/\alpha`. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
-follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here for all but the coarsest cubic mesh. A Nitsche term would remove the part {math}`1/\alpha`,
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. A Nitsche term would remove the part {math}`1/\alpha`,
 but it needs the forces of the shell at the joint, thus third derivatives of the displacements, and their derivatives for finite rotations and for the
-gradients. This does not pay for an error of this size.
+gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.
+
+## Contact
+
+In the nonlinear analysis shells may touch rigid bodies or each other, without friction:
+
+```python
+s.add_contact(0, si.contact.Cylinder((0, 0, -1), (0, 1, 0), 1.0))      # shell 0 and a rigid body
+s.add_contact([1, 2], 0)                                               # shells 1 and 2 above or below shell 0
+path = s.nonlinear(initialInc=0.1)
+s.contact_results(path.d[-1])                                          # pressures, gaps and forces
+```
+
+The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see {mod}`structiga.contact`. Rigid bodies allow any sliding. Between
+shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.
+
+Gradients of nonlinear results contain the contact, also for the numbers of the rigid body and for moving outlines. The linear analyses do not know the contact, and refuse gradients in a structure that has one. A strip pressed on a floor and
+a strip wrapped around a cylinder agree with the beam solutions to 2e-5 and 1e-8 (`tests/test_contact.py`). The [example](notebooks/contact) shows both kinds.
 
 ## Other joints
 

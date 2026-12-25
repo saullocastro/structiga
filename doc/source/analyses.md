@@ -9,6 +9,12 @@ One shell and a structure of several shells have the same analyses. All solvers 
 | {meth}`~structiga.Shell.frequencies` | {math}`K \phi = \omega^2 M \phi` | {class}`~structiga.analyses.Frequencies` |
 | {meth}`~structiga.Shell.nonlinear` | {math}`f_{int}(d) = \lambda f_{ext}(d)` | {class}`~structiga.analyses.Nonlinear` |
 
+## Accuracy of the linear equations
+
+`static()` reports two numbers. `backward_error` says how well the solution fulfils the equations, against the size of the terms in each row; iterative refinement brings it to rounding, else the analysis is refused. `accuracy`
+estimates the relative error of the displacements that rounding in the stiffness matrix causes. It solves again with entries changed in the last place. A slender structure is sensitive although its equations are solved well: a cantilever 4 m long
+with a section of 50 mm, modelled as shells, has a backward error of 1e-14 and an accuracy of 2e-5, and agrees with beam theory. If `accuracy` is not small enough, use fewer or larger elements of a higher degree.
+
 ## Linear buckling
 
 The geometric stiffness contains the stresses of the linear solution and not its displacements. This is the classical definition, also used by finite element programs. With `displacements=True` the derivative of the complete

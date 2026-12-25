@@ -45,6 +45,8 @@ Stresses and strength
 .. autofunction:: structiga.measures.resultant
 .. autofunction:: structiga.measures.stress
 .. autofunction:: structiga.measures.von_mises
+.. autofunction:: structiga.measures.interlaminar
+.. autofunction:: structiga.measures.delamination
 .. autofunction:: structiga.measures.smooth_maximum
 
 .. autoclass:: structiga.measures.FailureIndex
@@ -63,6 +65,17 @@ Joints
 
 .. autofunction:: structiga.joints.find_joint
 .. autofunction:: structiga.joints.find_joints
+
+Contact
+-------
+
+.. automodule:: structiga.contact
+
+.. autoclass:: structiga.contact.Plane
+
+.. autoclass:: structiga.contact.Sphere
+
+.. autoclass:: structiga.contact.Cylinder
 
 Results of the analyses
 -----------------------
@@ -123,4 +136,7 @@ Supports
    :members:
 
 .. autoclass:: structiga.supports.Tilt
+   :members:
+
+.. autoclass:: structiga.supports.Pole
    :members:

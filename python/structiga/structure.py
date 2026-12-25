@@ -61,7 +61,7 @@ class Structure(Model):
 
     .. math::
 
-        \Pi = \frac12 \int \left\{ k_d\, |u_a - u_b|^2 + k_r \left[ (c - C)^2 + (s - S)^2 \right] \right\} dL, \qquad
+        \Pi = \frac12 \int \left\{ (u_a - u_b)^T K_d\, (u_a - u_b) + k_r \left[ (c - C)^2 + (s - S)^2 \right] \right\} dL, \qquad
         c = a_3^a \cdot a_3^b, \quad s = t \cdot (a_3^a \times a_3^b),
 
     is added to that of the shells [1]_. The cosine and sine of the angle between the normals about the tangent :math:`t` of the joint are compared with those of the
@@ -71,11 +71,13 @@ class Structure(Model):
 
     .. math::
 
-        k_d = \frac{2 \alpha}{h_a / \bar A_a + h_b / \bar A_b}, \qquad k_r = \frac{2 \alpha}{h_a / \bar D_a + h_b / \bar D_b},
+        K_d^{-1} = \frac{1}{2 \alpha} \sum_{s = a, b} \left[ \frac{h_s}{\bar A_s} I + \left( \frac{h_s^3}{f \bar D_s} + \frac{h_s}{\bar H_s} \right) a_3^s a_3^{s\,T} \right], \qquad
+        k_r = \frac{2 \alpha}{h_a / \bar D_a + h_b / \bar D_b},
 
-    with :math:`\bar A = (A_{11} + A_{22}) / 2`, :math:`\bar D = (D_{11} + D_{22}) / 2` and the width :math:`h` of the elements across the joint. For equal sides of one
-    isotropic material they are those of [1]_, :math:`\alpha E t / (h (1 - \nu^2))` and :math:`\alpha E t^3 / (12 h (1 - \nu^2))`. All are smooth functions of
-    the geometry and the sections, so the gradients contain them.
+    with :math:`\bar A = (A_{11} + A_{22}) / 2`, :math:`\bar D = (D_{11} + D_{22}) / 2`, the mean transverse shear stiffness :math:`\bar H` for ``theory="shear"`` only, and the width :math:`h` of the elements across the joint.
+    Across the shell a side is as soft as an element in bending. With :math:`\bar A / h` in all directions, as in [1]_, meshes of low degree lock along oblique lines. The number f = 0.1, 10, 1000 for the degrees 2, 3 and 4 or more is
+    measured. A side gets the second term only if no other shell at the same line hands over forces along its normal: every shell connected behind it must continue it. Else it has the stiffness of the plane in all directions.
+    All factors are smooth functions of the geometry and the sections, so the gradients contain them.
 
     With transverse shear the directors take the place of the normals, which may form a kink where the shear strains jump. The tilts :math:`z = \gamma_\alpha r^\alpha / |T|` of the directors along the
     joint add :math:`k_r (z_a^2 + z_b^2 - 2 C z_a z_b)`: both sides of a smooth joint tilt alike, and at a kink each shell holds the director of the other one.
@@ -234,7 +236,10 @@ class Structure(Model):
             for b, j in zip(others, found):
                 self._share(a, b, j)
         for j in found:
+            n = len(self._links)
             self.add_joint(j, displacement == "penalty", rotation, penalty)
+            for l in self._links[n:]:
+                l["shared"] = displacement == "shared"          # forces pass here as well: _soft must know
 
     def add_joint(self, joint, displacement=True, rotation=True, penalty=None):
         """Join shells at given points.
@@ -368,7 +373,7 @@ class Structure(Model):
 
         .. math::
 
-            \Pi = \frac12 \int \left\{ \frac{\alpha \bar A}{h}\, |Q (u - \lambda u_0)|^2 + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL,
+            \Pi = \frac12 \int \left\{ q^T K_d\, q + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL, \qquad q = Q (u - \lambda u_0),
 
         with the projector :math:`Q` on the directions that are held. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
         """
@@ -548,7 +553,7 @@ class Structure(Model):
         Returns
         -------
         dict
-            Arrays with one row per point of each pair of shells: ``joint`` and ``side`` (numbers of the joint and of the side that is joined to the first one), ``x`` (reference
+            Arrays with one row per point of each pair of shells: ``joint`` and ``side`` (numbers of the joint and of its side b), ``x`` (reference
             position), ``jump`` (:math:`u_a - u_b`), ``angle`` (change of the angle between the shells, radians), ``force`` (on side b from side a, per length),
             ``moment`` (about the tangent, per length), ``energy`` (per length) and ``length`` (the length that belongs to the point).
 
