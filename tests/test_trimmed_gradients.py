@@ -162,7 +162,7 @@ def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
     peak = np.max([STRESS.values(x, q, x.points[0], True).max() for x, q in zip(s.shells, s.split(r.d))])
     assert g[0][0] < g[1][0] < 1.05 * peak
     errors, others = [], []
-    for h in (1e-3, 1e-4):
+    for h in (1e-3, 1e-4) if name == "sw" else (1e-4,):      # the strict bound belongs to the small step; that the error falls with the step is shown once
         wings = [wing(elements=s.elements, **{name: value * (1 + e)}) for e in (h, -h)]
         a, b = (x.static() for x in wings)
         errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x[name] - 1) for k, (_, x) in zip(HIGH, g)])
@@ -202,8 +202,8 @@ def test_nonlinear_wing(name, value):
         return np.array([q.shells[0].displacement(q.split(x)[0], TIP[0])[0, 2], _measure(q, STRESS, x, None, None, "integral", MEAN["parameter"], False, True), x @ q.calc_fext()])
     v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])
     size = np.maximum(np.abs(g), 1e-2 * np.abs(v / value))
-    e = [np.abs((values(h) - values(-h)) / (2 * h * value) - g) / size for h in (3e-3, 3e-4)]
-    assert np.max(e[0]) < 1e-3 and np.max(e[1]) < 1e-4, e
+    e = [np.abs((values(h) - values(-h)) / (2 * h * value) - g) / size for h in ((3e-3, 3e-4) if name == "r" else (3e-4,))]      # the strict bound for all, the large step once
+    assert np.max(e[-1]) < 1e-4 and np.max(e[0]) < 1e-3, e
 
 
 @pytest.mark.parametrize("theory", ["thin", "shear"])

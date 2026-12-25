@@ -586,11 +586,12 @@ def _closest(P, X, B=None, start=None):
         f = np.stack([_dot(r, R[1]), _dot(r, R[2])], 1)
         H = np.stack([np.stack([_dot(R[1], R[1]) - _dot(r, R[3]), _dot(R[1], R[2]) - _dot(r, R[5])], 1), np.stack([_dot(R[1], R[2]) - _dot(r, R[5]), _dot(R[2], R[2]) - _dot(r, R[4])], 1)], 1)
         G = np.stack([np.stack([_dot(R[1], R[1]), _dot(R[1], R[2])], 1), np.stack([_dot(R[1], R[2]), _dot(R[2], R[2])], 1)], 1)
-        H = np.where((np.linalg.det(H) > 0.01 * np.linalg.det(G))[:, None, None], H, G)       # not beyond the centre of curvature
+        det = lambda M: M[:, 0, 0] * M[:, 1, 1] - M[:, 0, 1] * M[:, 1, 0]
+        H = np.where((det(H) > 0.01 * det(G))[:, None, None], H, G)       # not beyond the centre of curvature
         for k in (0, 1):                                        # at an edge that holds the point back, the search goes on along it
             stop = ((c[:, k] <= lo[k]) & (f[:, k] < 0)) | ((c[:, k] >= hi[k]) & (f[:, k] > 0))
             H[stop, k], H[stop, :, k], H[stop, k, k], f[stop, k] = 0, 0, 1, 0
-        new = np.clip(c + np.linalg.solve(H, f[..., None])[..., 0], lo, hi)
+        new = np.clip(c + np.stack([H[:, 1, 1] * f[:, 0] - H[:, 0, 1] * f[:, 1], H[:, 0, 0] * f[:, 1] - H[:, 1, 0] * f[:, 0]], 1) / det(H)[:, None], lo, hi)
         step = np.abs(new - c).max()
         c = new
         if step < rough * np.abs(hi - lo).max():

@@ -219,6 +219,7 @@ class _Group:
         X = np.concatenate([s.patch.P.reshape(-1, 3) for s in model.shells])
         S = [R[0] @ X[p] for R, p in zip(self.R, self.part)]
         self.wide = [2.2 * np.median(cKDTree(x).query(x, 2)[0][:, 1]) + self._cell(model.shells[i].patch) for i, x in zip(shells, S)]
+        self.beside = {}                                        # which points of the search are neighbours
         self.S0, self.far = S, 0.0 if own is None else 2 * own[2] + 2 * max(self.wide)
         self._orient(X, S)
 
@@ -298,14 +299,16 @@ class _Group:
         """Closest points of the search within the distance `far` that are no neighbours in the reference: first those that lie above or below the shell, then any."""
         near = cKDTree(x).sparse_distance_matrix(cKDTree(s), self.far, output_type="coo_matrix")
         i, k, v = near.row, near.col, near.data
-        good = ~self._same(who[i], self.S0[j][k])
+        if j not in self.beside and len(s) * len(self.own[0]) < 2e7:
+            a, b = np.indices((len(self.own[0]), len(s))).reshape(2, -1)
+            self.beside[j] = self._same(a, self.S0[j][b]).reshape(-1, len(s))
+        good = ~(self.beside[j][who[i], k] if j in self.beside else self._same(who[i], self.S0[j][k]))
         i, k, v = i[good], k[good], v[good]
+        o = np.argsort(-v)                                      # the closest one is written last
+        i, k, v = i[o], k[o], v[o]
         for use in np.abs(_dot(x[i] - s[k], normals[k])) > 0.5 * v, slice(None):
-            a, b, c = i[use], k[use], v[use]
             d, at = np.full(len(x), np.inf), np.full(len(x), len(s))
-            o = np.lexsort((c, a))
-            q, first = np.unique(a[o], return_index=True)
-            d[q], at[q] = c[o][first], b[o][first]
+            d[i[use]], at[i[use]] = v[use], k[use]
             yield d, at
 
     def _project(self, j, x, Y, seed):
@@ -612,11 +615,9 @@ class Sliding:
         turns = rub or np.any(self.faces[:, 1])
         inputs = [*range(9 if turns else 3), *range(FOOT, FOOT + 3 * o), *(range(OLD, OLD + 9) if rub and o else ())]
         size = 9 + 3 * o + (9 if rub and o else 0)
-        D, y = np.zeros((len(on), 9 + 3 * o, size)), Z.astype(complex)
-        for i in inputs:
-            y[:, i] += SMALL * 1j
-            D[:, :, i] = _law(y, feet, feet0, self.body, rub)[0][:, :9 + 3 * o].imag / SMALL
-            y[:, i] = Z[:, i]
+        D = np.zeros((len(on), 9 + 3 * o, size))
+        for part, f, _ in self._rates(Z, feet, feet0, inputs):
+            D[:, :, part] = np.moveaxis(f[:, :, :9 + 3 * o], 0, 2)
         D *= (self.w * self.side.J)[on][:, None, None]
         M = self._matrix(on, feet, o)
         C = M
@@ -629,6 +630,17 @@ class Sliding:
         S = sp.bsr_matrix((D, np.arange(m), np.arange(m + 1)), shape=(m * D.shape[1], m * size))
         Q = (M.T @ (S @ C)).tocoo()
         return sp.csr_matrix((Q.data, (Q.row, Q.col)), shape=(n, n))
+
+    def _rates(self, Z, feet, feet0, inputs, most=60000):
+        """Derivatives of the forces and of the new elastic slip by inputs of the law, several inputs at once: their numbers, and arrays (inputs, points, components)."""
+        m, n = len(Z), max(most // len(Z), 1)
+        for first in range(0, len(inputs), n):
+            part = inputs[first:first + n]
+            k = len(part)
+            y, at = np.tile(Z.astype(complex), (k, 1)), np.tile(np.arange(m), k)
+            y[np.arange(k * m), np.repeat(part, m)] += SMALL * 1j
+            f, g, _ = _law(y, feet.take(at), feet0.take(at), self.body, self.mu > 0)
+            yield part, f.imag.reshape(k, m, -1) / SMALL, g.imag.reshape(k, m, 3) / SMALL
 
     def advance(self, d):
         """Elastic slip at the end of a step.
@@ -709,11 +721,8 @@ class Sliding:
         if total is None:
             use = [i for i in use if i < NOW0]
         y, D = Z.astype(complex), np.zeros(Z.shape)
-        for i in use:
-            y[:, i] += SMALL * 1j
-            f, g, _ = _law(y, feet, feet0, self.body, rub)
-            D[:, i] = (w * J * np.sum(f.imag * z2, 1) + np.sum(g.imag * mine, 1)) / SMALL
-            y[:, i] = Z[:, i]
+        for part, f, g in self._rates(Z, feet, feet0, use):
+            D[:, part] = (w * J * np.sum(f * z2, 2) + np.sum(g * mine, 2)).T
         if self.body is not None and total is not None:
             for name, r in self.body.rates.items():
                 y[:, BODY:] = self.body.par + SMALL * 1j * r

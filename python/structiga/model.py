@@ -532,6 +532,11 @@ class Model:
             One for every pair in the order of ``add_contact``: the number of the ``shell``, the ``other`` body or shell, and at the watched points their places ``uv``, positions ``x`` in the
             deformed state, the ``gap`` between the faces, the ``pressure``, the ``area`` of the reference that belongs to the point, and between shells the ``slip`` along the surface.
             ``force`` is the resultant on the shell.
+
+        Raises
+        ------
+        ValueError
+            If a contact has friction, since its forces depend on the steps before.
         """
         if self._rubs():
             raise ValueError("the contact forces with friction depend on the steps before: use contact_results of the path, from quasistatic() or transient()")
