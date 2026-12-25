@@ -22,7 +22,17 @@ from .supports import _by_weights
 
 __all__ = ["Plane", "Sphere", "Cylinder"]
 
-_dot = lambda a, b: np.sum(a * b, -1)
+_dot = lambda a, b: np.einsum("...i,...i->...", a, b)
+
+
+def _cross(a, b):
+    """Cross product of vectors in the last axis, without the checks of numpy.cross, which count for short arrays."""
+    r = np.empty(np.broadcast_shapes(a.shape, b.shape), np.result_type(a, b))
+    for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        r[..., i] = a[..., j] * b[..., k] - a[..., k] * b[..., j]
+    return r
+
+
 _unit = lambda v: v / np.sqrt(_dot(v, v))[..., None]
 
 
@@ -571,7 +581,8 @@ def _partners(a, b, uv):
 
 
 def _closest(P, X, B=None, start=None):
-    """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge. B: other control points, start: places next to the closest ones."""
+    """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge. B: other control points, start: places next to the closest ones; then the second result is the point with its base vectors."""
+    given = start is not None
     B = P.P.reshape(-1, 3) if B is None else B
     rough = 1e-15 if start is None else 1e-11                  # the forces of sliding contact take one more step
     if start is None:
@@ -581,7 +592,7 @@ def _closest(P, X, B=None, start=None):
     c = start.copy()
     lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
     for _ in range(50):
-        R = [r @ B for r in P.functions(c)]
+        R = P._net_at(c, B)
         r = X - R[0]
         f = np.stack([_dot(r, R[1]), _dot(r, R[2])], 1)
         H = np.stack([np.stack([_dot(R[1], R[1]) - _dot(r, R[3]), _dot(R[1], R[2]) - _dot(r, R[5])], 1), np.stack([_dot(R[1], R[2]) - _dot(r, R[5]), _dot(R[2], R[2]) - _dot(r, R[4])], 1)], 1)
@@ -596,8 +607,10 @@ def _closest(P, X, B=None, start=None):
         c = new
         if step < rough * np.abs(hi - lo).max():
             break
-    R = [r @ B for r in P.functions(c)]
+    R = P._net_at(c, B, 3)
     r = X - R[0]
+    if given:
+        return c, R
     return c, np.max([np.abs(_dot(r, R[k])) / np.linalg.norm(R[k], axis=1) for k in (1, 2)], 0)
 
 

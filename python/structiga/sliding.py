@@ -34,7 +34,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
-from .contact import SOFT, _Body, _Side, _closest, _dot, _within
+from .contact import SOFT, _Body, _Side, _closest, _cross, _dot, _within
 from .section import _rates
 from .supports import _by_weights
 
@@ -92,7 +92,7 @@ def _touch(xm, Y, feet, shift):
     H[:, 1, 1] += 1 - feet.free[:, 1]
     d = shift + np.einsum("mij,mj->mi", feet.E, _solve2(H, np.einsum("mji,mj->mi", feet.E, f)))
     y, a, b = _move(Y, d)
-    nb = _unit(np.cross(a, b))
+    nb = _unit(_cross(a, b))
     r = xm - y
     with np.errstate(all="ignore"):
         n = np.where(_v(feet.inner), _v(feet.s) * nb, _v(feet.s) * r / _norm(r)[:, None])
@@ -104,7 +104,7 @@ def _push(q, N, a, b):
     J = _norm(N)[:, None]
     n = N / J
     q = (q - _v(_dot(q, n)) * n) / J
-    return np.cross(b, q), np.cross(q, a)
+    return _cross(b, q), _cross(q, a)
 
 
 def _law(Z, feet, feet0, body, friction):
@@ -115,7 +115,7 @@ def _law(Z, feet, feet0, body, friction):
         return np.zeros((0, 27)), np.zeros((0, 3)), (np.zeros(0), np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0), np.zeros(0))
     x, a1, a2 = (Z[:, i:i + 3] for i in (0, 3, 6))
     k, mu, limit, ma, ea, mb, eb, eb0, kt = (Z[:, i] for i in range(NUMBERS, NUMBERS + 9))
-    N = np.cross(a1, a2)
+    N = _cross(a1, a2)
     na = _unit(N)
     xm = x + _v(ea) * na
     m = len(Z)
@@ -132,7 +132,7 @@ def _law(Z, feet, feet0, body, friction):
     new, limit_now, size = np.zeros_like(t), np.zeros_like(k), np.zeros_like(k)
     if friction:
         q, c1, c2 = (Z[:, NOW0 + i:NOW0 + i + 3] for i in (0, 3, 6))
-        n0a = _unit(np.cross(c1, c2))
+        n0a = _unit(_cross(c1, c2))
         xm0 = q + _v(ea) * n0a
         if body is None:
             Y0 = Z[:, FOOT0:SLIP].reshape(m, 6, 3)
@@ -148,7 +148,7 @@ def _law(Z, feet, feet0, body, friction):
         if body is None:
             c = _frame(pb - y0, n0b, e1, e2)
             z, f1, f2 = _move(Z[:, OLD:NOW0].reshape(m, 6, 3), d0)
-            pb = z + _v(c[0]) * _unit(np.cross(f1, f2)) + _v(c[1]) * f1 + _v(c[2]) * f2
+            pb = z + _v(c[0]) * _unit(_cross(f1, f2)) + _v(c[1]) * f1 + _v(c[2]) * f2
         G = pa - pb
         G = G - _v(_dot(G, n)) * n
         with np.errstate(all="ignore"):
@@ -172,7 +172,7 @@ def _law(Z, feet, feet0, body, friction):
         cy, cu, cv = -(F + t), 0 * t, 0 * t
         if friction:
             c = _frame(xm - _v(ma) * n - y, nb, b1, b2)
-            g1, g2 = _push(_v(c[0]) * t, np.cross(b1, b2), b1, b2)
+            g1, g2 = _push(_v(c[0]) * t, _cross(b1, b2), b1, b2)
             cu, cv = -_v(c[1]) * t - g1, -_v(c[2]) * t - g2
         du, dv = _v(d[:, 0]), _v(d[:, 1])                       # led back to the place of the functions
         out[:, 9:] = np.concatenate([cy, cu + du * cy, cv + dv * cy, du * cu, dv * cv, dv * cu + du * cv], 1)
@@ -236,7 +236,7 @@ class _Group:
 
     def _orient(self, X, S):
         """Signs that make the normals of neighbours alike, from shell to shell."""
-        N = [_unit(np.cross(R[1] @ X[p], R[2] @ X[p]) + 1e-300) for R, p in zip(self.R, self.part)]
+        N = [_unit(_cross(R[1] @ X[p], R[2] @ X[p]) + 1e-300) for R, p in zip(self.R, self.part)]
         done, trees = {0}, [cKDTree(s) for s in S]
         while len(done) < len(S):
             i, j, a, b = min(((i, j, *(lambda d, k: (d.min(), (d.argmin(), k[d.argmin()])))(*trees[j].query(S[i]))) for i in done for j in range(len(S)) if j not in done), key=lambda x: x[2])
@@ -253,7 +253,7 @@ class _Group:
         S, seeds = [R[0] @ Y[p] for R, p in zip(self.R, self.part)], []
         for j, s in enumerate(S):
             R, p = self.R[j], self.part[j]
-            n = self.turned[j] * np.cross(R[1] @ Y[p], R[2] @ Y[p])
+            n = self.turned[j] * _cross(R[1] @ Y[p], R[2] @ Y[p])
             # a shell that touches itself: the closest place that lies above or below, and the closest one at all; the sides belong to the first, since the second may be beside the point
             for d, at in [cKDTree(s).query(x)] if self.own is None else self._others(j, s, x, who, _unit(n)):
                 seeds.append((j, at))
@@ -317,9 +317,8 @@ class _Group:
         feet = _Feet(len(x))
         feet.shell[:] = i
         start = uv[seed]
-        c, off = _closest(P, x, B, start)
+        c, R = _closest(P, x, B, start)
         lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
-        R = [r @ B for r in P.functions(c)]
         r = x - R[0]
         stop = np.stack([((c[:, k] <= lo[k]) & (_dot(r, R[k + 1]) < 0)) | ((c[:, k] >= hi[k]) & (_dot(r, R[k + 1]) > 0)) for k in (0, 1)], 1)
         feet.uv, feet.inner = c, ~stop.any(1)
@@ -332,8 +331,9 @@ class _Group:
             q = np.flatnonzero(out)
             if len(q):
                 self._on_outline(feet, q, x[q], P, B, mine)
-        y = P.evaluate(feet.uv, B)
-        n = np.cross(*(P.functions(feet.uv)[k] @ B for k in (1, 2)))
+                R = P._net_at(feet.uv, B, 3)
+        y, a, b = R
+        n = _cross(a, b)
         c = _dot(x - y, n)
         feet.s, feet.above = np.where(c < 0, -1.0, 1.0), feet.inner | (np.abs(c) > 0.5 * _norm(x - y) * _norm(n))
         return feet, _norm(x - y)
@@ -349,7 +349,7 @@ class _Group:
                 p, t, _ = c.at(f)
                 p, h = self._clip(P, p), 1e-5
                 t2 = self._bend(c, f, h)
-                y, a, b, aa, bb, ab = (w @ B for w in P.functions(p))
+                y, a, b, aa, bb, ab = P._net_at(p, B)
                 T = _v(t[:, 0]) * a + _v(t[:, 1]) * b
                 T2 = _v(t[:, 0]**2) * aa + _v(t[:, 1]**2) * bb + _v(2 * t[:, 0] * t[:, 1]) * ab + _v(t2[:, 0]) * a + _v(t2[:, 1]) * b
                 r = x - y
@@ -362,7 +362,7 @@ class _Group:
                     break
             p, t, _ = c.at(f)
             p = self._clip(P, p)
-            y, a, b = (w @ B for w in P.functions(p)[:3])
+            y, a, b = P._net_at(p, B, 3)
             g = _dot(x - y, _v(t[:, 0]) * a + _v(t[:, 1]) * b)
             stop = ((f <= 0) & (g < 0)) | ((f >= 1) & (g > 0))
             d = _norm(x - y)
@@ -432,6 +432,8 @@ class Sliding:
         self.faces = np.broadcast_to(np.stack([np.ptp(z[..., [0, -1]], -1) / 2, (z[..., 0] + z[..., -1]) / 2], -1), (len(w), 2))
         self.other = np.zeros((len(model.shells), 2))           # half the thickness and the middle of the faces of the opponents
         self.X = np.concatenate([x.patch.P.reshape(-1, 3) for x in model.shells])
+        ids, R = side.shell.patch._kernel().functions(0, side.uv)
+        self.rows = ids + model._first[a], R[:, :3]             # control points and functions at the watched points
         self.last, self.slip0 = np.zeros(model.n), np.zeros((len(w), 3))
         self.group = None
         if self.b is not None:
@@ -487,12 +489,16 @@ class Sliding:
         """Forget the last state: every point is on the side where it is."""
         self.last, self.slip0, self.sides, self._kept = np.zeros(self.model.n), np.zeros_like(self.slip0), np.zeros(len(self.w)), {}
 
+    def _own(self, Y, on=slice(None)):
+        """Points and base vectors of the shell a at its watched points, shape (m, 3, 3)."""
+        ids, R = self.rows
+        return R[on] @ Y[ids[on]]
+
     def _middle(self, d):
         """Middle of the faces at the watched points, and displaced control points."""
         Y = self.X + d[:self.X.size].reshape(-1, 3)
-        y = Y[self.model._first[self.a]:self.model._first[self.a + 1]]
-        x, a, b = (R @ y for R in self.side.R[:3])
-        return x + self.faces[:, 1:] * _unit(np.cross(a, b)), Y
+        x, a, b = self._own(Y).transpose(1, 0, 2)
+        return x + self.faces[:, 1:] * _unit(_cross(a, b)), Y
 
     def _search(self, d, side):
         x, Y = self._middle(d)
@@ -510,9 +516,7 @@ class Sliding:
         else:
             on, feet, _ = self._search(d, self.sides)
         Z = np.zeros((len(on), BODY + (0 if self.body is None else len(self.body.par))))
-        y = Y[self.model._first[self.a]:self.model._first[self.a + 1]]
-        for j in range(3):
-            Z[:, NOW + 3 * j:NOW + 3 * j + 3] = self.side.R[j][on] @ y
+        Z[:, NOW:NOW + 9] = self._own(Y, on).reshape(-1, 9)
         if self.group is not None:
             Z[:, FOOT:OLD] = self._at(feet, Y)
             Z[:, MB:EB0] = self.other[feet.shell]
@@ -529,7 +533,7 @@ class Sliding:
         for i in np.unique(feet.shell):
             o = feet.shell == i
             y = Y[self.model._first[i]:self.model._first[i + 1]]
-            r[o] = np.concatenate([R @ y for R in self.model.shells[i].patch.functions(feet.uv[o])], 1)
+            r[o] = np.concatenate(self.model.shells[i].patch._net_at(feet.uv[o], y), 1)
         return r
 
     def _touching(self, d):
@@ -543,9 +547,7 @@ class Sliding:
         feet0 = feet
         if self.mu and len(on):
             Y0 = self.X + self.last[:self.X.size].reshape(-1, 3)
-            y = Y0[self.model._first[self.a]:self.model._first[self.a + 1]]
-            for j in range(3):
-                Z[:, NOW0 + 3 * j:NOW0 + 3 * j + 3] = self.side.R[j][on] @ y
+            Z[:, NOW0:NOW0 + 9] = self._own(Y0, on).reshape(-1, 9)
             if self.group is not None:
                 x = self._middle(self.last)[0]
                 i, feet0, _ = self.group.search(x[on], Y0, np.inf, self.sides[on], on)
@@ -591,7 +593,12 @@ class Sliding:
         if len(on):
             q = _law(Z, feet, feet0, self.body, self.mu > 0)[0] * _v(self.w * self.side.J)[on]
             o = 3 if self._order() else 0
-            f[:self.X.size] += self._matrix(on, feet, o).T @ q[:, :9 + 3 * o].ravel()
+            q, first, g = q[:, :9 + 3 * o].reshape(-1, 3 + o, 3), self.model._first, f[:self.X.size].reshape(-1, 3)
+            ids, R = self.rows
+            np.add.at(g, ids[on], np.swapaxes(R[on], 1, 2) @ q[:, :3])
+            for i in np.unique(feet.shell) if o else ():
+                k = feet.shell == i
+                g[first[i]:first[i + 1]] += self.model.shells[i].patch._spread(feet.uv[k], q[k, 3:])
 
     def stiffness(self, d, n):
         """Derivative of the forces with respect to the displacements. It has no symmetry with friction.
@@ -774,7 +781,7 @@ class Sliding:
         by_spring = -2 * self.k[on]**2 * D[:, K]
         by_shear = -2 * self.kt[on]**2 * D[:, KT]
         n, (a1, a2) = s.normal[on] * _v(w * work + by_spring * s.by_J[on] + by_shear * self.soft_J[on]), [x[on] for x in s.A]
-        for j, c in ((1, np.cross(a2, n)), (2, np.cross(n, a1))):
+        for j, c in ((1, _cross(a2, n)), (2, _cross(n, a1))):
             put(self.a, A, on, j, c, self.X)
             total["P"][first[self.a]:first[self.a + 1]] += A[j].T @ c
         s.up = np.ones(len(self.w), bool)
@@ -939,7 +946,7 @@ def groups(model, shells):
             on = _norm(P[j].evaluate(c) - x) < tol
             if on.sum() < 2:
                 continue
-            n = [_unit(np.cross(*(R @ p.P.reshape(-1, 3) for R in p.functions(q[on])[1:3]))) for p, q in ((P[i], uv), (P[j], c))]
+            n = [_unit(_cross(*(R @ p.P.reshape(-1, 3) for R in p.functions(q[on])[1:3]))) for p, q in ((P[i], uv), (P[j], c))]
             turn = _dot(*n)
             if np.abs(turn).min() > 0.985 and np.allclose((f[i][0], f[i][1] * np.sign(turn[0])), f[j], rtol=1e-9, atol=1e-9 * f[i][0]):
                 up[root(i)] = root(j)

@@ -285,7 +285,19 @@ class Patch:
         numpy.ndarray
             Shape (m, 3), (m,) or (m, k).
         """
-        return self.functions(uv)[0] @ (self.P.reshape(-1, 3) if field is None else np.asarray(field, float))
+        return self._net_at(uv, self.P.reshape(-1, 3) if field is None else np.asarray(field, float), 1)[0]
+
+    def _net_at(self, uv, B, orders=6):
+        """The products of `functions` with values at the control points (n, k) or (n,), without sparse matrices: shape (orders, m, k) or (orders, m)."""
+        ids, R = self._kernel().functions(0, self._places(uv))
+        B = B[ids]
+        return (R[:, :orders] @ B).transpose(1, 0, 2) if B.ndim == 3 else (R[:, :orders] @ B[..., None])[..., 0].T
+
+    def _spread(self, uv, q):
+        """The transposed products: values q (m, orders, k) at points, summed at the control points, shape (n, k)."""
+        ids, R = self._kernel().functions(0, self._places(uv))
+        T = np.swapaxes(R[:, :q.shape[1]], 1, 2) @ q
+        return np.stack([np.bincount(ids.ravel(), T[..., k].ravel(), self.n) for k in range(q.shape[2])], 1)
 
     def area(self):
         """Area of the surface by the quadrature of the elements.

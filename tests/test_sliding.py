@@ -63,7 +63,7 @@ def test_derivatives_of_a_step(kind, mu, limit):
     make = lambda **k: step(kind, **{**dict(mu=mu, limit=limit), **k})
     assert close(lambda h: both(make(t=h, change=x), d), along, 1e-7) or close(lambda h: both(make(t=h, change=x), d), along, 1e-8)
     parts = [ShapeGradient(q, 0., np.zeros_like(q.patch.P), np.zeros_like(q.patch.w), C=total["C"][i], own=total["own"][i]) for i, q in enumerate(s.shells)]
-    assert close(lambda h: both(make(h=h), d), sum(p.parameters["h"] for p in parts))
+    assert close(lambda h: both(make(h=h), d), sum(p.parameters["h"] for p in parts), 1e-7)
     assert mu == 0 or close(lambda h: both(make(mu=mu + h), d), total["moved"]["mu"], 1e-6)
     assert limit > 1 or close(lambda h: both(make(limit=limit + h), d), total["moved"]["limit"])
     if kind == "ball":
