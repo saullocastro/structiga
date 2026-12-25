@@ -4,7 +4,7 @@ The control points of a NURBS surface are the unknowns. A model is made of a :cl
 :class:`Section` (stiffness and mass) and a :class:`Shell` (supports, loads, analyses, results). A
 :class:`Structure` joins several shells.
 """
-from . import _core, cad, contact, fields, gradients, joints, measures, varying
+from . import _core, cad, contact, fields, gradients, joints, measures, transfer, varying
 from .gradients import RepeatedEigenvalueError
 from .fields import CylinderChart, FunctionField, PlaneChart, SplineField, steered_thickness
 from .patch import Patch

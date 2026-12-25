@@ -563,7 +563,15 @@ class Contact:
 
 def _partners(a, b, uv):
     """Closest points of the shell b in the reference, and whether they exist: inside the patch and inside its outline."""
-    P, X = b.patch, a.patch.evaluate(uv)
+    c, off = _closest(b.patch, a.patch.evaluate(uv))
+    there = off < 1e-9 * np.linalg.norm(np.ptp(b.patch.P.reshape(-1, 3), 0))
+    if b.trimmed:
+        there &= _within(b, c)
+    return c, there
+
+
+def _closest(P, X):
+    """Closest points of a patch to points in space, and how far the lines to them are from a right angle, as a length: not zero beyond an edge."""
     x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
     g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
     c = g[cKDTree(P.evaluate(g)).query(X)[1]].copy()
@@ -575,6 +583,9 @@ def _partners(a, b, uv):
         H = np.stack([np.stack([_dot(R[1], R[1]) - _dot(r, R[3]), _dot(R[1], R[2]) - _dot(r, R[5])], 1), np.stack([_dot(R[1], R[2]) - _dot(r, R[5]), _dot(R[2], R[2]) - _dot(r, R[4])], 1)], 1)
         G = np.stack([np.stack([_dot(R[1], R[1]), _dot(R[1], R[2])], 1), np.stack([_dot(R[1], R[2]), _dot(R[2], R[2])], 1)], 1)
         H = np.where((np.linalg.det(H) > 0.01 * np.linalg.det(G))[:, None, None], H, G)       # not beyond the centre of curvature
+        for k in (0, 1):                                        # at an edge that holds the point back, the search goes on along it
+            stop = ((c[:, k] <= lo[k]) & (f[:, k] < 0)) | ((c[:, k] >= hi[k]) & (f[:, k] > 0))
+            H[stop, k], H[stop, :, k], H[stop, k, k], f[stop, k] = 0, 0, 1, 0
         new = np.clip(c + np.linalg.solve(H, f[..., None])[..., 0], lo, hi)
         step = np.abs(new - c).max()
         c = new
@@ -582,12 +593,7 @@ def _partners(a, b, uv):
             break
     R = [r @ B for r in P.functions(c)]
     r = X - R[0]
-    size = np.linalg.norm(np.ptp(B, 0))
-    off = np.max([np.abs(_dot(r, R[k])) / np.linalg.norm(R[k], axis=1) for k in (1, 2)], 0)       # not at a right angle: beyond an edge of the patch
-    there = off < 1e-9 * size
-    if b.trimmed:
-        there &= _within(b, c)
-    return c, there
+    return c, np.max([np.abs(_dot(r, R[k])) / np.linalg.norm(R[k], axis=1) for k in (1, 2)], 0)
 
 
 def _within(shell, uv, n=400):

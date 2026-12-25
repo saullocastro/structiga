@@ -358,7 +358,10 @@ def _temperature(model, kind, d, *vectors):
 
 
 def _loads(model, loads, *args):
-    inner = [l for l in loads if l[2] == "surface"]
+    if model._ko and any(l[1].startswith("field") for l in loads):          # other values at the points of the outlines
+        inner = [l for l in model._load_list(True) if l[2] == "surface"]
+    else:
+        inner = [l for l in loads if l[2] == "surface"]
     curves = [model._curves[int(l[4])][0] for l in loads if l[2] == "curve"]
     return _get(model, model._k.load_adjoint(loads, *args), model._ko.load_adjoint(inner, *args) if model._ko and inner else None, [(c.names, c._load()) for c in curves])
 
@@ -492,7 +495,7 @@ def d_M(shell, a, b, rotary=None, d=None):
     return _get(shell, t, shell._ko.adjoint_mass(*args) if shell._ko else None)
 
 
-def d_fext(shell, a, d=None):
+def d_fext(shell, a, d=None, v=None):
     """Derivative of ``a . fext(d)`` for all loads of the model.
 
     Parameters
@@ -503,13 +506,17 @@ def d_fext(shell, a, d=None):
         Fixed vector, shape (n,).
     d : array_like, optional
         Displacements, for loads that follow the shell. Zero by default.
+    v : array_like, optional
+        Velocities, for the pressure of a flow. Zero by default. The derivative with respect to them is ``shell.calc_CL(d) @ a``.
 
     Returns
     -------
     ShapeGradient or StructureGradient
         Loads per length, area and mass change with the size of the shell; forces at points move with the point.
     """
-    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [])
+    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [], _flat(v))
+    for t in shell._transfers:
+        g = t.gradient(shell, _flat(a), _flat(d), g)
     if any(np.any(l["value"]) for l in shell._links):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
     g.value += shell._nodal() @ _flat(a)
@@ -522,7 +529,7 @@ def d_fext(shell, a, d=None):
     return g
 
 
-def d_KL(shell, d, a, b):
+def d_KL(shell, d, a, b, v=None):
     """Derivative of ``a' KL(d) b``, with the stiffness of the loads that follow the shell.
 
     Parameters
@@ -533,13 +540,17 @@ def d_KL(shell, d, a, b):
         Displacements; None for zero.
     a, b : array_like
         Fixed vectors, shape (n,).
+    v : array_like, optional
+        Velocities, for the pressure of a flow. Zero by default.
 
     Returns
     -------
     ShapeGradient or StructureGradient
         Its member `d` is the derivative with respect to the displacements.
     """
-    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b))
+    g = _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b), _flat(v))
+    for t in shell._transfers:
+        g = t.gradient(shell, _flat(a), _flat(d), g, _flat(b))
     return g + _temperature(shell, 1, d, _flat(a), _flat(b)) if shell._heated() else g
 
 

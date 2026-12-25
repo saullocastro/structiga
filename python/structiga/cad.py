@@ -566,7 +566,7 @@ class CadStructure(Structure):
         if key not in ("where", "faces") or not (callable(x) or isinstance(x, list) and any(callable(y) for y in x)):
             return x
         faces = lambda: [self.faces[i] for i in self.shells_at(x)]
-        if key == "faces" or method in ("add_surface_force", "add_pressure"):
+        if key == "faces" or method in ("add_surface_force", "add_pressure", "add_flow"):
             return faces()
         try:
             return self.edges_at(x)
@@ -743,6 +743,26 @@ class CadStructure(Structure):
         """
         for i in self.shells_at(where):
             self.shells[i].add_pressure(p, follower)
+
+    @recorded
+    def add_flow(self, where, direction, slope, damping=0.0, static=False):
+        """Pressure of a supersonic flow along faces, see :meth:`structiga.Shell.add_flow`.
+
+        Parameters
+        ----------
+        where : str, callable, structcad.api.Face or list
+            Faces as in :meth:`shells_at`.
+        direction : array_like
+            Direction of the flow in space, shape (3,).
+        slope : float
+            Pressure per slope.
+        damping : float, optional
+            Pressure per normal velocity, 0 by default.
+        static : bool, optional
+            Whether the slope of the undeformed surface causes pressure as well. False by default.
+        """
+        for i in self.shells_at(where):
+            self.shells[i].add_flow(direction, slope, damping, static)
 
     @recorded
     def add_gravity(self, g):

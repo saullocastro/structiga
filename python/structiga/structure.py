@@ -180,7 +180,7 @@ class Structure(Model):
         return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges)
 
     def _nodal(self):
-        f = self._vector.copy()
+        f = np.array(super()._nodal())
         for i, s in enumerate(self.shells):
             f[self._places(i)] += s._vector
         return f

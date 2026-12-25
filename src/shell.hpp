@@ -167,9 +167,9 @@ template <int N, class T> inline void mass(const V<T> &A1, const V<T> &A2, const
   for (int k = 0; k < N - 3; k++) for (int l = 0; l < N - 3; l++) { T s(0.0); for (int r = 0; r < 3; r++) s += L[r][k] * L[r][l]; M[3 + k][3 + l] = s * J * I[2]; } }
 
 // Loads: virtual work per du dv (surface), per dt along an edge, or at a point:  c[0].dx + c[1].dx_1 + c[2].dx_2 + cy . dy.
-enum class Load { Surface, Follower, Pressure, Edge, Moment, Point, Turned, TurnedEdge };
-// r: derivatives of (u, v) with respect to t along the curve on which the load acts
-template <class T> inline void load(Load k, const double *p, const T *r, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, V<T> c[3], T cy[2]) {
+enum class Load { Surface, Follower, Pressure, Edge, Moment, Point, Turned, TurnedEdge, Piston };
+// vel: velocity of the point, for the pressure of a flow. r: derivatives of (u, v) with respect to t along the curve on which the load acts
+template <class T> inline void load(Load k, const double *p, const T *r, const V<T> &A1, const V<T> &A2, const V<T> &a1, const V<T> &a2, const V<T> &vel, V<T> c[3], T cy[2]) {
   const V<T> F(V3(p[0], p[1], p[2])); c[0] = c[1] = c[2] = V<T>(); cy[0] = cy[1] = T(0.0); const V<T> At = A1 * r[0] + A2 * r[1];
   switch (k) {
     case Load::Surface: { const V<T> n = cross(A1, A2); c[0] = F * sqrt(dot(n, n)); break; }               // force per reference area
@@ -184,5 +184,8 @@ template <class T> inline void load(Load k, const double *p, const T *r, const V
       const V<T> N = cross(A1, A2), n = cross(a1, a2); const T I = inv(dot(N, N)), J = sqrt(dot(N, N));
       const V<T> f = a1 * (dot(F, cross(A2, N)) * I) + a2 * (dot(F, cross(N, A1)) * I) + n * (dot(F, N) * inv(J * sqrt(dot(n, n))));
       c[0] = f * (sqrt(dot(F, F)) * inv(sqrt(dot(f, f))) * (k == Load::Turned ? J : sqrt(dot(At, At)))); break; }
+    case Load::Piston: {                                                                                     // p: pressure per slope, pressure per normal velocity, direction of the flow (3), and 1 if the slope of the reference counts too
+      const V<T> n = cross(a1, a2), D(V3(p[2], p[3], p[4])); const T i = inv(sqrt(dot(n, n))); T q = (dot(vel, n) * p[1] - dot(D, n) * p[0]) * i;      // p rises where the surface moves or leans against the flow, on whichever side that is
+      if (p[5] == 0) { const V<T> N = cross(A1, A2); q += dot(D, N) * inv(sqrt(dot(N, N))) * p[0]; } c[0] = n * (q * -1.0); break; }
     case Load::Point: c[0] = F; } }
 }  // namespace iga

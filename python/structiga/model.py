@@ -15,7 +15,7 @@ def _flat(d):
 
 
 TURNING = "moment", "turned", "turned edge"                     # loads that turn with the shell
-FOLLOWING = "follower", *TURNING                                # loads that depend on the displacements
+FOLLOWING = "follower", "field follower", "piston", *TURNING                                # loads that depend on the displacements
 
 
 def _force(f):
@@ -89,7 +89,7 @@ class Model:
             m = self.n
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
         self._warm = {}                                         # temperatures that the tables of varying sections contain
-        self._curves, self._links, self._contacts, self._K0, self._ext = [], [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
+        self._curves, self._links, self._contacts, self._K0, self._ext, self._transfers = [], [], [], None, None, []      # loads along curves; joints and supports by penalty, in the order of the kernel
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
 
     def _chosen(self, method, key, x):
@@ -110,16 +110,17 @@ class Model:
         a = np.arange(3 * self._first[i], 3 * self._first[i + 1])
         return a if self._shear[i] is None else np.r_[a, self._shear[i] + np.arange(2 * self.shells[i].patch.n)]
 
-    def _load_list(self):
-        r = []
+    def _load_list(self, outline=False):
+        """Loads for the kernel, on request for that of the outlines."""
+        r = [l for t in self._transfers for l in t.loads(self, outline)]
         for i, s in enumerate(self.shells):
             for kind, where, par, u, v in s._loads:
                 r.append(((i, "weight", where, par, u, v) if s._varies else (i, "surface", where, s.section.mass[0] * par, u, v)) if kind == "gravity" else (i, kind, where, par, u, v))
         return r + [(c.patch, kind, "curve", par, float(n), 0.0) for c, n, kind, par in self._curves]
 
     def _nodal(self):
-        """Forces given at the control points."""
-        return self._vector
+        """Forces given at the control points, and those transferred from other points."""
+        return sum((t.force(self) for t in self._transfers), self._vector)
 
     def _state(self):
         """Numbers that change when a joint, a support or a load is added: the joints depend on them."""
@@ -334,7 +335,7 @@ class Model:
         Returns
         -------
         bool
-            True with a follower pressure, forces or moments that turn with the shell, or a temperature.
+            True with a follower pressure, a flow, forces or moments that turn with the shell, or a temperature.
         """
         return self._heated() or any(l[1] in FOLLOWING for l in self._load_list())
 
@@ -351,26 +352,47 @@ class Model:
                         self._warm[n, i] = tuple(map(float, s._temperature))
         return hot
 
-    def calc_fext(self, d=None):
+    def calc_fext(self, d=None, v=None):
         """External force of all loads.
 
         Parameters
         ----------
         d : array_like, optional
             Displacements, for loads that follow the shell. Zero by default.
+        v : array_like, optional
+            Velocities, for the pressure of a flow, see :meth:`structiga.Shell.add_flow`. Zero by default.
 
         Returns
         -------
         numpy.ndarray
             Shape (n,).
         """
-        f = self._nodal() + self._k.load(self._load_list(), _flat(d))
+        f = self._nodal() + self._k.load(self._load_list(), _flat(d), _flat(v))
         if self._heated():
             f = f + self._k.fint(np.zeros(self.n) if d is None else _flat(d), True)
         return f + self._k.prescribed() if any(np.any(l["value"]) for l in self._links) else f
 
-    def calc_KL(self, d=None):
+    def calc_KL(self, d=None, v=None):
         """Load stiffness, the derivative of :meth:`calc_fext` with respect to the displacements.
+
+        Parameters
+        ----------
+        d : array_like, optional
+            Displacements. Zero by default.
+        v : array_like, optional
+            Velocities, for the pressure of a flow. Zero by default.
+
+        Returns
+        -------
+        scipy.sparse.csr_matrix
+            Shape (n, n), not symmetric in general; to be subtracted from the tangent stiffness.
+        """
+        follow = [l for l in self._load_list() if l[1] in FOLLOWING]
+        K = self._csr(self._k.load_tangent(follow, _flat(d), _flat(v))) if follow else sp.csr_matrix((self.n, self.n))
+        return K + self._csr(self._k.tangent(_flat(d), [], True)) if self._heated() else K
+
+    def calc_CL(self, d=None):
+        """Load damping, the derivative of :meth:`calc_fext` with respect to the velocities.
 
         Parameters
         ----------
@@ -380,11 +402,74 @@ class Model:
         Returns
         -------
         scipy.sparse.csr_matrix
-            Shape (n, n), not symmetric in general; to be subtracted from the tangent stiffness.
+            Symmetric matrix, shape (n, n), zero without a flow. A flow takes energy from a vibration: the matrix is negative semidefinite.
         """
-        follow = [l for l in self._load_list() if l[1] in FOLLOWING]
-        K = self._csr(self._k.load_tangent(follow, _flat(d))) if follow else sp.csr_matrix((self.n, self.n))
-        return K + self._csr(self._k.tangent(_flat(d), [], True)) if self._heated() else K
+        flow = [l for l in self._load_list() if l[1] == "piston"]
+        return self._csr(self._k.load_rate(flow, _flat(d))) if flow else sp.csr_matrix((self.n, self.n))
+
+    def without_loads(self):
+        """The same model without its loads: the start of another load case.
+
+        Returns
+        -------
+        Shell or Structure
+            New model with the same geometry, sections, supports and joints. Loads that are added to it act on it alone. The analyses in time and frequency take pairs of such a model and a function of the time or of the
+            frequency.
+
+        Raises
+        ------
+        ValueError
+            If the model has contacts, or prescribed displacements.
+
+        Examples
+        --------
+        ``gust = panel.without_loads()``, then ``gust.add_pressure(1000.0)`` and ``panel.transient(times, loads=[(gust, lambda t: np.sin(20 * t))])``.
+        """
+        from .imperfect import _moved
+        if any(np.any(l["value"]) for l in self._links) or any(np.any(v) for v in self._constraints()[1]):
+            raise ValueError("the model has prescribed displacements, which are no loads that could be left out")
+        contacts, self._contacts = self._contacts, []
+        try:
+            new = _moved(self, None, {})
+        finally:
+            self._contacts = contacts
+        loads = lambda log: [e for e in log if not e[0].startswith("add_") or e[0] in ("add_support", "add_joint")]
+        for m in {id(x): x for x in (new, *new.shells)}.values():
+            m._log = loads(m._log)
+            m._transfers, m._curves, m._vector, m._temperature, m._warm = [], [], np.zeros(m.n), [0.0, 0.0], {}
+            m._loads = []
+        for i, s in enumerate(new.shells):
+            if s._varies:                                       # their tables contain the temperature
+                for n, k in enumerate((new._k, new._ko) if new._ko else (new._k,)):
+                    s._fill(k, i, bool(n))
+        return new
+
+    @recorded
+    def add_transfer(self, source, values, shells=None):
+        """Load given at other points or on another mesh: measured pressures, or pressures and forces of another program.
+
+        Parameters
+        ----------
+        source : structiga.transfer.PressurePoints, structiga.transfer.PressureMesh or structiga.transfer.ForcePoints
+            Where the values are given.
+        values : array_like
+            Pressures or forces, in the order of the source.
+        shells : int or list of int, optional
+            Numbers of the shells that carry the load. By default all.
+
+        Raises
+        ------
+        ValueError
+            If the values do not fit the source, or a point is too far from the shells.
+
+        See Also
+        --------
+        structiga.transfer : How the load is transferred, and what is kept.
+        """
+        use = list(range(len(self.shells))) if shells is None else [int(i) for i in np.atleast_1d(shells)]
+        if not use or min(use) < 0 or max(use) >= len(self.shells):
+            raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
+        self._transfers.append(source._bind(self, use, values))
 
     # -- constraints
     @recorded
@@ -681,6 +766,82 @@ class Model:
         """
         from .flutter import Flutter
         return Flutter(self, damping, most, modes, rotary)
+
+    def transient(self, times, **options):
+        """Response in time, with large displacements and rotations.
+
+        Parameters
+        ----------
+        times : array_like
+            Increasing times at which the state is wanted, from the start on.
+        **options
+            Loads as functions of the time, initial state, scheme, damping and steps: see :class:`structiga.dynamics.Transient`.
+
+        Returns
+        -------
+        structiga.dynamics.Transient
+            States, energies, and gradients of results at one time, of integrals and of bounds over the time.
+        """
+        from .dynamics import Transient
+        return Transient(self, times, **options)
+
+    def harmonic(self, frequencies, loads=None, **options):
+        """Steady vibration under loads that are harmonic in time.
+
+        Parameters
+        ----------
+        frequencies : array_like
+            Angular frequencies.
+        loads : list, optional
+            Pairs of a load case and its complex amplitude, a number or a function of the frequency. By default the loads of the model itself.
+        **options
+            Loaded state, damping and modes: see :class:`structiga.vibration.Harmonic`.
+
+        Returns
+        -------
+        structiga.vibration.Harmonic
+            Complex amplitudes, and gradients.
+        """
+        from .vibration import Harmonic
+        return Harmonic(self, frequencies, loads, **options)
+
+    def random(self, spectrum, loads=None, **options):
+        """Stationary random vibration under loads with given spectra.
+
+        Parameters
+        ----------
+        spectrum : callable
+            One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads.
+        loads : list, optional
+            Load cases. By default the loads of the model itself.
+        **options
+            Frequencies, loaded state, damping and modes: see :class:`structiga.vibration.Random`.
+
+        Returns
+        -------
+        structiga.vibration.Random
+            Root mean squares of displacements and stresses, and gradients.
+        """
+        from .vibration import Random
+        return Random(self, spectrum, loads, **options)
+
+    def panel_flutter(self, flow, **options):
+        """Smallest dynamic pressure of a supersonic flow at which the shell flutters or diverges.
+
+        Parameters
+        ----------
+        flow : Shell or Structure
+            The same model with the flow as its only load, see :meth:`without_loads` and :meth:`structiga.Shell.add_flow`.
+        **options
+            Loaded state, damping and search: see :class:`structiga.flutter.PanelFlutter`.
+
+        Returns
+        -------
+        structiga.flutter.PanelFlutter
+            Factor of the flow, frequency, mode, and the gradient of the factor.
+        """
+        from .flutter import PanelFlutter
+        return PanelFlutter(self, flow, **options)
 
     def nonlinear(self, method="NR", mixed=True, **options):
         """Geometrically nonlinear static analysis with structsolve.

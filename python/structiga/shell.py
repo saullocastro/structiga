@@ -335,7 +335,7 @@ class Shell(Model):
         par = np.asarray(par, float).ravel()
         if not np.all(np.isfinite(par)):
             raise ValueError(f"load {par} is not finite")
-        self._loads.append((kind, where, np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
+        self._loads.append((kind, where, par if len(par) > 3 else np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
 
     @recorded
     def add_point_force(self, uv, F):
@@ -458,6 +458,49 @@ class Shell(Model):
             If True, the pressure acts on the deformed surface, along its normal. By default on the reference surface.
         """
         self._add("follower" if follower else "pressure", "surface", p)
+
+    @recorded
+    def add_flow(self, direction, slope, damping=0.0, static=False):
+        r"""Pressure of a supersonic flow along the shell by first-order piston theory: it depends on the slope and on the velocity of the surface.
+
+        Parameters
+        ----------
+        direction : array_like
+            Direction of the flow in space, shape (3,); its length does not matter.
+        slope : float
+            Pressure per slope :math:`\Lambda` (force per area), see :func:`structiga.flutter.piston_theory`.
+        damping : float, optional
+            Pressure per normal velocity :math:`g` (force times time per volume), 0 by default.
+        static : bool, optional
+            If True, the slope of the undeformed surface causes pressure as well. False by default: only the change of the slope counts, as if the pressure of the undeformed shell were balanced or given as another load.
+
+        Raises
+        ------
+        ValueError
+            If the direction is zero or a factor is negative.
+
+        Notes
+        -----
+        A small volume of gas at the surface behaves like that in front of a piston that moves with the normal velocity of the surface against the flow [1]_. With the unit normal :math:`n` of the deformed surface, that of the reference
+        :math:`N`, the direction :math:`s` and the velocity :math:`\dot x`, the pressure
+
+        .. math::
+
+            \Delta p = \Lambda\, (N - n) \cdot s + g\, \dot x \cdot n
+
+        acts against :math:`n` on the deformed area. For a flat plate :math:`w(x, t)` with the flow along x this is the known :math:`\Lambda\, w_{,x} + g\, \dot w`. A change of the sign of :math:`n` changes nothing, so it does not matter
+        on which side the gas is; if it is on both sides, the factors are those of both. The theory is local. It suits Mach numbers above about 1.6 and surfaces nearly along the flow, and it does not see edges, shocks or boundary layers.
+
+        References
+        ----------
+        .. [1] H. Ashley and G. Zartarian, "Piston theory - a new aerodynamic tool for the aeroelastician", *Journal of the Aeronautical Sciences* 23 (1956) 1109-1118. doi:10.2514/8.3740
+        """
+        s, size = np.reshape(np.array(direction, float), 3), np.linalg.norm(np.array(direction, float))
+        if not (size > 0 and np.isfinite(size)):
+            raise ValueError(f"direction {direction} of the flow: a vector that is not zero is needed")
+        if not (slope >= 0 and damping >= 0):
+            raise ValueError(f"flow with the pressure {slope} per slope and {damping} per velocity: they must not be negative")
+        self._add("piston", "surface", [slope, damping, *(s / size), float(bool(static))])
 
     @recorded
     def add_temperature(self, change, slope=0.0):
