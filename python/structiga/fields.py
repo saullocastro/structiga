@@ -173,7 +173,7 @@ class _Expression(Field):
 
     def _at(self, p):
         v, backs = zip(*[q._at(p) for q in self.parts])
-        if self.check:
+        if self.check and len(p.X):
             self.check(self, p, *v)
         d = self.df(*v)
 

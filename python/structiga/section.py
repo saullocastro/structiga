@@ -354,8 +354,9 @@ def _turned(a, d=False):
     return np.moveaxis(T, (0, 1), (-2, -1))
 
 
-def _laminate(plies, h, angle, offset, shear=True):
-    """Laminates at m points, everything that depends on thicknesses h and angles, shape (m, n), and offsets, shape (m,), in arrays that may be complex. shear: with the transverse shear and the stresses of unit strains."""
+def _laminate(plies, h, angle, offset, shear=True, stresses=True):
+    """Laminates at m points, everything that depends on thicknesses h and angles, shape (m, n), and offsets, shape (m,), in arrays that may be complex. shear: with the transverse shear, stresses: and with the stresses
+    of unit strains."""
     m, n = h.shape
     z = np.concatenate([np.zeros((m, 1)), np.cumsum(h, 1)], 1) - np.sum(h, 1)[:, None] / 2 + offset[:, None]
     T = _turned(angle)                                          # strains: axes of the section -> ply
@@ -376,9 +377,10 @@ def _laminate(plies, h, angle, offset, shear=True):
     a = angle * (np.pi / 180)
     c, s = np.cos(a), np.sin(a)
     R = np.moveaxis(np.array([[c, s], [-s, c]]), (0, 1), (-2, -1))
-    G = np.swapaxes(R, -1, -2) @ (np.array([[p.G13, p.G23] for p in plies])[:, :, None] * R)
+    Gi = np.swapaxes(R, -1, -2) @ (np.array([[1 / p.G13, 1 / p.G23] for p in plies])[:, :, None] * R)
     # tau(z) = f0 + f1 (z - z_k) + f2 (z^2 - z_k^2) / 2 per unit of Q in the ply k
-    e = np.linalg.inv(C)[:, None, :, 3:5]                       # derivatives of the strains along 1 for M11,1 = 1 and along 2 for M22,2 = 1
+    Ci = np.linalg.inv(C)
+    e = Ci[:, None, :, 3:5]                                     # derivatives of the strains along 1 for M11,1 = 1 and along 2 for M22,2 = 1
     f1, f2 = (-np.stack([(Q[:, :, [0, 2]] @ e[:, :, k:k + 3, :1])[..., 0], (Q[:, :, [2, 1]] @ e[:, :, k:k + 3, 1:])[..., 0]], 3) for k in (0, 3))
     lo, hi = z[:, :-1], z[:, 1:]
     step = f1 * (hi - lo)[..., None, None] + f2 * (hi**2 - lo**2)[..., None, None] / 2
@@ -387,8 +389,11 @@ def _laminate(plies, h, angle, offset, shear=True):
     Hi = np.zeros((m, 2, 2), z.dtype)
     for x, w in zip(*np.polynomial.legendre.leggauss(3)):       # exact for the fourth degree
         f = at(lo + (hi - lo) * (1 + x) / 2)
-        Hi = Hi + np.sum((w / 2 * (hi - lo))[..., None, None] * (np.swapaxes(f, -1, -2) @ np.linalg.inv(G) @ f), 1)
+        Hi = Hi + np.sum((w / 2 * (hi - lo))[..., None, None] * (np.swapaxes(f, -1, -2) @ Gi @ f), 1)
     H = np.linalg.inv(Hi)
+    r.update(H=(H + np.swapaxes(H, 1, 2)) / 2, R=R, Gi=Gi, Ci=Ci, f0=f0, f1=f1, f2=f2)
+    if not stresses:
+        return r
     # stresses in the ply axes at the bottom, the middle and the top of every ply, for the strains (6) and the transverse shear strains (2)
     X, Y = [], []
     for t in (0.0, 0.5, 1.0):
@@ -397,7 +402,7 @@ def _laminate(plies, h, angle, offset, shear=True):
         x[..., :3, :3], x[..., :3, 3:6], x[..., 3:, 6:] = S, S * y[..., None, None], R @ at(y) @ H[:, None]
         X.append(x)
         Y.append(np.stack([np.broadcast_to(free, (m, n, 3)), free * y[..., None]], -1))
-    r.update(H=(H + np.swapaxes(H, 1, 2)) / 2, X=np.stack(X, 2), R=R, Y=np.stack(Y, 2))
+    r.update(X=np.stack(X, 2), Y=np.stack(Y, 2))
     return r
 
 

@@ -215,16 +215,16 @@ class Laminates:
         if not self.h.min(initial=1) > 0 or not np.all(np.isfinite(self.h)):
             i, k = np.unravel_index(int(np.argmin(np.where(np.isfinite(self.h), self.h, -np.inf))), self.h.shape)
             raise ValueError(f"ply {k} has the thickness {self.h[i, k]:.6g} at the point (u, v) = {tuple(place.uv[i].tolist())}, {place.X[i].round(6).tolist()}: it must be positive")
-        self._with, self._n, self._dH = shear, n, None
-        r = _laminate(section.plies, self.h, self.angle, self.offset, False) if not shear or not len(self.h) else self._chunks(self.h, self.angle, self.offset)
+        self._with, self._n = shear, n
+        r = _laminate(section.plies, self.h, self.angle, self.offset, False) if not shear or not len(self.h) else self._chunks()
         self.C, self.mass, self.heat, self._z, self._Q = r["C"], r["I"], r["E"], r["z"], r["Q"]
         self.A, self.B, self.D = self.C[:, :3, :3], self.C[:, :3, 3:], self.C[:, 3:, 3:]
-        self.shear = r.get("H", np.zeros((0, 2, 2)) if shear else None)
+        self.shear, self._r = r.get("H", np.zeros((0, 2, 2)) if shear else None), r
 
-    def _chunks(self, h, a, o, keys=("C", "I", "E", "z", "Q", "H")):
-        """The laminates with transverse shear, in parts that need little memory."""
-        r = [_laminate(self.section.plies, h[i:i + 4096], a[i:i + 4096], o[i:i + 4096]) for i in range(0, len(h), 4096)]
-        return {k: np.concatenate([x[k] for x in r]) for k in keys}
+    def _chunks(self):
+        """The laminates with transverse shear, in parts that stay in the cache."""
+        r = [_laminate(self.section.plies, *(x[i:i + 2048] for x in (self.h, self.angle, self.offset)), stresses=False) for i in range(0, len(self.h), 2048)]
+        return {k: np.concatenate([x[k] for x in r]) for k in r[0]}
 
     # -- for the kernel
     def _table(self, T):
@@ -271,56 +271,95 @@ class Laminates:
         return sink
 
     # -- derivatives
-    def _chain(self, G=None, S=None, I=None, E=None, sink=None, gh=0.0, ga=0.0, go=0.0):
-        """Derivatives of sum(G C) + sum(S H) + sum(I mass) + sum(E heat) for symmetric G and S in the material axes, with those already known for the thicknesses, angles and offsets."""
+    def _chain(self, G=None, S=None, I=None, E=None, sink=None, ga=0.0, gz=None, K=None, q=None):
+        """Derivatives of sum(G C) + sum(S H) + sum(I mass) + sum(E heat) + sum(K tau(q)) for symmetric G and S in the material axes, with those already known for the angles and the heights of the interfaces."""
         plies, z, m, n = self.section.plies, self._z, len(self.h), self._n
-        gz, ga = np.zeros((m, n + 1)), np.zeros((m, n)) + ga
+        gz, ga = np.zeros((m, n + 1)) if gz is None else gz, np.zeros((m, n)) + ga
         powers = [(z[:, 1:]**k - z[:, :-1]**k) / k for k in (1, 2, 3)]
+        N = 0.0                                                 # derivatives with respect to the stiffness of the plies by other ways than C
+        if S is not None and np.any(S) or K is not None:
+            GH, N, a, y = self._pull_shear(S, K, q)
+            G, ga, gz = GH if G is None else G + GH, ga + a, gz + y
 
         def interfaces(q):                                      # q: three numbers per ply that multiply the powers
             for k in range(3):
                 gz[:, 1:] += q[k] * z[:, 1:]**k
                 gz[:, :-1] -= q[k] * z[:, :-1]**k
         if G is not None:
-            K = G[:, :3, :3], G[:, :3, 3:] + G[:, 3:, :3], G[:, 3:, 3:]
-            interfaces([np.einsum("mij,mkij->mk", x, self._Q) for x in K])
-            M = sum(p[:, :, None, None] * x[:, None] for p, x in zip(powers, K))
-            T = _turned(self.angle)
-            ga = ga + np.einsum("mkij,mkij->mk", _turned(self.angle, True) @ (M + np.swapaxes(M, 2, 3)), np.array([p._Q() for p in plies]) @ T)
+            B = G[:, :3, :3], G[:, :3, 3:] + G[:, 3:, :3], G[:, 3:, 3:]
+            interfaces([np.einsum("mij,mkij->mk", x, self._Q) for x in B])
+            M = sum(p[:, :, None, None] * x[:, None] for p, x in zip(powers, B)) + N
+            ga = ga + np.einsum("mkij,mkij->mk", _turned(self.angle, True) @ (M + np.swapaxes(M, 2, 3)), self._qturn())
         if I is not None:
             rho = np.array([p.rho for p in plies])
             interfaces([I[:, k:k + 1] * rho for k in range(3)])
         if E is not None:
             free = np.array([p._Q() @ (p.alpha1, p.alpha2, 0) for p in plies])
-            K = E[:, :3, 0], E[:, 3:, 0] + E[:, :3, 1], E[:, 3:, 1]
+            B = E[:, :3, 0], E[:, 3:, 0] + E[:, :3, 1], E[:, 3:, 1]
             t, dt = (np.einsum("mkji,kj->mki", x, free) for x in (_turned(self.angle), _turned(self.angle, True)))
-            interfaces([np.einsum("mi,mki->mk", x, t) for x in K])
-            ga = ga + sum(p * np.einsum("mi,mki->mk", x, dt) for p, x in zip(powers, K))
-        gh, go = gh + self._heights(gz), go + gz.sum(1)
-        if S is not None and np.any(S):
-            if self._dH is None:                                # by complex steps, kept: (2 n + 1, m, 2, 2)
-                self._dH = [self._varied(j, ("H",))["H"] for j in range(2 * n + 1)]
-            d = np.stack([np.sum(S * x, (1, 2)) for x in self._dH], 1)
-            gh, ga, go = gh + d[:, :n], ga + d[:, n:2 * n], go + d[:, -1]
-        return self._to_fields(gh, ga, go, sink)
+            interfaces([np.einsum("mi,mki->mk", x, t) for x in B])
+            ga = ga + sum(p * np.einsum("mi,mki->mk", x, dt) for p, x in zip(powers, B))
+        return self._to_fields(self._heights(gz), ga, gz.sum(1), sink)
+
+    def _tau(self, t):
+        """Transverse shear stresses per shear force in the axes of the section at the part t of the plies, and the height."""
+        r, lo, hi = self._r, self._z[:, :-1], self._z[:, 1:]
+        y = lo + (hi - lo) * t
+        return r["f0"] + r["f1"] * (y - lo)[..., None, None] + r["f2"] * (y**2 - lo**2)[..., None, None] / 2, y
+
+    def _pull_shear(self, S, K, q):
+        """The calculation of the transverse shear in section._laminate backwards, for all plies at once: derivatives of sum(S H) + sum(K R tau H q), where K, shape (m, n, 3, 2), multiplies the stresses at the three
+        levels of the plies for the shear strains q. Returns those with respect to C, the stiffnesses Q of the plies, the angles and the heights of the interfaces."""
+        r, n, lo, hi = self._r, self._n, self._z[:, :-1], self._z[:, 1:]
+        R, Gi, f0, f1, f2, H = r["R"], r["Gi"], r["f0"], r["f1"], r["f2"], self.shear
+        dR = np.stack([np.stack([R[..., 1, 0], R[..., 0, 0]], -1), np.stack([-R[..., 0, 0], R[..., 1, 0]], -1)], -2) * (np.pi / 180)
+        a, blo, bhi, b0, b1, b2 = np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(f0.shape), np.zeros(f0.shape), np.zeros(f0.shape)
+
+        def level(b, y, t):                                     # b: with respect to tau at the height y
+            nonlocal b0, b1, b2, blo, bhi
+            b0, b1, b2 = b0 + b, b1 + b * (y - lo)[..., None, None], b2 + b * (y**2 - lo**2)[..., None, None] / 2
+            by = np.sum(b * (f1 + f2 * y[..., None, None]), (2, 3))
+            blo, bhi = blo - np.sum(b * (f1 + f2 * lo[..., None, None]), (2, 3)) + by * (1 - t), bhi + by * t
+        BH = np.zeros((len(lo), 2, 2)) if S is None else S
+        if K is not None:
+            p = np.einsum("mij,mj->mi", H, q)
+            for k, t in enumerate((0.0, 0.5, 1.0)):
+                f, y = self._tau(t)
+                g = np.einsum("mkij,mki->mkj", R, K[:, :, k])
+                BH = BH + np.einsum("mkij,mki,ml->mjl", f, g, q)
+                a += np.einsum("mki,mkij,mkjl,ml->mk", K[:, :, k], dR, f, p)
+                level(g[..., None] * p[:, None, None], y, t)
+        W = -H @ ((BH + np.swapaxes(BH, 1, 2)) / 2) @ H         # with respect to the flexibility, whose symmetric part counts
+        dG = np.swapaxes(dR, -1, -2) @ (np.array([[1 / p.G13, 1 / p.G23] for p in self.section.plies])[:, :, None] * R)
+        dG = dG + np.swapaxes(dG, -1, -2)
+        for x, w in zip(*np.polynomial.legendre.leggauss(3)):
+            t = (1 + x) / 2
+            f, y = self._tau(t)
+            c, V = w / 2 * (hi - lo), f @ W[:, None]
+            GV = Gi @ V
+            e = w / 2 * np.sum(f * GV, (2, 3))
+            blo, bhi = blo - e, bhi + e
+            a += c * np.einsum("mkij,mkjl,mkil->mk", dG, f, V)
+            level(2 * c[..., None, None] * GV, y, t)
+        s = np.cumsum(b0[:, ::-1], 1)[:, ::-1] - b0             # with respect to the change of tau through a ply, which all plies above contain
+        b1, b2 = b1 + s * (hi - lo)[..., None, None], b2 + s * (hi**2 - lo**2)[..., None, None] / 2
+        blo, bhi = blo - np.sum(s * (f1 + f2 * lo[..., None, None]), (2, 3)), bhi + np.sum(s * (f1 + f2 * hi[..., None, None]), (2, 3))
+        N, be, e = np.zeros(self._Q.shape), np.zeros((len(lo), 6, 6)), r["Ci"][:, :, 3:5]
+        for b, k in ((b1, 0), (b2, 3)):
+            for i, rows in enumerate(([0, 2], [2, 1])):
+                N[:, :, rows] -= b[..., i, None] * e[:, None, None, k:k + 3, i]
+                be[:, k:k + 3, 3 + i] -= np.einsum("mkij,mki->mj", self._Q[:, :, rows], b[..., i])
+        G = -r["Ci"] @ be @ r["Ci"]
+        y = np.zeros(self._z.shape)
+        y[:, :-1] += blo
+        y[:, 1:] += bhi
+        return (G + np.swapaxes(G, 1, 2)) / 2, N, a, y
 
     @staticmethod
     def _heights(gz):
         """Derivatives with respect to the thicknesses from those with respect to the heights of the interfaces: z_i = sum_(k < i) h_k - sum h / 2 + offset."""
         above = np.cumsum(gz[:, ::-1], 1)[:, ::-1]
         return above[:, 1:] - gz.sum(1)[:, None] / 2
-
-    def _varied(self, j, keys):
-        """Derivatives with respect to the variable j: thicknesses, angles, offset."""
-        n = self._n
-        h, a, o = (x.astype(complex) for x in (self.h, self.angle, self.offset))
-        if j < n:
-            h[:, j] += 1e-30j
-        elif j < 2 * n:
-            a[:, j - n] += 1e-30j
-        else:
-            o += 1e-30j
-        return {k: np.imag(v) / 1e-30 for k, v in self._chunks(h, a, o, keys).items()}
 
     def _to_fields(self, gh, ga, go, sink=None):
         sink = _Sink(self.place) if sink is None else sink
@@ -352,9 +391,9 @@ class Laminates:
         if e.shape[1] == 6:
             r[..., 3:] = np.nan
         else:
-            for i in range(0, len(e), 4096):
-                k = slice(i, i + 4096)
-                r[k, ..., 3:] = np.einsum("mktij,mj->mkti", _laminate(self.section.plies, self.h[k], self.angle[k], self.offset[k])["X"][..., 3:, 6:], e[k, 6:])
+            q = np.einsum("mij,mj->mi", self.shear, e[:, 6:])
+            for k, t in enumerate((0.0, 0.5, 1.0)):
+                r[:, :, k, 3:] = np.einsum("mkij,mkjl,ml->mki", self._r["R"], self._tau(t)[0], q)
         return r
 
     def _levels(self):
@@ -384,24 +423,11 @@ class Laminates:
         gz = np.zeros((len(e), n + 1))
         gz[:, :-1] += by[..., 0] + by[..., 1] / 2
         gz[:, 1:] += by[..., 2] + by[..., 1] / 2
-        gh, go = self._heights(gz), gz.sum(1)
-        if e.shape[1] == 8 and np.any(K[..., 3:]):
-            q = e[:, 6:]
-            d = np.zeros((len(e), 2 * n + 1))
-            for i in range(0, len(e), 4096):
-                k = slice(i, i + 4096)
-                args = [x[k] for x in (self.h, self.angle, self.offset)]
-                X = _laminate(self.section.plies, *args)["X"][..., 3:, 6:]
-                ke[k, 6:] = np.einsum("mkti,mktij->mj", K[k, ..., 3:], X)
-                for j in range(2 * n + 1):
-                    v = [x.astype(complex) for x in args]
-                    if j < 2 * n:
-                        v[j // n][:, j % n] += 1e-30j
-                    else:
-                        v[2] += 1e-30j
-                    d[k, j] = np.einsum("mkti,mktij,mj->m", K[k, ..., 3:], np.imag(_laminate(self.section.plies, *v)["X"][..., 3:, 6:]) / 1e-30, q[k])
-            gh, ga, go = gh + d[:, :n], ga + d[:, n:2 * n], go + d[:, -1]
-        sink = self._to_fields(gh, ga, go)
+        q = e[:, 6:] if e.shape[1] == 8 and np.any(K[..., 3:]) else None
+        if q is not None:
+            for k, t in enumerate((0.0, 0.5, 1.0)):
+                ke[:, 6:] += np.einsum("mki,mkij,mkjl,mln->mn", K[:, :, k, 3:], self._r["R"], self._tau(t)[0], self.shear)
+        sink = self._chain(ga=ga, gz=gz, K=None if q is None else K[..., 3:], q=q)
         for i, r in enumerate(rates):                           # the temperature may depend on parameters
             w = float(np.einsum("mkti,ki,mkt->", k3, free, y if i else np.ones_like(y)))
             for name, v in r.items():
