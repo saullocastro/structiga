@@ -179,6 +179,8 @@ class _Side:
     def face(self, up):
         """Distances of the faces on the side of the normal (up) or the other one, and their derivatives."""
         s = self.shell.section
+        if self.shell._varies:
+            raise ValueError("contact with a laminate that varies over the shell is not available: its faces are not at one distance from the surface")
         if not hasattr(s, "z"):
             raise ValueError("contact needs the faces of the shell: use a Laminate or isotropic as the section")
         return np.where(up, s.z[-1], -s.z[0]), {n: np.where(up, r["z"][-1], -r["z"][0]) for n, r in zip(s.names, s._d)}

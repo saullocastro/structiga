@@ -69,7 +69,7 @@ def _tilts(model, pairs):
     if not ext and not any(s._tilts for s in model.shells):
         return None
     C = sp.csc_matrix(sp.vstack(model._constraints()[0]))
-    solve = splu(sp.csc_matrix(C @ C.T + 1e-9 * abs(C).max()**2 * sp.identity(C.shape[0]))).solve      # rows may be redundant
+    solve = _lu(C @ C.T + 1e-9 * abs(C).max()**2 * sp.identity(C.shape[0])).solve      # rows may be redundant
     total = None
     for r, v in pairs:
         mu = np.zeros(C.shape[0])
@@ -87,6 +87,18 @@ def _tilts(model, pairs):
             row += t.matrix.shape[0]
             total = g if total is None else total + g
     return total
+
+
+def _lu(A, bordered=False):
+    """Factors of a regular matrix with a symmetric pattern, or of a bordered one.
+
+    A matrix that is not finite is refused here: SuperLU finds no pivot in a column of nan, goes on with a block of more columns than rows, for which BLAS reports illegal arguments of DTRSV and DGEMV, and may crash.
+    Newton's method leads to such matrices when it diverges, so the callers must be able to catch this."""
+    A = sp.csc_matrix(A)
+    if not np.all(np.isfinite(A.data)):
+        raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
+    # the ordering for symmetric patterns, with pivots off the diagonal only where they are needed: half the entries; a dense border spoils it
+    return splu(A) if bordered else splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
 
 
 class _Factor:
@@ -452,7 +464,7 @@ def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):
             uv, rates = outline
             v = value_at(s, q, uv)[0]
             moved = dict(zip(s.patch.names, ((factor * _area(s, uv, np.ones(len(uv)))[0] * (np.sum(f(v), 1) / I - 1 / A)) @ rates).tolist()))
-        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, moved)
+        g = gr._embed(model, i, 0.0, a.P + gP.reshape(a.P.shape), a.w + gw.reshape(a.w.shape), a.d, a._own, moved, a.fields)
         total = g if total is None else total + g
     total.value = value
     return total
@@ -489,7 +501,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
         k = c[first:first + v.size].reshape(v.shape)[..., None] * dv
         first += v.size
         a = back(k)
-        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, a._own)
+        g = gr._embed(model, i, 0.0, a.P, a.w, a.d, a._own, None, a.fields)
         total = g if total is None else total + g
     total.value = value
     return total
@@ -549,7 +561,7 @@ class InertiaRelief(Static):
 
     def __init__(self, shell):
         gr._no_contact(shell, "linear static analysis")
-        if not all(s.section.mass[0] > 0 for s in shell.shells):
+        if not all(s.section._heavy for s in shell.shells):
             raise ValueError("inertia relief: a section has no mass per area")
         self.shell = shell
         self.K, self.M, load = shell.calc_K0(), shell.calc_M(), shell.calc_fext()
@@ -583,7 +595,7 @@ class InertiaRelief(Static):
         self.linear = self._a[:3] + np.cross(self.angular, self.center)
         self.f = load - MR @ a
         # hold as many unknowns as there are motions, where they are largest
-        Y = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self._R)
+        Y = _lu(Z.T @ Z).solve(Z.T @ self._R)
         Kr = sp.csr_matrix(Z.T @ self.K @ Z)
         k = np.sqrt(np.maximum(Kr.diagonal(), 0))               # the unknowns of trimmed shells are scaled
         held = la.qr((k[:, None] * Y).T, pivoting=True, mode="economic")[2][:Y.shape[1]]
@@ -793,7 +805,7 @@ class Frequencies(Eigenvalues):
 
     def __init__(self, shell, k=5, rotary=None, state=None):
         gr._no_contact(shell, "frequencies")
-        if not all(s.section.mass[0] > 0 for s in shell.shells):
+        if not all(s.section._heavy for s in shell.shells):
             raise ValueError("a section has no mass per area")
         self.shell, self.rotary, self._step = shell, rotary, -1
         if isinstance(state, tuple):
@@ -929,12 +941,12 @@ class Buckling(Eigenvalues):
     def _left_mode(self, i):
         """Solution of ``(K + lam KG)' y = 0`` by inverse iteration, scaled to ``y' K phi = 1``."""
         K, Z = self.prebuckling._Kr, self.shell.reduction[0]
-        lu = splu(sp.csc_matrix((K + self._eig[i] * (1 + 1e-7) * self._left).T))
+        lu = _lu((K + self._eig[i] * (1 + 1e-7) * self._left).T)
         y = np.ones(K.shape[0])
         for _ in range(4):
             y = lu.solve(K @ y)
             y /= np.linalg.norm(y)
-        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ self._modes[:, i])
+        q = _lu(Z.T @ Z).solve(Z.T @ self._modes[:, i])
         return Z @ (y / (y @ (K @ q)))
 
     def _pair(self, i, j, mean=None):
@@ -1085,6 +1097,7 @@ class Nonlinear:
         an.relTOL = 1e-11 if np.any(d0) else 1e-7
         if not np.any(d0) and np.abs(Z.T @ ref).max() <= 1e-9 * np.abs(ref).max():
             an.absTOL = 1e-9 * np.abs(ref).max()                # the supports take the whole load, as in a held plate that is heated: no free force is left to compare with
+        an.line_search = bool(shell._contacts)                  # full steps wander about while points of a contact close and open; whether they arrive is then a matter of rounding
         for k, v in (options or {}).items():
             if not hasattr(an, k):
                 raise ValueError(f"unknown option {k!r} of structsolve.Analysis")
@@ -1093,7 +1106,7 @@ class Nonlinear:
             setattr(an, k, v)
         if start is not None:                                   # as if the step from the branch point had been made by the solver
             q, lam, dq, dl = start
-            u = splu(sp.csc_matrix(Z.T @ shell.calc_K0() @ Z)).solve(Z.T @ (ref - shell.calc_K0() @ d0))
+            u = _lu(Z.T @ shell.calc_K0() @ Z).solve(Z.T @ (ref - shell.calc_K0() @ d0))
             size = float(np.sqrt(dq @ dq / (u @ u) + dl**2))
             an.restart_state = dict(method=method.removeprefix("arc_length_"), c=q, lbd=float(lam), dc_last=dq, dlbd_last=float(dl), arc_length=size, arc_length_last=size,
                                     max_arc_length_inc=float((options or {}).get("maxInc", 10 * size)), total_arc_length=0.0, s_tan_prev=1.0, dq_first=None, dq_prev=None, gdc_sign=1.0, ctrl_sign=1.0, switches_left=0, step_num=2)
@@ -1125,7 +1138,7 @@ class Nonlinear:
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""
         s, (Z, d0) = self.shell, self.shell.reduction
         J = s.calc_KT(d) - lam * s.calc_KL(d) if s.follower else s.calc_KT(d)
-        return splu(sp.csc_matrix(Z.T @ J @ Z)).solve(Z.T @ (s.calc_fext(d) - J @ d0))
+        return _lu(Z.T @ J @ Z).solve(Z.T @ (s.calc_fext(d) - J @ d0))
 
     def _jumps(self):
         """Steps of load control over which the displacements grow more than twice as fast as the tangents at both ends allow: the path between them is not the one followed."""
@@ -1193,7 +1206,7 @@ class Nonlinear:
         l, full = np.asarray(l, float), self._jacobian(i)
         J = sp.csc_matrix(Z.T @ full @ Z)
         K0 = sp.csc_matrix(Z.T @ s.calc_K0() @ Z)
-        lu = splu(J)
+        lu = _lu(J)
         # smallest eigenvalue of J relative to the linear stiffness, by some inverse iterations
         x = np.random.default_rng(0).standard_normal(J.shape[0])
         for _ in range(12):
@@ -1407,7 +1420,7 @@ class LimitPoint:
         self.shell = s = shell
         Z, d0 = s.reduction
         lam, d = float(load_factor), np.array(d, float).ravel()
-        q = splu(sp.csc_matrix(Z.T @ Z)).solve(Z.T @ (d - lam * d0))
+        q = _lu(Z.T @ Z).solve(Z.T @ (d - lam * d0))
         n, b = len(q), None
         for self.iterations in range(1, 31):
             d = Z @ q + lam * d0
@@ -1416,12 +1429,12 @@ class LimitPoint:
             full = full if KL is None else full - lam * KL
             J = sp.csc_matrix(Z.T @ full @ Z)
             if b is None:                                       # the border: the mode of the smallest eigenvalue in the size of the matrix
-                lu, x = splu(J), np.random.default_rng(0).standard_normal(n)
+                lu, x = _lu(J), np.random.default_rng(0).standard_normal(n)
                 for _ in range(6):
                     x = lu.solve(x)
                     x /= np.linalg.norm(x)
                 b = sp.csc_matrix((x * np.abs(J.diagonal()).mean())[:, None])
-            lu, one = splu(sp.csc_matrix(sp.bmat([[J, b], [b.T, None]]))), np.r_[np.zeros(n), 1.0]
+            lu, one = _lu(sp.bmat([[J, b], [b.T, None]]), True), np.r_[np.zeros(n), 1.0]
             v, w = lu.solve(one), lu.solve(one, "T")
             g, v, w = v[-1], Z @ v[:-1], Z @ w[:-1]
             R, Rl = Z.T @ (s.calc_fint(d) - lam * f), Z.T @ (full @ d0 - f)
@@ -1435,7 +1448,7 @@ class LimitPoint:
             A = sp.csc_matrix(sp.bmat([[J, sp.csc_matrix(Rl[:, None])], [sp.csc_matrix(c[None, :-1]), np.array([[c[-1]]])]]))
             scale = np.linalg.norm(c) / np.abs(J.diagonal()).mean()
             A = sp.csc_matrix(sp.diags(np.r_[np.ones(n), 1 / scale]) @ A)
-            step = splu(A).solve(-np.r_[R, g / scale])
+            step = _lu(A, True).solve(-np.r_[R, g / scale])
             q, lam = q + step[:-1], lam + step[-1]
             if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300):
                 break

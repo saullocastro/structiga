@@ -10,6 +10,7 @@ from .model import Model, _flat
 from .patch import EDGES
 from .section import Laminate, Value, _rates
 from .supports import Pole, Tilt
+from .varying import VaryingLaminate
 
 
 def _edge(name):
@@ -160,7 +161,7 @@ class Shell(Model):
                 raise ValueError(f"the surface may have a kink at {n} = {x[m.argmax()]} (knot of multiplicity {m.max()} with degree {p}): split the patch there")
         if theory not in ("thin", "shear"):
             raise ValueError(f"theory {theory!r}: use 'thin' or 'shear'")
-        if theory == "shear" and section.shear is None:
+        if theory == "shear" and not isinstance(section, VaryingLaminate) and section.shear is None:
             raise ValueError("theory='shear' needs a section with its transverse shear stiffness: Section(..., shear=H), Laminate or isotropic")
         self.patch, self.section, self.theory = patch, section, theory
         self.quadrature = (patch.p + 1, patch.q + 1) if quadrature is None else quadrature
@@ -177,10 +178,11 @@ class Shell(Model):
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
                 raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
-        self._k.material(0, *self._material())
+        self._loads, self._tilts, self._temperature = [], [], [0.0, 0.0]
+        self._evaluate()
+        self._fill(self._k, 0)
         self._start([self])
         self._start_outline()
-        self._loads, self._tilts, self._temperature = [], [], [0.0, 0.0]
 
     def _make_rules(self):
         """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
@@ -241,6 +243,49 @@ class Shell(Model):
         s, m = self.section, self.section.direction
         H = (s.turn_shear.T @ s.shear @ s.turn_shear).ravel() if self.theory == "shear" else []
         return (s.turn.T @ s.C @ s.turn).ravel(), H, [] if m is None else m / np.linalg.norm(m)
+
+    @property
+    def _varies(self):
+        return isinstance(self.section, VaryingLaminate)
+
+    def _evaluate(self):
+        """A laminate that varies: its values at the quadrature points and at the points of the outline."""
+        self._laws = None
+        if self._varies:
+            s, shear = self.section, self.theory == "shear"
+            uv = np.zeros((0, 2)) if self.outline is None else self.outline[0]
+            self._laws = s.at(self.patch, self.points[0], shear), s.at(self.patch, uv, shear)
+
+    def _fill(self, kernel, i, outline=False):
+        """Hand the section to a kernel, in which this shell has the number i."""
+        if not self._varies:
+            kernel.material(i, *self._material())
+            return
+        m = self.section.direction
+        kernel.material(i, np.full(36, np.nan), np.full(4, np.nan) if self.theory == "shear" else [], [] if m is None else m / np.linalg.norm(m))      # nothing may use these
+        kernel.table(i, self._laws[outline]._table(self._temperature).ravel())
+
+    def section_at(self, uv):
+        """The laminate at points of the shell, for sections that vary.
+
+        Parameters
+        ----------
+        uv : array_like
+            Parameters of the points, shape (m, 2).
+
+        Returns
+        -------
+        structiga.varying.Laminates
+            Thicknesses, angles and stiffnesses at the points.
+
+        Raises
+        ------
+        ValueError
+            If the section is the same everywhere: then ``shell.section`` has the numbers.
+        """
+        if not self._varies:
+            raise ValueError("the section does not vary over the shell: its numbers are the members of shell.section")
+        return self.section.at(self.patch, uv)
 
     @property
     def _turn(self):
@@ -333,7 +378,7 @@ class Shell(Model):
         ValueError
             If the section has no mass.
         """
-        if not self.section.mass[0] > 0:
+        if not self.section._heavy:
             raise ValueError("the section has no mass per area")
         self._add("gravity", "surface", np.reshape(np.asarray(g, float), 3))
 
@@ -371,7 +416,7 @@ class Shell(Model):
         displacements and has a symmetric load stiffness. So the load factor multiplies the temperature together with all other loads, and all analyses contain it, buckling with the stresses that are left in a held shell too.
         Stiffness and strength do not change with the temperature here.
         """
-        if self.section.heat is None:
+        if not self._varies and self.section.heat is None:
             raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
         if not np.isfinite([change, slope]).all():
             raise ValueError(f"temperature {change} with the slope {slope} is not finite")
@@ -672,8 +717,13 @@ class Shell(Model):
         -----
         They are second Piola-Kirchhoff resultants, referred to the reference surface. A positive moment stretches the side to which the normal points.
         """
-        s = self.strains(d, uv, linear)[0] @ self._stiffness
-        s[:, :6] -= load_factor * self._heat()[0]
+        e = self.strains(d, uv, linear)[0]
+        if self._varies:
+            c = self.section.at(self.patch, uv, False)
+            s = np.einsum("mij,mj->mi", c.C, e[:, :6]) - load_factor * c.heat @ np.array(self._temperature, float)
+        else:
+            s = e @ self._stiffness
+            s[:, :6] -= load_factor * self._heat()[0]
         return s[:, :3], s[:, 3:6]
 
     def shear_forces(self, d, uv, linear=False):
@@ -700,7 +750,8 @@ class Shell(Model):
         """
         if self.theory != "shear":
             raise ValueError("the shear forces of a thin shell are reactions without a strain: use theory='shear'")
-        return self.strains(d, uv, linear)[0][:, 6:] @ self.section.shear
+        q = self.strains(d, uv, linear)[0][:, 6:]
+        return np.einsum("mij,mj->mi", self.section_at(uv).shear, q) if self._varies else q @ self.section.shear
 
     def stresses(self, d, uv, linear=False, load_factor=1.0):
         """Stresses in the axes of the plies at the bottom, the middle and the top of every ply.
@@ -728,7 +779,8 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
-        return self.section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
+        section = self.section.at(self.patch, uv, False) if self._varies else self.section
+        return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=False):
         r"""Transverse shear stresses from the equilibrium of the plies with the computed change of the strains along the surface.
@@ -783,8 +835,11 @@ class Shell(Model):
         """
         uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
-        e = self.strains(d, uv)[0]
-        return float(0.5 * np.sum(w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1) * np.einsum("ij,jk,ik->i", e, self._stiffness, e)))
+        e, J = self.strains(d, uv)[0], w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1)
+        if self._varies:
+            c = self._laws[0]
+            return float(0.5 * (np.einsum("i,ij,ijk,ik->", J, e[:, :6], c.C, e[:, :6]) + (np.einsum("i,ij,ijk,ik->", J, e[:, 6:], c.shear, e[:, 6:]) if e.shape[1] == 8 else 0.0)))
+        return float(0.5 * np.sum(J * np.einsum("ij,jk,ik->i", e, self._stiffness, e)))
 
     def deformed(self, d, scale=1.0):
         """Deformed mid-surface as a new patch.

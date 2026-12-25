@@ -8,26 +8,27 @@ template <int N> static void mass_at(const V3 *A, const V3 *a, const double *I, 
 static py::tuple massm(const Model &m, const In &I, const In &d_) {
   ptr(I, 3 * (int)m.sh.size(), "inertia"); const double *D = ptr(d_, m.nd, "d", true); auto data = m.zeros(); double *dat = data.mutable_data();
   m.assemble(m.surface(), dat, 3, 0, 1, true, [&](const Shell &s, const Point &x, double *H, double *) { V3 A[2], a[2]; x.all(s.P.data(), A, 1, 2); x.all(s.loc(D), a, 1, 2); reg(A, x); for (int k = 0; k < 2; k++) a[k] += A[k];
-    const double *i = &I[3 * (&s - m.sh.data())]; if (s.thick) mass_at<11>(A, a, i, H); else mass_at<9>(A, a, i, H); });
+    const double *i = s.moments(x, &I[3 * (&s - m.sh.data())]); if (s.thick) mass_at<11>(A, a, i, H); else mass_at<9>(A, a, i, H); });
   return m.csr(data); }
 static py::tuple dmass(const Model &m, const In &I, const In &d_, const In &dP_, const In &dw_, const In &dd_) {
   ptr(I, 3 * (int)m.sh.size(), "inertia"); const double *D = ptr(d_, m.nd, "d", true), *dP = ptr(dP_, 3 * m.nn, "dP"), *dw = ptr(dw_, m.nn, "dw"), *dd = ptr(dd_, m.nd, "dd", true); auto data = m.zeros(); double *dat = data.mutable_data();
   m.assemble(m.surface(), dat, 3, 0, 1, false, [&](const Shell &s, const Point &x, double *H, double *dH) { static thread_local double dR[6][MAXN]; s.dbasis(x, s.loc(dw, 1), dR); V3 X[2], X1[2], u[2], u1[2]; V<D1> A[2], a[2];
     x.all(s.P.data(), X, 1, 2); x.all(s.loc(D), u, 1, 2); s.change(x, dR, 3, s.P.data(), s.loc(dP), 1, 2, X1[0].x); s.change(x, dR, 3, s.loc(D), s.loc(dd), 1, 2, u1[0].x);
     for (int k = 0; k < 6; k++) { const int i = k / 3, j = k % 3; A[i][j] = D1(X[i][j], X1[i][j]); a[i][j] = D1(X[i][j] + u[i][j], X1[i][j] + u1[i][j]); }
-    auto go = [&](auto n) { constexpr int N = decltype(n)::value; D1 h[N][N]; mass<N, D1>(A[0], A[1], a[0], a[1], &I[3 * (&s - m.sh.data())], h); for (int k = 0; k < N * N; k++) { H[k] = h[k / N][k % N].v; dH[k] = h[k / N][k % N].e; } };
+    auto go = [&](auto n) { constexpr int N = decltype(n)::value; D1 h[N][N]; mass<N, D1>(A[0], A[1], a[0], a[1], s.moments(x, &I[3 * (&s - m.sh.data())]), h); for (int k = 0; k < N * N; k++) { H[k] = h[k / N][k % N].v; dH[k] = h[k / N][k % N].e; } };
     if (s.thick) go(std::integral_constant<int, 11>()); else go(std::integral_constant<int, 9>()); }, dw);
   return m.csr(data); }
 static py::tuple adjoint_mass(const Model &m, const In &I, const In &d_, const In &a_, const In &b_) {
-  ptr(I, 3 * (int)m.sh.size(), "inertia"); const double *Dd = ptr(d_, m.nd, "d", true), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b"); const auto jobs = m.surface(); Adj A(m, jobs);
+  ptr(I, 3 * (int)m.sh.size(), "inertia"); const double *Dd = ptr(d_, m.nd, "d", true), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b"); const auto jobs = m.surface(); Adj A(m, jobs, true);
   run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; const double *d = s.loc(Dd), *a = s.loc(Da), *b = s.loc(Db); double *gw = s.loc(A.w.data(), 1); auto &part = A.part[J.index];
     s.loop(J, [&](const Point &x) { V3 X[6], u[6], al[6], be[6], cX[2], cx[2], ca[3], cb[3]; double ay[3][2] = {}, by[3][2] = {}, ka[1][2], kb[1][2], f[11], g[11], fa[11] = {}, fb[11] = {}; x.all(s.P.data(), X); x.all(d, u); x.all(a, al); x.all(b, be);
       if (s.thick) { x.shear(s.shear(Da), ay, 1); x.shear(s.shear(Db), by, 1); } for (int k = 0; k < 9; k++) { f[k] = al[k / 3][k % 3]; g[k] = be[k / 3][k % 3]; } for (int k = 0; k < 2; k++) { f[9 + k] = ay[0][k]; g[9 + k] = by[0][k]; }
+      const double *mom = s.moments(x, &I[3 * J.patch]); double *tab = A.section(J.patch, x);
       // T: derivatives with respect to the reference, and with displacements also to the deformed base vectors
       auto go = [&](auto num, auto n) { using T = decltype(num); constexpr int N = decltype(n)::value; constexpr bool both = std::is_same<T, Gr<12>>::value; V<T> E[4]; for (int k = 0; k < 12; k++) { E[k / 3][k % 3] = T(X[1 + k / 3 % 2][k % 3] + (k < 6 ? 0.0 : u[1 + k / 3 % 2][k % 3])); if (both || k < 6) E[k / 3][k % 3].d[k] = 1; }
-        T M[N][N], phi; mass<N, T>(E[0], E[1], E[both ? 2 : 0], E[both ? 3 : 1], &I[3 * J.patch], M);
+        T M[N][N], phi; mass<N, T>(E[0], E[1], E[both ? 2 : 0], E[both ? 3 : 1], mom, M);
         for (int k = 0; k < N; k++) for (int l = 0; l < N; l++) { phi += M[k][l] * (f[k] * g[l]); fa[k] += M[k][l].v * g[l]; fb[l] += M[k][l].v * f[k]; }
-        for (int i = 0; i < 3; i++) { double e[3] = {0, 0, 0}, P[N][N]; e[i] = 1; V3 G[2] = {X[1], X[2]}, h[2] = {X[1] + u[1], X[2] + u[2]}; mass<N, double>(G[0], G[1], h[0], h[1], e, P); for (int k = 0; k < N; k++) for (int l = 0; l < N; l++) part.I[i] += x.w * P[k][l] * f[k] * g[l]; }
+        for (int i = 0; i < 3; i++) { double e[3] = {0, 0, 0}, P[N][N]; e[i] = 1; V3 G[2] = {X[1], X[2]}, h[2] = {X[1] + u[1], X[2] + u[2]}; mass<N, double>(G[0], G[1], h[0], h[1], e, P); for (int k = 0; k < N; k++) for (int l = 0; l < N; l++) (tab ? tab[24 + i] : part.I[i]) += x.w * P[k][l] * f[k] * g[l] * (tab ? I[3 * J.patch + i] : 1.0); }
         part.v += x.w * phi.v; A.at(J.patch, x, phi.v); for (int k = 0; k < 6; k++) { if constexpr (both) cx[k / 3][k % 3] = phi.d[6 + k]; cX[k / 3][k % 3] = phi.d[k] + cx[k / 3][k % 3]; } };
       auto size = [&](auto n) { if (d) go(Gr<12>(), n); else go(Gr<6>(), n); };
       if (s.thick) size(std::integral_constant<int, 11>()); else size(std::integral_constant<int, 9>());
@@ -36,13 +37,13 @@ static py::tuple adjoint_mass(const Model &m, const In &I, const In &d_, const I
       if (s.thick) { s.weights(x, ka, s.shear(Da), ay, gw, 1); s.weights(x, kb, s.shear(Db), by, gw, 1); } }, [](auto &) {}); });
   return A.get(); }
 
-// ---- loads ---- a list of (patch, kind, where, three numbers, u, v), where: "surface", "u0", "u1", "v0", "v1", "point", or "curve" with the number of the curve in the place of u
+// ---- loads ---- weight: a force per mass on a surface whose section varies. A list of (patch, kind, where, three numbers, u, v), where: "surface", "u0", "u1", "v0", "v1", "point", or "curve" with the number of the curve in the place of u
 using LoadIn = std::tuple<int, std::string, std::string, In, double, double>; using Loads = std::vector<LoadIn>;
-struct LoadRules { Rule a, b; double t[2]; const double *tangent(const Point &x) const { return jobs[0].C ? x.t : t; } Load kind; In par; std::vector<Job> jobs; const Shell *s; };
+struct LoadRules { Rule a, b; double t[2]; const double *tangent(const Point &x) const { return jobs[0].C ? x.t : t; } Load kind; bool weigh = false; double density(const Point &x) const { return weigh ? s->table[LAW * x.k + 24] : 1.0; } In par; std::vector<Job> jobs; const Shell *s; };
 template <class F> static void each_load(const Model &m, const Loads &loads, F f) {
   for (auto &l : loads) { LoadRules L; const Shell &s = m.sh.at(std::get<0>(l)); const std::string &kind = std::get<1>(l), &where = std::get<2>(l); L.par = std::get<3>(l); const double u = std::get<4>(l), v = std::get<5>(l); L.s = &s;
     static const std::pair<const char *, Load> K[] = {{"surface", Load::Surface}, {"follower", Load::Follower}, {"pressure", Load::Pressure}, {"edge", Load::Edge}, {"moment", Load::Moment}, {"point", Load::Point}};
-    bool ok = false; for (auto &k : K) if (kind == k.first) { L.kind = k.second; ok = true; } if (!ok) throw std::invalid_argument("unknown load " + kind);
+    bool ok = false; if (kind == "weight") { if ((s.table.empty() && s.points() > 0) || where != "surface") throw std::invalid_argument("weight: the section of the patch does not vary"); L.kind = Load::Surface; ok = L.weigh = true; } for (auto &k : K) if (kind == k.first) { L.kind = k.second; ok = true; } if (!ok) throw std::invalid_argument("unknown load " + kind);
     auto at = [&](bool first, double t) { return first ? Rule::point(s.U, s.p, s.nu, t) : Rule::point(s.W, s.q, s.nv, t); }; L.t[0] = where[0] != 'u'; L.t[1] = where[0] == 'u';
     if (where == "curve") { L.jobs.push_back(Job{std::get<0>(l), 0, 0, nullptr, nullptr, 0, 0, 0, 0, nullptr, &m.curves.at((int)u)}); if (L.jobs[0].C->patch != L.jobs[0].patch) throw std::invalid_argument("the curve belongs to another patch"); f(L); continue; }
     const List *pts = nullptr; if (where == "surface") { L.a = s.ru; L.b = s.rv; if (!s.list.start.empty()) pts = &s.list; } else if (where == "point") { L.a = at(true, u); L.b = at(false, v); }
@@ -52,7 +53,7 @@ template <class F> static void each_load(const Model &m, const Loads &loads, F f
 static In load_vector(const Model &m, const Loads &loads, const In &d_) {
   const double *D = ptr(d_, m.nd, "d", true); In f(m.nd, 0.0);
   each_load(m, loads, [&](const LoadRules &L) { const Shell &s = *L.s; const double *d = s.loc(D);
-    run(L.jobs, [&](const Job &J) { s.loop(J, [&](const Point &x) { const V3 A1 = x.at(1, s.P.data()), A2 = x.at(2, s.P.data()); V3 c[3]; double cy[1][2]; load<double>(L.kind, L.par.data(), L.tangent(x), A1, A2, A1 + x.at(1, d), A2 + x.at(2, d), c, cy[0]); x.add(c, s.loc(f.data()), 0, 3); if (s.thick) x.add_shear(cy, s.shear(f.data()), 1); }, [](auto &) {}); }); });
+    run(L.jobs, [&](const Job &J) { s.loop(J, [&](const Point &x) { const V3 A1 = x.at(1, s.P.data()), A2 = x.at(2, s.P.data()); V3 c[3]; double cy[1][2]; load<double>(L.kind, L.par.data(), L.tangent(x), A1, A2, A1 + x.at(1, d), A2 + x.at(2, d), c, cy[0]); if (L.weigh) c[0] = c[0] * L.density(x); x.add(c, s.loc(f.data()), 0, 3); if (s.thick) x.add_shear(cy, s.shear(f.data()), 1); }, [](auto &) {}); }); });
   return f; }
 static In dload(const Model &m, const Loads &loads, const In &d_, const In &dP_, const In &dw_) {
   const double *D = ptr(d_, m.nd, "d", true), *DP = ptr(dP_, 3 * m.nn, "dP"), *Dw = ptr(dw_, m.nn, "dw"); In f_(m.nd, 0.0);
@@ -61,7 +62,7 @@ static In dload(const Model &m, const Loads &loads, const In &d_, const In &dP_,
       for (int k = 0; k < 4; k++) { const int j = 1 + k % 2; V3 X = x.at(j, s.P.data()), Y = x.at(j, dP); if (k > 1) X += x.at(j, d);
         for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) Y[a] += dR[j][i] * (s.P[3 * x.id[i] + a] + (k > 1 && d ? d[3 * x.id[i] + a] : 0));
         for (int a = 0; a < 3; a++) A[k][a] = D1(X[a], Y[a]); }
-      load<D1>(L.kind, L.par.data(), r, A[0], A[1], A[2], A[3], c, cy); for (int k = 0; k < 9; k++) c1[k / 3][k % 3] = c[k / 3][k % 3].e;
+      load<D1>(L.kind, L.par.data(), r, A[0], A[1], A[2], A[3], c, cy); if (L.weigh) c[0] = c[0] * L.density(x); for (int k = 0; k < 9; k++) c1[k / 3][k % 3] = c[k / 3][k % 3].e;
       x.add(c1, f, 0, 3); for (int k = 0; k < 3; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) f[3 * x.id[i] + a] += x.w * dR[k][i] * c[k][a].v;
       if (fy) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 2; a++) fy[2 * x.id[i] + a] += x.w * (x.R[0][i] * cy[a].e + dR[0][i] * cy[a].v); }, [](auto &) {}); }); });
   return f_; }
@@ -74,14 +75,15 @@ static py::tuple load_tangent(const Model &m, const Loads &loads, const In &d_) 
   return m.csr(data); }
 // a . fext(d), or with b: a' KL(d) b, the derivative of the former along b
 static py::tuple load_adjoint(const Model &m, const Loads &loads, const In &d_, const In &a_, const In &b_) {
-  const double *D_ = ptr(d_, m.nd, "d", true), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", true); using G = Gr<14>; using T = D<G>; Adj R(m, {}); 
+  const double *D_ = ptr(d_, m.nd, "d", true), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", true); using G = Gr<14>; using T = D<G>; bool weigh = false; for (auto &l : loads) weigh = weigh || std::get<1>(l) == "weight"; Adj R(m, {}, weigh);
   each_load(m, loads, [&](const LoadRules &L) { const Shell &s = *L.s; const double *d = s.loc(D_), *a = s.loc(Da), *b = s.loc(Db); double *gw = s.loc(R.w.data(), 1); In v(L.jobs.size(), 0.0);
     run(L.jobs, [&](const Job &J) { s.loop(J, [&](const Point &x) { V3 X[6], w[6], al[6], be[6], cX[2], cx[2], ca[3], cb[2]; double ay[3][2] = {}, ka[1][2] = {}; if (s.thick) x.shear(s.shear(Da), ay); x.all(s.P.data(), X); x.all(d, w); x.all(a, al); x.all(b, be); G phi, along;
       auto go = [&](auto zero, auto set, auto top) { using N = decltype(zero); V<N> A[4], c[3]; N cy[2], r[2]; for (int k = 0; k < 2; k++) { G g(L.tangent(x)[k]); g.d[12 + k] = 1; r[k] = set(g, 0.0); }
         for (int k = 0; k < 12; k++) { const int j = k / 3, i = k % 3; G g(X[1 + j % 2][i] + (j > 1 ? w[1 + j % 2][i] : 0)); g.d[k] = 1; A[j][i] = set(g, j > 1 ? be[1 + j % 2][i] : 0.0); }
-        load<N>(L.kind, L.par.data(), r, A[0], A[1], A[2], A[3], c, cy); for (int k = 0; k < 9; k++) top(c[k / 3][k % 3], al[k / 3][k % 3], ca[k / 3][k % 3]); if (s.thick) for (int k = 0; k < 2; k++) top(cy[k], ay[0][k], ka[0][k]); };
+        load<N>(L.kind, L.par.data(), r, A[0], A[1], A[2], A[3], c, cy); if (L.weigh) c[0] = c[0] * L.density(x); for (int k = 0; k < 9; k++) top(c[k / 3][k % 3], al[k / 3][k % 3], ca[k / 3][k % 3]); if (s.thick) for (int k = 0; k < 2; k++) top(cy[k], ay[0][k], ka[0][k]); };
       if (!b) go(G(), [](const G &g, double) { return g; }, [&](const G &c, double f, double &q) { phi += c * f; q = c.v; });
       else go(T(), [](const G &g, double e) { return T(g, G(e)); }, [&](const T &c, double f, double &q) { phi += c.e * f; along += c.v * f; q = c.e.v; });
+      if (L.weigh) if (double *tab = R.section(J.patch, x)) for (int i = 0; i < 3; i++) tab[24] += x.w * ca[0][i] * al[0][i] / L.density(x);
       v[J.index] += x.w * phi.v; if (!J.C) { if (L.jobs[0].L) R.at(J.patch, x, phi.v); }
       for (int k = 0; k < 6; k++) { cx[k / 3][k % 3] = phi.d[6 + k]; cX[k / 3][k % 3] = phi.d[k] + phi.d[6 + k]; cb[k / 3][k % 3] = along.d[6 + k]; }
       x.add(cX, s.loc(R.P.data()), 1, 2); x.add(cx, s.loc(R.d.data()), 1, 2); s.weights(x, cX, 1, 2, s.P.data(), X, gw); s.weights(x, cx, 1, 2, d, w, gw); s.weights(x, ca, 0, 3, a, al, gw); s.weights(x, cb, 1, 2, b, be, gw);
@@ -105,7 +107,7 @@ PYBIND11_MODULE(_core, m) {
   m.doc() = "Kernel of structiga: assembly over the elements of patches and over the joints between them.";
   py::class_<Model>(m, "Model").def(py::init<>()).def("add", &Model::add)
     .def("add", [](Model &s, int p, int q, const Knots &U, const Knots &V, const In &w, const In &P, int gu, int gv) { return s.add(p, q, U, V, w, P, gauss_rule(U, p, gu), gauss_rule(V, q, gv), {}); }).def("material", &Model::material).def("join", &Model::join).def("soften", [](Model &s, int j, double a, double b) { s.joint.at(j).soft[0] = a; s.joint.at(j).soft[1] = b; }).def("curve", &Model::curve).def_readwrite("keep", &Model::keep)
-    .def("moved", &Model::moved).def("heat", &Model::heat)
+    .def("table", &Model::table).def("joint_law", &Model::joint_law).def("points", [](const Model &s, int i) { return s.sh.at(i).points(); }).def("moved", &Model::moved).def("heat", &Model::heat)
     .def("fint", [](const Model &s, const In &d, bool heat) { return out(fint(s, d, heat)); }, "d"_a, "heat"_a = false).def("dfint", [](const Model &s, const In &d, const In &P, const In &w, bool heat) { return out(dfint(s, d, P, w, heat)); }, "d"_a, "dP"_a, "dw"_a, "heat"_a = false)
     .def("tangent", &tangent, "d"_a, "previous"_a, "heat"_a = false).def("geometric", &geometric).def("dmatrix", &dmatrix, "kind"_a, "d"_a, "dP"_a, "dw"_a, "dd"_a, "heat"_a = false).def("adjoint", &adjoint, "kind"_a, "d"_a, "a"_a, "b"_a, "c"_a = In(), "heat"_a = false).def("mass", &massm).def("dmass", &dmass).def("adjoint_mass", &adjoint_mass)
     .def("load", [](const Model &s, const Loads &l, const In &d) { return out(load_vector(s, l, d)); }).def("dload", [](const Model &s, const Loads &l, const In &d, const In &dP, const In &dw) { return out(dload(s, l, d, dP, dw)); })

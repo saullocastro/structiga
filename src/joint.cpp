@@ -15,7 +15,7 @@ void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, co
       for (int c = 0; c < 2; c++) p.g.r[s][c] = r[s]->at(k, c);
       p.g.s[s][0] = S.U[a0 + S.p + 1] - S.U[a0 + S.p]; p.g.s[s][1] = S.W[b0 + S.q + 1] - S.W[b0 + S.q]; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
     if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) sh[j.patch[s]].ids(f[2 * s], f[2 * s + 1], j.group.back().id[s]); std::copy(f, f + 4, last); }
-    j.group.back().pt.push_back(p); }
+    p.k = k; j.group.back().pt.push_back(p); }
   joint.push_back(std::move(j)); ready = false; }
 int Model::curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el) {
   const Shell &S = sh.at(patch); Curve c; c.patch = patch; int last[2] = {-1, -1};
@@ -120,7 +120,7 @@ void joint_dfint(const Model &m, const double *d, const double *dP, const double
       for (int i = 0; i < x[s].nen; i++) { for (int r = 0; r < 3; r++) for (int a = 0; a < 3; a++) fl[3 * x[s].id[i] + a] += x[s].w * dR[r][i] * t[r][a]; if (fy) for (int a = 0; a < 2; a++) fy[2 * x[s].id[i] + a] += x[s].w * dR[0][i] * cy[s][a].v; } } }, [](auto &, auto &) {}); }
 
 void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_, const double *b_, Adj &A, bool prescribed, const double *c_) {
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { const bool th = thick(m, j); if (prescribed && dot(j.v, j.v) == 0) { A.points.insert(A.points.end(), 11, 0.0); return; }
+  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { const bool th = thick(m, j); if (prescribed && dot(j.v, j.v) == 0) { A.points.insert(A.points.end(), 11, 0.0); A.links.insert(A.links.end(), 6, 0.0); return; }
     V3 X[2][6], u[2][6], al[2][6], be[2][6], ga[2][6]; V3 cX[4], cx[4], ca[4], cb[4], cc[4], jx, ja, jb, jc; double K[6], sr[2][2], se[2], y[2][2], ay[2][2], by[2][2], gy[2][2], yx[2][2], ya[2][2], yb[2][2], yc[2][2];
     for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; x[s].all(S.P.data(), X[s]); reg(X[s] + 1, x[s]); const bool g = s && j.ground; x[s].all(g ? nullptr : S.loc(d_), u[s]); x[s].all(g ? nullptr : S.loc(a_), al[s]); x[s].all(g ? nullptr : S.loc(b_), be[s]); x[s].all(g ? nullptr : S.loc(c_), ga[s]); }
     if (prescribed) be[1][0] = j.v * -1.0;      // the jump along b is v
@@ -162,8 +162,9 @@ void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_,
       S.weights(x[s], cX + 2 * s, 1, 2, P, X[s], gw); S.weights(x[s], qx, 0, 3, d, u[s], gw); S.weights(x[s], qa, 0, 3, a, al[s], gw); S.weights(x[s], qb, 0, 3, b, be[s], gw); S.weights(x[s], qc, 0, 3, c, ga[s], gw);
       if (S.thick && !gr) { x[s].add_shear(yx + s, S.shear(A.d.data()), 1);
         auto wy = [&](const double (*c)[2], const double *f, const double (*v)[2]) { const double e[3][2] = {{v[s][0], v[s][1]}}; S.weights(x[s], c + s, S.shear(f), e, gw, 1); }; wy(yx, d_, y); wy(ya, a_, ay); wy(yb, b_, by); wy(yc, c_, gy); }
+      if (!j.law[s].empty()) continue;
       double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * x[s].w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * x[s].w * K[2 + s]; for (int i : {0, 3}) A.S[4 * j.patch[s] + i] += 0.5 * x[s].w * K[4 + s]; }      // A = (C11 + C22) / 2, D = (C44 + C55) / 2, H = (S11 + S22) / 2
-    const double w = x[0].w; A.v += w * at[8]; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * sr[i / 2][i % 2]; } for (int i = 0; i < 2; i++) at[9 + i] = w * se[i]; A.points.insert(A.points.end(), at, at + 11);
+    const double w = x[0].w; A.v += w * at[8]; for (int i = 0; i < 4; i++) { at[i] *= w; at[4 + i] = w * sr[i / 2][i % 2]; } for (int i = 0; i < 2; i++) at[9 + i] = w * se[i]; A.points.insert(A.points.end(), at, at + 11); for (double q : K) A.links.push_back(w * q);
   }, [](auto &, auto &) {}); }
 
 // at the points of a joint: position, jump of the displacements, change of the angle, force and moment per length, energy per length, length

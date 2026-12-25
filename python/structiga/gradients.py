@@ -19,6 +19,7 @@ terms belong to parameters, not to control points: they are in ``parameters`` an
 import numpy as np
 
 from .model import _flat
+from .section import _rates
 
 __all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KT_along", "d_KG", "d_M", "d_fext", "d_KL", "d_strains", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
 
@@ -51,15 +52,19 @@ class ShapeGradient:
         Derivatives with respect to parameters of the section that do not act through its matrices, as those of a stress at a height that moves with the thickness.
     moved : dict, optional
         Derivatives with respect to parameters by the motion of the outline over the patch.
+    fields : dict, optional
+        Derivatives with respect to the control values of the fields of a varying laminate.
 
     Attributes
     ----------
+    fields : dict
+        ``{name: array}`` with the derivatives with respect to the control values of every :class:`structiga.fields.SplineField`, in their shape.
     A, B, D : numpy.ndarray
         Derivatives with respect to the matrices of the section, shape (3, 3): a change gives ``sum(g.A * dA)`` over all nine entries.
     mass : numpy.ndarray
         Derivatives with respect to the mass per area and its first and second moments, shape (3,).
     shear : numpy.ndarray
-        Derivatives with respect to the transverse shear stiffness, shape (2, 2).
+        Derivatives with respect to the transverse shear stiffness, shape (2, 2). These five are None for a laminate that varies over the shell.
 
     See Also
     --------
@@ -73,14 +78,17 @@ class ShapeGradient:
     directional derivatives as for the geometry.
     """
 
-    def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None, moved=None):
-        self.moved = dict(moved or {})
+    def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None, moved=None, fields=None):
+        self.moved, self.fields = dict(moved or {}), dict(fields or {})
         self.shell, self.patch, self.value, self.d = shell, shell.patch, float(value), d
         self.P, self.w = np.reshape(P, self.patch.P.shape), np.reshape(w, self.patch.w.shape)
         self._C = np.zeros((6, 6)) if C is None else np.reshape(C, (6, 6))
         self.mass = np.zeros(3) if I is None else np.reshape(I, 3)
         self._S = np.zeros((2, 2)) if S is None else np.reshape(S, (2, 2))
         self._own = dict(own or {})
+        if shell._varies:                                       # led back to the fields already
+            self.A = self.B = self.D = self.mass = self.shear = None
+            return
         t = shell.section.turn_shear
         self.shear = t @ (self._S + self._S.T) @ t.T / 2
         t = shell.section.turn
@@ -89,11 +97,12 @@ class ShapeGradient:
         self.A, self.B, self.D = G[:3, :3], G[:3, 3:] + G[3:, :3], G[3:, 3:]
 
     def __add__(self, o):
-        return ShapeGradient(self.shell, self.value + o.value, self.P + o.P, self.w + o.w, None if self.d is None or o.d is None else self.d + o.d, self._C + o._C, self.mass + o.mass,
-                             self._S + o._S, _add(self._own, o._own), _add(self.moved, o.moved))
+        return ShapeGradient(self.shell, self.value + o.value, self.P + o.P, self.w + o.w, None if self.d is None or o.d is None else self.d + o.d, self._C + o._C, None if self.mass is None else self.mass + o.mass,
+                             self._S + o._S, _add(self._own, o._own), _add(self.moved, o.moved), _add(self.fields, o.fields))
 
     def __mul__(self, s):
-        return ShapeGradient(self.shell, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s, self._C * s, self.mass * s, self._S * s, {k: v * s for k, v in self._own.items()}, {k: v * s for k, v in self.moved.items()})
+        return ShapeGradient(self.shell, self.value * s, self.P * s, self.w * s, None if self.d is None else self.d * s, self._C * s, None if self.mass is None else self.mass * s, self._S * s, {k: v * s for k, v in self._own.items()},
+                             {k: v * s for k, v in self.moved.items()}, {k: v * s for k, v in self.fields.items()})
 
     __rmul__ = __mul__
 
@@ -111,7 +120,7 @@ class ShapeGradient:
         """
         r = _add(dict(zip(self.patch.names, self.patch.chain(self.P, self.w).tolist())), self.moved)
         s = self.shell.section
-        for n, dC, dm, dH in zip(s.names, s.dC, s.dmass, s.dshear):
+        for n, dC, dm, dH in () if self.shell._varies else zip(s.names, s.dC, s.dmass, s.dshear):
             r[n] = r.get(n, 0.0) + float(np.sum(self.A * dC[:3, :3]) + np.sum(self.B * dC[:3, 3:]) + np.sum(self.D * dC[3:, 3:]) + self.mass @ dm + np.sum(self.shear * dH)) + self._own.get(n, 0.0)
         for n, v in self._own.items():                          # parameters of the loads that no section has
             if n not in s.names:
@@ -205,6 +214,20 @@ class StructureGradient:
         return np.concatenate([g.w.ravel() for g in self.shells])
 
     @property
+    def fields(self):
+        """Derivatives with respect to the control values of all fields.
+
+        Returns
+        -------
+        dict
+            ``{name: array}`` in the shapes of the control values. Equal names in several shells are one field.
+        """
+        r = {}
+        for g in self.shells:
+            r = _add(r, g.fields)
+        return r
+
+    @property
     def parameters(self):
         """Derivatives with respect to the design parameters of all patches and sections.
 
@@ -235,9 +258,63 @@ def _swept(model, density):
     return r
 
 
-def _get(model, t, outline=None, places=()):
+def _varying(model, t, heat):
+    """Shells whose laminates vary: the derivatives with respect to the sections at all points, led back to the fields. Those that act through the positions go into P and w of t. Returns the others for every such shell, and
+    those of joints whose points slide over a patch to another laminate."""
+    if not any(s._varies for s in model.shells) or len(t) < 11:
+        return {}, {}
+    t[1], t[2] = np.array(t[1]), np.array(t[2])
+    links, first, r, slid = np.asarray(t[10]).reshape(-1, 6), model._first, {}, {}
+
+    def collect(i, laws, sink):
+        for k in range(3):
+            if np.any(sink.X if k == 0 else sink.A[:, k - 1]):
+                gP, gw = laws.place.to_net(sink.X if k == 0 else sink.A[:, k - 1], k)
+                t[1][3 * first[i]:3 * first[i + 1]] += gP.ravel()
+                t[2][first[i]:first[i + 1]] += gw
+        own, fields = r.get(i, ({}, {}))
+        r[i] = _add(own, sink.own), _add(fields, sink.fields)
+    for i, s in enumerate(model.shells):
+        if s._varies and len(t[9]) and len(t[9][i]):
+            g = np.asarray(t[9][i]).reshape(-1, 27)
+            T = s._temperature
+            collect(i, s._laws[0], s._laws[0]._pull_heat(g[:, :6], [float(x) for x in T], [_rates(x) for x in T]) if heat else s._laws[0]._pull(g))
+    k = 0
+    for l in model._links if len(links) else ():
+        m = len(l["X"])
+        for side, laws in enumerate(l["laws"]):
+            if laws:
+                sink = laws._pull(laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]))
+                collect(l["a"] if side == 0 or l["b"] is None else l["b"], laws, sink)
+                if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
+                    slid = _add(slid, _slid(laws, laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]), l["names"], l["D"][:, 2 * side:2 * side + 2]))
+        k += m
+    return r, slid
+
+
+def _slid(laws, g, names, D):
+    """Derivatives by points that slide over a patch with (u, v)' = D, shape (m, 2, names): the slopes of the thicknesses, angles and offset there times the derivatives with respect to them."""
+    v = {}
+
+    class Slopes:                                               # takes the place of the fields
+        def __init__(self, k):
+            self.k = k
+
+        def __call__(self, x, sink):
+            v[self.k] = np.asarray(x)
+    import copy
+    c = copy.copy(laws)
+    c._back = [Slopes(k) for k in range(len(laws._back))]
+    c._pull(g)
+    r = sum(v[k][:, None] * f._slope(laws.place)[0] for k, f in enumerate(laws.section._parts))
+    return dict(zip(names, np.tensordot(r, D, 2).tolist()))
+
+
+def _get(model, t, outline=None, places=(), heat=False):
     """Gradient from the arrays of the kernel. outline: the same from the kernel of the outlines; places: (names, derivatives) of the points of the joints or curves, in the order of the kernel."""
+    t = list(t)
     v, P, w, d, C, I, S, points = t[:8]
+    more, slid = _varying(model, t, heat)
     moved, points = {} if outline is None else _swept(model, outline[8]), np.asarray(points)
     k = 0
     for names, D in places:
@@ -245,10 +322,11 @@ def _get(model, t, outline=None, places=()):
         if len(names):
             moved = _add(moved, dict(zip(names, np.tensordot(points[k:k + m].reshape(D.shape[:2]), D, 2).tolist())))
         k += m
+    P, w, moved = t[1], t[2], _add(moved, slid)
     if model.shells[0] is model:
-        return ShapeGradient(model, v, P, w, d, C, I, S, moved=moved)
+        return ShapeGradient(model, v, P, w, d, C, I, S, *more.get(0, ({}, {}))[:1], moved, more.get(0, ({}, {}))[1])
     a = model._first
-    return StructureGradient(model, v, [ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4]) for i, s in enumerate(model.shells)], d, moved)
+    return StructureGradient(model, v, [ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4], more.get(i, ({}, {}))[0], None, more.get(i, ({}, {}))[1]) for i, s in enumerate(model.shells)], d, moved)
 
 
 def _joints(model):
@@ -265,8 +343,10 @@ def _temperature(model, kind, d, *vectors):
     t, o = (None if k is None else list(k.adjoint(kind, d, *vectors, heat=True)) for k in (model._k, model._ko))
     n, t[4] = np.asarray(t[4]).reshape(-1, 36)[:, :6], np.zeros(36 * len(model.shells))
     t[7] = np.zeros(0)
-    g = _get(model, t, o)
+    g = _get(model, t, o, heat=True)
     for i, s in enumerate(model.shells):
+        if s._varies:
+            continue
         own = {k: float(n[i] @ (s.section.turn.T @ v)) for k, v in s._heat()[1].items()}
         x = g if model.shells[0] is model else g.shells[i]
         x._own = _add(x._own, own)
@@ -279,17 +359,17 @@ def _loads(model, loads, *args):
     return _get(model, model._k.load_adjoint(loads, *args), model._ko.load_adjoint(inner, *args) if model._ko and inner else None, [(c.names, c._load()) for c in curves])
 
 
-def _embed(model, i, value, P, w, d=None, own=None, moved=None):
+def _embed(model, i, value, P, w, d=None, own=None, moved=None, fields=None):
     """Gradient of a model from the one of its shell i."""
     s = model.shells[i]
     if s is model:
-        return ShapeGradient(s, value, P, w, d, own=own, moved=moved)
+        return ShapeGradient(s, value, P, w, d, own=own, moved=moved, fields=fields)
     e = None
     if d is not None:
         e = np.zeros(model.n)
         e[model._places(i)] = d
     zero = lambda x: ShapeGradient(x, 0.0, np.zeros_like(x.patch.P), np.zeros_like(x.patch.w))
-    return StructureGradient(model, value, [ShapeGradient(s, 0.0, P, w, own=own) if k == i else zero(x) for k, x in enumerate(model.shells)], e, moved)
+    return StructureGradient(model, value, [ShapeGradient(s, 0.0, P, w, own=own, fields=fields) if k == i else zero(x) for k, x in enumerate(model.shells)], e, moved)
 
 
 def _no_contact(model, what):
@@ -433,7 +513,7 @@ def d_fext(shell, a, d=None):
         g = g + _temperature(shell, 0, d, _flat(a), [])
     for i, s in enumerate(shell.shells):                        # a weight is proportional to the mass per area
         for kind, where, par, u, v in s._loads:
-            if kind == "gravity":
+            if kind == "gravity" and not s._varies:
                 (g if shell is s else g.shells[i]).mass[0] += shell._k.load_adjoint([(i, "surface", where, par, u, v)], [], _flat(a), [])[0]
     return g
 
@@ -501,17 +581,21 @@ def d_mass(shell):
         Its value is the mass.
     """
     unit = [(i, "surface", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) for i in range(len(shell.shells))]
-    g = _loads(shell, [(i, k, w, [s.section.mass[0], 0.0, 0.0], u, v) for s, (i, k, w, _, u, v) in zip(shell.shells, unit)], [], np.ones(shell.n), [])
+    g = _loads(shell, [(i, "weight", w, [1.0, 0.0, 0.0], u, v) if s._varies else (i, k, w, [s.section.mass[0], 0.0, 0.0], u, v) for s, (i, k, w, _, u, v) in zip(shell.shells, unit)], [], np.ones(shell.n), [])
     for i, l in enumerate(unit):
+        if shell.shells[i]._varies:
+            continue
         (g if shell.shells[i] is shell else g.shells[i]).mass[0] = np.sum(shell._k.load([l], []))
     return g
 
 
 def _direction(model, p):
+    if any(s.section.spatial for s in model.shells) and (isinstance(p, tuple) or any(p in s.patch.names for s in model.shells)):
+        raise ValueError("the laminate has a field in space, which changes on a moving surface: the direct form does not contain this, use the adjoint form")
     if isinstance(p, tuple):
         return np.asarray(p[0], float).ravel(), np.zeros(sum(s.patch.n for s in model.shells)) if p[1] is None else np.asarray(p[1], float).ravel()
     for s in model.shells:
-        if p in s.section.names:
+        if p in s.section.names or p in s.section.fields or (s._varies and p in s.section._numbers()):
             raise ValueError(f"{p!r} is a parameter of a section: the direct form is for the geometry only, use the adjoint form")
     if not any(p in s.patch.names for s in model.shells):
         raise ValueError(f"unknown parameter {p!r}, the patches have {sorted({k for s in model.shells for k in s.patch.names})}")

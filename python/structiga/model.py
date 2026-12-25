@@ -26,6 +26,7 @@ class Model:
             self.n += 2 * s.patch.n * (s.theory == "shear")
             m = self.n
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
+        self._warm = {}                                         # temperatures that the tables of varying sections contain
         self._curves, self._links, self._contacts, self._K0, self._ext = [], [], [], None, None      # loads along curves; joints and supports by penalty, in the order of the kernel
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
 
@@ -37,7 +38,7 @@ class Model:
             self._ko.keep = True
             for i, s in enumerate(self.shells):
                 s._into(self._ko, True)
-                self._ko.material(i, *s._material())
+                s._fill(self._ko, i, True)
 
     def _places(self, i):
         """Places of the unknowns of the shell i in the vectors of the model."""
@@ -48,7 +49,7 @@ class Model:
         r = []
         for i, s in enumerate(self.shells):
             for kind, where, par, u, v in s._loads:
-                r.append((i, "surface", where, s.section.mass[0] * par, u, v) if kind == "gravity" else (i, kind, where, par, u, v))
+                r.append(((i, "weight", where, par, u, v) if s._varies else (i, "surface", where, s.section.mass[0] * par, u, v)) if kind == "gravity" else (i, kind, where, par, u, v))
         return r + [(c.patch, kind, "curve", par, float(n), 0.0) for c, n, kind, par in self._curves]
 
     def _nodal(self):
@@ -209,7 +210,7 @@ class Model:
         return self._csr(self._k.mass(self._inertia(rotary), _flat(d)))
 
     def _inertia(self, rotary):
-        return np.concatenate([s.section.mass * f for s, f in zip(self.shells, self._moments(rotary))])
+        return np.concatenate([f if s._varies else s.section.mass * f for s, f in zip(self.shells, self._moments(rotary))])
 
     def _moments(self, rotary):
         return [np.array([1.0, 1, 1]) if (s.theory == "shear" if rotary is None else rotary) else np.array([1.0, 0, 0]) for s in self.shells]
@@ -222,7 +223,7 @@ class Model:
         float
             Mass per area of the sections times the areas.
         """
-        return float(np.sum(self._k.load([(i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
+        return float(np.sum(self._k.load([(i, "weight", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) if s._varies else (i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
 
     # -- external forces
     @property
@@ -241,8 +242,12 @@ class Model:
         hot = any(s._hot for s in self.shells)
         if hot:
             for i, s in enumerate(self.shells):
-                for k in (self._k, self._ko) if self._ko else (self._k,):
-                    k.heat(i, s.section.turn.T @ s._heat()[0])
+                for n, k in enumerate((self._k, self._ko) if self._ko else (self._k,)):
+                    if not s._varies:
+                        k.heat(i, s.section.turn.T @ s._heat()[0])
+                    elif self._warm.get((n, i)) != tuple(map(float, s._temperature)):
+                        s._fill(k, i, bool(n))
+                        self._warm[n, i] = tuple(map(float, s._temperature))
         return hot
 
     def calc_fext(self, d=None):
@@ -380,6 +385,38 @@ class Model:
         """
         from .imperfect import imperfect
         return imperfect(self, shapes, amplitudes, names, normalize)
+
+    def with_fields(self, **values):
+        """The same model with other control values of its fields.
+
+        Parameters
+        ----------
+        **values
+            Control values by the names of the :class:`structiga.fields.SplineField`, or numbers by the names of the arguments of a :class:`structiga.fields.FunctionField`.
+
+        Returns
+        -------
+        Shell or Structure
+            New model with the same geometry, loads, supports and joints. This is much faster than to build it again, as the steps of an optimisation need it.
+
+        Raises
+        ------
+        ValueError
+            If no section has a field with the name, the number of values is wrong, or the model has contacts.
+
+        Examples
+        --------
+        ``shell = shell.with_fields(theta=shell.section.fields["theta"].values + step)``
+        """
+        from .imperfect import _moved
+        done, have = {}, set()
+        for s in self.shells:
+            if s._varies:
+                have |= set(s.section.fields) | s.section._numbers()
+        if set(values) - have:
+            raise ValueError(f"no field has the name {sorted(set(values) - have)}: the sections have {sorted(have)}")
+        sections = {id(s.section): s.section._replaced(values, done) if s._varies else s.section for s in self.shells}
+        return _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
 
     # -- analyses
     def static(self, inertia_relief=False):

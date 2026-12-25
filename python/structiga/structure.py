@@ -125,7 +125,7 @@ class Structure(Model):
         self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
         for i, s in enumerate(shells):
             s._into(self._core)
-            self._core.material(i, *s._material())
+            s._fill(self._core, i)
         self._start(shells)
         self._start_outline()
         self.joints, self.penalty, self.tol = [], float(penalty), tol
@@ -278,6 +278,16 @@ class Structure(Model):
                        names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False)
         self.joints.append(joint)
 
+    def _stiffen(self, j):
+        """Stiffnesses of the laminates that vary at the points of a joint or support, for its factors."""
+        l, laws = self._links[j], []
+        for side, p in enumerate((l["a"], l["a"] if l["b"] is None else l["b"])):
+            s = self.shells[p]
+            laws.append(s.section.at(s.patch, l["uv"][0 if l["b"] is None else side], s.theory == "shear") if s._varies else None)
+            if laws[-1]:
+                self._core.joint_law(j, side, laws[-1]._means().ravel())
+        l["laws"] = laws
+
     def _at(self, p, uv, arm=0.0):
         """Points of a patch, at the ends of rigid arms along its normals."""
         P = self.shells[p].patch
@@ -285,6 +295,7 @@ class Structure(Model):
 
     def _link(self, **link):
         self._links.append(link)
+        self._stiffen(len(self._links) - 1)
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
     def add_contact(self, a, b):

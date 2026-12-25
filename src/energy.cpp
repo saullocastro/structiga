@@ -7,16 +7,16 @@ static void fields(const Shell &s, const Point &x, const double *D, Fields &f) {
   x.all(s.P.data(), f.G, 1, 5); x.all(s.loc(D), f.g, 1, 5); reg(f.G, x); for (int k = 0; k < 5; k++) f.g[k] += f.G[k]; f.py = nullptr; if (s.thick) { x.shear(s.shear(D), f.y); f.py = f.y; } }
 template <class T> static const T (*opt(bool on, const T (*y)[2]))[2] { return on ? y : nullptr; }
 // hessian of the size that the theory needs, handed over as a flat array of numbers T
-template <class T, class F> static void hess(const Shell &s, const V<T> *G, const V<T> *g, const T (*y)[2], F take, const T *sm = nullptr, bool heat = false) {
-  const double *t = heat ? s.mat.heat : nullptr;
-  if (s.thick) { T h[21][21]; hessian<21, T>(G, g, y, s.mat, h, sm, t); for (int k = 0; k < 441; k++) take(k, h[k / 21][k % 21]); }
-  else { T h[15][15]; hessian<15, T>(G, g, nullptr, s.mat, h, sm, t); for (int k = 0; k < 225; k++) take(k, h[k / 15][k % 15]); } }
+template <class T, class F> static void hess(const Shell &s, const Point &x, const V<T> *G, const V<T> *g, const T (*y)[2], F take, const T *sm = nullptr, bool heat = false) {
+  const Material &M = s.law(x); const double *t = heat ? M.heat : nullptr;
+  if (s.thick) { T h[21][21]; hessian<21, T>(G, g, y, M, h, sm, t); for (int k = 0; k < 441; k++) take(k, h[k / 21][k % 21]); }
+  else { T h[15][15]; hessian<15, T>(G, g, nullptr, M, h, sm, t); for (int k = 0; k < 225; k++) take(k, h[k / 15][k % 15]); } }
 
 // heat: the force of the temperature, the gradient of the integral of heat . strains, in the place of the internal force; likewise in all functions below. Joints have none
 In fint(const Model &m, const In &d_, bool heat) {
   const double *D = ptr(d_, m.nd, "d"); In f(m.nd, 0.0);
   run(m.surface(), [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data());
-    s.loop(J, [&](const Point &x) { Fields q; fields(s, x, D, q); V3 c[5]; double cy[3][2] = {}; gradient<double>(q.G, q.g, q.py, s.mat, nullptr, c, cy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? s.mat.heat : nullptr); x.add(c, fl, 1, 5); if (fy) x.add_shear(cy, fy); }, [](auto &) {}); });
+    s.loop(J, [&](const Point &x) { Fields q; fields(s, x, D, q); V3 c[5]; double cy[3][2] = {}; const Material &M = s.law(x); gradient<double>(q.G, q.g, q.py, M, nullptr, c, cy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); x.add(c, fl, 1, 5); if (fy) x.add_shear(cy, fy); }, [](auto &) {}); });
   if (!heat) joint_fint(m, D, f.data());
   return f; }
 
@@ -29,7 +29,7 @@ py::tuple tangent(const Model &m, const In &d_, const In &prev_, bool heat) {
     double e[6]; if (Q) { V<D1> h[5], v; V3 u[5]; double z[3][2]; D1 y[3][2], l[6]; x.all(s.loc(Q), u, 1, 5); for (int k = 0; k < 15; k++) { const double a = q.G[k / 3][k % 3] + u[k / 3][k % 3]; h[k / 3][k % 3] = D1(a, q.g[k / 3][k % 3] - a); }
       if (s.thick) { x.shear(s.shear(Q), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(z[k / 2][k % 2], q.y[k / 2][k % 2] - z[k / 2][k % 2]); }
       const auto F = forms(q.G); Forms<D1> o; for (int i = 0; i < 6; i++) o.q[i] = F.q[i]; strain(o, h, forms(h), opt<D1>(s.thick, y), l, v); for (int i = 0; i < 6; i++) e[i] = l[i].v + l[i].e; }
-    hess<double>(s, q.G, q.g, q.py, [&](int k, double h) { H[k] = h; }, Q ? e : nullptr, heat); });
+    hess<double>(s, x, q.G, q.g, q.py, [&](int k, double h) { H[k] = h; }, Q ? e : nullptr, heat); });
   if (!heat) joint_tangent(m, D, Q, dat);
   return m.csr(data); }
 
@@ -43,7 +43,7 @@ py::tuple geometric(const Model &m, const In &d_, bool stress) {
     for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(X[k][a]); g[k][a] = D1(X[k][a], e[k][a]); }
     if (s.thick) { x.shear(s.shear(D), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0, z[k / 2][k % 2]); }
     D1 l[6]; if (stress) { linear<D1>(s, G, g, y, l); for (int k = 0; k < 5; k++) g[k] = G[k]; for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0); }
-    hess<D1>(s, G, g, y, [&](int k, const D1 &h) { H[k] = h.e; }, stress ? l : nullptr); });
+    hess<D1>(s, x, G, g, y, [&](int k, const D1 &h) { H[k] = h.e; }, stress ? l : nullptr); });
   joint_geometric(m, D, stress, dat); return m.csr(data); }
 
 // changes of the geometry, the displacements and the shear strains at a point along (dP, dw, dd)
@@ -59,11 +59,11 @@ py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const I
   m.assemble(m.surface(), dat, 5, 1, 3, fixed, [&](const Shell &s, const Point &x, double *H, double *dH) { static thread_local double dR[6][MAXN]; s.dbasis(x, s.loc(Dw, 1), dR); Change c; changes(s, x, dR, Dd, DP, Dq, c); const int N = s.thick ? 441 : 225;
     if (!kind) { V<D1> G[5], g[5]; D1 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(c.X[k][a], c.X1[k][a]); g[k][a] = D1(c.X[k][a] + c.u[k][a], c.X1[k][a] + c.u1[k][a]); }
       if (s.thick) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(c.y[k / 2][k % 2], c.y1[k / 2][k % 2]);
-      hess<D1>(s, G, g, y, [&](int k, const D1 &h) { H[k] = h.v; dH[k] = h.e; }, nullptr, heat); }
+      hess<D1>(s, x, G, g, y, [&](int k, const D1 &h) { H[k] = h.v; dH[k] = h.e; }, nullptr, heat); }
     else { V<D2> G[5], g[5]; D2 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D2(D1(c.X[k][a], c.X1[k][a]), D1(0.0)); g[k][a] = D2(D1(c.X[k][a], c.X1[k][a]), D1(c.u[k][a], c.u1[k][a])); }
       if (s.thick) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D2(D1(0.0), D1(c.y[k / 2][k % 2], c.y1[k / 2][k % 2]));
       D2 l[6]; if (kind == 2) { linear<D2>(s, G, g, y, l); for (int k = 0; k < 5; k++) g[k] = G[k]; for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D2(0.0); }
-      hess<D2>(s, G, g, y, [&](int k, const D2 &h) { H[k] = h.e.v; dH[k] = h.e.e; }, kind == 2 ? l : nullptr); }
+      hess<D2>(s, x, G, g, y, [&](int k, const D2 &h) { H[k] = h.e.v; dH[k] = h.e.e; }, kind == 2 ? l : nullptr); }
     if (fixed) std::copy(dH, dH + N, H);
   }, fixed ? nullptr : Dw);
   if (!heat) joint_dmatrix(m, kind, Dd, DP, Dw, Dq, dat);
@@ -73,20 +73,23 @@ py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const I
 // derivative e_ab of the strains: the energy of the strains e(a, b) + t l has it as a mixed derivative, and l depends on the displacements and the geometry
 // 4: the derivative of a' KT(d) b along c, for any d: the third derivative of the energy; that with respect to d is then the fourth derivative along a, b and c
 py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In &b_, const In &c_, bool heat) {
-  const double *Dd = ptr(d_, m.nd, "d", kind == 1), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", kind == 0), *Dc = ptr(c_, m.nd, "c", kind != 4); const auto jobs = m.surface(); Adj A(m, jobs);
+  const double *Dd = ptr(d_, m.nd, "d", kind == 1), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", kind == 0), *Dc = ptr(c_, m.nd, "c", kind != 4); const auto jobs = m.surface(); Adj A(m, jobs, true);
   run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; const double *d = s.loc(Dd), *a = s.loc(Da), *b = s.loc(Db), *c = s.loc(Dc); double *gP = s.loc(A.P.data()), *gw = s.loc(A.w.data(), 1), *gd = s.loc(A.d.data()); auto &part = A.part[J.index];
     s.loop(J, [&](const Point &x) {
       V3 X[6], u[6], al[6], be[6], ga[6], cX[5], cx[5], ca[5], cb[5], cc[5], sum[5]; x.all(s.P.data(), X); x.all(d, u); x.all(a, al); x.all(b, be); x.all(c, ga); reg(X + 1, x);
+      const Material &M = s.law(x); double *tab = A.section(J.patch, x);
       double y[3][2], ay[3][2], by[3][2], gy[3][2], ky[3][2], ka[3][2], kb[3][2], kc[3][2]; if (s.thick) { x.shear(s.shear(Dd), y); x.shear(s.shear(Da), ay); x.shear(s.shear(Db), by); x.shear(s.shear(Dc), gy); }
       auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[5], g[5], SG[5], Sg[5]; T SC[36], SS[4], z[3][2], Sy[3][2], more[6], Sm[6]; double skip; V<D1> h[5], H0[5], Sh[5]; D1 w[3][2], Sw[3][2], lin[6], lam[6];
         for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) { G[k][i] = T(X[k + 1][i]); g[k][i] = make(X[k + 1][i], u[k + 1][i], al[k + 1][i], be[k + 1][i], ga[k + 1][i]); }
         if (s.thick) for (int k = 0; k < 6; k++) z[k / 2][k % 2] = make(0.0, y[k / 2][k % 2], ay[k / 2][k % 2], by[k / 2][k % 2], gy[k / 2][k % 2]);
         if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int k = 0; k < 15; k++) { H0[k / 3][k % 3] = D1(X[k / 3 + 1][k % 3]); h[k / 3][k % 3] = D1(X[k / 3 + 1][k % 3], u[k / 3 + 1][k % 3]); } if (s.thick) for (int k = 0; k < 6; k++) w[k / 2][k % 2] = D1(0.0, y[k / 2][k % 2]);
           linear<D1>(s, H0, h, w, lin); for (int k = 0; k < 6; k++) more[k] = D3(D2(0.0), D2(lin[k].e)); }
-        gradient<T>(G, g, opt<T>(s.thick, z), s.mat, SG, Sg, Sy, SC, SS, nullptr, kind == 3 ? more : nullptr, Sm, heat ? s.mat.heat : nullptr);
+        gradient<T>(G, g, opt<T>(s.thick, z), M, SG, Sg, Sy, SC, SS, nullptr, kind == 3 ? more : nullptr, Sm, heat ? M.heat : nullptr);
         for (int k = 0; k < 5; k++) for (int i = 0; i < 3; i++) take(SG[k][i], Sg[k][i], cX[k][i], cx[k][i], ca[k][i], cb[k][i], cc[k][i]);
-        for (int k = 0; k < 36; k++) part.C[k] += x.w * top(SC[k]);
-        if (s.thick) { for (int k = 0; k < 6; k++) { const int i = k / 2, j = k % 2; take(T(0.0), Sy[i][j], skip, ky[i][j], ka[i][j], kb[i][j], kc[i][j]); } for (int k = 0; k < 4; k++) part.S[k] += x.w * top(SS[k]); }
+        if (!tab) for (int k = 0; k < 36; k++) part.C[k] += x.w * top(SC[k]);
+        else if (heat) for (int k = 0; k < 6; k++) tab[k] += x.w * top(SC[k]);
+        else for (int i = 0, n = 0; i < 6; i++) for (int k = i; k < 6; k++, n++) tab[n] += x.w * (top(SC[6 * i + k]) + (i == k ? 0.0 : top(SC[6 * k + i])));
+        if (s.thick) { for (int k = 0; k < 6; k++) { const int i = k / 2, j = k % 2; take(T(0.0), Sy[i][j], skip, ky[i][j], ka[i][j], kb[i][j], kc[i][j]); } if (!tab) for (int k = 0; k < 4; k++) part.S[k] += x.w * top(SS[k]); else if (!heat) for (int k = 0; k < 4; k++) tab[21 + (k + 1) / 2] += x.w * top(SS[k]); }
         if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int k = 0; k < 6; k++) lam[k] = D1(Sm[k].v.e.e); const auto f = forms(h); V<D1> v; D1 l[6]; strain(f, h, f, opt<D1>(s.thick, w), l, v); strain_t(h, f, opt<D1>(s.thick, w), v, lam, Sh, Sw);
           for (int k = 0; k < 15; k++) { cx[k / 3][k % 3] = Sh[k / 3][k % 3].v; cX[k / 3][k % 3] += Sh[k / 3][k % 3].e; } if (s.thick) for (int k = 0; k < 6; k++) ky[k / 2][k % 2] = Sw[k / 2][k % 2].v; }
       };
@@ -117,7 +120,7 @@ In dfint(const Model &m, const In &d_, const In &dP_, const In &dw_, bool heat) 
     s.loop(J, [&](const Point &x) { s.dbasis(x, s.loc(Dw, 1), dR); Change q; changes(s, x, dR, Dd, DP, nullptr, q); V3 c[5], c1[5]; V<D1> G[5], g[5], S[5]; D1 y[3][2], Sy[3][2];
       for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(q.X[k][a], q.X1[k][a]); g[k][a] = D1(q.X[k][a] + q.u[k][a], q.X1[k][a] + q.u1[k][a]); }
       if (fy) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(q.y[k / 2][k % 2], q.y1[k / 2][k % 2]);
-      gradient<D1>(G, g, opt<D1>(fy, y), s.mat, nullptr, S, Sy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? s.mat.heat : nullptr); for (int k = 0; k < 15; k++) { c[k / 3][k % 3] = S[k / 3][k % 3].v; c1[k / 3][k % 3] = S[k / 3][k % 3].e; }
+      const Material &M = s.law(x); gradient<D1>(G, g, opt<D1>(fy, y), M, nullptr, S, Sy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); for (int k = 0; k < 15; k++) { c[k / 3][k % 3] = S[k / 3][k % 3].v; c1[k / 3][k % 3] = S[k / 3][k % 3].e; }
       x.add(c1, fl, 1, 5); for (int k = 0; k < 5; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) fl[3 * x.id[i] + a] += x.w * dR[k + 1][i] * c[k][a];
       if (fy) for (int k = 0; k < 3; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 2; a++) fy[2 * x.id[i] + a] += x.w * (x.R[k][i] * Sy[k][a].e + dR[k][i] * Sy[k][a].v); }, [](auto &) {}); });
   if (!heat) joint_dfint(m, Dd, DP, Dw, f.data());

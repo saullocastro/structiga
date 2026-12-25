@@ -64,8 +64,17 @@ template <class F> void run(const std::vector<Job> &J, F f) {
     const int n = std::min(threads(), (int)L.size()); std::vector<std::thread> T; for (int i = 1; i < n; i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
   for (auto &e : err) if (e) std::rethrow_exception(e); }              // the first one in the order of the mesh
 
+// Laminates that vary over the shell: a row of numbers for every quadrature point, in the order of the points
+//   21 of [A B; B D] (upper triangle, row by row), 3 of the shear stiffness (11, 12, 22), 3 moments of the density, 6 resultants of the temperature.
+// The derivatives with respect to the first 27 come back in the same order; for a temperature those to its six resultants are in the first six places
+static constexpr int LAW = 33, DLAW = 27;
+inline void unpack(const double *t, Material &M) {
+  for (int i = 0; i < 6; i++) for (int k = i; k < 6; k++) M.C[i][k] = M.C[k][i] = *t++;
+  M.S[0][0] = t[0]; M.S[0][1] = M.S[1][0] = t[1]; M.S[1][1] = t[2]; for (int i = 0; i < 6; i++) M.heat[i] = t[6 + i]; }
+
 struct Shell {
   int p, q, nu, nv; Knots U, W; In w, P; Rule ru, rv; List list; Material mat; int nn, off = 0;      // off: number of the first control point in the model
+  In table;                                                             // empty: the same section everywhere
   bool thick = false; int soff = 0;                                     // with transverse shear; soff: place of its first shear variable in the vectors of the model
   // rules of both directions, also used along the edges, and, if wanted, a list of points for the surface: any points (u, v) with weights
   Shell(int p, int q, Knots U_, Knots V_, In w_, In P_, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) : p(p), q(q), nu((int)U_.size() - p - 1), nv((int)V_.size() - q - 1), U(U_), W(V_), w(w_), P(P_), nn(nu * nv) {
@@ -81,6 +90,10 @@ struct Shell {
     std::vector<int> at(list.start.begin(), list.start.end() - 1); list.k.resize(m); list.u.resize(m); list.v.resize(m); list.w.resize(m);
     for (int k = 0; k < m; k++) { const int i = at[el[k]]++; list.k[i] = k; list.u[i] = u[k]; list.v[i] = v[k]; list.w[i] = g[k]; } }
   void material(const In &C, const In &S, const In &m) { std::copy(C.begin(), C.end(), &mat.C[0][0]); thick = !S.empty(); if (thick) std::copy(S.begin(), S.end(), &mat.S[0][0]); mat.vec = !m.empty(); if (mat.vec) mat.m = V3(m[0], m[1], m[2]); }
+  const Material &law(const Point &x) const { if (table.empty()) return mat; static thread_local Material M; M.vec = mat.vec; M.m = mat.m; unpack(&table[LAW * x.k], M); return M; }
+  // moments of the density: I itself, or its product with those of the table
+  const double *moments(const Point &x, const double *I) const { if (table.empty()) return I; static thread_local double J[3]; for (int i = 0; i < 3; i++) J[i] = I[i] * table[LAW * x.k + 24 + i]; return J; }
+  int points() const { return list.start.empty() ? ru.total * rv.total : (int)list.u.size(); }
   template <class T> T *loc(T *f, int k = 3) const { return f ? f + k * off : nullptr; }                       // the part of this patch in a vector of the model
   template <class T> T *shear(T *f) const { return f && thick ? f + soff : nullptr; }                          // its shear variables
 
@@ -92,7 +105,7 @@ struct Shell {
     for (int s = J.a0; s < J.a1; s++) for (int t = J.b0; t < J.b1; t++) { const auto &a = J.A->span[s], &b = J.B->span[t]; ids(a.first, b.first, id);
       if (J.L) { const int e = s * (int)J.B->span.size() + t; if (J.L->start[e] == J.L->start[e + 1]) continue;              // an element outside a trimmed patch
         for (int k = J.L->start[e]; k < J.L->start[e + 1]; k++) { Rule::Pt x, y; x.u = J.L->u[k]; y.u = J.L->v[k]; x.w = J.L->w[k]; y.w = 1; basis(U, p, a.first + p, x.u, x.N); basis(W, q, b.first + q, y.u, y.N); basis2(x, y, q0); q0.k = J.L->k[k]; point(q0); } }
-      else { if (a.pt.empty() || b.pt.empty()) continue; for (auto &x : a.pt) for (auto &y : b.pt) { basis2(x, y, q0); point(q0); } }
+      else { if (a.pt.empty() || b.pt.empty()) continue; int i = 0; for (auto &x : a.pt) { int j = 0; for (auto &y : b.pt) { basis2(x, y, q0); q0.k = (a.at + i) * J.B->total + b.at + j++; point(q0); } i++; } }
       element(id); } }
   void basis2(const Rule::Pt &x, const Rule::Pt &y, Point &o) const {
     static const int ku[6] = {0, 1, 0, 2, 0, 1}, kv[6] = {0, 0, 1, 0, 2, 1}; double S[6] = {0, 0, 0, 0, 0, 0}; const int n = o.nen; o.w = x.w * y.w; o.u = x.u; o.v = y.u;
@@ -126,7 +139,7 @@ struct Shell {
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
 // ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
 // arm: lengths of the rigid arms along the directors; soft: 1 if the side may give way along its normal, 0 if shells behind it carry forces of that direction in their planes (joints.py, _soft); v: displacement prescribed at a support
-struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; };
+struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; }; std::vector<Group> group; double a[2]; In law[2]; };      // law: mean stiffnesses A, D, H of a side at every point, if its section varies
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -145,6 +158,8 @@ struct Model {
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   // the same model with other control points: joints, supports and curves keep their places (u, v)
   Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
+  void table(int i, const In &t) { Shell &s = sh.at(i); if ((int)t.size() != LAW * s.points()) throw std::invalid_argument("table of the section with " + std::to_string(t.size()) + " numbers for " + std::to_string(s.points()) + " points"); s.table = t; }
+  void joint_law(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * n) throw std::invalid_argument("joint: stiffnesses for " + std::to_string(t.size() / 3) + " of " + std::to_string(n) + " points"); J.law[side] = t; }
   void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }
   void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
   // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
@@ -158,8 +173,10 @@ struct Model {
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
-    for (auto &j : joint) { const JointK k = factors(j); for (auto &g : j.group) { for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); }
-      for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w; } point(j, k, p.g, x); }
+    for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); }
+      for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
+          if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
+        point(j, k, p.g, x); }
       end(j, g); } } }
 
   const Layout &layout() const {
@@ -223,11 +240,13 @@ inline void reg(const V3 *G, const Point &x) {
 // value and derivatives with respect to P, w, d, and for every patch to C (6 x 6), the moments of the mass (3) and the shear stiffness (2 x 2)
 struct Adj {
   struct Part { double v = 0, C[36] = {}, I[3] = {}, S[4] = {}; }; std::vector<Part> part; std::vector<int> patch; int np; In P, w, d, C, I, S; double v = 0;
+  std::vector<In> law; In links;        // derivatives with respect to the tables of varying sections; at every point of a joint those to A, D and H of both sides (A_a, A_b, D_a, D_b, H_a, H_b)
   std::vector<In> dens; In points;      // on request (Model::keep) the integrand at every point given for the surfaces; at the points of joints and curves the derivatives with respect to their place
-  Adj(const Model &m, const std::vector<Job> &J) : part(J.size()), np((int)m.sh.size()), P(3 * m.nn, 0.0), w(m.nn, 0.0), d(m.nd, 0.0), C(36 * np, 0.0), I(3 * np, 0.0), S(4 * np, 0.0) { for (auto &j : J) patch.push_back(j.patch); if (m.keep) for (auto &s : m.sh) dens.emplace_back(s.list.u.size(), 0.0); }
+  Adj(const Model &m, const std::vector<Job> &J, bool sections = false) : part(J.size()), np((int)m.sh.size()), P(3 * m.nn, 0.0), w(m.nn, 0.0), d(m.nd, 0.0), C(36 * np, 0.0), I(3 * np, 0.0), S(4 * np, 0.0) { for (auto &j : J) patch.push_back(j.patch); if (sections) for (auto &s : m.sh) law.emplace_back(s.table.empty() ? 0 : DLAW * s.points(), 0.0); if (m.keep) for (auto &s : m.sh) dens.emplace_back(s.list.u.size(), 0.0); }
+  double *section(int patch, const Point &x) { return law.empty() || law[patch].empty() ? nullptr : &law[patch][DLAW * x.k]; }
   void at(int patch, const Point &x, double f) { if (!dens.empty() && x.k < (int)dens[patch].size()) dens[patch][x.k] += f; }
   py::tuple get() { for (size_t k = 0; k < part.size(); k++) { v += part[k].v; for (int i = 0; i < 36; i++) C[36 * patch[k] + i] += part[k].C[i]; for (int i = 0; i < 3; i++) I[3 * patch[k] + i] += part[k].I[i]; for (int i = 0; i < 4; i++) S[4 * patch[k] + i] += part[k].S[i]; }
-    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S), out(points), [&] { py::list l; for (auto &x : dens) l.append(out(x)); return l; }()); } };
+    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S), out(points), [&] { py::list l; for (auto &x : dens) l.append(out(x)); return l; }(), [&] { py::list l; for (auto &x : law) l.append(out(x)); return l; }(), out(links)); } };
 // change of sum_k c[k] . f_k, k = 0, 1, 2 for the value, _1 and _2 of a field with nc components, when the point moves along u and along v; f: value, _1, _2, _11, _22, _12
 inline void moved(int nc, const double *c, int n0, int n, const double *f, double *r) {
   static const int to[2][3] = {{1, 3, 5}, {2, 5, 4}};

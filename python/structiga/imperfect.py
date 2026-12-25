@@ -79,12 +79,13 @@ def largest(model, v):
     return float(r)
 
 
-def _moved(model, D, rates):
-    """The same model with the control points P + D; rates: {name: derivative of D}. Loads, supports, joints and curves keep their places (u, v)."""
+def _moved(model, D, rates, sections=None):
+    """The same model with the control points P + D; rates: {name: derivative of D}; or with other varying sections. Loads, supports, joints and curves keep their places (u, v)."""
     if model._contacts:
         raise ValueError("the model has contacts: make the imperfect model first, and add the contacts to it")
     new = copy.copy(model)
     a, single = model._first, model.shells[0] is model
+    D = np.zeros((a[-1], 3)) if D is None else D
     core = model._k.moved(D.ravel())                            # brings the joints up to date first
     shells = []
     for i, s in enumerate(model.shells):
@@ -103,6 +104,14 @@ def _moved(model, D, rates):
         t._k = core if single else s._k.moved(D[part].ravel())
         if s._ko is not None:
             t._ko = s._ko.moved(D[part].ravel())
+        t._warm = {}
+        if sections is not None:
+            t.section = sections[i]
+        if t._varies:                                           # fields in space have other values on the moved surface
+            t._evaluate()
+            t._fill(t._k, 0)
+            if t._ko is not None:
+                t._fill(t._ko, 0, True)
         for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_contacts", "_curves", "_links"):
             setattr(t, x, list(getattr(s, x)))
         t.shells = [t]
@@ -114,13 +123,21 @@ def _moved(model, D, rates):
     if single:
         new._names = new.patch.names
         return new
-    new.shells, new._core = shells, core
+    new.shells, new._core, new._warm = shells, core, {}
     if model._ko is not None:
         new._ko = model._ko.moved(D.ravel())
+    for i, t in enumerate(shells):
+        if t._varies:
+            t._fill(new._core, i)
+            if new._ko is not None:
+                t._fill(new._ko, i, True)
     for x in ("_rows", "_values", "_supports", "_contacts", "_curves", "_links"):
         setattr(new, x, list(getattr(model, x)))
     new.joints = list(model.joints)
     new._links = [dict(l, X=new._at(l["a"], l["uv"][0], l["arms"][0])) for l in model._links]
+    for j, l in enumerate(new._links):
+        if any(l["laws"]):
+            new._stiffen(j)
     new._red = new._K0 = new._ext = None
     new._names = tuple(dict.fromkeys(model._names + tuple(rates)))
     new._amplitudes = getattr(model, "_amplitudes", frozenset()) | set(rates)

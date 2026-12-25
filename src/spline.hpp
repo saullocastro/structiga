@@ -34,8 +34,9 @@ inline void gauss(int n, std::vector<double> &x, std::vector<double> &w) {
 // points of one direction, grouped by knot span
 struct Rule {
   struct Pt { double u, w, N[3][16]; };
-  struct Span { int first; std::vector<Pt> pt; };                    // first: number of the first function that is not zero
-  int p; std::vector<Span> span;
+  struct Span { int first; std::vector<Pt> pt; int at = 0; };        // first: number of the first function that is not zero; at: points in the spans before this one
+  int p, total = 0; std::vector<Span> span;
+  void count() { total = 0; for (auto &s : span) { s.at = total; total += (int)s.pt.size(); } }
   static Rule integral(const Knots &U, int p, int n, int ng) {
     Rule R; R.p = p; std::vector<double> x, w; gauss(ng, x, w);
     for (int s = p; s < n; s++) { const double h = U[s + 1] - U[s]; if (!(h > 0)) continue; Span S; S.first = s - p;
@@ -45,12 +46,12 @@ struct Rule {
   // given points and weights; a span without points stays in the list
   static Rule given(const Knots &U, int p, int n, const std::vector<double> &x, const std::vector<double> &w) {
     Rule R; R.p = p; std::vector<int> num(n, -1);
-    for (int s = p; s < n; s++) if (U[s + 1] > U[s]) { num[s] = (int)R.span.size(); R.span.push_back({s - p, {}}); }
+    for (int s = p; s < n; s++) if (U[s + 1] > U[s]) { num[s] = (int)R.span.size(); R.span.push_back({s - p, {}, 0}); }
     for (size_t k = 0; k < x.size(); k++) { const int s = find_span(U, p, n, x[k]); Pt q; q.u = x[k]; q.w = w[k]; basis(U, p, s, q.u, q.N); R.span[num[s]].pt.push_back(q); }
-    return R; }
+    R.count(); return R; }
   // one point; s: the span from which the functions are taken, for a point on a knot line
   static Rule point(const Knots &U, int p, int n, double u, int s = -1) {
-    Rule R; R.p = p; if (s < 0) s = find_span(U, p, n, u); Pt q; q.u = u; q.w = 1; basis(U, p, s, u, q.N); R.span.push_back({s - p, {q}}); return R; }
+    Rule R; R.p = p; if (s < 0) s = find_span(U, p, n, u); Pt q; q.u = u; q.w = 1; basis(U, p, s, u, q.N); R.span.push_back({s - p, {q}, 0}); return R; }
 };
 
 // Coefficients of the coarse functions in the refined basis. The coefficient j of a function in a basis of degree q on the knots Uf is its

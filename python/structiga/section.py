@@ -30,6 +30,10 @@ class Value(float):
         return r
 
 
+def _varies(x):
+    return hasattr(x, "_slope")                                 # a Field
+
+
 def _rates(x, name=None):
     r = dict(getattr(x, "d", {}))
     if name:
@@ -118,6 +122,12 @@ class Section:
         self.names, self.dC, self.dmass, self.dshear = (), np.zeros((0, 6, 6)), np.zeros((0, 3)), np.zeros((0, 2, 2))
         self.dheat = np.zeros((0, 6, 2))
 
+    @property
+    def _heavy(self):
+        return self.mass[0] > 0
+
+    fields, spatial = {}, False                                 # only a VaryingLaminate has fields
+
     def vary(self, name, dA=None, dB=None, dD=None, dmass=0.0, dshear=None, dheat=None):
         """Declare a design parameter of the section, such as a thickness or a ply angle.
 
@@ -163,15 +173,15 @@ class Ply:
 
     Parameters
     ----------
-    h : float or Value
-        Thickness (length).
+    h : float, Value or Field
+        Thickness (length). A :class:`structiga.fields.Field` changes over the shell.
     E1, E2 : float
         Young's moduli along and across the fibres (force per area).
     nu12 : float
         Poisson's ratio, the contraction along 2 for a stress along 1.
     G12, G13, G23 : float
         Shear moduli in the plane and across the thickness.
-    angle : float or Value, optional
+    angle : float, Value or Field, optional
         Angle from the material direction of the section to the fibres (degrees), counterclockwise about the normal. 0 by default.
     rho : float, optional
         Density (mass per volume), 0 by default.
@@ -192,10 +202,14 @@ class Ply:
 
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0):
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
-        self.h, self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (h, E1, E2, nu12, G12, G13, G23))
-        self.angle, self.rho, self.h_name, self.angle_name = float(angle), float(rho), h_name, angle_name
+        self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (E1, E2, nu12, G12, G13, G23))
+        self.h, self.angle = (x if _varies(x) else float(x) for x in (h, angle))
+        self.rho, self.h_name, self.angle_name = float(rho), h_name, angle_name
+        for what, x, name in ("thickness", h, h_name), ("angle", angle, angle_name):
+            if _varies(x) and name:
+                raise ValueError(f"the {what} of the ply is a field, which has its own name: {name!r} has no meaning")
         self._dh, self._dangle = _rates(h, h_name), _rates(angle, angle_name)
-        if not min(self.h, self.E1, self.E2, self.G12, self.G13, self.G23) > 0 or self.rho < 0:
+        if not min(1.0 if _varies(h) else self.h, self.E1, self.E2, self.G12, self.G13, self.G23) > 0 or self.rho < 0:
             raise ValueError(f"ply with h = {h}, E1 = {E1}, E2 = {E2}, G12 = {G12}, G13 = {G13}, G23 = {G23}, rho = {rho}: the thickness and the moduli must be positive")
         if not self.nu12**2 < self.E1 / self.E2:
             raise ValueError(f"ply with nu12 = {nu12}, E1 = {E1}, E2 = {E2}: nu12^2 must be below E1 / E2")
@@ -215,7 +229,7 @@ class Laminate(Section):
         surface lies in the middle of the total thickness, unless there is an offset.
     direction, angle : optional
         Material direction 1 of the section, as in :class:`Section`.
-    offset : float or Value, optional
+    offset : float, Value or Field, optional
         Distance from the reference surface to the middle of the total thickness, along the normal; 0 by default. With half the thickness, the plies lie on the surface.
 
     Attributes
@@ -234,6 +248,7 @@ class Laminate(Section):
     --------
     Section : Sections given by their matrices.
     structiga.measures : Stresses and failure indices with gradients.
+    VaryingLaminate : What this becomes if the angle or thickness of a ply, or the offset, is a field.
 
     Notes
     -----
@@ -273,10 +288,19 @@ class Laminate(Section):
     1.1
     """
 
+    def __new__(cls, plies=(), direction=None, angle=0.0, offset=0.0):
+        plies = list(plies) if isinstance(plies, (list, tuple)) else []
+        if cls is Laminate and any(_varies(x) for p in plies if isinstance(p, Ply) for x in (p.h, p.angle)) or _varies(offset):
+            from .varying import VaryingLaminate
+            cls = VaryingLaminate
+        return super().__new__(cls)
+
     def __init__(self, plies, direction=None, angle=0.0, offset=0.0):
         self.plies = list(plies)
         if not self.plies or not all(isinstance(p, Ply) for p in self.plies):
             raise ValueError("a laminate needs a list of Ply")
+        if any(_varies(x) for p in self.plies for x in (p.h, p.angle)):
+            raise ValueError("plies with fields: give the plies as a list")
         self._base = np.array([p.h for p in self.plies]), np.array([p.angle for p in self.plies])
         self.offset = float(offset)
         r = self._r = self._compute(*self._base, self.offset)
@@ -291,43 +315,7 @@ class Laminate(Section):
 
     def _compute(self, h, angle, offset):
         """Everything that depends on thicknesses and angles, in arrays that may be complex."""
-        z = np.concatenate([[0], np.cumsum(h)]) - np.sum(h) / 2 + offset
-        a = angle * (np.pi / 180)
-        c, s, o = np.cos(a), np.sin(a), np.zeros(len(h))
-        T = np.moveaxis(np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]]), 2, 0)      # strains: axes of the section -> ply
-        R = np.moveaxis(np.array([[c, s], [-s, c]]), 2, 0)
-        S = np.array([p._Q() for p in self.plies]) @ T                    # stresses in the ply axes
-        Q = np.swapaxes(T, 1, 2) @ S
-        G = np.swapaxes(R, 1, 2) @ (np.array([[p.G13, p.G23] for p in self.plies])[:, :, None] * R)
-        m = [np.tensordot(z[1:]**k - z[:-1]**k, Q, 1) / k for k in (1, 2, 3)]
-        C = np.block([[m[0], m[1]], [m[1], m[2]]])
-        free = np.array([p._Q() @ (p.alpha1, p.alpha2, 0) for p in self.plies])      # stresses in the ply axes per degree with the strains held
-        t = np.einsum("kji,kj->ki", T, free)
-        t = [(z[1:]**k - z[:-1]**k) / k @ t for k in (1, 2, 3)]
-        E = np.stack([np.r_[t[0], t[1]], np.r_[t[1], t[2]]], 1)
-        rho = np.array([p.rho for p in self.plies])
-        I = np.array([np.sum(rho * (z[1:]**k - z[:-1]**k)) / k for k in (1, 2, 3)])
-        # tau(z) = f0 + f1 (z - z_k) + f2 (z^2 - z_k^2) / 2 per unit of Q in the ply k
-        e = np.linalg.inv(C)[:, 3:5]                                      # derivatives of the strains along 1 for M11,1 = 1 and along 2 for M22,2 = 1
-        f1, f2 = (-np.stack([Q[:, [0, 2]] @ e[k:k + 3, 0], Q[:, [2, 1]] @ e[k:k + 3, 1]], 2) for k in (0, 3))
-        step = f1 * (z[1:] - z[:-1])[:, None, None] + f2 * (z[1:]**2 - z[:-1]**2)[:, None, None] / 2
-        f0 = np.concatenate([np.zeros((1, 2, 2)), np.cumsum(step, 0)[:-1]])
-        Hi = np.zeros((2, 2), z.dtype)
-        for x, w in zip(*np.polynomial.legendre.leggauss(3)):             # exact for the fourth degree
-            y = z[:-1] + (z[1:] - z[:-1]) * (1 + x) / 2
-            f = f0 + f1 * (y - z[:-1])[:, None, None] + f2 * (y**2 - z[:-1]**2)[:, None, None] / 2
-            Hi = Hi + np.sum((w / 2 * (z[1:] - z[:-1]))[:, None, None] * (np.swapaxes(f, 1, 2) @ np.linalg.inv(G) @ f), 0)
-        H = np.linalg.inv(Hi)
-        # stresses in the ply axes at the bottom, the middle and the top of every ply, for the strains (6) and the transverse shear strains (2)
-        X, Y = [], []
-        for t in (0.0, 0.5, 1.0):
-            y = z[:-1] + (z[1:] - z[:-1]) * t
-            f = f0 + f1 * (y - z[:-1])[:, None, None] + f2 * (y**2 - z[:-1]**2)[:, None, None] / 2
-            x = np.zeros((len(h), 5, 8), z.dtype)
-            x[:, :3, :3], x[:, :3, 3:6], x[:, 3:, 6:] = S, S * y[:, None, None], R @ f @ H
-            X.append(x)
-            Y.append(np.stack([free, free * y[:, None]], 2))
-        return dict(z=z, C=(C + C.T) / 2, I=I, H=(H + H.T) / 2, X=np.stack(X, 1), Q=Q, R=R, E=E, Y=np.stack(Y, 1))
+        return {k: v[0] for k, v in _laminate(self.plies, h[None], angle[None], np.array([offset])).items()}
 
     def stresses(self, strains, temperature=(0.0, 0.0)):
         """Stresses in the axes of the plies.
@@ -353,6 +341,66 @@ class Laminate(Section):
         return r
 
 
+def _turned(a, d=False):
+    """Matrices that turn strains from the axes of the section to those of a ply, for angles in degrees of any shape, or their derivatives."""
+    a = a * (np.pi / 180)
+    c, s = np.cos(a), np.sin(a)
+    if d:
+        k = np.pi / 180
+        cc, ss, cs = -2 * c * s * k, 2 * c * s * k, (c * c - s * s) * k
+        T = np.array([[cc, ss, cs], [ss, cc, -cs], [-2 * cs, 2 * cs, cc - ss]])
+    else:
+        T = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])
+    return np.moveaxis(T, (0, 1), (-2, -1))
+
+
+def _laminate(plies, h, angle, offset, shear=True):
+    """Laminates at m points, everything that depends on thicknesses h and angles, shape (m, n), and offsets, shape (m,), in arrays that may be complex. shear: with the transverse shear and the stresses of unit strains."""
+    m, n = h.shape
+    z = np.concatenate([np.zeros((m, 1)), np.cumsum(h, 1)], 1) - np.sum(h, 1)[:, None] / 2 + offset[:, None]
+    T = _turned(angle)                                          # strains: axes of the section -> ply
+    S = np.array([p._Q() for p in plies]) @ T                   # stresses in the ply axes
+    Q = np.swapaxes(T, -1, -2) @ S
+    powers = [(z[:, 1:]**k - z[:, :-1]**k) / k for k in (1, 2, 3)]
+    t = [np.einsum("mk,mkij->mij", p, Q) for p in powers]
+    C = np.concatenate([np.concatenate([t[0], t[1]], 2), np.concatenate([t[1], t[2]], 2)], 1)
+    free = np.array([p._Q() @ (p.alpha1, p.alpha2, 0) for p in plies])      # stresses in the ply axes per degree with the strains held
+    t = np.einsum("mkji,kj->mki", T, free)
+    t = [np.einsum("mk,mki->mi", p, t) for p in powers]
+    E = np.stack([np.concatenate([t[0], t[1]], 1), np.concatenate([t[1], t[2]], 1)], 2)
+    rho = np.array([p.rho for p in plies])
+    I = np.stack([p @ rho for p in powers], 1)
+    r = dict(z=z, C=(C + np.swapaxes(C, 1, 2)) / 2, I=I, Q=Q, E=E)
+    if not shear:
+        return r
+    a = angle * (np.pi / 180)
+    c, s = np.cos(a), np.sin(a)
+    R = np.moveaxis(np.array([[c, s], [-s, c]]), (0, 1), (-2, -1))
+    G = np.swapaxes(R, -1, -2) @ (np.array([[p.G13, p.G23] for p in plies])[:, :, None] * R)
+    # tau(z) = f0 + f1 (z - z_k) + f2 (z^2 - z_k^2) / 2 per unit of Q in the ply k
+    e = np.linalg.inv(C)[:, None, :, 3:5]                       # derivatives of the strains along 1 for M11,1 = 1 and along 2 for M22,2 = 1
+    f1, f2 = (-np.stack([(Q[:, :, [0, 2]] @ e[:, :, k:k + 3, :1])[..., 0], (Q[:, :, [2, 1]] @ e[:, :, k:k + 3, 1:])[..., 0]], 3) for k in (0, 3))
+    lo, hi = z[:, :-1], z[:, 1:]
+    step = f1 * (hi - lo)[..., None, None] + f2 * (hi**2 - lo**2)[..., None, None] / 2
+    f0 = np.concatenate([np.zeros((m, 1, 2, 2)), np.cumsum(step, 1)[:, :-1]], 1)
+    at = lambda y: f0 + f1 * (y - lo)[..., None, None] + f2 * (y**2 - lo**2)[..., None, None] / 2
+    Hi = np.zeros((m, 2, 2), z.dtype)
+    for x, w in zip(*np.polynomial.legendre.leggauss(3)):       # exact for the fourth degree
+        f = at(lo + (hi - lo) * (1 + x) / 2)
+        Hi = Hi + np.sum((w / 2 * (hi - lo))[..., None, None] * (np.swapaxes(f, -1, -2) @ np.linalg.inv(G) @ f), 1)
+    H = np.linalg.inv(Hi)
+    # stresses in the ply axes at the bottom, the middle and the top of every ply, for the strains (6) and the transverse shear strains (2)
+    X, Y = [], []
+    for t in (0.0, 0.5, 1.0):
+        y = lo + (hi - lo) * t
+        x = np.zeros((m, n, 5, 8), z.dtype)
+        x[..., :3, :3], x[..., :3, 3:6], x[..., 3:, 6:] = S, S * y[..., None, None], R @ at(y) @ H[:, None]
+        X.append(x)
+        Y.append(np.stack([np.broadcast_to(free, (m, n, 3)), free * y[..., None]], -1))
+    r.update(H=(H + np.swapaxes(H, 1, 2)) / 2, X=np.stack(X, 2), R=R, Y=np.stack(Y, 2))
+    return r
+
+
 def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
     r"""Section of one isotropic material in plane stress.
 
@@ -362,7 +410,7 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
         Young's modulus (force per area).
     nu : float
         Poisson's ratio.
-    h : float or Value
+    h : float, Value or Field
         Thickness (length).
     rho : float, optional
         Density (mass per volume), 0 by default.
@@ -384,7 +432,7 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0):
     ValueError
         If `E` or `h` is not positive or `nu` is outside (-1, 0.5].
     """
-    if not (E > 0 and h > 0 and -1 < nu <= 0.5):
+    if not (E > 0 and (_varies(h) or h > 0) and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     G = E / 2 / (1 + nu)
     return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha)], offset=offset)

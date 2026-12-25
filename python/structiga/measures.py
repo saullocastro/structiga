@@ -122,6 +122,8 @@ class Measure:
     def _at(self, shell, d, uv, linear, load=1.0):
         """Components at points, shape (m, places, components), and the way back: factors of them -> gradient of their sum at a fixed state."""
         from .gradients import d_strains
+        if shell._varies:
+            return self._at_varying(shell, d, uv, linear, load)
         X, dX = self._matrix(shell)
         e = shell.strains(d, uv, linear)[0]
         x0, dx0 = self._offset(shell) if shell._hot and self.kind != "strain" else (0.0, {})
@@ -133,6 +135,61 @@ class Measure:
                 g._own[n] = g._own.get(n, 0.0) - load * float(np.einsum("mlc,lc->", k, x))
             return g
         return np.einsum("lci,mi->mlc", X, e) - load * x0, back
+
+    def _places(self, n, thin):
+        """For laminates that vary: the plies, positions and stresses that the measure needs of n plies, as index arrays."""
+        if self.row > 2 and thin:
+            raise ValueError(f"the stress {NAMES[self.row + 3]} needs a shell with theory='shear'")
+        if not 0 <= self.ply < n:
+            raise ValueError(f"ply {self.ply} does not exist: there are {n}")
+        return np.array([[self.ply]]), np.array([[self.position]]), np.array([[self.row]])
+
+    def _at_varying(self, shell, d, uv, linear, load):
+        """As _at, for a laminate that varies over the shell: every point has its own matrices."""
+        from .gradients import _add, d_strains
+        s, e, thin = shell.section, shell.strains(d, uv, linear)[0], shell.theory == "thin"
+        T = load * np.array(shell._temperature, float)
+        rates = [{n: load * v for n, v in getattr(t, "d", {}).items()} for t in shell._temperature]
+        plies = self.kind in ("stress", "index")
+        if not plies and self.row >= e.shape[1]:
+            raise ValueError(f"the {self.kind} {(NAMES if self.kind == 'strain' else RESULTANTS)[self.row]} needs a shell with theory='shear'")
+        c = None if self.kind == "strain" else s.at(shell.patch, uv, not thin)
+        if self.kind == "strain":
+            x = e[:, self.row]
+        elif not plies:
+            x = np.einsum("mj,mj->m", c.C[:, self.row], e[:, :6]) - c.heat[:, self.row] @ T if self.row < 6 else np.einsum("mj,mj->m", c.shear[:, self.row - 6], e[:, 6:])
+        else:
+            at = (slice(None),) + self._places(len(s.plies), thin)
+            x = np.nan_to_num(c.stresses(e, T))[at]             # thin shells have no numbers for 13 and 23, and no strength for them
+
+        def back(k):
+            sink = None
+            if self.kind == "strain":
+                ke = np.eye(e.shape[1])[self.row] * k[:, 0]
+            elif plies:
+                K = np.zeros((len(e), len(s.plies), 3, 5))
+                K[at] = k
+                ke, sink = c._pull_stresses(K, e, T, rates)
+            else:
+                ke, k1, i = np.zeros(e.shape), k[:, 0, 0], self.row
+                G, S = np.zeros((len(e), 6, 6)), np.zeros((len(e), 2, 2))
+                if i < 6:
+                    ke[:, :6], G[:, i], E = k1[:, None] * c.C[:, i], k1[:, None] * e[:, :6], np.zeros((len(e), 6, 2))
+                    E[:, i] = -k1[:, None] * T
+                    sink = c._chain((G + np.swapaxes(G, 1, 2)) / 2, None, None, E)
+                    for j, r in enumerate(rates):
+                        for n, v in r.items():
+                            sink.number(n, -v * (k1 @ c.heat[:, i, j]))
+                else:
+                    ke[:, 6:], S[:, i - 6] = k1[:, None] * c.shear[:, i - 6], k1[:, None] * e[:, 6:]
+                    sink = c._chain(None, (S + np.swapaxes(S, 1, 2)) / 2)
+            g = d_strains(shell, d, uv, ke, linear)
+            if sink is not None:
+                g._own, g.fields = _add(g._own, sink.own), _add(g.fields, sink.fields)
+                gP, gw = c.place.to_net(sink.X)
+                g.P, g.w = g.P + gP.reshape(g.P.shape), g.w + gw.reshape(g.w.shape)
+            return g
+        return x if plies else x[:, None, None], back
 
     def values(self, shell, d, uv, linear=False, load_factor=1.0):
         """Values at points of a shell.
@@ -276,6 +333,24 @@ class FailureIndex(Measure):
                 F[i, i] = 1 / s[k]**2
         return F, f
 
+    def _places(self, n, thin):
+        s = [self.strengths] * n if isinstance(self.strengths, dict) else list(self.strengths)
+        if len(s) != n:
+            raise ValueError(f"{len(s)} entries of strengths for {n} plies")
+        use = self._prepare(s, thin)
+        k = np.repeat(use, 3)[:, None]
+        return np.broadcast_to(k, (len(k), 5)), np.broadcast_to(np.tile(np.arange(3), len(use))[:, None], (len(k), 5)), np.broadcast_to(np.arange(5), (len(k), 5))
+
+    def _prepare(self, s, thin):
+        """Matrices of the criterion for the plies that are checked, and their numbers."""
+        use = [k for k, e in enumerate(s) if e]
+        if not use:
+            raise ValueError("no ply has a strength")
+        if thin and any(k in e for e in s if e for k in ("S13", "S23")):
+            raise ValueError("strengths S13 and S23 need a shell with theory='shear'")
+        self._F, self._f = (np.repeat(a, 3, 0) for a in map(np.array, zip(*[self._form(s[k]) for k in use])))
+        return use
+
     def _offset(self, shell):
         n = len(_plies(shell)[0])
         s = [self.strengths] * n if isinstance(self.strengths, dict) else list(self.strengths)
@@ -287,12 +362,7 @@ class FailureIndex(Measure):
         s = [self.strengths] * len(X) if isinstance(self.strengths, dict) else list(self.strengths)
         if len(s) != len(X):
             raise ValueError(f"{len(s)} entries of strengths for {len(X)} plies")
-        use = [k for k, e in enumerate(s) if e]
-        if not use:
-            raise ValueError("no ply has a strength")
-        if shell.theory == "thin" and any(k in e for e in s if e for k in ("S13", "S23")):
-            raise ValueError("strengths S13 and S23 need a shell with theory='shear'")
-        self._F, self._f = (np.repeat(a, 3, 0) for a in map(np.array, zip(*[self._form(s[k]) for k in use])))
+        use = self._prepare(s, shell.theory == "thin")
         flat = lambda x: x[use].reshape((-1,) + x.shape[2:])
         return flat(X), {a: flat(x) for a, x in d.items()}
 

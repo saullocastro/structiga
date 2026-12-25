@@ -62,6 +62,8 @@ class _Recovery:
 
     def __init__(self, shell, d, uv, linear):
         s, P = shell.section, shell.patch
+        if shell._varies:
+            raise ValueError("interlaminar stresses from the equilibrium of the plies are not available for a laminate that varies over the shell: the change of its stiffness adds terms that are not computed")
         if not isinstance(s, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
         if min(P.p, P.q) < 3:

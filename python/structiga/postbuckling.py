@@ -10,7 +10,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import gradients as gr
-from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _modes, _tilts
+from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
 from .imperfect import largest
 
 __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "StateBuckling", "critical_points", "knockdown"]
@@ -58,6 +58,8 @@ def _conservative(model, d, what):
 
 def _negative(J):
     """Number of negative eigenvalues of a symmetric matrix, from the signs of the pivots (Sylvester's law of inertia)."""
+    if not np.all(np.isfinite(J.data)):
+        raise RuntimeError("the tangent stiffness has entries that are not finite: the iteration diverged")
     s = 1 / np.sqrt(np.maximum(np.abs(J.diagonal()), 1e-300))
     A = sp.csc_matrix(sp.diags(s) @ J @ sp.diags(s))
     try:
@@ -83,7 +85,7 @@ def _tangent(model, d, lam):
 
 def _near_null(J, K, m, seed=0, tol=1e-8):
     """The m modes of the eigenvalues nearest to zero of J x = e K x, in order of their size, scaled to x' K x = 1."""
-    lu, X = splu(sp.csc_matrix(J)), np.random.default_rng(seed).standard_normal((J.shape[0], m + 4))
+    lu, X = _lu(J), np.random.default_rng(seed).standard_normal((J.shape[0], m + 4))
     last = None
     for _ in range(60):
         X = np.linalg.qr(lu.solve(K @ X))[0]                    # first apart from each other: close to the singular point they are nearly parallel
@@ -164,7 +166,7 @@ class BranchPoint:
         self.shell = s = shell
         Z, d0 = s.reduction
         lam, d = float(load_factor), np.array(d, float).ravel()
-        back = splu(sp.csc_matrix(Z.T @ Z))
+        back = _lu(Z.T @ Z)
         q = back.solve(Z.T @ (d - lam * d0))
         n, follow = len(q), s.follower
         self._K = sp.csr_matrix(Z.T @ s.calc_K0() @ Z)
@@ -178,7 +180,7 @@ class BranchPoint:
             f, KL = s.calc_fext(d), s.calc_KL(d) if follow else None
             full = s.calc_KT(d) - (lam * KL if follow else 0 * s.calc_K0())
             J = sp.csc_matrix(Z.T @ full @ Z)
-            lu, one = splu(sp.csc_matrix(sp.bmat([[J, border], [border.T, None]]))), np.r_[np.zeros(n), 1.0]
+            lu, one = _lu(sp.bmat([[J, border], [border.T, None]]), True), np.r_[np.zeros(n), 1.0]
             v, w = lu.solve(one), lu.solve(one, "T")
             g, v, w = v[-1], v[:-1], w[:-1]
             Rl = Z.T @ (full @ d0 - f)
@@ -484,7 +486,7 @@ def _between(model, a, b, t):
     for _ in range(30):
         d = Z @ q + lam * d0
         J, f = _tangent(model, d, lam), model.calc_fext(d)
-        lu = splu(sp.csc_matrix(Z.T @ J @ Z))
+        lu = _lu(Z.T @ J @ Z)
         y0, y1 = lu.solve(-(Z.T @ (model.calc_fint(d) - lam * f))), lu.solve(Z.T @ (f - J @ d0))
         dl = 0.0 if still else (goal - c[:-1] @ (q + y0)) / (c[:-1] @ y1)
         step = y0 + dl * y1
@@ -543,7 +545,7 @@ def critical_points(path, most=None, last=None, again=False):
 
     def rate(s):
         if s["rate"] is None:
-            s["rate"] = splu(s["J"]).solve(s["f"])
+            s["rate"] = _lu(s["J"]).solve(s["f"])
         return s["rate"]
 
     def points(a, b, depth=0):
@@ -588,7 +590,7 @@ def critical_points(path, most=None, last=None, again=False):
                 return e[k], V[:, k]
         raise ValueError(f"the mode of the critical point next to the load factor {s['lam']:.6g} was not found: use smaller steps")
 
-    K, back = sp.csr_matrix(Z.T @ model.calc_K0() @ Z), splu(sp.csc_matrix(Z.T @ Z)).solve
+    K, back = sp.csr_matrix(Z.T @ model.calc_K0() @ Z), _lu(Z.T @ Z).solve
     q, lam = list(path._free), list(path.load_factors)
     if path._start is None:
         q, lam = [np.zeros(Z.shape[1])] + q, [0.0] + lam
@@ -661,10 +663,11 @@ class Branch(Nonlinear):
         if method not in ("arc_length_crisfield", "arc_length_riks"):
             raise ValueError(f"method {method!r}: a branch needs 'arc_length_crisfield' or 'arc_length_riks'")
         if size is None:
-            C = s.shells[0].section.C
+            x = s.shells[0]
+            C = x._laws[0].C.mean(0) if x._varies else x.section.C
             size = 0.2 * np.sqrt(12 * C[3, 3] / C[0, 0])
         e = point.expansion(size)
-        back = splu(sp.csc_matrix(Z.T @ Z)).solve
+        back = _lu(Z.T @ Z).solve
         q0, lc = back(Z.T @ (point.d - point.load_factor * d0)), point.load_factor
         lam = lc * (1 + sign * e["a"] + e["b"])
         q = back(Z.T @ (point.d + sign * e["first"] + e["second"] - lam * d0))
@@ -678,7 +681,7 @@ class Branch(Nonlinear):
             J, f = _tangent(s, d, lam), s.calc_fext(d)
             A = sp.csc_matrix(Z.T @ J @ Z)
             k = np.abs(A.diagonal()).mean() / np.linalg.norm(c)
-            lu = splu(sp.csc_matrix(sp.bmat([[A, sp.csc_matrix(k * c[:, None])], [sp.csc_matrix(k * c[None]), None]])))
+            lu = _lu(sp.bmat([[A, sp.csc_matrix(k * c[:, None])], [sp.csc_matrix(k * c[None]), None]]), True)
             r, g = k * (goal - c @ q), Z.T @ (f - J @ d0)
             y0, y1 = lu.solve(np.r_[-(Z.T @ (s.calc_fint(d) - lam * f)), r]), lu.solve(np.r_[g, 0.0])
             dl = -y0[-1] / y1[-1]                               # the force along the border must vanish
@@ -810,7 +813,7 @@ class Koiter:
             at, base = np.asarray(state[0], float).ravel(), float(state[1])
             J = _tangent(model, at, base)
             A = sp.csc_matrix(Z.T @ J @ Z)
-            rate = Z @ splu(A).solve(Z.T @ (model.calc_fext(at) - J @ d0)) + d0
+            rate = Z @ _lu(A).solve(Z.T @ (model.calc_fext(at) - J @ d0)) + d0
             slope = _slope(model, at, base, rate)
             mu, V = _pencil(A, sp.csr_matrix(Z.T @ slope @ Z), max(pick) + 1)
             lam, X = base + mu[pick], Z @ V[:, pick]
@@ -822,7 +825,7 @@ class Koiter:
         self.load_factors, self.modes, self.slope, self._at, self._base = lam, X, p, at, base
         N = Z.T @ (slope @ X) / np.sqrt(p)
         k = abs(J).max() / max(np.abs(N).max(), 1e-300)
-        lu = splu(sp.csc_matrix(sp.bmat([[sp.csc_matrix(Z.T @ J @ Z), sp.csc_matrix(k * N)], [sp.csc_matrix(k * N.T), None]])))
+        lu = _lu(sp.bmat([[sp.csc_matrix(Z.T @ J @ Z), sp.csc_matrix(k * N)], [sp.csc_matrix(k * N.T), None]]), True)
         T, D = {}, np.zeros((m, m, model.n))
         third = lambda a, b: _third(model, at, self._load, a, b)
         for i in range(m):
@@ -1082,7 +1085,7 @@ class StateBuckling(Eigenvalues):
         _conservative(shell, d, "buckling about a loaded state")
         if _negative(A):
             raise ValueError(f"the state with the load factor {lam:.6g} is not stable: use a state before the first critical point")
-        self._lu = splu(A)
+        self._lu = _lu(A)
         self.rate = Z @ self._lu.solve(Z.T @ (shell.calc_fext(d) - J @ d0)) + d0
         self._S = _slope(shell, d, lam, self.rate)
         mu, V = _pencil(A, sp.csr_matrix(Z.T @ self._S @ Z), k)
