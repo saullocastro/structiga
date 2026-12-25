@@ -8,8 +8,13 @@ no parameter: the theories of thin shells have no strain across the thickness, a
     \frac1k = \sum_{shells} \Big( \frac{h^2}{A} + \frac{a^2}{f D} \Big),
 
 with the thickness h of an equivalent homogeneous shell, the stiffness A in the plane and D in bending, the area a of the element and a number f that belongs to the degree. The second term is the deflection of one element under a unit pressure times a
-small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent.
+small number. It vanishes with the mesh. Without it the many points of one element would hold its few functions more than they can follow a curved opponent. With a density m of the points (:mod:`structiga.resolution`) the area is that of the
+piece between the points.
+
+A rigid body stands still, moves on a given way (``body.moving``), or flies freely with a mass and an inertia (``body.free``, in ``transient`` alone). Both kinds touch with the forces of :mod:`structiga.sliding`. The body itself does not deform: the
+flattening of a ball after Hertz is not contained, so the force of a very short impact on a thick plate is too large.
 """
+import copy
 import warnings
 
 import numpy as np
@@ -17,6 +22,7 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from . import gradients as gr
+from .resolution import Levels, parts, rule, spec
 from .section import _rates
 from .supports import _by_weights
 
@@ -36,6 +42,76 @@ def _cross(a, b):
 _unit = lambda v: v / np.sqrt(_dot(v, v))[..., None]
 
 
+def rotation(r):
+    """Matrix of a turn.
+
+    Parameters
+    ----------
+    r : numpy.ndarray
+        Axis times the angle in radians, shape (3,). It may be complex, and zero.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape (3, 3).
+    """
+    a = r @ r
+    small = abs(a) < 1e-6
+    s, c = (1 - a / 6 + a * a / 120, 0.5 - a / 24 + a * a / 720) if small else (np.sin(np.sqrt(a)) / np.sqrt(a), (1 - np.cos(np.sqrt(a))) / a)
+    K = np.array([[0 * a, -r[2], r[1]], [r[2], 0 * a, -r[0]], [-r[1], r[0], 0 * a]])
+    return np.eye(3) + s * K + c * (K @ K)
+
+
+STILL = np.r_[np.zeros(3), np.eye(3).ravel()]                   # displacement and turn of a body that does not move
+
+
+class Free:
+    """What ``free`` of a rigid body keeps: the numbers of its motion and their rates.
+
+    Parameters
+    ----------
+    body : structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+        The body.
+    mass, inertia, velocity, spin, force : float or array_like
+        As for ``free``.
+    """
+
+    def __init__(self, body, mass, inertia, velocity, spin, force):
+        num = lambda v: np.array([float(x) for x in v])
+        by = lambda v: {n: np.array([_rates(x).get(n, 0.0) for x in v]) for n in dict.fromkeys(n for x in v for n in _rates(x))}
+        self.mass, self.velocity, self.spin, self.force = float(mass), num(velocity), num(spin), num(force)
+        if not (self.mass > 0 and np.isfinite(self.mass)) or any(len(x) != 3 or not np.all(np.isfinite(x)) for x in (self.velocity, self.spin, self.force)):
+            raise ValueError(f"free body: a positive mass is needed, not {mass}, and three numbers for the velocity, the spin and the force")
+        self.rates = dict(mass=_rates(mass), velocity=by(velocity), spin=by(spin), force=by(force), inertia={})
+        if inertia is None and isinstance(body, Sphere):        # a full ball
+            R = body.par[3]
+            self.inertia = 0.4 * self.mass * R**2 * np.eye(3)
+            for n in dict.fromkeys([*self.rates["mass"], *body.rates]):
+                self.rates["inertia"][n] = 0.4 * (self.rates["mass"].get(n, 0.0) * R**2 + 2 * self.mass * R * body.rates.get(n, np.zeros(4))[3]) * np.eye(3)
+        elif inertia is None:
+            self.inertia = None
+            if np.any(self.spin):
+                raise ValueError("a body without inertia does not turn: give its inertia with the spin")
+        else:
+            J = np.array(inertia, object)
+            full = lambda f: (lambda x: np.diag(np.broadcast_to(x, 3)) if x.ndim < 2 else x)(np.array([f(x) for x in J.ravel()], float).reshape(J.shape))
+            self.inertia = full(float)
+            self.rates["inertia"] = {n: full(lambda x: _rates(x).get(n, 0.0)) for n in dict.fromkeys(n for x in J.ravel() for n in _rates(x))}
+            if self.inertia.shape != (3, 3) or np.abs(self.inertia - self.inertia.T).max() > 1e-12 * np.abs(self.inertia).max() or np.linalg.eigvalsh(self.inertia).min() <= 0:
+                raise ValueError(f"inertia {inertia}: one or three positive numbers, or a symmetric positive definite matrix, are needed")
+
+    @property
+    def names(self):
+        """Names of the parameters in these numbers.
+
+        Returns
+        -------
+        tuple of str
+            Without repetition.
+        """
+        return tuple(dict.fromkeys(n for r in self.rates.values() for n in r))
+
+
 class _Body:
     """Rigid body: numbers `par` with their rates, `gap(x, par)` and `slope(x, par)`, its derivative, for points x (m, 3); both take complex numbers."""
 
@@ -44,8 +120,85 @@ class _Body:
         self.par = np.array([float(x) for x in flat])
         if not np.all(np.isfinite(self.par)):
             raise ValueError(f"numbers {self.par} of a rigid body: they must be finite")
+        self.path = self.loose = self.about = None              # prescribed motion, data of a free body, centre of the turn
         rates = [_rates(x) for x in flat]
         self.rates = {n: np.array([r.get(n, 0.0) for r in rates]) for n in dict.fromkeys(n for r in rates for n in r)}
+
+
+    def moving(self, shift=None, turn=None, about=None):
+        """The same body on a given way.
+
+        Parameters
+        ----------
+        shift : callable, optional
+            Function of the time, or of the load factor in ``nonlinear``, that returns the displacement, shape (3,).
+        turn : callable, optional
+            The same for the turn: the axis times the angle in radians, shape (3,), measured from the start.
+        about : array_like, optional
+            Point of the body about which it turns, shape (3,). By default the first point of the body: that of the plane, the centre of the sphere, the point on the axis of the cylinder.
+
+        Returns
+        -------
+        structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+            New body for ``add_contact``. A point X of it is at the time t at ``about + R(t) (X - about) + shift(t)``.
+
+        Raises
+        ------
+        ValueError
+            If neither a displacement nor a turn is given.
+        """
+        if not callable(shift) and not callable(turn):
+            raise ValueError("a moving body needs a function of the time for its displacement or its turn")
+        new = copy.copy(self)
+        new.path, new.about = (shift, turn), None if about is None else np.reshape(np.array(about, float), 3)
+        return new
+
+    def free(self, mass, inertia=None, velocity=(0.0, 0.0, 0.0), spin=(0.0, 0.0, 0.0), force=(0.0, 0.0, 0.0), about=None):
+        """The same body, free to fly in ``transient``: an impactor.
+
+        Parameters
+        ----------
+        mass : float or structiga.Value
+            Mass.
+        inertia : array_like, optional
+            Moments of inertia about the centre of mass: one or three numbers in the axes of the start, or a matrix, shape (3, 3). By default that of a full ball for a sphere; other bodies then do not turn.
+        velocity, spin : sequence of float or structiga.Value, optional
+            Velocity of the centre of mass and angular velocity at the start.
+        force : sequence of float or structiga.Value, optional
+            Constant force at the centre of mass, such as the weight.
+        about : array_like, optional
+            Centre of mass at the start, shape (3,). By default the first point of the body. Given here it is a fixed point, without derivatives.
+
+        Returns
+        -------
+        structiga.contact.Plane, structiga.contact.Sphere or structiga.contact.Cylinder
+            New body for ``add_contact``.
+
+        Raises
+        ------
+        ValueError
+            If the mass or the inertia is not positive.
+        """
+        new = copy.copy(self)
+        new.loose, new.about = Free(self, mass, inertia, velocity, spin, force), None if about is None else np.reshape(np.array(about, float), 3)
+        return new
+
+    @property
+    def moves(self):
+        """Whether the body has a prescribed motion or is free."""
+        return self.path is not None or self.loose is not None
+
+    def _centre(self, p):
+        return p[:3] if self.about is None else self.about
+
+    def _pose(self, t):
+        """Displacement and matrix of the turn of a prescribed motion, in one row."""
+        if self.path is None:
+            return STILL
+        a, b = (np.zeros(3) if f is None else np.reshape(np.array(f(t), float), 3) for f in self.path)
+        if not np.all(np.isfinite(a)) or not np.all(np.isfinite(b)):
+            raise ValueError(f"the motion of a rigid body is not finite at {t:.6g}")
+        return np.r_[a, rotation(b).ravel()]
 
 
 class Plane(_Body):
@@ -250,7 +403,7 @@ SOFT = 384.0                                                    # deflection q a
 class _Side:
     """Points on one shell: functions, areas and the spring of the shell, with their derivatives."""
 
-    def __init__(self, shell, uv):
+    def __init__(self, shell, uv, parts=1.0):
         self.shell, P = shell, shell.patch
         self.uv, self.X = P._places(uv), P.P.reshape(-1, 3)
         self.R = P.functions(self.uv)
@@ -264,7 +417,7 @@ class _Side:
         a, b, d = ((C[..., i, j] + C[..., i + 1, j + 1]) / 2 for i, j in ((0, 0), (0, 3), (3, 3)))
         box = P.boxes[P.element_at(self.uv)]
         self.spans = box[:, 2:] - box[:, :2]
-        self.size = self.spans.prod(1)
+        self.size = self.spans.prod(1) / parts                  # of the element, or of its part that has the points of a density
         self.stiff, self.fd = (a, b, d), SOFT * d
         self.spring = 12 * (d / a**2 - b**2 / a**3) + (self.J * self.size)**2 / self.fd       # 1 / k
         self.by_J = 2 * self.J * self.size**2 / self.fd
@@ -329,7 +482,7 @@ class _Points:
 
     def __init__(self, model, contact, uv, w, partner=None):
         self.model, self.c, self.w = model, contact, w
-        self.sides = [_Side(model.shells[contact.a], uv)] + ([] if partner is None else [_Side(model.shells[contact.b], partner)])
+        self.sides = [_Side(model.shells[contact.a], uv, parts(contact, uv))] + ([] if partner is None else [_Side(model.shells[contact.b], partner, parts(contact, uv))])
         a = self.sides[0]
         rows = [(contact.a, a.R[0])]
         if partner is None:
@@ -455,7 +608,7 @@ def _pick(body, on):
     return _Pair(body.sign[on]) if isinstance(body, _Pair) else body
 
 
-class Contact:
+class Contact(Levels):
     """Contact of one shell of a model with a rigid body or another shell. Made by ``add_contact``.
 
     Parameters
@@ -466,20 +619,23 @@ class Contact:
         Number of the shell whose quadrature points are watched.
     other : Plane, Sphere, Cylinder or int
         Rigid body, or the number of the other shell.
+    density : str, int or tuple of int
+        Factor of the number of watched points along u and v, or ``"auto"``, see :mod:`structiga.resolution`.
+    elements : array_like of int, optional
+        Elements in which there are more points, all by default.
     """
 
-    def __init__(self, model, a, other):
+    def __init__(self, model, a, other, density="auto", elements=None):
         self.model, self.a = model, a
+        self.density, self.auto = spec(density)
+        self.elements = None if elements is None else tuple(elements)
         s = model.shells[a]
         self.b, self.body = (other, None) if isinstance(other, (int, np.integer)) else (None, other)
         if self.body is not None and not isinstance(self.body, _Body):
             raise ValueError(f"contact with {other!r}: a Plane, Sphere, Cylinder or another shell is needed")
-        uv, w = s.points
-        rates = np.zeros((len(w), 0))
-        if s.outline is not None and len(s.outline[0]):
-            if getattr(s, "_spline", None) is None:
-                raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
-            uv, w, rates = s.cells()                            # the pressure has kinks: the points of the stiffness, which move with the outline, would not give the derivative of the sum
+        if s.outline is not None and len(s.outline[0]) and getattr(s, "_spline", None) is None:
+            raise ValueError(f"contact of the shell {a}, a trimmed patch without its CAD face: use Structure.from_shape")
+        uv, w, rates = rule(s, self.density, elements)          # cells in a trimmed shell: the pressure has kinks: the points of the stiffness, which move with the outline, would not give the derivative of the sum
         self.open = np.zeros(0, int)                            # points whose element reaches over the edge of b
         partner = None
         if self.b is not None:
@@ -497,6 +653,38 @@ class Contact:
             i = deep.argmax()
             raise ValueError(f"the faces overlap by {deep[i]:.3g} before any load, at the point (u, v) = {tuple(uv[i].tolist())} of the shell {a}: leave the thicknesses between the reference surfaces")
         self.rates = rates
+
+    def _new(self, density, elements):
+        return Contact(self.model, self.a, self.b if self.body is None else self.body, density, elements)
+
+    def memory(self):
+        """What it knows of the last state: nothing.
+
+        Returns
+        -------
+        tuple
+            Empty.
+        """
+        return ()
+
+    def recall(self):
+        """Take what :meth:`memory` gave: nothing."""
+
+    def gaps(self, d):
+        """Places and gaps of the watched points.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Places (u, v), shape (m, 2), and distances between the faces, shape (m,).
+        """
+        p = self.points
+        return p.sides[0].uv, -p.depth(p.at(d))
 
     def gradient(self, d, v, total):
         """Add the derivative of v . (forces of the contact) for fixed v.
@@ -538,13 +726,29 @@ class Contact:
         p = self.points
         z = p.at(d)
         depth, x = p.depth(z), z[:, :3]
-        r = dict(shell=self.a, other=self.b if self.body is None else self.body, uv=p.sides[0].uv, x=x, gap=-depth, pressure=p.k * np.maximum(depth, 0), area=p.w * p.sides[0].J)
+        r = dict(shell=self.a, other=self.b if self.body is None else self.body, density=self.density, uv=p.sides[0].uv, x=x, gap=-depth, pressure=p.k * np.maximum(depth, 0), area=p.w * p.sides[0].J)
         n = p.body.slope(z, p.body.par)[:, :3]
         r["force"] = (r["pressure"] * r["area"]) @ n
         if self.b is not None:
             q = x - z[:, 3:6]
             r["slip"] = np.linalg.norm(q - _dot(q, n)[:, None] * n, axis=1)
         return r
+
+    def pressed(self, d):
+        """Energy stored by the pressures.
+
+        Parameters
+        ----------
+        d : numpy.ndarray
+            Displacements, shape (n,).
+
+        Returns
+        -------
+        float
+            The energy.
+        """
+        r = self.results(d)
+        return float(np.sum(r["pressure"] * np.maximum(-r["gap"], 0) * r["area"])) / 2
 
     def check(self, d):
         """Warn where the small sliding or the measure of the distance no longer holds.

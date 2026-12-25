@@ -177,7 +177,7 @@ def tongue(elements=((6, 3), (5, 5)), theory="thin", **p):
     s = si.Structure.from_shape(m.collect([up, low]), {"up": si.isotropic(E, NU, v(m["t"])), "low": si.isotropic(E, NU, .006)}, elements=dict(up=elements[0], low=elements[1]), theory=theory)
     s.clamp(lambda e: abs(e.midpoint[0] - .1) < 1e-9 and abs(e.midpoint[1] - .3) < 1e-9 and e.midpoint[2] > .001)
     s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), s.add_surface_force("up", (0, 0, -3000.))
-    s.add_contact("up", "low"), s.add_contact("low", ct.Sphere((.5, .3, v(m["ball"])), .294))
+    s.add_contact("up", "low", density=1), s.add_contact("low", ct.Sphere((.5, .3, v(m["ball"])), .294), density=1)
     return s
 
 
@@ -245,11 +245,12 @@ def test_sliding_far_is_reported():
         a, b = strip(3, 4), strip(3, 40, z=-H)
         a.fix("u0", "x", u), a.fix("u0", "z"), a.fix("u1", "z"), b.clamp("u0"), b.clamp("u1"), a.add_surface_force((0, 0, -1000.))
         s = si.Structure([a, b], joints="none")
-        s.add_contact(0, 1)
+        s.add_contact(0, 1, density=1)
         r = s.nonlinear(**STEPS)
         assert s.contact_results(r.d[-1])[0]["force"][2] > 20
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", "the contact between the shell 0 and the shell 1 near")       # the ends of the upper strip press on a narrow zone
         run(.001)
     with pytest.warns(RuntimeWarning, match="slides by 0.03 over the shell 1, more than an element"):
         run(.03)

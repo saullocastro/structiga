@@ -159,7 +159,7 @@ def shell(t=0., theory="thin", free=False, heat=0., pressure=1.5e6, contact=Fals
     if pressure:
         s.add_pressure(pressure, follower=True)
     if contact:
-        s.add_contact(si.contact.Plane((0, 0, .5022), (0, 0, -1)))
+        s.add_contact(si.contact.Plane((0, 0, .5022), (0, 0, -1)), density=1)
     return s
 
 

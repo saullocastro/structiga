@@ -5,6 +5,7 @@ from . import gradients as gr
 from .analyses import _lu, _supported
 from .dynamics import Point, Transient, _Large, _Step
 from .linearized import CaseSum, Pairs, cases_of, constraints_gradient, plus
+from .resolution import STATIC, own_points
 
 __all__ = ["ContactForce", "Quasistatic"]
 
@@ -117,6 +118,8 @@ class Quasistatic(Transient):
     does not exist and is refused. Differences across such a change differ from the derivative; the attribute `nearest` tells how close one is.
     """
 
+    _limit = STATIC
+
     def __init__(self, model, times=(0.0, 1.0), loads=None, moves=None, step=None, tolerance=1e-9, memory=256.0):
         t = self.times = np.array(times, float).ravel()
         if len(t) < 2 or not np.all(np.diff(t) > 0) or not np.all(np.isfinite(t)):
@@ -125,7 +128,9 @@ class Quasistatic(Transient):
             raise ValueError(f"tolerance {tolerance}: it must be positive")
         _supported(model)
         self.model, self.memory, self.tolerance, self._slides = model, float(memory), float(tolerance), model._slides()
-        self._keeps = self.linear = False
+        self._keeps, self.linear, self._trial, self._loose = False, False, None, False
+        if any(c.body is not None and c.body.loose is not None for c in self._slides):
+            raise ValueError("a free rigid body needs its inertia: use transient()")
         self._path, self._moves = None, 3 * model._first[-1]
         ramp = lambda t: t
         cases = cases_of(model, [(model, ramp)] if loads is None else loads)
@@ -139,25 +144,39 @@ class Quasistatic(Transient):
                 raise ValueError("moves: a model with the same supports, but other values of the displacements, is needed")
             self._held.append((other.reduction[1], f))
         self._first_try = np.ndim(step) == 0                     # steps that may be divided are not tried that hard
-        self._run(np.ptp(t) / 20 if step is None else step)
+        self._resolve(np.ptp(t) / 20 if step is None else step)
         self._first_try = False
+
+    @classmethod
+    def _equilibrium(cls, model, d, load):
+        """Balanced displacements next to d for the loads of the model times a factor, or None."""
+        q = cls.__new__(cls)
+        q.model, q.tolerance, q.iterations, q._slides, q._eq = model, 1e-6, 0, model._slides(), _Still(model, cases_of(model, [(model, 1.0)]))
+        try:
+            return q._solve(d, [float(load)])
+        except (_Step, RuntimeError, ValueError):
+            return None
 
     def _place(self, t):
         """Prescribed part of the displacements."""
         return sum(((f(t) if callable(f) else f) * d for d, f in self._held), np.zeros(self.model.n))
 
     def _factors(self, t, h):
-        return [*(c.at(t + h) for c in self._eq.cases), self._place(t + h), [c.at(t) if t > self.times[0] else 0 * c.at(t) for c in self._eq.cases]]
+        return [*(c.at(t + h) for c in self._eq.cases), *self._way(t, h), self._place(t + h), [c.at(t) if t > self.times[0] else 0 * c.at(t) for c in self._eq.cases]]
 
     def _first(self):
         slip = np.zeros(sum(c.slip0.size for c in self._slides))
+        self._carry(self._way(self.times[0], 0.0))
         return np.zeros(self.model.n), slip, np.zeros(self.model.n), np.zeros(self.model.n)
 
-    def _accept(self, y):
-        super()._accept(y[:2])
+    def _start(self, y, h, f):
+        return y
+
+    def _accept(self, y, f=None):
+        super()._accept(y[:2], f)
 
     def _advance(self, y, h, f):
-        self._accept(y)
+        self._accept(y, f)
         *f, held, before = f
         move = held - y[2]
         try:                                                    # first from the last state, moved on as in the step before
@@ -170,7 +189,8 @@ class Quasistatic(Transient):
                     raise
                 d = y[0]
                 for s in np.linspace(0, 1, 9)[1:]:
-                    d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)])
+                    self._carry(f, s)
+                    d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)] + f[len(before):])
         return d, self._slip(d) if self._slides else y[1], held, (d - y[0]) / h
 
     def _free(self, d):
@@ -217,9 +237,19 @@ class Quasistatic(Transient):
             last = e
         raise _Step(f"Newton's method does not converge: the unbalanced force is {e:.2g} of the largest")
 
+    def _again(self, n, y, start):
+        exact, self.tolerance = self.tolerance, max(self.tolerance, 1e-6)
+        try:
+            return self._solve(start, self._f[n - 1][:-2])
+        except (_Step, RuntimeError, ValueError):
+            return None
+        finally:
+            self.tolerance = exact
+
     def _store(self, kept):
         self.d = np.array([y[0] for y in kept])
 
+    @own_points
     def energies(self):
         """Energies at the given times.
 
@@ -253,7 +283,7 @@ class Quasistatic(Transient):
     def _values(self, q, first, last):
         if not isinstance(q, ContactForce):
             return super()._values(q, first, last)
-        r = [float(q.direction @ self.contact_results(self.steps[n])[q.contact]["force"]) if n else 0.0 for n in range(first, last + 1)]
+        r = [float(q.direction @ self._contacts_at(n)[q.contact]["force"]) if n else 0.0 for n in range(first, last + 1)]
         return np.array(r)
 
     def _linear_part(self, q):
@@ -275,7 +305,7 @@ class Quasistatic(Transient):
 
     def _back(self, k, y, z, bar):
         eq, d, f = self._eq, z[0], self._f[k][:-2]
-        self._accept(y)
+        self._accept(y, f)
         if self._slides:
             self._bars(bar[1])
         G, first, slip, extra = bar[0], np.zeros(self.model.n), np.zeros_like(bar[1]), None

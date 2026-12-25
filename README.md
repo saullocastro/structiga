@@ -15,7 +15,7 @@ arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve
 - laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
 - local refinement at holes, joints, supports or anywhere else without a change of the geometry, error estimates for displacements, buckling loads, frequencies and the failure index, and refinement to a tolerance
 - frequencies and buckling about loaded states, temperatures, inertia relief
-- contact with rigid bodies, between shells and of a shell with itself, with large sliding and friction, and gradients through the whole path of the loads
+- contact with rigid bodies, between shells and of a shell with itself, with large sliding and friction, with rigid bodies that move on a given way or fly freely (forming, indentation, impact), an estimate of the error of narrow contacts, and gradients through the whole path of the loads
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
 - shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces
 

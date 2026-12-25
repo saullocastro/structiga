@@ -8,9 +8,12 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import gradients as gr
+from . import resolution
 from .analyses import Nonlinear, Static, _Factor, _lu, _measure
+from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
+from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 
 __all__ = ["Bound", "Point", "Transient"]
 
@@ -72,6 +75,13 @@ class Bound:
 
     def __init__(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
         self.measure, self.options = measure, (uv, shell, how, parameter)
+
+
+class _Way:
+    """Start and length of a step, for rigid bodies with a prescribed motion."""
+
+    def __init__(self, t, h):
+        self.t, self.h = t, h
 
 
 class _Step(Exception):
@@ -300,6 +310,8 @@ class Transient:
         The given times.
     d, v, a : numpy.ndarray
         Displacements, velocities and accelerations at these times, shape (times, n). The other scheme has no accelerations: `a` is None.
+    bodies : list of dict
+        For every free rigid body its ``displacement``, ``velocity``, ``acceleration`` and ``spin`` in space, shape (times, 3), and the matrices ``turn``, shape (times, 3, 3).
     steps : numpy.ndarray
         Times of all steps.
     iterations : int
@@ -347,6 +359,9 @@ class Transient:
     supports by penalty are treated in the same way. Loads are taken at the middle of the step.
 
     *Damping.* The force of the factor b is :math:`b\, B^T C\, \dot e` with the rates :math:`\dot e = B v` of the strains.
+
+    *Contact.* If the shell touches with friction at the start, the acceleration there is that at the end of a trial of the first step: it contains the friction, which needs a slip to act. The gradients go back through this trial. Free rigid bodies
+    are integrated together with the shell, see :mod:`structiga.bodies`; bodies on a given way are where they are at the end of the step. The estimate of the error of a step contains their displacements, so the steps shrink at an impact.
 
     *Steps.* The estimated error is :math:`h^2 |\beta - \frac16| \max |\hat a_1 - \hat a_0|`, or :math:`h^2/12` times the change of the mean accelerations. It is the leading term of the error for smooth accelerations. A step that does not converge is divided.
 
@@ -403,6 +418,9 @@ class Transient:
             loads = [] if self.linear and linear is not True else [(model, 1.0 if not isinstance(self._path, Nonlinear) else float(self._path.load_factors[self._at]))]
         cases = cases_of(model, loads)
         self._eq = _Small(model, cases, damping, lumped, rotary, None if linear is True else linear) if self.linear else _Large(model, cases, damping, lumped)
+        self._loose = any(c.body is not None and c.body.loose is not None for c in self._slides)
+        if self._loose:
+            self._eq = Bodied(self._eq, self._slides)
         r = float(dissipation)
         am, af = (2 * r - 1) / (r + 1), r / (r + 1)
         gamma = 0.5 + af - am
@@ -410,7 +428,7 @@ class Transient:
         self._length = max(np.ptp(s.patch.P.reshape(-1, 3), 0).max() for s in model.shells)
         self._moves = 3 * model._first[-1]
         self._speed(velocity, impulse)
-        self._run(step)
+        self._resolve(step)
 
     # -- the start
     def _begin(self, start, linear):
@@ -452,13 +470,18 @@ class Transient:
                 raise ValueError(f"velocity: a pair (velocity, angular velocity) or {s.n} numbers are needed")
         self._check(v, "velocity: the initial velocities do not fit the supports")
         eq = self._eq
+        self._d0, v = self._pad(self._d0), self._pad(v) if not self._loose else np.r_[v, eq.velocity()]
         self._inverse = _Factor(eq.Z.T @ eq.M @ eq.Z)
         self._kick = cases_of(s, impulse)
         self._kicks = [c.at(self.times[0]) for c in self._kick]
-        self._jump = np.zeros(s.n)
+        self._jump = np.zeros(len(v))
         if self._kick:
-            self._jump = self._by_mass(sum(c.force(f, self._d0) for c, f in zip(self._kick, self._kicks)))
+            self._jump = self._by_mass(self._pad(sum(c.force(f, self._d0[:s.n]) for c, f in zip(self._kick, self._kicks))))
         self._v0 = v + self._jump
+
+    def _pad(self, x):
+        """A vector of the shells with zeros for the free bodies."""
+        return np.r_[x, np.zeros(self._eq.N - len(x))] if self._loose else x
 
     def _by_mass(self, f):
         """Accelerations M^-1 f of the free unknowns; those without mass have none."""
@@ -467,18 +490,36 @@ class Transient:
 
     # -- one step: a function of its arguments alone, so that it can be repeated to the last bit
     def _advance(self, y, h, f):
-        self._accept(y)
+        self._accept(y, f)
         z = (self._advance_mean if self._keeps else self._advance_end)(y, h, f)
+        if self._loose:
+            self._eq.put(z[0])
+            z = (*z, self._eq.turns(z[0]))
         return (*z, self._slip(z[0])) if self._slides else z
 
     # -- contacts with friction: the elastic slip of all points is the last part of a state
-    def _accept(self, y):
-        """Take a state as the one from which the next step starts."""
+    def _accept(self, y, f=None):
+        """Take a state as the one from which the next step starts. f: factors of this step, with the way of the bodies."""
         i = 0
+        self._carry(f)
+        if self._loose:
+            self._eq.base = y[0], y[4]
+            self._eq.put(y[0])
         for c in self._slides:
             m = c.slip0.size
             c.accept(y[0], y[-1][i:i + m].reshape(-1, 3))
             i += m
+
+    def _carry(self, f, s=1.0):
+        """Move the bodies with a prescribed motion to the end of a step, or to a part s of it."""
+        for w in f or ():
+            if isinstance(w, _Way):
+                for c in self._slides:
+                    if c.body is not None and c.body.path is not None:
+                        c.place(c.body._pose(w.t + s * w.h), c.body._pose(w.t))
+
+    def _way(self, t, h):
+        return [_Way(t, h)] if any(c.body is not None and c.body.path is not None for c in self._slides) else []
 
     def _slip(self, d):
         if not all(c.follows(d) for c in self._slides):
@@ -495,7 +536,10 @@ class Transient:
 
     def _pull_slip(self, d):
         """Derivative of (factors . new elastic slip) with respect to the displacements."""
-        return -sum((c.gradient(d, np.zeros(self.model.n), None, c.bar)[0] for c in self._slides if np.any(c.bar)), np.zeros(self.model.n))
+        if self._loose:
+            self._eq.put(d)
+        r = self._pad(-sum((c.gradient(d, np.zeros(self.model.n), None, c.bar)[0] for c in self._slides if np.any(c.bar)), np.zeros(self.model.n)))
+        return r - self._eq.pull_slip(d) if self._loose else r
 
     def _release(self):
         for c in self._slides:
@@ -508,7 +552,7 @@ class Transient:
         c1 = (d - d0 - h * v) / (beta * h * h) - (0.5 - beta) / beta * c
         return v + h * ((1 - gamma) * c + gamma * c1), c1, ((1 - am) * c1 + am * c - af * a) / (1 - af)
 
-    def _advance_end(self, y, h, f):
+    def _advance_end(self, y, h, f, start=None):
         eq, (am, af, beta, gamma) = self._eq, self._scheme
         rate, mass = gamma / (beta * h), (1 - am) / ((1 - af) * beta * h * h)
 
@@ -516,7 +560,7 @@ class Transient:
             v, _, a = self._end(y, h, d)
             r = eq.M @ a + eq.resist(d, v) - eq.loads(f, d, v)
             return r, lambda: eq.stiffness(f, d, v, rate, previous) + mass * eq.M
-        d = self._newton(y[0], y[0] + h * y[1] + h * h / 2 * y[2], equations, (h, *(f[i] for i in eq.flows)) if self.linear else None)
+        d = self._newton(y[0], y[0] + h * y[1] + h * h / 2 * y[2] if start is None else start, equations, (h, *(f[i] for i in eq.flows)) if self.linear else None)
         return (d, *self._end(y, h, d))
 
     def _advance_mean(self, y, h, f):
@@ -529,9 +573,14 @@ class Transient:
         v = 2 / h * (d - d0) - v0
         return d, v, (v - v0) / h
 
+    def _size(self, x):
+        """Largest displacement of a control point or a body."""
+        r = np.abs(x[:self._moves]).max()
+        return max(r, np.abs(x[self.model.n:].reshape(-1, 6)[:, :3]).max()) if self._loose else r
+
     def _newton(self, d0, d, equations, key=None):
-        Z, m, floor = self._eq.Z, self._moves, (1e-12 if self._slides else 1e-13) * self._length
-        size = lambda x: np.abs(x[:m]).max()
+        Z, floor = self._eq.Z, (1e-12 if self._slides else 1e-13) * self._length
+        size = self._size
         lu, previous, last = None, (), np.inf
         first = equations(d, previous)
         if key is None:                                         # the predicted state can stretch a thin shell so much that the last one is the better start
@@ -553,7 +602,7 @@ class Transient:
             d = d + x
             self.iterations += 1
             change = size(x) / max(size(d - d0), 1e-300)
-            if change < 1e-9 or size(x) < floor or (key is not None and k > 0) or (k > 4 and change < 1e-6 and change > 0.3 * last):
+            if change < self._enough or size(x) < floor or (key is not None and k > 0) or (k > 4 and change < 1e-6 and change > 0.3 * last):
                 return d
             if not change < 1e3 or (k > 7 and change > 0.9 * last):
                 break
@@ -562,27 +611,117 @@ class Transient:
 
     # -- all steps
     def _factors(self, t, h):
-        return [c.at(t + (h / 2 if self._keeps else h)) for c in self._eq.cases]
+        return [*(c.at(t + (h / 2 if self._keeps else h)) for c in self._eq.cases), *self._way(t, h)]
 
     def _error(self, y, z, h):
         beta = self._scheme[2]
-        return h * h * (1 / 12 if self._keeps else abs(beta - 1 / 6)) * np.abs((z[2] - y[2])[:self._moves]).max()
+        return h * h * (1 / 12 if self._keeps else abs(beta - 1 / 6)) * self._size(z[2] - y[2])
 
     def _first(self):
         """State at the start."""
         eq, d, v = self._eq, self._d0, self._v0
         slip = (np.zeros(sum(c.slip0.size for c in self._slides)),) if self._slides else ()
+        if self._loose:
+            slip = np.tile(np.eye(3).ravel(), len(eq.bodies)), *slip
         if self._slides:
-            self._accept((d, *slip))
+            self._accept((d, v, v, v, *slip), self._way(self.times[0], 0.0))
         if self._keeps:
             return d, v, np.zeros(len(d))
         f = self._begins = [c.at(self.times[0]) for c in eq.cases]
         a = self._by_mass(eq.loads(f, d, v) - eq.resist(d, v))
         return d, v, a, a, *slip
 
+    def _start(self, y, h, f):
+        """State at the start with friction: acceleration and elastic slip are those at the end of a trial of the first step, an error of the order of the step that acts only once. The slip at the start itself is zero, and
+        an acceleration without friction would push the shell on during the whole first step."""
+        self._trial = None
+        if self._keeps or not any(c.mu and np.any(c.results(y[0])["pressure"] > 0) for c in self._slides):
+            return y
+        try:
+            z = self._advance(y, h, f)
+        except (_Step, RuntimeError, ValueError):               # the step will be divided as well
+            return self._start(y, h / 2, f) if h > 1e-9 * np.ptp(self.times) else y
+        self._trial = y, z, h, f
+        return y[0], y[1], z[3], z[3], *y[4:-1], z[-1]
+
+    # -- the watched points of the contacts
+    _limit, _enough = MOVING, 1e-9
+
+    def _resolve(self, step):
+        """All steps, and again with more points where a contact with an automatic density needs them."""
+        s, errors = self.model, None
+        self._levels = [c.level for c in s._contacts]
+        self._run(step)
+        for _ in range(4):
+            errors = self._judge()
+            if not errors or not refine(s, errors, self._states(), self._limit):
+                break
+            before = dict(self.__dict__)
+            try:
+                self._levels = [c.level for c in s._contacts]
+                self._run(step)
+            except RuntimeError:                                # with more points the steps are not solved: the first result stays, with its warning
+                self.__dict__ = before
+                for c, x in zip(s._contacts, self._levels):
+                    c.use(*x)
+                break
+        tell(s, errors or (), self._limit, 6)
+
+    def _judge(self):
+        """Errors of the contacts by their points, the largest over some states: that with the largest pressures, or if nothing touches with the smallest gap, and in quasi-static paths of those at the given times the ones with few points across a zone."""
+        self._errors, s = {}, self.model
+        if not s._contacts:
+            return None
+        last = [int(np.argmax(self._pressed[1:])) + 1]
+        for n in [self._index(t) for t in self.times[:0:-1]] if self._limit == STATIC and len(self.times) < 12 else ():
+            if n not in last:
+                (_, z), (_, y) = self._backwards(n, n - 1)
+                if self._slides:
+                    self._put(n, y, z)
+                if coarse(s, z[0]):
+                    last.append(n)
+        return worst([self._error_at(n) for n in last], self._limit)
+
+    def _put(self, n, y, z):
+        """The contacts in the step n from the state y to z."""
+        self._accept(y, self._f[n - 1] if n else self._way(self.steps[0], 0.0))
+        if self._loose:
+            self._eq.put(z[0])
+
+    def _states(self):
+        """Displacements at all steps from the last one, with the bodies in their places."""
+        after = None
+        for n, y in self._backwards(len(self.steps) - 1):
+            if after is not None:
+                if self._slides:
+                    self._put(n + 1, y, after)
+                yield after[0]
+            after = y
+
+    def _error_at(self, n):
+        if n not in self._errors:
+            z, y = [y for _, y in self._backwards(n, n - 1)]
+            if self._slides:
+                self._put(n, y, z)
+            count = self.iterations
+            self._errors[n] = resolution.estimate(self.model, z[0], lambda x: self._again(n, y, x), self._limit)
+            self.iterations = count
+            self._release()
+        return self._errors[n]
+
+    def _again(self, n, y, start):
+        """Displacements at the end of a step for the watched points that are now used."""
+        try:
+            self._enough = 1e-4
+            return self._advance_end(y, self.steps[n] - self.steps[n - 1], self._f[n - 1], start)[0]
+        except (_Step, RuntimeError, ValueError):
+            return None
+        finally:
+            self._enough = 1e-9
+
     def _run(self, step):
         self.iterations = self.refused = 0
-        self._stored, self._lost, self.nearest = [0.0], [0.0], np.inf
+        self._stored, self._lost, self._pressed, self.nearest = [0.0], [0.0], [0.0], np.inf
         T, y = self.times, self._first()
         given = None if step is None or np.ndim(step) == 0 else np.array(step, float).ravel()
         if given is not None:
@@ -591,9 +730,14 @@ class Transient:
             given = given[given <= T[-1]]
         elif step is not None and not step > 0:
             raise ValueError(f"step {step}: it must be positive")
+        h, n = 1e-3 * (T[1] - T[0]) if step is None else np.inf if given is not None else float(step), 0
+        first = given[1] - given[0] if given is not None else (T[1] - T[0]) / max(np.ceil((T[1] - T[0]) / h - 1e-9), 1)
+        y = self._start(y, first, self._factors(T[0], first))
+        if self._slides:
+            self._accept(y, self._way(T[0], 0.0))
+            self._stored[0] = sum(c.energies(y[0])[0] for c in self._slides)
         self._marks, self._stride, self._f, ts = {0: y}, 1, [], [T[0]]
         kept, shortest, seen = [y], 1e-7 * (T[-1] - T[0]), 0.0
-        h, n = 1e-3 * (T[1] - T[0]) if step is None else np.inf if given is not None else float(step), 0
         for goal in T[1:]:
             while ts[-1] < goal:
                 t, left = ts[-1], goal - ts[-1]
@@ -613,7 +757,7 @@ class Transient:
                     h, self.refused = now / 2, self.refused + 1
                     continue
                 if step is None:
-                    seen = max(seen, np.abs((z[0] - self._d0)[:self._moves]).max())
+                    seen = max(seen, self._size(z[0] - self._d0))
                     x = self._error(y, z, now) / max(self.tolerance * seen, 1e-300)
                     grow = float(np.clip(0.9 * max(x, 1e-12)**(-1 / 3), 0.2, 2.0))
                     if x > 1.5 and now * grow > 1e-5 * (T[-1] - T[0]):
@@ -625,6 +769,8 @@ class Transient:
                 if self._slides:
                     e = [c.energies(z[0]) for c in self._slides]
                     self._stored.append(sum(x[0] for x in e)), self._lost.append(self._lost[-1] + sum(x[1] for x in e))
+                if self.model._contacts:
+                    self._pressed.append(pressed(self.model, z[0]))
                 y, n = z, n + 1
                 ts.append(end), self._f.append(f), self._keep(n, y)
             kept.append(y)
@@ -633,8 +779,13 @@ class Transient:
         self._store(kept)
 
     def _store(self, kept):
-        self.d, self.v = (np.array([y[k] for y in kept]) for k in (0, 1))
-        self.a = None if self._keeps else np.array([y[3] for y in kept])
+        n, self.bodies = self.model.n, []
+        self.d, self.v = (np.array([y[k][:n] for y in kept]) for k in (0, 1))
+        self.a = None if self._keeps else np.array([y[3][:n] for y in kept])
+        for k in range(len(self._eq.bodies) if self._loose else 0):
+            i, Q = n + 6 * k, np.array([y[4][9 * k:9 * k + 9].reshape(3, 3) for y in kept])
+            u, v, a = (np.array([y[j][i:i + 3] for y in kept]) for j in (0, 1, 3))
+            self.bodies.append(dict(displacement=u, velocity=v, acceleration=a, turn=Q, spin=np.array([q @ y[1][i + 3:i + 6] for q, y in zip(Q, kept)])))
 
     def _keep(self, n, y):
         if n % self._stride:
@@ -660,6 +811,7 @@ class Transient:
         self._release()
 
     # -- results
+    @own_points
     def energies(self):
         """Energies at the given times.
 
@@ -669,8 +821,13 @@ class Transient:
             ``kinetic``, ``strain`` (with the joints, supports and contacts; those with sliding are apart: ``contact`` for the energy stored in them, and ``friction`` for what was lost by slip since the start) and the sum ``total``, arrays with one number per time. For small displacements about a loaded state ``strain`` is the energy of the additional displacements with the stresses of
             the state. The work of the loads and of the damping is not contained.
         """
-        M, s = self._eq.M, self.model
+        M, s = self._eq.inner.M if self._loose else self._eq.M, self.model
         kinetic = 0.5 * np.array([v @ (M @ v) for v in self.v])
+        for (b, _), r in zip(self._eq.bodies if self._loose else (), self.bodies):
+            kinetic += 0.5 * b.loose.mass * np.sum(r["velocity"]**2, 1)
+            if b.loose.inertia is not None:
+                w = np.einsum("tji,tj->ti", r["turn"], r["spin"])
+                kinetic += 0.5 * np.einsum("ti,ij,tj->t", w, b.loose.inertia, w)
         if self._slides:
             r = self._without_kinetic()
             return dict(kinetic=kinetic, **r, total=kinetic + r["strain"] + r["contact"])
@@ -687,24 +844,36 @@ class Transient:
             s._contacts = contacts
         return dict(strain=strain, contact=np.array(self._stored)[at] + fixed, friction=np.array(self._lost)[at])
 
-    def contact_results(self, time=None):
+    @own_points
+    def contact_results(self, time=None, estimate=True):
         """Pressures and tractions of the contacts at the end of a step.
 
         Parameters
         ----------
         time : float, optional
             A time at which a step ends, the last by default.
+        estimate : bool, optional
+            With the estimated ``error``, for which the step is solved again with more points. True by default.
 
         Returns
         -------
         list of dict
             As from ``contact_results`` of the models. Contacts with sliding have in addition the ``normal`` of the opponent, the ``traction`` on the shell by friction, whether the point ``slides``, its ``slip`` in this step, and the number of the
-            ``opponent`` with the ``place`` (u, v) of the closest point. ``force`` contains the friction.
+            ``opponent`` with the ``place`` (u, v) of the closest point. ``force`` contains the friction. ``error`` is the estimated error by the distance of the watched points, relative to the force or to the largest displacement, see
+            :mod:`structiga.resolution`.
         """
         n = len(self.steps) - 1 if time is None else self._index(time)
+        r = self._contacts_at(n)
+        if not estimate:
+            return r
+        for x, e in zip(r, self._error_at(n) if n else [dict(error=0.0) for _ in r]):
+            x["error"] = e["error"]
+        return r
+
+    def _contacts_at(self, n):
         d = [y for _, y in self._backwards(n, max(n - 1, 0))][::-1]
         if self._slides:
-            self._accept(d[0])
+            self._put(n, d[0], d[-1])
         r = [c.results(d[-1][0]) for c in self.model._contacts]
         self._release()
         return r
@@ -719,8 +888,15 @@ class Transient:
         """
         m = self._moves
         X = np.concatenate([s.patch.P.reshape(-1, 3) for s in self.model.shells])
-        p = np.array([(self._eq.M @ v)[:m].reshape(-1, 3) for v in self.v])
-        return p.sum(1), np.array([np.cross(X + d[:m].reshape(-1, 3), q).sum(0) for d, q in zip(self.d, p)])
+        M = self._eq.inner.M if self._loose else self._eq.M
+        p = np.array([(M @ v)[:m].reshape(-1, 3) for v in self.v])
+        P, L = p.sum(1), np.array([np.cross(X + d[:m].reshape(-1, 3), q).sum(0) for d, q in zip(self.d, p)])
+        for (b, _), r in zip(self._eq.bodies if self._loose else (), self.bodies):
+            q = b.loose.mass * r["velocity"]
+            P, L = P + q, L + np.cross(b._centre(b.par) + r["displacement"], q)
+            if b.loose.inertia is not None:
+                L = L + np.einsum("tij,jk,tlk,tl->ti", r["turn"], b.loose.inertia, r["turn"], r["spin"])
+        return P, L
 
     def _heat(self, n):
         """Model with the temperature that acts at a step, and its factor."""
@@ -737,6 +913,10 @@ class Transient:
 
     def _take(self, q):
         """Quantity as an object: a vector stands for a linear function of the displacements."""
+        if isinstance(q, RigidMotion):
+            if not 0 <= q.body < (len(self._eq.bodies) if self._loose else 0):
+                raise ValueError(f"free body {q.body} does not exist: there are {len(self._eq.bodies) if self._loose else 0}")
+            return q
         if isinstance(q, (Point, Bound)):
             if isinstance(q, Point) and q.of == 2 and self._keeps:
                 raise ValueError("the energy-momentum scheme has no accelerations at given times")
@@ -748,7 +928,11 @@ class Transient:
 
     def _linear_part(self, q):
         """Vector and number of the state for results that are linear."""
-        return (q, 0) if isinstance(q, np.ndarray) else (q._vector(self.model), (0, 1, 3)[q.of]) if isinstance(q, Point) else (None, 0)
+        if isinstance(q, RigidMotion):
+            l, i = np.zeros(self._eq.N), self.model.n + 6 * q.body
+            l[i:i + 3] = q.direction
+            return l, (0, 1, 3)[q.of]
+        return (self._pad(q), 0) if isinstance(q, np.ndarray) else (self._pad(q._vector(self.model)), (0, 1, 3)[q.of]) if isinstance(q, Point) else (None, 0)
 
     def _measured(self, q, n, d, only):
         model, load = self._heat(n)
@@ -764,9 +948,10 @@ class Transient:
 
     def _values(self, q, first, last):
         l, k = self._linear_part(q)
-        r = [float(l @ y[k]) if l is not None else self._measured(q, n, y[0], True) for n, y in self._backwards(last, first)]
+        r = [float(l @ y[k]) if l is not None else self._measured(q, n, y[0][:self.model.n], True) for n, y in self._backwards(last, first)]
         return np.array(r[::-1])
 
+    @own_points
     def history(self, result):
         """Values of a result at all steps.
 
@@ -808,6 +993,7 @@ class Transient:
             raise ValueError(f"how={how!r}: 'integral', 'mean', 'rms', 'pnorm', 'ks' or 'largest' are possible")
         return float(value), dict(zip(range(a, b + 1), c))
 
+    @own_points
     def value(self, result, time=None, how="pnorm", parameter=None, window=None):
         """Result at a time, or over the time.
 
@@ -840,6 +1026,7 @@ class Transient:
             return float(self._values(q, n, n)[0])
         return self._sum(q, how, parameter, window)[0]
 
+    @own_points
     def gradient(self, result, time=None, how="pnorm", parameter=None, window=None):
         r"""Derivative of a result at a time, or over the time.
 
@@ -887,7 +1074,7 @@ class Transient:
         l, kind = self._linear_part(q)
         self._sup, self._pulled, g, at_state = Pairs(), [[None] * (len(self.steps) - 1) for _ in eq.cases], None, np.zeros(n)
         top = max(abs(x) for x in factors.values())
-        x = np.zeros(n)                                         # sum of the vectors of which a linear result takes the point
+        x = np.zeros(self._eq.N if self._loose else n)          # sum of the vectors of which a linear result takes the point
         bar = None                                              # derivatives with respect to the state at the end of the step
         after = None
         for k, y in self._backwards(max(factors)):
@@ -901,15 +1088,21 @@ class Transient:
                     bar[kind] = bar[kind] + c * l
                     x += c * y[kind]
                 else:
-                    m = self._measured(q, k, y[0], False)
-                    bar[0] = bar[0] + c * m.d
+                    m = self._measured(q, k, y[0][:n], False)
+                    bar[0] = bar[0] + c * self._pad(m.d)
                     at_state += c * m.d
                     m.d = None
                     g = plus(g, c * m)
             after = y
         if isinstance(q, Point):
-            g = q._moved(s, x)
+            g = q._moved(s, x[:n])
         g = self._back_start(g, after, bar, at_state)
+        for name, r in (eq.by if self._loose else {}).items():
+            g.moved[name] = g.moved.get(name, 0.0) + r
+        for c in self._slides:                                  # one that never touched has derivatives as well
+            for r in (*c.rates.values(), {} if c.body is None else c.body.rates):
+                for name in r:
+                    g.moved.setdefault(name, 0.0)
         self._release()
         g.loads = [np.array([np.zeros(np.shape(f[i])) if p is None else p for p, f in zip(r, self._f)]) for i, r in enumerate(self._pulled)]
         return g
@@ -920,6 +1113,8 @@ class Transient:
         return x
 
     def _load_parts(self, k, x, d=None, v=None):
+        if self._loose:
+            x, d, v = (y[:self.model.n] for y in (x, d, v))
         for i, (c, f) in enumerate(zip(self._eq.cases, self._f[k])):
             if np.ndim(f):
                 self._pulled[i][k] = c.model._transfers[0].pull(c.model, x)
@@ -930,29 +1125,39 @@ class Transient:
 
     def _supports(self, r, x, l, d):
         """Terms of supports that depend on the geometry: the reactions -r work on the change of x, and l on that of d."""
+        r, x, l, d = (y[:self.model.n] for y in (r, x, l, d))
         if self.model._extensions() or any(t._tilts for t in self.model.shells):
             self._sup.add(r, x)
             self._sup.add(-l, d)
 
-    def _back(self, k, y, z, bar):
+    def _back(self, k, y, z, bar, h=None, f=None):
         if not self._slides:
             return (self._back_mean if self._keeps else self._back_end)(k, y, z, bar)
-        self._accept(y)
+        self._accept(y, self._f[k] if k is not None else f)
         self._bars(bar[-1])
-        bar = self._back_end(k, y, z, [bar[0] + self._pull_slip(z[0]), *bar[1:4]])
+        first = 0.0
+        if self._loose:
+            first, B = self._eq.back_turns(z[0], bar[4])
+        bar = self._back_end(k, y, z, [bar[0] + first + self._pull_slip(z[0]), *bar[1:4]], h, f)
         self.nearest = min(self.nearest, *(c.nearest for c in self._slides))
-        bar[0] = bar[0] - sum(c.back[1] for c in self._slides)
+        bar[0] = bar[0] - self._pad(sum(c.back[1] for c in self._slides))
+        if self._loose:
+            D, Q = self._eq.back_start(z[0])
+            bar = [bar[0] - first - D, *bar[1:], B - Q]
         return [*bar, -np.concatenate([c.back[2].ravel() for c in self._slides])]
 
-    def _back_end(self, k, y, z, bar):
-        eq, (am, af, beta, gamma), h, f = self._eq, self._scheme, self.steps[k + 1] - self.steps[k], self._f[k]
+    def _back_end(self, k, y, z, bar, h=None, f=None):
+        eq, (am, af, beta, gamma) = self._eq, self._scheme
+        if k is not None:                                       # else the trial step at the start
+            h, f = self.steps[k + 1] - self.steps[k], self._f[k]
         (d, v, c, a), (D, V, C, A) = z[:4], bar
         rate, mass = gamma / (beta * h), (1 - am) / ((1 - af) * beta * h * h)
         J, G = eq.stiffness(f, d, v, rate) + mass * eq.M, D + rate * V + C / (beta * h * h) + mass * A
         x = self._solve_back(J, G)
         self._supports(eq.M @ a + eq.resist(d, v) - eq.loads(f, d, v), x, G - J.T @ x, d - (self._d0 if self._path is None else 0))
         eq.collect(f, d, v, a, x)
-        self._load_parts(k, x, d, v)
+        if k is not None:
+            self._load_parts(k, x, d, v)
         V, A = V - eq.pull_rate(f, d, v, x), A - eq.M @ x
         S = C + h * gamma * V + (1 - am) / (1 - af) * A
         return [-S / (beta * h * h), V - S / (beta * h), h * (1 - gamma) * V + am / (1 - af) * A - (0.5 - beta) / beta * S, -af / (1 - af) * A]
@@ -974,10 +1179,14 @@ class Transient:
     def _back_start(self, g, y, bar, at_state):
         s, eq, d = self.model, self._eq, y[0]
         D, V = bar[0], bar[1]
+        if getattr(self, "_trial", None) is not None:           # the trial step that gave the first acceleration and elastic slip
+            y, z, h, f = self._trial
+            bar = self._back(None, y, z, [0 * D, 0 * D, 0 * D, bar[2] + bar[3], *(0 * x for x in bar[4:-1]), bar[-1]], h, f)
+            D, V = D + bar[0], V + bar[1]
         if not self._keeps:                                     # the initial acceleration
             f, v, a, A = self._begins, y[1], y[3], bar[2] + bar[3]
             if self._slides:
-                self._accept((d, 0 * y[-1]))
+                self._accept((*y[:-1], 0 * y[-1]), self._way(self.times[0], 0.0))
                 self._bars(0 * y[-1])
             if np.any(A):
                 x = self._by_mass(A)
@@ -985,25 +1194,31 @@ class Transient:
                 eq.collect(f, d, v, a, x)
                 D, V = D - eq.pull(f, d, v, x), V - eq.pull_rate(f, d, v, x)
                 if self._slides:
-                    D = D - sum(c.back[1] for c in self._slides)
+                    D = D - self._pad(sum(c.back[1] for c in self._slides))
+        for _, q, _, at in eq._parts() if self._loose else ():
+            for i, kind in enumerate(("velocity", "spin")):
+                for name, r in q.rates[kind].items():
+                    eq.add(name, V[at][3 * i:3 * i + 3] @ r)
         g = plus(g, eq.gradient())
         if self._kick and np.any(V):
-            x = self._by_mass(V)
-            self._supports(eq.M @ self._jump - sum(c.force(f, self._d0) for c, f in zip(self._kick, self._kicks)), x, V - eq.M @ x, self._jump)
-            g = plus(g, -1.0 * (mass_gradient(s, x, self._jump, eq.lin.rotary, eq.lin.lumped, eq.lin.moved) if self.linear else mass_gradient(s, x, self._jump, False, eq.lumped)))
+            x, n = self._by_mass(V), s.n
+            self._supports(eq.M @ self._jump - self._pad(sum(c.force(f, self._d0[:n]) for c, f in zip(self._kick, self._kicks))), x, V - eq.M @ x, self._jump)
+            x = x[:n]
+            g = plus(g, -1.0 * (mass_gradient(s, x, self._jump[:n], eq.lin.rotary, eq.lin.lumped, eq.lin.moved) if self.linear else mass_gradient(s, x, self._jump[:n], False, eq.lumped)))
             for c, f in zip(self._kick, self._kicks):
                 if np.ndim(f):
                     with c._with(f):
                         t = gr.d_fext(c.model, x)
                 else:
-                    t = f * gr.d_fext(c.model, x, self._d0)
-                    D = D + (t.d if c.follower else 0)
+                    t = f * gr.d_fext(c.model, x, self._d0[:n])
+                    D = D + (self._pad(t.d) if c.follower else 0)
                 g = plus(g, t)
         if self._turn is not None:                              # a rigid motion of the points where they are
             t = np.cross(V[:self._moves].reshape(-1, 3), self._turn)
-            D = D + np.r_[t.ravel(), np.zeros(s.n - self._moves)]
+            D = D + np.r_[t.ravel(), np.zeros(len(D) - self._moves)]
             for i, x in enumerate(s.shells):
                 g = plus(g, gr._embed(s, i, 0.0, t[s._first[i]:s._first[i + 1]], np.zeros(x.patch.n)))
+        D = D[:s.n]
         if self._path is not None and np.any(D):
             g = plus(g, self._path._propagate(D) if isinstance(self._path, Static) else self._path.gradient(D, self._at))
         if self.linear and eq.lin.state is not None and np.any(at_state):
