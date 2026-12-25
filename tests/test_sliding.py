@@ -151,23 +151,27 @@ def test_strip_over_round_supports(mu, F):
 
 
 def test_block_on_an_incline():
-    """A free plate on a slope slides with g (sin a - mu cos a), and stays where it is if mu > tan a. The work of the weight is the energy of the motion and that lost by friction."""
+    """A free plate on a slope slides from rest with g (sin a - mu cos a) in the first step already, and stays where it is if mu > tan a. The work of the weight is the energy of the motion and that lost by friction; the derivative for mu
+    goes back through the trial step that gives the first acceleration."""
     h, rho, g, a = .005, 2700., 9.81, .5
 
-    def run(mu, times):
+    def run(mu, times, step):
         P = rect(.2, .1, 2, 2, 1)
         s = si.Shell(P.moved(P.P + (0, 0, h / 2), P.w), si.isotropic(E, NU, h, rho=rho))
-        s.add_surface_force((rho * h * g * np.sin(a), 0, -rho * h * g * np.cos(a))), s.add_contact(ct.Plane((0, 0, 0), (0, 0, 1)), friction=mu)
+        s.add_surface_force((rho * h * g * np.sin(a), 0, -rho * h * g * np.cos(a))), s.add_contact(ct.Plane((0, 0, 0), (0, 0, 1)), friction=si.Value(mu, dict(mu=1.)))
         d = np.zeros(s.n)
         d[2::3] = -rho * h * g * np.cos(a) / s._contacts[0].k.mean()
-        r = s.transient(times, step=.005, start=d)
-        e, x = r.energies(), r.d.reshape(len(times), -1, 3)[:, :, 0].mean(1)
-        return x, e, rho * h * .02 * g * np.sin(a) * x
-    x, e, work = run(.3, (0, .05, .1, .15))
-    assert np.isclose((x[3] - 2 * x[2] + x[1]) / .05**2, g * (np.sin(a) - .3 * np.cos(a)), rtol=1e-5)
-    assert np.isclose(e["total"][-1] + e["friction"][-1] - e["total"][0], work[-1], rtol=1e-3) and e["friction"][-1] > .5 * work[-1]
-    x, e, _ = run(.6, (0, .05, .1))
-    assert abs(x[2] - x[1]) < .01 * x[1] < 2e-6 and e["kinetic"][-1] < 1e-3 * e["friction"][-1]
+        r = s.transient(times, step=step, start=d)
+        l = (r._eq.M @ np.tile((1., 0, 0), s.n // 3)) / (rho * h * .02)
+        return r, l, r.energies(), rho * h * .02 * g * np.sin(a) * (r.d @ l)
+    A = g * (np.sin(a) - .3 * np.cos(a))
+    for step in (.05, .0125):
+        r, l, e, work = run(.3, (0, .05), step)
+        assert np.allclose((r.a[0] @ l, r.v[1] @ l / .05, r.d[1] @ l * 2 / .05**2), A, rtol=1e-9)
+        assert np.isclose(e["total"][1] + e["friction"][1] - e["total"][0], work[1], rtol=1e-6) and e["friction"][1] > .5 * work[1]
+    assert np.isclose(r.gradient(l, time=.05).parameters["mu"], -g * np.cos(a) * .05**2 / 2, rtol=1e-6)
+    r, l, e, _ = run(.6, (0, .05, .1), .005)
+    assert abs(r.d[2] @ l) < 1e-6 and e["kinetic"][-1] < 1e-3 * abs(e["contact"][0])
 
 
 def plates(mu):

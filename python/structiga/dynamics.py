@@ -580,6 +580,19 @@ class Transient:
         a = self._by_mass(eq.loads(f, d, v) - eq.resist(d, v))
         return d, v, a, a, *slip
 
+    def _start(self, y, h, f):
+        """State at the start with friction: acceleration and elastic slip are those at the end of a trial of the first step, an error of the order of the step that acts only once. The slip at the start itself is zero, and
+        an acceleration without friction would push the shell on during the whole first step."""
+        self._trial = None
+        if self._keeps or not any(c.mu and np.any(c.results(y[0])["pressure"] > 0) for c in self._slides):
+            return y
+        try:
+            z = self._advance(y, h, f)
+        except (_Step, RuntimeError, ValueError):               # the step will be divided as well
+            return self._start(y, h / 2, f) if h > 1e-9 * np.ptp(self.times) else y
+        self._trial = y, z, h, f
+        return y[0], y[1], z[3], z[3], z[4]
+
     def _run(self, step):
         self.iterations = self.refused = 0
         self._stored, self._lost, self.nearest = [0.0], [0.0], np.inf
@@ -591,9 +604,14 @@ class Transient:
             given = given[given <= T[-1]]
         elif step is not None and not step > 0:
             raise ValueError(f"step {step}: it must be positive")
+        h, n = 1e-3 * (T[1] - T[0]) if step is None else np.inf if given is not None else float(step), 0
+        first = given[1] - given[0] if given is not None else (T[1] - T[0]) / max(np.ceil((T[1] - T[0]) / h - 1e-9), 1)
+        y = self._start(y, first, self._factors(T[0], first))
+        if self._slides:
+            self._accept(y)
+            self._stored[0] = sum(c.energies(y[0])[0] for c in self._slides)
         self._marks, self._stride, self._f, ts = {0: y}, 1, [], [T[0]]
         kept, shortest, seen = [y], 1e-7 * (T[-1] - T[0]), 0.0
-        h, n = 1e-3 * (T[1] - T[0]) if step is None else np.inf if given is not None else float(step), 0
         for goal in T[1:]:
             while ts[-1] < goal:
                 t, left = ts[-1], goal - ts[-1]
@@ -934,25 +952,28 @@ class Transient:
             self._sup.add(r, x)
             self._sup.add(-l, d)
 
-    def _back(self, k, y, z, bar):
+    def _back(self, k, y, z, bar, h=None, f=None):
         if not self._slides:
             return (self._back_mean if self._keeps else self._back_end)(k, y, z, bar)
         self._accept(y)
         self._bars(bar[-1])
-        bar = self._back_end(k, y, z, [bar[0] + self._pull_slip(z[0]), *bar[1:4]])
+        bar = self._back_end(k, y, z, [bar[0] + self._pull_slip(z[0]), *bar[1:4]], h, f)
         self.nearest = min(self.nearest, *(c.nearest for c in self._slides))
         bar[0] = bar[0] - sum(c.back[1] for c in self._slides)
         return [*bar, -np.concatenate([c.back[2].ravel() for c in self._slides])]
 
-    def _back_end(self, k, y, z, bar):
-        eq, (am, af, beta, gamma), h, f = self._eq, self._scheme, self.steps[k + 1] - self.steps[k], self._f[k]
+    def _back_end(self, k, y, z, bar, h=None, f=None):
+        eq, (am, af, beta, gamma) = self._eq, self._scheme
+        if k is not None:                                       # else the trial step at the start
+            h, f = self.steps[k + 1] - self.steps[k], self._f[k]
         (d, v, c, a), (D, V, C, A) = z[:4], bar
         rate, mass = gamma / (beta * h), (1 - am) / ((1 - af) * beta * h * h)
         J, G = eq.stiffness(f, d, v, rate) + mass * eq.M, D + rate * V + C / (beta * h * h) + mass * A
         x = self._solve_back(J, G)
         self._supports(eq.M @ a + eq.resist(d, v) - eq.loads(f, d, v), x, G - J.T @ x, d - (self._d0 if self._path is None else 0))
         eq.collect(f, d, v, a, x)
-        self._load_parts(k, x, d, v)
+        if k is not None:
+            self._load_parts(k, x, d, v)
         V, A = V - eq.pull_rate(f, d, v, x), A - eq.M @ x
         S = C + h * gamma * V + (1 - am) / (1 - af) * A
         return [-S / (beta * h * h), V - S / (beta * h), h * (1 - gamma) * V + am / (1 - af) * A - (0.5 - beta) / beta * S, -af / (1 - af) * A]
@@ -974,6 +995,10 @@ class Transient:
     def _back_start(self, g, y, bar, at_state):
         s, eq, d = self.model, self._eq, y[0]
         D, V = bar[0], bar[1]
+        if getattr(self, "_trial", None) is not None:           # the trial step that gave the first acceleration and elastic slip
+            y, z, h, f = self._trial
+            bar = self._back(None, y, z, [0 * D, 0 * D, 0 * D, bar[2] + bar[3], bar[4]], h, f)
+            D, V = D + bar[0], V + bar[1]
         if not self._keeps:                                     # the initial acceleration
             f, v, a, A = self._begins, y[1], y[3], bar[2] + bar[3]
             if self._slides:

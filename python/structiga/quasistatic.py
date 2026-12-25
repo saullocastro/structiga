@@ -125,7 +125,7 @@ class Quasistatic(Transient):
             raise ValueError(f"tolerance {tolerance}: it must be positive")
         _supported(model)
         self.model, self.memory, self.tolerance, self._slides = model, float(memory), float(tolerance), model._slides()
-        self._keeps = self.linear = False
+        self._keeps, self.linear, self._trial = False, False, None
         self._path, self._moves = None, 3 * model._first[-1]
         ramp = lambda t: t
         cases = cases_of(model, [(model, ramp)] if loads is None else loads)
@@ -152,6 +152,9 @@ class Quasistatic(Transient):
     def _first(self):
         slip = np.zeros(sum(c.slip0.size for c in self._slides))
         return np.zeros(self.model.n), slip, np.zeros(self.model.n), np.zeros(self.model.n)
+
+    def _start(self, y, h, f):
+        return y
 
     def _accept(self, y):
         super()._accept(y[:2])
