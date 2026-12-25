@@ -105,17 +105,20 @@ def test_against_structures_built_again(build, values, nonlinear, order, tol):
 
 @pytest.mark.parametrize("theory", ["thin", "shear"])
 def test_stiffness_of_the_stresses(theory):
-    """The part of the geometric stiffness from the stresses, s(u) . e''(a, b): its cyclic sum is the whole one, and its derivatives agree with those by differences and with each other."""
-    def make(**p):
+    """The part of the geometric stiffness from the stresses, s(u) . e''(a, b): its cyclic sum is the whole one, and its derivatives agree with those by differences and with each other.
+
+    The sum holds for a joint only if its stiffness does not turn with the normals, thus with equal factors along and across the shell: here in the limit of a very thick section."""
+    def make(thick=None, **p):
         m = sc.Model(**{**dict(y=.17, t=.01, h=.05), **p})
         parts = [(m.rect(.6, .4) - m.disk((.3, .31, 0), .04)).tag("skin"), m.line((0, m["y"], m["t"] / 2), (.6, m["y"] + .02, m["t"] / 2)).extrude((0, 0, m["h"])).tag("blade")]
-        s = si.Structure.from_shape(m.collect(parts), si.isotropic(E, NU, si.cad.value(m, m["t"])), elements=(4, 2), theory=theory)
+        s = si.Structure.from_shape(m.collect(parts), si.isotropic(E, NU, thick or si.cad.value(m, m["t"])), elements=(4, 2), theory=theory)
         s.tie(lambda e: at(0, .3)(e) and e.midpoint[2] < .02 and e.midpoint[2] > 0, "skin")
         return s
     s, rng = make(), np.random.default_rng(0)
     a, b, u, du = (rng.normal(size=s.n) * 1e-2 for _ in range(4))
     f = lambda q, x, y, z: y @ q.calc_KG(x, False) @ z
-    assert np.isclose(f(s, u, a, b) + f(s, a, u, b) + f(s, b, u, a), a @ s.calc_KG(u) @ b, rtol=1e-11)
+    k = make(1e7)
+    assert np.isclose(f(k, u, a, b) + f(k, a, u, b) + f(k, b, u, a), a @ k.calc_KG(u) @ b, rtol=1e-11)
     g = gr.d_KG(s, u, a, b, False)
     assert np.isclose(g.d @ du, f(s, du, a, b), rtol=1e-11)
     for n, v in dict(y=.17, t=.01, h=.05).items():
