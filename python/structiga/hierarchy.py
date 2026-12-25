@@ -38,6 +38,34 @@ def _count(mask):
     return np.cumsum(np.cumsum(np.pad(mask, ((1, 0), (1, 0))), 0, dtype=np.int64), 1)
 
 
+def blossoms(U, p, e, x):
+    """Factors of the p + 1 control values of polynomial pieces for their polar forms.
+
+    Parameters
+    ----------
+    U : numpy.ndarray
+        Knots.
+    p : int
+        Degree.
+    e : numpy.ndarray
+        Places k of the pieces between the knots k and k + 1, shape (m,).
+    x : numpy.ndarray
+        Arguments of the polar forms, shape (m, p).
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape (m, p + 1), for the control values e - p to e.
+    """
+    K = U[e[:, None] + np.arange(-p, p + 1)]
+    d = np.tile(np.eye(p + 1), (len(e), 1, 1))
+    for r in range(1, p + 1):
+        for j in range(p, r - 1, -1):
+            a = ((x[:, r - 1] - K[:, j]) / (K[:, j + p - r + 1] - K[:, j]))[:, None]
+            d[:, j] = (1 - a) * d[:, j - 1] + a * d[:, j]
+    return d[:, p]
+
+
 def _double(mask):
     return np.repeat(np.repeat(mask, 2, 0), 2, 1)
 
@@ -83,6 +111,8 @@ class LocalPatch(Patch):
         Patch with a tensor product mesh: the level 0.
     divided : list of numpy.ndarray
         For the levels 0, 1, ... which elements are divided into four, as masks over all elements of the level. The masks are extended, see Notes.
+    void : array_like, optional
+        Level and place (i, j) of elements without material in a trimmed shell, shape (m, 3).
 
     Attributes
     ----------
@@ -117,6 +147,9 @@ class LocalPatch(Patch):
     refinement would have no effect. The support of a B-spline that touches a divided element of the level l lies in :math:`\Omega_l`: on every element only functions of
     two successive levels live, so the matrices stay sparse however deep the refinement goes [3]_.
 
+    In a trimmed shell a third rule is needed. A coarse function could stay active because of an element in a hole that is not divided, although all of its support in the material is. On the material such functions are combinations of too few
+    finer ones, and the stiffness matrix is singular. So elements without material are divided if a support reaches from them to a divided element. The basis is then the one that belongs to the material alone, and independent there.
+
     References
     ----------
     .. [1] C. Giannelli, B. Juettler and H. Speleers, "THB-splines: The truncated basis for hierarchical splines", *Computer Aided Geometric Design* 29 (2012) 485-498. doi:10.1016/j.cagd.2012.03.025
@@ -134,12 +167,14 @@ class LocalPatch(Patch):
 
     boxes = None                                                # an array here, computed once
 
-    def __init__(self, coarse, divided):
+    def __init__(self, coarse, divided, void=None):
         if isinstance(coarse, LocalPatch):
             raise ValueError("the level 0 must have a tensor product mesh")
         self.coarse, self.p, self.q = coarse, coarse.p, coarse.q
+        self.void = np.zeros((0, 3), int) if void is None else np.unique(np.array(void, int).reshape(-1, 3), axis=0)
         self._mesh(divided)
         self._basis()
+        self._free = False
         self._shape_from(coarse)
 
     # -- mesh
@@ -157,11 +192,19 @@ class LocalPatch(Patch):
         if n[0] * n[1] * 4.0**len(marks) > MOST:
             raise ValueError(f"{len(marks)} levels over {n[0]} x {n[1]} elements: the finest level would have more than {MOST} elements over the whole patch. Start from a finer mesh, or divide the patch")
         for l in range(len(marks) - 1, -1, -1):                 # from the finest level: what it needs of the coarser ones
-            m = _grown(marks[l], r)
+            m = marks[l].copy()
             if l + 1 < len(marks):
-                a = marks[l + 1]
-                a = _grown(a, max(p, q))
-                m |= _grown(a.reshape(n[0] << l, 2, n[1] << l, 2).any((1, 3)), r)
+                m |= _grown(marks[l + 1], max(p, q)).reshape(n[0] << l, 2, n[1] << l, 2).any((1, 3))
+            empty = np.zeros(m.shape, bool)
+            for a, i, j in self.void[self.void[:, 0] <= l]:
+                empty[i << (l - a):(i + 1) << (l - a), j << (l - a):(j + 1) << (l - a)] = True
+            while True:                                         # masks that are complete stay as they are, so that repeated refinement does not creep
+                block = _grown(~_grown(~m, r), r)               # the elements in full squares of 2 r + 1 elements
+                new = m | _grown(m & ~block & ~empty, r)
+                new |= _grown(new & ~empty, max(p, q)) & empty
+                if np.array_equal(new, m):
+                    break
+                m = new
             marks[l] = m
         self.divided, self.levels = marks, [L]
         for _ in marks:
@@ -250,8 +293,33 @@ class LocalPatch(Patch):
         if not np.all(np.isfinite(r.P)) or not np.all(r.w > 0) or not np.all(np.isfinite(r.w)):
             raise ValueError("control points or weights that are not finite, or weights that are not positive")
         r.dP, r.dw = np.zeros((m, n, 1, 3)) if dP is None else np.array(dP, float).reshape(m, n, 1, 3), np.zeros((m, n, 1)) if dw is None else np.array(dw, float).reshape(m, n, 1)
-        r.base, r.T, r._shift = r, sp.identity(n, format="csr"), 0.0
+        r.base, r.T, r._shift, r._free = r, sp.identity(n, format="csr"), 0.0, True        # _free: the geometry is not that of `coarse`
         return r
+
+    def _from(self, other):
+        """Matrix from the homogeneous coefficients of a coarser mesh of the same patch to those of this one."""
+        o = other if isinstance(other, LocalPatch) else LocalPatch(other, [])
+        if (o.p, o.q) != (self.p, self.q) or any(len(a) != len(b) or not np.array_equal(a, b) for a, b in zip(o.levels[0].knots, self.levels[0].knots)):
+            raise ValueError("the meshes do not have the same coarse mesh and degrees")
+        (level, at), (leaf, count, ids, _, _) = self._of, self._leaf
+        k = np.repeat(np.arange(len(count)), count)
+        own = np.flatnonzero(leaf[k, 0] == level[ids])          # an element of its own level for every function
+        k = k[own][np.unique(ids[own], return_index=True)[1]]
+        e = o.element_at((self.boxes[k, :2] + self.boxes[k, 2:]) / 2)
+        if np.any(np.abs(np.clip(self.boxes[k], np.tile(o.boxes[e, :2], 2), np.tile(o.boxes[e, 2:], 2)) - self.boxes[k]) > 0):
+            raise ValueError("the mesh is not a refinement of the other one")
+        F = [np.zeros((self.n, d + 1)) for d in (self.p, self.q)]
+        for l in np.unique(o._leaf[0][e, 0]):
+            for m in np.unique(level):
+                i = np.flatnonzero((o._leaf[0][e, 0] == l) & (level == m))
+                for c, d in enumerate((self.p, self.q)):
+                    F[c][i] = blossoms(o.levels[l].knots[c], d, o._leaf[0][e[i], 3 + c] + d, self.levels[m].knots[c][at[i, c][:, None] + 1 + np.arange(d)])
+        n, start = o._leaf[1], np.cumsum(o._leaf[1]) - o._leaf[1]
+        row = np.repeat(np.arange(self.n), n[e])
+        j = np.repeat(start[e] - np.r_[0, np.cumsum(n[e])[:-1]], n[e]) + np.arange(n[e].sum())
+        v = np.einsum("ma,mb,mab->m", F[0][row], F[1][row], o._mats[j].reshape(-1, self.p + 1, self.q + 1))
+        keep = np.abs(v) > 1e-14
+        return sp.csr_matrix((v[keep], (row[keep], o._leaf[2][j][keep])), shape=(self.n, o.n))
 
     def _into(self, kernel, gu, gv, pts):
         if not len(pts):
@@ -424,3 +492,17 @@ class LocalPatch(Patch):
 
     def _marks(self):
         return self.coarse, [m.copy() for m in self.divided]
+
+    def _remade(self, marks, void=None):
+        r = LocalPatch(self.coarse, marks, self.void if void is None else np.concatenate([self.void, void]))
+        if not self._free:
+            return r
+        C, w = r._from(self), self.w.ravel()                    # moved after the refinement: the shape is carried over from this mesh
+        v, dv = C @ w, [C @ d.ravel() for d in self.dw]
+        P = (C @ (self.w * self.P[:, 0])) / v[:, None]
+        dP = [(C @ (self.w * d[:, 0] + e * self.P[:, 0]) - P * f[:, None]) / v[:, None] for d, e, f in zip(self.dP, self.dw, dv)]
+        t = r._with(P, v, np.array(dP), np.array(dv), self.names)
+        if self.base is not self:
+            t.base, t.T = r.base, r.T
+        t._shift = (C @ (self.w * np.broadcast_to(self._shift, (self.n, 3)))) / v[:, None] if np.any(self._shift) else 0.0
+        return t

@@ -4,7 +4,7 @@ import scipy.sparse as sp
 
 from . import _core
 from .joints import Curve, Joint, _Line, _normals, _size, _soft, _tree, find_joint, find_joints
-from .model import Model, _force
+from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES
 from .shell import Shell
 
@@ -129,9 +129,11 @@ class Structure(Model):
         self._start(shells)
         self._start_outline()
         self.joints, self.penalty, self.tol = [], float(penalty), tol
+        self._auto = joints
         if joints == "auto":
-            for j in find_joints([s.patch for s in shells], tol):
-                self.add_joint(j)
+            with unrecorded():
+                for j in find_joints([s.patch for s in shells], tol):
+                    self.add_joint(j)
 
     @property
     def _k(self):
@@ -195,6 +197,7 @@ class Structure(Model):
         return [f"{n} of shell {i}" for i, s in enumerate(self.shells) for n in s._supports]
 
     # -- joints
+    @recorded
     def join(self, a, *others, displacement="penalty", rotation=True, penalty=None, arms=(0.0, 0.0)):
         """Join shells along a curve.
 
@@ -241,6 +244,7 @@ class Structure(Model):
             for l in self._links[n:]:
                 l["shared"] = displacement == "shared"          # forces pass here as well: _soft must know
 
+    @recorded
     def add_joint(self, joint, displacement=True, rotation=True, penalty=None):
         """Join shells at given points.
 
@@ -298,6 +302,7 @@ class Structure(Model):
         self._stiffen(len(self._links) - 1)
         self._names = tuple(dict.fromkeys(self._names + link["names"]))
 
+    @recorded
     def add_contact(self, a, b):
         """Let shells touch a rigid body or other shells in the nonlinear analysis, without friction.
 
@@ -353,6 +358,7 @@ class Structure(Model):
         return self.shells_at(where)
 
     # -- supports and loads along curves
+    @recorded
     def add_support(self, curve, directions="xyz", rotation=False, value=0.0, penalty=None):
         r"""Hold a shell along a curve or at single points, by a penalty.
 
@@ -423,6 +429,7 @@ class Structure(Model):
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 
+    @recorded
     def add_curve_force(self, curve, f, follower=False):
         """Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.
 
@@ -447,6 +454,7 @@ class Structure(Model):
         else:
             self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
 
+    @recorded
     def add_curve_moment(self, curve, m):
         """Moment about a curve that turns with the shell, see ``Shell.add_edge_moment``.
 

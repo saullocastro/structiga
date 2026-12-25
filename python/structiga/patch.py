@@ -180,6 +180,10 @@ class Patch:
     def _marks(self):
         return self, []
 
+    def _remade(self, marks, void=None):
+        from .hierarchy import LocalPatch
+        return LocalPatch(self, marks, void)
+
     def split(self, elements):
         r"""Divide elements into four without changing the surface, and the others only where the functions need it.
 
@@ -207,7 +211,6 @@ class Patch:
         -----
         See :class:`structiga.hierarchy.LocalPatch`. The neighbours of the elements are divided as well: a single finer element would not contain any new function.
         """
-        from .hierarchy import LocalPatch
         n, e = len(self.boxes), np.asarray(elements)
         if e.dtype == bool and e.shape == (n,):
             e = np.flatnonzero(e)
@@ -222,7 +225,7 @@ class Patch:
         for l in range(len(marks)):
             k = e[at[e, 0] == l]
             marks[l][at[k, 1], at[k, 2]] = True
-        return LocalPatch(coarse, marks)
+        return self._remade(marks)
 
     def _places(self, uv):
         """Points as an array, refused if one is outside the patch."""

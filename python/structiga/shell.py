@@ -6,7 +6,7 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from . import _core
-from .model import Model, _flat, _force
+from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
 from .patch import EDGES
 from .section import Laminate, Value, _rates
@@ -236,6 +236,10 @@ class Shell(Model):
             return np.stack(given[:2], 1), given[2]
         return np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2), np.outer(a, b).ravel()
 
+    def _divided(self, elements, patch=None):
+        """The patch with some elements divided."""
+        return (patch or self.patch).split(elements)
+
     def _into(self, kernel, outline=False):
         """Add the patch to a kernel, on request with the points of the outline in the place of those of the surface."""
         P, r = self.patch, self._rules
@@ -333,6 +337,7 @@ class Shell(Model):
             raise ValueError(f"load {par} is not finite")
         self._loads.append((kind, where, np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
 
+    @recorded
     def add_point_force(self, uv, F):
         """Force of constant direction at a point.
 
@@ -356,6 +361,7 @@ class Shell(Model):
             raise ValueError(f"the edge {_edge(edge)!r} of a trimmed patch: a load along the outline is given by a Curve, or by a tag in Structure.from_shape")
         return _edge(edge)
 
+    @recorded
     def add_edge_force(self, edge, f, follower=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
@@ -386,6 +392,7 @@ class Shell(Model):
         """
         self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(f) if follower else np.reshape(f, 3))
 
+    @recorded
     def add_edge_moment(self, edge, m):
         r"""Moment about an edge that turns with the shell.
 
@@ -403,6 +410,7 @@ class Shell(Model):
         """
         self._add("moment", self._load_edge(edge), m)
 
+    @recorded
     def add_surface_force(self, f, follower=False):
         """Force on the whole surface, of constant direction or turning with the shell.
 
@@ -420,6 +428,7 @@ class Shell(Model):
         """
         self._add("turned" if follower else "surface", "surface", _force(f) if follower else np.reshape(f, 3))
 
+    @recorded
     def add_gravity(self, g):
         """Weight.
 
@@ -437,6 +446,7 @@ class Shell(Model):
             raise ValueError("the section has no mass per area")
         self._add("gravity", "surface", np.reshape(np.asarray(g, float), 3))
 
+    @recorded
     def add_pressure(self, p, follower=False):
         r"""Pressure, positive along the normal :math:`X_{,u} \times X_{,v}`.
 
@@ -449,6 +459,7 @@ class Shell(Model):
         """
         self._add("follower" if follower else "pressure", "surface", p)
 
+    @recorded
     def add_temperature(self, change, slope=0.0):
         r"""Change of the temperature of the whole shell, constant along the surface and linear over the thickness.
 
@@ -493,6 +504,7 @@ class Shell(Model):
                 r[n] = r.get(n, 0.0) + v * s.heat[:, k]
         return s.heat @ T, r
 
+    @recorded
     def add_load_vector(self, f):
         """Constant forces at the control points.
 
@@ -503,6 +515,7 @@ class Shell(Model):
         """
         self._vector = self._vector + np.reshape(np.asarray(f, float), self.n)
 
+    @recorded
     def add_contact(self, body):
         """Let the shell touch a rigid body in the nonlinear analysis, without friction.
 
@@ -526,6 +539,7 @@ class Shell(Model):
         self._contacts.append(c)
 
     # -- supports
+    @recorded
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
 
@@ -553,6 +567,7 @@ class Shell(Model):
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 
+    @recorded
     def fix_shear(self, where, directions="uv"):
         r"""Hold transverse shear strains, for ``theory="shear"``.
 
@@ -583,6 +598,7 @@ class Shell(Model):
         dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
 
+    @recorded
     def clamp(self, edge, method=None):
         r"""Fix an edge and its tangent plane.
 
@@ -623,6 +639,7 @@ class Shell(Model):
         self.constrain(t.matrix)
         self._supports.append(f"clamp({edge!r}, 'exact')")
 
+    @recorded
     def symmetry(self, edge):
         r"""Make an edge lie on a plane of symmetry.
 
@@ -660,6 +677,7 @@ class Shell(Model):
         if self.theory == "shear":
             self.fix_shear(edge, edge[0])
 
+    @recorded
     def pole(self, edge):
         r"""Close the shell at a side of the patch that is one point, as the apex of a dome.
 
