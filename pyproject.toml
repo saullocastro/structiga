@@ -34,12 +34,11 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
-dependencies = ["numpy", "scipy"]
+dependencies = ["numpy", "scipy", "structsolve"]
 
 [project.optional-dependencies]
-analysis = ["structsolve"]
 cad = ["structcad"]
-test = ["pytest", "structsolve"]
+test = ["pytest"]
 doc = ["sphinx", "myst-nb", "numpydoc", "pydata-sphinx-theme", "matplotlib"]
 
 [project.urls]
@@ -58,7 +57,6 @@ sdist.exclude = ["/.github", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
 skip = "*-musllinux_* *_i686 *-win32 cp314t-*"
 build-frontend = "build"
-test-extras = ["analysis"]
 test-command = "python {project}/verification/smoke.py"
 
 [tool.cibuildwheel.linux]
