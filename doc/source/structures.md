@@ -80,7 +80,7 @@ The knots of the sides need not match. The points of a joint are Gauss points be
 With [transverse shear](shell.md) the directors are kept together and not the normals: the surface may form a small kink where the shear force jumps. Thin shells and shells with transverse shear can
 be joined to each other.
 
-## Penalty factor, and why there is no Nitsche term
+## Penalty factor
 
 The factor {math}`\alpha` has no unit, because stiffness, thickness and element size are already in the formula. Error of the deflection of the Scordelis-Lo roof,
 divided into 2 x 2 patches with four different meshes (`verification/convergence.py penalty`):
@@ -98,6 +98,30 @@ but it needs the forces of the shell at the joint, thus third derivatives of the
 gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.
 
 Whatever the factor, the error of the penalty is of the first order in the size of the elements. {func}`structiga.refinement.joint_error` gives it, see [](refinement.md).
+
+## Joints by the forces of one side
+
+A penalty lets a joint open, with an error of about h / alpha of the first order. `coupling="nitsche"` of `Structure` and `Structure.from_shape` lets the forces {math}`q` and the moments {math}`m_b, m_t` of one shell, s, at its edge act on the opening:
+
+```{math}
+\Pi_J = \Pi_{penalty} - \int [\, q \cdot j + (m_b - e\, q \cdot b)\, \sin\theta + (m_t - e\, q \cdot t)\, z \,]\, dt
+```
+
+{math}`j` is the jump with the rigid arms, {math}`\theta` the change of the angle, {math}`z` the tilt of the normal against the line, {math}`e` the arm. The exact solution then satisfies the equations of the joint, so the results themselves, their gradients
+and the forces of the joint have the order 2 (p - 1). The penalty that remains only keeps the energy positive. Its factor follows from the largest quotient of edge and area for polynomials on an element and is no option. Only one side gives its forces,
+so several shells can meet at a line.
+
+| three plates (blade), degree 3, 4 / 8 / 16 elements | penalty | `"nitsche"` |
+|---|---|---|
+| buckling | 1.1e-1, 8.5e-3, 7.7e-5 | 8.1e-2, 2.4e-3, 8.6e-5 |
+| frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 1.1e-4, 2.5e-6, 1.0e-7 |
+| compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -3.1e-4, -1.1e-5, -6.1e-7 |
+
+The penalty stays, and `Structure.nitsche_joints()` says where: shells with transverse shear or varying sections, a temperature, a support or load of the shell's own along the line, two shells that both go on or are both trimmed there, and all supports.
+The scheme `"energy-momentum"` and `edge_force` refuse such joints. The penalty is the default for these reasons and because a tangent costs up to three times as much on small models.
+
+At a line where shells meet at an angle, each holds the director of the other. `verification/director_3d.py` compares this with the exact three-dimensional solution of a skin with a blade: the frequencies differ by 4e-6 to 2.4e-3 for 4 and 8 half waves,
+against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treatments agree.
 
 ## Forces through a joint
 

@@ -201,6 +201,7 @@ struct Model {
   // the same model with other control points: joints, supports and curves keep their places (u, v)
   Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
   void table(int i, const In &t) { Shell &s = sh.at(i); if ((int)t.size() != LAW * s.points()) throw std::invalid_argument("table of the section with " + std::to_string(t.size()) + " numbers for " + std::to_string(s.points()) + " points"); s.table = t; }
+  bool penalty_only = false;                                           // matrices without the joints that use the forces of a side
   void joint_flux(int j, int side, const In &n) { Joint &J = joint.at(j); size_t c = 0; for (auto &g : J.group) c += g.pt.size(); if (side >= 0 && (n.size() != c || side > 1 || J.ground || J.single)) throw std::invalid_argument("joint: a flux needs a side and " + std::to_string(c) + " normals"); J.flux = side; J.side = n; }
   void joint_law(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * n) throw std::invalid_argument("joint: stiffnesses for " + std::to_string(t.size() / 3) + " of " + std::to_string(n) + " points"); J.law[side] = t; }
   void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }

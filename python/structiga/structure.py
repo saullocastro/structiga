@@ -38,6 +38,10 @@ class Structure(Model):
         ``"none"``: joints are added by :meth:`join` or :meth:`add_joint`.
     penalty : float, optional
         Factor :math:`\alpha` of the coupling, 1000 by default.
+    coupling : str, optional
+        ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
+        influence there. This is used where both shells are thin with constant sections, and one of them ends at the line in whole elements, with no other joint, load or support of its own there and without a temperature.
+        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
     tol : float, optional
         Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
 
@@ -153,7 +157,7 @@ class Structure(Model):
         return self._core
 
     @classmethod
-    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=()):
+    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
         Parameters
@@ -162,7 +166,7 @@ class Structure(Model):
             Sheets that share their edges, or the faces of a solid.
         sections : Section or dict or callable
             One section, or one per tag of the faces, or a function of the face.
-        elements, size, degree, theory, penalty, hinges : optional
+        elements, size, degree, theory, penalty, hinges, coupling : optional
             See :class:`structiga.cad.CadStructure`.
 
         Returns
@@ -185,7 +189,7 @@ class Structure(Model):
         True
         """
         from .cad import CadStructure
-        return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges)
+        return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges, coupling)
 
     def _nodal(self):
         f = np.array(super()._nodal())
@@ -310,6 +314,16 @@ class Structure(Model):
             self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
                        names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False, outer=[ends[i], ends[k]] if nitsche else None)
         self.joints.append(joint)
+
+    def nitsche_joints(self):
+        """For every pair of shells that a joint couples, the shell whose forces act on the opening.
+
+        Returns
+        -------
+        list of tuple
+            (joint, shell a, shell b, shell of the forces), the last None where the penalty acts alone.
+        """
+        return [(l["joint"], l["a"], l["b"], None if s < 0 else (l["a"], l["b"])[s]) for l, s in zip(self._links, _flux(self)) if l["b"] is not None]
 
     def _stiffen(self, j):
         """Stiffnesses of the laminates that vary at the points of a joint or support, for its factors."""

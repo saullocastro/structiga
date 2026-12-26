@@ -403,6 +403,8 @@ class Transient:
         if self._slides and not (linear is False):
             raise ValueError("contact is only possible with large displacements")
         self.model, self.scheme, self.memory, self.tolerance = model, scheme, float(memory), float(tolerance)
+        if scheme == "energy-momentum" and any(f is not None for *_, f in getattr(model, "nitsche_joints", list)()):
+            raise ValueError("scheme='energy-momentum' needs a mean force of the joints that keeps the energy, which Nitsche's method does not have: use coupling='penalty' for this structure")
         self._keeps = scheme == "energy-momentum"
         self.linear = not (linear is False)
         if self.linear and self._keeps:

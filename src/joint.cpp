@@ -80,7 +80,7 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
   if (m.joint.empty()) return;
   // the threads make the matrices of some pieces, which are then added in the order of the joints: the result does not depend on the threads
   struct Work { std::unique_ptr<Both> B = std::make_unique<Both>(), dB = std::make_unique<Both>(); Point x[2]; Work() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } };
-  std::vector<std::pair<const Joint *, const Joint::Group *>> todo; for (auto &j : m.joint) for (auto &g : j.group) todo.push_back({&j, &g});
+  std::vector<std::pair<const Joint *, const Joint::Group *>> todo; for (auto &j : m.joint) if (!(m.penalty_only && j.flux >= 0)) for (auto &g : j.group) todo.push_back({&j, &g});
   std::vector<JointK> laws; for (auto &j : m.joint) laws.push_back(m.factors(j));
   constexpr int PIECES = 256; std::vector<Mats> all(std::min<size_t>(PIECES, todo.size())); for (auto &K : all) K.full = full;
   auto one = [&](const Joint &J, const Joint::Group &g, Work &W, Mats &K) { static thread_local double dR[2][6][MAXN]; auto &B = W.B; auto &dB = W.dB; JointK law = laws[&J - m.joint.data()];

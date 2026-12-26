@@ -199,3 +199,14 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **"arch=haswell" is true for one family of processors only.** All others, AMD as well, ran the loops without AVX. The kernel now asks for "avx2"; "fma" is not reported by older versions of libgcc.
 - **Sum factorisation was not built.** With the dense products the arithmetic is no longer the larger part of the assembly for degrees 2 to 5; the energy at the points and the way into the sparse matrix are.
 - **Left out**: complex matrices (still SuperLU), the product Z' K Z in the kernel, threads in contacts and in the evaluation of stresses.
+
+## Joints without the error of the penalty (`iga_joints`)
+- **Nitsche with the forces of one side**, chosen on paper. A mortar with condensed unknowns has no slave functions on trimmed edges, makes chains of slaves where lines cross, and its conditions for angles and arms are nonlinear in large
+  rotations. A projected penalty that grows with refinement spoils the conditioning. Nitsche's term is an energy: tangents are symmetric and the adjoint forms stay as they are.
+- **No new mechanics**: the boundary work by parts needs only the derivatives of the energy by the base vectors and second derivatives, which `strain_t` gives, and one more derivative along the surface by a dual number. The twisting moment works on the
+  slope of the jump, so there are no corner forces.
+- **One function and a tape** (`src/flux.hpp`) in place of a reverse sweep by hand. Columns that follow from linearity are not computed.
+- **One side, not a mean**: with three shells on a line the forces of two are not equal. The side must be a leaf among all joints of the line; the first version chose it joint by joint, and the blade converged at first order.
+- **Stiffness of the stresses**: the product of strain, turn and opening may count once only; the sum over the three permutations must give the third derivative of the energy.
+- **Contact by springs that become stiffer** (`Nonlinear._by_stiffness`): with the true stiffness each iteration takes away one row of points, so the iterations grew with the mesh.
+- **Left out**: transverse shear, varying sections, two trimmed sides (the local quotient in cut elements), supports, a mean force for the energy-momentum scheme.

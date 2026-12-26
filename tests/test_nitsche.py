@@ -150,3 +150,70 @@ def test_patch_and_spurious_modes():
     f = t.frequencies(12).values
     one = si.Shell(flat((0, 0, 0), (1., 0, 0), (0, .7, 0), 4, 8, 6), si.isotropic(E, NU, h, 2700.)).frequencies(12).values
     assert np.all(f[:6] < 1e-2 * f[6]) and np.allclose(f[6:], one[6:], rtol=2e-4)
+
+
+def test_choice_and_refusals():
+    """The side of the flux with supports, loads, several shells and shear theory; what cannot be done is refused; the correction of the penalty is zero where there is none."""
+    side = lambda t: [s for *_, s in t.nitsche_joints()]
+    t = strips.model("blade", 3, 2, coupling="nitsche")
+    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [None, None]
+    a = strips.model("blade", 3, 2, coupling="nitsche")
+    a.shells[2].fix("v0", "z")                                  # its reaction would be missing in the forces of the blade
+    assert side(a) == [1, None]
+    a = strips.model("blade", 3, 2, coupling="nitsche")
+    a.shells[1].add_edge_force("v0", (0, 0, 1.))
+    assert side(a) == [None, 2]
+    with pytest.raises(ValueError, match="coupling 'glue'"):
+        si.Structure(t.shells, coupling="glue")
+    t.shells[0].add_pressure(100.), t.shells[0].fix("u0", "x")
+    r = t.static()
+    with pytest.raises(ValueError, match="Nitsche"):
+        r.edge_force("v0", .5, (0, 0, 1.), shell=2)
+    with pytest.raises(ValueError, match="energy-momentum"):
+        t.transient(np.linspace(0, 1e-3, 3), scheme="energy-momentum")
+    from structiga.refinement import Compliance, joint_error
+    assert abs(joint_error(t, Compliance())) < 1e-9 * r.compliance
+
+
+def test_gradients_of_results():
+    """Frequency, buckling and compliance of a stiffened panel against analyses of changed models: position of the blade, its height and the thicknesses."""
+    import test_structure_gradients as G
+    init = si.Structure.__init__
+
+    def make(**k):
+        t = G.stiffened(**k)
+        for q in t.shells:
+            q.add_edge_force("u1", (-1e4, 0, 0))
+        t.shells[0].add_pressure(200.)
+        return t
+
+    def nitsche(self, *a, **k):
+        init(self, *a, **{"coupling": "nitsche", **k})
+    try:
+        si.Structure.__init__ = nitsche
+        s = make()
+        assert sum(x is not None for *_, x in s.nitsche_joints()) == 2
+        c, f, b = s.static().compliance_gradient(), s.frequencies(1), s.buckling(1)
+        gf, gb = f.gradient(0), b.gradient(0)
+        for n, x in G.VALUES.items():
+            r = {}
+            for h in (1e-4, 5e-5):
+                p, m = (make(**{n: x * (1 + e)}) for e in (h, -h))
+                r[h] = [(q(p) - q(m)) / (2 * h * x) for q in (lambda t: t.static().compliance, lambda t: t.frequencies(1).values[0], lambda t: t.buckling(1).values[0])]
+            g = [np.sum(v.parameters[n]) for v in (c, gf, gb)]
+            assert np.allclose(r[5e-5], g, rtol=2e-6), (n, g, r)
+    finally:
+        si.Structure.__init__ = init
+
+
+def test_forces_of_the_joint():
+    """Force along the blade and in its plane and moment at two places. The limit is that of both couplings with 32 elements along the line, where they agree to 3 %."""
+    r = []
+    for n in (10,):
+        t = strips.model("blade", 4, n, coupling="nitsche")
+        t.shells[0].add_pressure(100.), t.shells[0].fix("u0", "x")
+        j = t.joint_results(t.static().d, 1)
+        x = np.reshape(j["x"] if "x" in j else next(v for v in j.values() if np.ndim(v) == 2), (-1, 3))[:, 0]
+        o = np.argsort(x)
+        r.append([np.interp(.15, x[o], j["force"][o, 0]), np.interp(.25, x[o], j["force"][o, 2]), np.interp(.25, x[o], j["moment"][o])])
+    assert np.all(np.abs(np.array(r[0]) / [-14.7, 3.08, 8.38e-4] - 1) < [.08, .02, .01]), r

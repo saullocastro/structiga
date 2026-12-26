@@ -581,6 +581,22 @@ def _hangs(t, o):
     return False
 
 
+def _whole(shell, uv):
+    """Whether the elements of a shell at places near its edges are whole: in cut ones the largest quotient of edge and area is not known."""
+    if getattr(shell, "_spline", None) is None:
+        return True
+    P = shell.patch
+    if type(P).__name__ == "LocalPatch":
+        return False
+    lines = [np.unique(k) for k in (P.U, P.V)]
+    n = [len(k) - 1 for k in lines]
+    at = lambda x: np.ravel_multi_index([np.clip(np.searchsorted(k, x[:, c], "right") - 1, 0, m - 1) for c, (k, m) in enumerate(zip(lines, n))], n)
+    q, w = shell.points[:2]
+    area, full = np.bincount(at(q), w, n[0] * n[1]), np.outer(*map(np.diff, lines)).ravel()
+    e = np.unique(at(uv))
+    return bool(np.all(np.abs(area[e] - full[e]) < 1e-9 * full[e]))
+
+
 def _flux(model):
     """For every link the side whose forces act on the opening (Nitsche), or -1 for the penalty alone.
 
@@ -600,7 +616,7 @@ def _flux(model):
         if l.get("outer") and all(shells[t.p].theory == "thin" and not shells[t.p]._varies for t in S[j]):
             for side, t in enumerate(S[j]):
                 s = shells[t.p]
-                if l["outer"][side] is None or s._hot or np.any(t.held > S[j][1 - side].held):
+                if l["outer"][side] is None or s._hot or np.any(t.held > S[j][1 - side].held) or not _whole(s, t.uv):
                     continue
                 if any(i != j and t.meets(o) for i, o in by[t.p]) or any(o.p == t.p and t.meets(o) for o, _ in F):
                     continue
