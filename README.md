@@ -19,10 +19,16 @@ arrays; nonlinear paths and some eigenvalues are solved by [structsolve](https:/
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
 - shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces
 
-## Documentation
+## Install
 
-https://saullocastro.github.io/structiga/ leads to the latest release. Every release keeps its own pages, and the development version has
-https://saullocastro.github.io/structiga/main/, built after every push. The menu at the top of the pages changes the version (`doc/deploy.py`).
+Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`.
+
+```
+python -m pip install "structiga[cad]"
+```
+
+This brings structCAD for structures from CAD shapes; `structiga` alone is enough for geometry from arrays. Python 3.10 or newer; wheels exist for Linux (x86_64 and ARM, glibc 2.28
+or newer), macOS (Intel and ARM) and Windows (x86_64). NumPy, SciPy and structsolve are installed with it.
 
 ## Example
 
@@ -54,13 +60,26 @@ panel.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (-1e4, 0, 0))
 print(panel.buckling(1).gradient(0).parameters)    # {'x': ..., 'r': ..., 't': ...}
 ```
 
+## Documentation
+
+https://saullocastro.github.io/structiga/ leads to the latest release. Every release keeps its own pages, and the development version has
+https://saullocastro.github.io/structiga/main/, built after every push. The menu at the top of the pages changes the version (`doc/deploy.py`).
+
 ## State
 
-Working: Kirchhoff-Love and shear deformable shells with laminates, joints of any angle between two or more patches, trimmed patches and structures from CAD shapes, all analyses above with gradients. The plan is in `docs/DESIGN.md`, the theory, the verification and the worked examples are in `doc/`.
+Working: Kirchhoff-Love and shear deformable shells with laminates, joints of any angle between two or more patches, trimmed patches and structures from CAD shapes, all analyses above with gradients. The design is in `docs/DESIGN.md`; the theory, the verification and the worked examples are in the documentation.
 
-## Build and test
+## Build from the source
 
-`pip install .` builds the C++17 kernel with CMake. For development: `jobs/dev_build.sh` (in place), `jobs/run_tests.sh`, `make -C doc html`.
+For the development version or a system without a wheel, with a compiler for C++17 (GCC 9 or later, Clang; on Windows set `CMAKE_GENERATOR_TOOLSET=ClangCL` first):
+
+```
+git clone https://github.com/saullocastro/structiga && cd structiga
+python -m pip install ".[test]"
+python -m pytest tests
+```
+
+For development: `jobs/dev_build.sh` (in place), `jobs/run_tests.sh`, `make -C doc html`. How a release is made: `docs/RELEASE.md`.
 
 ## Authors
 
@@ -71,4 +90,4 @@ Working: Kirchhoff-Love and shear deformable shells with laminates, joints of an
 
 To cite structiga, use `CITATION.cff`.
 
-Licence: BSD-3-Clause.
+Licence: BSD-3-Clause, see `LICENSE`; `licenses/` has the texts for pybind11 and the C++ runtime inside the wheels.

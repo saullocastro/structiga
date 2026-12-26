@@ -1,5 +1,6 @@
 # Builds the source package and the wheels of the three systems, and checks each one.
 # A version tag also publishes them on PyPI (trusted publishing, environment "pypi": no password is stored) and makes the GitHub release.
+# docs/RELEASE.md says how a release is made. A branch ci-wheels* does everything except publishing.
 name: wheels
 
 on:
@@ -25,15 +26,9 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.14'
-    - name: The tag is the version of the package
+    - name: The tag fits to the version, the change log and the citation
       if: github.ref_type == 'tag'
-      run: |
-        python - <<'P'
-        import os, re, tomllib
-        v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
-        w = re.search(r'__version__ = "(.*?)"', open("python/structiga/__init__.py").read())[1]
-        assert v == w == os.environ["GITHUB_REF_NAME"], (v, w, os.environ["GITHUB_REF_NAME"])
-        P
+      run: python jobs/release.py --check "$GITHUB_REF_NAME"
     - run: pipx run build --sdist
     - name: Build from the source package alone
       run: |
@@ -63,14 +58,32 @@ jobs:
         name: dist-${{ matrix.os }}
         path: dist/*.whl
 
-  publish:
+  # the files together: nothing foreign, licences, and at a tag no system or Python missing
+  contents:
     needs: [sdist, wheels]
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: dist-*
+        path: dist
+        merge-multiple: true
+    - run: python jobs/release.py --dist dist --all "$(python -c 'import sys; sys.path.insert(0, "jobs"); import release; print(release.version())')"
+    - run: pipx run twine check --strict dist/*
+
+  publish:
+    needs: contents
     if: github.ref_type == 'tag' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    environment: pypi
+    environment:
+      name: pypi
+      url: https://pypi.org/project/structiga/
     permissions:
       id-token: write
-      contents: write
     steps:
     - uses: actions/download-artifact@v4
       with:
@@ -78,6 +91,27 @@ jobs:
         path: dist
         merge-multiple: true
     - uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        skip-existing: true                                 # when this job is run again after an interrupted upload
+
+  # a job of its own: it can be run again when the files are already on PyPI, where nothing can be uploaded twice
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: dist-*
+        path: dist
+        merge-multiple: true
+    - run: python3 jobs/release.py --notes "$GITHUB_REF_NAME" > notes.md
     - uses: softprops/action-gh-release@v2
       with:
-        files: dist/*
+        body_path: notes.md
+        prerelease: ${{ contains(github.ref_name, 'rc') }}
+        files: |
+          dist/*.whl
+          dist/*.tar.gz

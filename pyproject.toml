@@ -4,11 +4,11 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "structiga"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "Isogeometric shell analysis with exact shape gradients for structural design"
 readme = "README.md"
 license = "BSD-3-Clause"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "licenses/*.txt"]
 requires-python = ">=3.10"
 authors = [
     { name = "Claude" },
@@ -48,11 +48,16 @@ Documentation = "https://saullocastro.github.io/structiga/"
 Repository = "https://github.com/saullocastro/structiga"
 Changelog = "https://github.com/saullocastro/structiga/blob/master/CHANGELOG.md"
 
+[tool.scikit-build.metadata.version]
+# the only place that says the version
+provider = "scikit_build_core.metadata.regex"
+input = "python/structiga/__init__.py"
+
 [tool.scikit-build]
 wheel.packages = ["python/structiga"]
 cmake.version = ">=3.18"
 sdist.include = ["/README.md", "/CHANGELOG.md", "/CITATION.cff"]
-sdist.exclude = ["/.github", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "/verification", "*.so"]
+sdist.exclude = ["/.github", "/.gitignore", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "/verification", "*.so"]
 
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
