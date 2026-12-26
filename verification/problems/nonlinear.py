@@ -40,7 +40,8 @@ def cantilever_large_force():
 
 @problem
 def cantilever_rolled_up():
-    """A moment pi EI / L bends the strip to half a circle; the end is 2 L / pi above the clamp."""
+    """A moment pi EI / L bends the strip to half a circle; the end is 2 L / pi above the clamp.
+    The limit of the shell is lower by (h / R)^2 / 4 = 2.47e-4, R = L / pi: resultants act on the stretched surface in its theory of small strains, not in the beam."""
     M = np.pi * 1.2e7 * .01**3 / 12
 
     def goal(s):
@@ -100,19 +101,20 @@ def pressed_ring(d):
 
 @problem
 def ring_between_plates():
-    """Two rigid plates press a thin ring, a quarter; F / 2 = EI d / (R^3 (pi / 4 - 2 / pi)) for a small way d of each plate."""
+    """Two rigid plates press a thin ring, a quarter; F / 2 = EI d / (R^3 (pi / 4 - 2 / pi)) for a small way d of each plate.
+    The number of watched points is given: with density="auto" the error only stays below the 2 % that are its aim, here 0.6 %, and does not fall with every mesh."""
     d, b, EI = 1e-4, .1, 1e7 * .01**3 / 12 * .1
 
     def model(n, R, h, E):
         s = si.Shell(tube(R, 0, HOOP, b).refine(4, (n, 1)), isotropic(E, h, 0.))
         s.symmetry("u0"), s.symmetry("u1"), s.fix("v0", "y")
         top = si.contact.Plane((0, 0, si.Value(R + h / 2, {"R": 1, "h": .5})), (0, 0, -1))
-        s.add_contact(top.moving(lambda t: (0, 0, -d * t)))
+        s.add_contact(top.moving(lambda t: (0, 0, -d * t)), density=(16, 1))
         return s
 
     def goal(s):
         return s.quasistatic((0., 1.)).gradient(ContactForce((0, 0, 1)), time=1.)
-    return Problem(model, dict(R=1., h=.01, E=1e7), goal, ((d * EI / (np.pi / 4 - 2 / np.pi), "bending of a thin ring"), (pressed_ring(d) * EI, "elastica")), scale=lambda r, v: abs(r), tol=1e-2, slope=2e-2, agree=5e-3)
+    return Problem(model, dict(R=1., h=.01, E=1e7), goal, ((d * EI / (np.pi / 4 - 2 / np.pi), "bending of a thin ring"), (pressed_ring(d) * EI, "elastica")), scale=lambda r, v: abs(r), tol=1e-3, slope=2e-2, agree=5e-3)
 
 
 @problem
