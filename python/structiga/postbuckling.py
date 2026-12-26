@@ -11,7 +11,7 @@ import scipy.sparse.linalg as spla
 
 from .section import _few
 from . import gradients as gr
-from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
+from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _settled, _tilts
 from .eigen import buckling
 from .imperfect import largest
 from .model import TURNING
@@ -228,7 +228,7 @@ class BranchPoint:
         b = back.solve(Z.T @ np.asarray(mode, float)) if mode is not None else near(J, self._K, 1)[1][:, 0].real
         b = b / np.linalg.norm(b) * np.abs(J.diagonal()).mean()
         border = sp.csc_matrix(b[:, None])
-        beta, start, steps = 0.0, lam, []
+        beta, start, steps, loads = 0.0, lam, [], []
         for self.iterations in range(1, 26):
             d = Z @ q + lam * d0
             f, KL = s.calc_fext(d), s.calc_KL(d) if follow else None
@@ -255,12 +255,12 @@ class BranchPoint:
             dl, t = la.solve(A / np.abs(A).max(0), r) / np.abs(A).max(0)
             step = y0[:-1] + dl * y1[:-1] + t * v
             q, lam, beta = q + step, lam + dl, beta + y0[-1] + dl * y1[-1] + t * g
-            steps.append(np.linalg.norm(step))
+            steps.append(np.linalg.norm(step)), loads.append(dl)
+            if np.isfinite(lam) and _settled(loads, lam) and steps[-1] <= max(1e-7 * np.linalg.norm(q), 1e-12 * _length(s)) and abs(lam - start) <= 10 * abs(start):
+                break
             stalled = len(steps) > 9 and min(steps[-4:]) > max(0.1 * min(steps[:-4]), 1e-3 * max(steps))        # no progress; near the end rounding may keep the steps up
             if not np.isfinite(lam) or abs(lam - start) > 10 * max(abs(start), 1e-300) or stalled:
                 raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: start closer to it")
-            if abs(dl) <= 1e-10 * abs(lam) and steps[-1] <= max(1e-7 * np.linalg.norm(q), 1e-12 * _length(s)):
-                break
         else:
             raise RuntimeError(f"no branch point was found from the load factor {start:.6g}: the iteration does not converge")
         self.d, self.load_factor = Z @ q + lam * d0, lam
@@ -788,6 +788,7 @@ class Branch(Nonlinear):
         c = Z.T @ (s.calc_K0() @ e["mode"])
         m = back(Z.T @ e["mode"])
         goal = c @ q0 + sign * (c @ m)
+        changes = []
         for _ in range(40):
             d = Z @ q + lam * d0
             J, f = _tangent(s, d, lam), s.calc_fext(d)
@@ -801,7 +802,8 @@ class Branch(Nonlinear):
             q, lam = q + step, lam + dl
             if not np.all(np.isfinite(q)):
                 break
-            if np.linalg.norm(step) <= 1e-10 * np.linalg.norm(q):
+            changes.append(np.linalg.norm(step))
+            if _settled(changes, np.linalg.norm(q)):
                 break
         else:
             lam = np.nan

@@ -67,6 +67,7 @@ def test_ring():
     c = branch_point(s)
     e = c.expansion(1.)
     assert abs(c.load_factor - 1) < 2e-5 and e["a"] == 0
+    assert c.iterations <= 6                                    # rounding leaves 1e-9 of the load factor: the iteration has to see that, it took 4 to 16 steps or never ended
     assert np.isclose(e["b"], 27 / 32, rtol=1e-3) and np.isclose(pb.Koiter(s, 1, 1.).b, 27 / 32, rtol=1e-3)
     B = c.branch(1, .02, steps=5)
     w = [s.displacement(d, (0, 0))[0, 2] for d in B.d]

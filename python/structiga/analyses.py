@@ -1957,6 +1957,13 @@ class Nonlinear:
         return LimitPoint(self.shell, self.d[turn[number]], self.load_factors[turn[number]])
 
 
+def _settled(changes, size):
+    """Whether an iteration of Newton's type is at its end: the last change is below 1e-10 of `size`, or only rounding is left, which is so if the changes are below 1e-8 and no longer fall as they would without it.
+    A thin shell has the load factor of a branch point to about 1e-9 only: with 1e-10 alone the iteration ends by chance."""
+    c = np.abs(changes[-2:])
+    return c[-1] <= 1e-10 * abs(size) or (len(changes) > 2 and c.max() <= 1e-8 * abs(size) and c[1] > 0.1 * c[0])
+
+
 class LimitPoint:
     r"""Limit point of a nonlinear path: the largest or smallest load factor.
 
@@ -2027,7 +2034,7 @@ class LimitPoint:
         Z, d0 = s.reduction
         lam, d = float(load_factor), np.array(d, float).ravel()
         q = _lu(Z.T @ Z).solve(Z.T @ (d - lam * d0))
-        n, b, first, steps = len(q), None, q, []
+        n, b, first, steps, loads = len(q), None, q, [], []
         for self.iterations in range(1, 31):
             d = Z @ q + lam * d0
             full, f = s.calc_KT(d), s.calc_fext(d)
@@ -2057,11 +2064,12 @@ class LimitPoint:
             step = _lu(A, True).solve(-np.r_[R, g / scale])
             q, lam = q + step[:-1], lam + step[-1]
             steps.append(np.linalg.norm(step[:-1]))
+            loads.append(step[-1])
+            if np.isfinite(lam) and _settled(loads, lam) and steps[-1] <= 1e-7 * np.linalg.norm(q):
+                break
             stalled = len(steps) > 9 and min(steps[-4:]) > 0.1 * min(steps[:-4])        # next to a second singular point the steps no longer fall
             if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300) or np.linalg.norm(q - first) > reach or stalled:
                 lam = np.nan
-                break
-            if abs(step[-1]) <= 1e-10 * abs(lam) and steps[-1] <= 1e-7 * np.linalg.norm(q):
                 break
         else:
             lam = np.nan
