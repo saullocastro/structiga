@@ -59,11 +59,13 @@ def _canonical(A):
 
 
 def reduced(Z, K):
-    """The product Z' K Z in rows. If Z only selects unknowns and scales them, as without constraints, it is a copy."""
+    """The product Z' K Z in rows. If Z only selects unknowns and scales them, as without constraints, it is a copy. Entries that are zero are left out."""
     Z, K = sp.csr_matrix(Z), sp.csr_matrix(K)
     first, count = Z.indptr[:-1], np.diff(Z.indptr)
     if K.nnz >= 2**31 or count.max(initial=0) > 1 or np.bincount(Z.indices, minlength=1).max() > 1:
-        return sp.csr_matrix(Z.T @ K @ Z)
+        r = sp.csr_matrix(_core.sparse_triple(Z.indptr, Z.indices, Z.data, K.indptr, K.indices, K.data, Z.shape[1]), shape=(Z.shape[1],) * 2)
+        r.has_canonical_format = True
+        return r
     to, z = np.full(Z.shape[0], -1, np.int32), np.zeros(Z.shape[0])
     on = count > 0
     to[on], z[on] = Z.indices[first[on]], Z.data[first[on]]

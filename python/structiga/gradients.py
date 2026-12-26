@@ -46,6 +46,14 @@ def _settled(name, doc):
     return property(get, put, doc=doc)
 
 
+def _add_late(late, more):
+    """Pairs (laws, g) added to the dictionary `late` of those by the same laminates."""
+    for laws, g in more:
+        known = late.get(id(laws))
+        late[id(laws)] = laws, g if known is None else known[1] + g
+    return late
+
+
 def _late(gradient, late):
     gradient._late = late
     return gradient
@@ -101,7 +109,8 @@ class ShapeGradient:
         return f"ShapeGradient(value {self.value:.6g}, parameters {list(self.shell.patch.names)})"
 
     def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None, moved=None, fields=None):
-        self._late = None                                       # (laws, g): derivatives by the numbers of a table that are not led back to the fields yet; sums are made before that, which is expensive
+        self._late = {}                                         # by the laminates (their id): (laws, g), derivatives by the numbers of a table that are not led back to the fields yet; sums are made before that, which is expensive. Each entry
+        # keeps its laminates alive, so an id stands for one object. The way back is linear and depends on these laminates alone
         self.moved, self._fields = dict(moved or {}), dict(fields or {})
         self.shell, self.patch, self.value, self.d = shell, shell.patch, float(value), d
         self._P, self._w = np.reshape(P, self.patch.P.shape), np.reshape(w, self.patch.w.shape)
@@ -120,8 +129,8 @@ class ShapeGradient:
         self.A, self.B, self.D = G[:3, :3], G[:3, 3:] + G[3:, :3], G[3:, 3:]
 
     def _settle(self):
-        if self._late is not None:
-            (laws, g), self._late = self._late, None
+        late, self._late = self._late, {}
+        for laws, g in late.values():
             sink = laws._pull(g)
             P, w = _by_place(laws, sink)
             if P is not None:
@@ -152,19 +161,14 @@ class ShapeGradient:
     _own = _settled("_parameters", None)
 
     def __add__(self, o):
-        late = self._late if o._late is None else o._late
-        if self._late is not None and o._late is not None:
-            if self._late[0] is o._late[0]:
-                late = late[0], self._late[1] + o._late[1]
-            else:
-                self._settle()
+        late = _add_late(dict(self._late), o._late.values())
         return _late(ShapeGradient(self.shell, self.value + o.value, self._P + o._P, self._w + o._w, None if self.d is None or o.d is None else self.d + o.d, self._C + o._C, None if self.mass is None else self.mass + o.mass,
                              self._S + o._S, _add(self._parameters, o._parameters), _add(self.moved, o.moved), _add(self._fields, o._fields)), late)
 
     def __mul__(self, s):
         times = lambda x: {k: v * s for k, v in x.items()}
         return _late(ShapeGradient(self.shell, self.value * s, self._P * s, self._w * s, None if self.d is None else self.d * s, self._C * s, None if self.mass is None else self.mass * s, self._S * s, times(self._parameters),
-                             times(self.moved), times(self._fields)), None if self._late is None else (self._late[0], self._late[1] * s))
+                             times(self.moved), times(self._fields)), {k: (laws, g * s) for k, (laws, g) in self._late.items()})
 
     __rmul__ = __mul__
 
@@ -349,23 +353,26 @@ def _varying(model, t, heat):
             t[2][first[i]:first[i + 1]] += gw
         own, fields = r.get(i, ({}, {}))
         r[i] = _add(own, sink.own), _add(fields, sink.fields)
+
+    def back(i, laws, g):
+        if any(f._by_user for f in laws.section._parts):        # functions of the user are checked when they are differentiated: at once, not when the result is read
+            collect(i, laws, laws._pull(g))
+        else:
+            _add_late(late.setdefault(i, {}), [(laws, g)])
     for i, s in enumerate(model.shells):
         if s._varies and len(t[9]) and len(t[9][i]):
             g = np.asarray(t[9][i]).reshape(-1, 27)
             T = s._temperature
             if heat:
                 collect(i, s._laws[0], s._laws[0]._pull_heat(g[:, :6], [float(x) for x in T], [_rates(x) for x in T]))
-            elif not any(f._by_user for f in s._laws[0].section._parts):
-                late[i] = s._laws[0], g
-            else:                                               # functions of the user are checked when they are differentiated: at once, not when the result is read
-                collect(i, s._laws[0], s._laws[0]._pull(g))
+            else:
+                back(i, s._laws[0], g)
     k = 0
     for l in model._links if len(links) else ():
         m = len(l["X"])
         for side, laws in enumerate(l["laws"]):
             if laws:
-                sink = laws._pull(laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]))
-                collect(l["a"] if side == 0 or l["b"] is None else l["b"], laws, sink)
+                back(l["a"] if side == 0 or l["b"] is None else l["b"], laws, laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]))
                 if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
                     slid = _add(slid, _slid(laws, laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]), l["names"], l["D"][:, 2 * side:2 * side + 2]))
         k += m
@@ -378,17 +385,19 @@ def _varying(model, t, heat):
                 continue
             if heat:
                 T = model.shells[l["b"] if side else l["a"]]._temperature
-                pull = lambda c, sink=None: c._pull_heat(back, [float(x) for x in T], [_rates(x) for x in T], sink)
-                back = laws.back(x[:, :, :6])
+                pull = lambda c, sink=None: c._pull_heat(g, [float(x) for x in T], [_rates(x) for x in T], sink)
+                g = laws.back(x[:, :, :6])
             else:
                 x = x.reshape(m, 3, 6, 6)
                 x = x + np.swapaxes(x, 2, 3)
                 x[:, :, range(6), range(6)] /= 2
-                back = np.zeros((9 * m, 27))
-                back[:, :21] = laws.back(x[:, :, UPPER[0], UPPER[1]])
-                pull = lambda c, sink=None: c._pull(back, sink)
-            sink = pull(laws.laws)
-            collect(l["b"] if side else l["a"], laws.laws, sink)
+                g = np.zeros((9 * m, 27))
+                g[:, :21] = laws.back(x[:, :, UPPER[0], UPPER[1]])
+                pull = lambda c, sink=None: c._pull(g, sink)
+            if heat:
+                collect(l["b"] if side else l["a"], laws.laws, pull(laws.laws))
+            else:
+                back(l["b"] if side else l["a"], laws.laws, g)
             if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
                 slid = _add(slid, dict(zip(l["names"], np.tensordot(_by_slopes(laws.laws, pull), np.tile(l["D"][:, 2 * side:2 * side + 2], (9, 1, 1)), 2).tolist())))
         k += m
@@ -431,9 +440,9 @@ def _get(model, t, outline=None, places=(), heat=False):
         k += m
     P, w, moved = t[1], t[2], _add(moved, slid)
     if model.shells[0] is model:
-        return _late(ShapeGradient(model, v, P, w, d, C, I, S, *more.get(0, ({}, {}))[:1], moved, more.get(0, ({}, {}))[1]), late.get(0))
+        return _late(ShapeGradient(model, v, P, w, d, C, I, S, *more.get(0, ({}, {}))[:1], moved, more.get(0, ({}, {}))[1]), late.get(0, {}))
     a = model._first
-    return StructureGradient(model, v, [_late(ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4], more.get(i, ({}, {}))[0], None, more.get(i, ({}, {}))[1]), late.get(i)) for i, s in enumerate(model.shells)], d, moved)
+    return StructureGradient(model, v, [_late(ShapeGradient(s, 0.0, P[3 * a[i]:3 * a[i + 1]], w[a[i]:a[i + 1]], None, C[36 * i:36 * i + 36], I[3 * i:3 * i + 3], S[4 * i:4 * i + 4], more.get(i, ({}, {}))[0], None, more.get(i, ({}, {}))[1]), late.get(i, {})) for i, s in enumerate(model.shells)], d, moved)
 
 
 def _joints(model):
