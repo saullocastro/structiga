@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <queue>
@@ -24,10 +25,20 @@ using order::I; using order::L; using order::VI; using order::VL;
 
 namespace {
 using namespace dense;
-constexpr I NB = 48, KC = 240, TR = 128, TC = 96, TB = 96;      // columns of a panel; depth; tile; tile of a large front, a multiple of MR and NR
-// numbers that start as zeros: large blocks come from the system and are touched first by the thread that uses them
-struct Free { void operator()(double *p) const { std::free(p); } }; using Mem = std::unique_ptr<double[], Free>;
-inline Mem zeros(size_t n) { double *p = (double *)std::calloc(std::max<size_t>(n, 1), sizeof(double)); if (!p) throw std::bad_alloc(); return Mem(p); }
+constexpr I NB = 48, KC = 240, TR = 128, TC = 96, TB = 144;      // columns of a panel; depth; tile; tile of a large front, a multiple of MR and NR
+// Large blocks are kept for the next front and the next factorisation: new pages from the system took a fifth of the time with 8 threads. At most the size of the last factors is kept, and nothing when the pattern changes
+class Store { std::multimap<size_t, double *> q; std::mutex m; size_t held = 0, cap = 0;
+  void trim(size_t to) { while (held > to) { auto i = std::prev(q.end()); held -= i->first; std::free(i->second); q.erase(i); } }
+public:
+  static constexpr size_t LARGE = 1 << 16; static Store &one() { static Store &s = *new Store; return s; }
+  double *get(size_t &n) { n = std::max<size_t>(n, 1); if (n >= LARGE) { std::lock_guard<std::mutex> g(m); auto i = q.lower_bound(n); if (i != q.end() && i->first <= n + n / 2) { double *p = i->second; n = i->first; held -= n; q.erase(i); return p; } }
+    double *p = (double *)std::malloc(n * sizeof(double)); if (!p) throw std::bad_alloc(); return p; }
+  void put(double *p, size_t n) { if (n >= LARGE) { std::lock_guard<std::mutex> g(m); if (held + n <= cap) { try { q.insert({n, p}); held += n; return; } catch (const std::bad_alloc &) {} } } std::free(p); }
+  void limit(size_t n) { std::lock_guard<std::mutex> g(m); trim(cap = n); }
+};
+struct Free { size_t n = 0; void operator()(double *p) const { Store::one().put(p, n); } }; using Mem = std::unique_ptr<double[], Free>;
+inline Mem space(size_t n) { double *p = Store::one().get(n); return Mem(p, Free{n}); }                      // not set to zero
+inline Mem zeros(size_t n) { Mem m = space(n); std::memset(m.get(), 0, n * sizeof(double)); return m; }
 struct Buf { std::unique_ptr<double[]> p; size_t n = 0; double *get(size_t m) { if (m > n) { p.reset(new double[m]); n = m; } return p.get(); } };
 
 // a tile of C: rows i0 .. i1, columns j0 .. j1 (multiples of MR, NR); with `lower` only what touches the part on and below the diagonal, which starts at the row `diag` of the column 0
@@ -95,7 +106,7 @@ struct Front { I first = 0, k = 0, parent = -1; L row = 0; I m = 0; std::vector<
 struct Symbolic {
   I n; VL p; VI a, perm, inv; std::vector<Front> F; VI rows, rel; bool border; L entries = 0; double work = 0; std::vector<std::vector<I>> groups;    // groups: subtrees of small fronts, each for one thread
   Symbolic(py::array_t<L, py::array::c_style | py::array::forcecast> p_, py::array_t<I, py::array::c_style | py::array::forcecast> a_, I last, I threads) : n((I)p_.size() - 1), p(p_.data(), p_.data() + p_.size()), a(a_.data(), a_.data() + a_.size()), border(last > 0) {
-    py::gil_scoped_release nogil; if (n < 1 || last < 0 || last >= n) throw std::invalid_argument("size of the matrix"); build(last, threads); }
+    py::gil_scoped_release nogil; if (n < 1 || last < 0 || last >= n) throw std::invalid_argument("size of the matrix"); Store::one().limit(0); build(last, threads); }
 
   void build(I last, I threads) {
     // columns with the same pattern are one node: the displacements of a control point
@@ -175,6 +186,7 @@ struct Numeric {
   const double *q(I i) const { return sym ? P[i].get() : Q[i].get(); }
 
   Numeric(std::shared_ptr<const Symbolic> S_, const double *A, const double *At, bool pivot, I threads) : S(S_), sym(!At), P(S->F.size()), Q(sym ? 0 : S->F.size()), d(S->n) {
+    Store::one().limit(size_t(S->entries) * (sym ? 1 : 2));
     std::vector<Mem> U(S->F.size()); const I root = (I)S->F.size() - 1, k = S->work < 3e6 ? 1 : threads;
     S->tree(k, true, pivot ? root : -1, [&](I i) { front(i, A, At, U, nullptr, false); }, [&](I i, Tasks &T, L key, std::function<void()> end) { tiles(i, A, At, U, T, key, std::move(end)); });
     if (pivot) { Team T(k); front(root, A, At, U, &T, true); }
@@ -182,16 +194,17 @@ struct Numeric {
     for (I j = 0; j < S->n; j++) { const I c = S->perm[j]; const I *b = S->a.data() + S->p[c], *e = S->a.data() + S->p[c + 1], *x = std::lower_bound(b, e, c); const double o = x < e && *x == c ? std::fabs(A[x - S->a.data()]) : 0; if (o > 0) smallest = std::min(smallest, std::fabs(d[j]) / o); } }
 
   void front(I i, const double *A, const double *At, std::vector<Mem> &U, Team *T, bool pivot) {
-    const Front &f = S->F[i]; const I k = f.k, m = f.m, r = m - k; space(i, U); double *L0 = P[i].get(), *Q0 = sym ? L0 : Q[i].get(), *u = U[i].get();
+    const Front &f = S->F[i]; const I k = f.k, m = f.m, r = m - k; room(i, U); double *L0 = P[i].get(), *Q0 = sym ? L0 : Q[i].get(), *u = U[i].get();
     const I nb = (m + TB - 1) / TB; auto part = [&](I b) { collect(i, A, At, U, b * TB, std::min(m, (b + 1) * TB)); }; if (T) T->loop(nb, part); else collect(i, A, At, U, 0, m); for (I c : f.child) U[c].reset();
     if (pivot) return lu(L0, Q0, k, f.first, T);
     eliminate(m, k, L0, Q0, m, f.first); if (r) subtract(nullptr, r, r, k, L0 + k, m, d.data() + f.first, Q0 + k, m, u, r, sym); }
 
-  void space(I i, std::vector<Mem> &U) { const Front &f = S->F[i]; const size_t r = f.m - f.k; P[i] = zeros(size_t(f.m) * f.k); if (!sym) Q[i] = zeros(size_t(f.m) * f.k); if (r) U[i] = zeros(r * r); }
+  void room(I i, std::vector<Mem> &U) { const Front &f = S->F[i]; const size_t r = f.m - f.k; P[i] = space(size_t(f.m) * f.k); if (!sym) Q[i] = space(size_t(f.m) * f.k); if (r) U[i] = space(r * r); }
 
   // the columns lo .. hi - 1 of a front: the entries of the matrix, then what the children pass on, one after the other
   void collect(I i, const double *A, const double *At, const std::vector<Mem> &U, I lo, I hi) {
     const Front &f = S->F[i]; const I k = f.k, m = f.m, r = m - k; double *L0 = P[i].get(), *Q0 = sym ? nullptr : Q[i].get(), *u = U[i].get();
+    for (I j = lo; j < hi; j++) { const I from = std::max(0, j - MR); if (j < k) for (double *o : {L0, Q0}) { if (o) std::memset(o + from + size_t(j) * m, 0, (m - from) * sizeof(double)); } else { const I z = sym ? std::max(0, from - k) : 0; std::memset(u + z + size_t(j - k) * r, 0, (r - z) * sizeof(double)); } }      // above the diagonal only what the tiles touch
     if (lo < k) { static thread_local VI pos; if ((I)pos.size() < S->n) pos.resize(S->n); for (I j = 0; j < k; j++) pos[f.first + j] = j; for (I j = 0; j < r; j++) pos[S->rows[f.row + j]] = k + j;
       for (I j = lo; j < std::min(k, hi); j++) { const I c = S->perm[f.first + j]; for (L e = S->p[c]; e < S->p[c + 1]; e++) { const I w = S->inv[S->a[e]]; if (w < f.first + j) continue; const size_t at = pos[w] + size_t(j) * m; L0[at] += A[e]; if (!sym) Q0[at] += At[e]; } } }        // At: the entries of the rows
     for (I c : f.child) { const Front &g = S->F[c]; const I n = g.m - g.k; const I *to = S->rel.data() + g.row; const double *v = U[c].get();
@@ -216,7 +229,7 @@ struct Numeric {
   struct Tiled { I i, nk, nb; VI cut, step; std::vector<char> ready, busy; std::vector<std::unique_ptr<double[]>> pa[2], pb[2]; I left; std::mutex m; std::atomic<I> columns; std::function<void()> end; };
   void tiles(I i, const double *A, const double *At, std::vector<Mem> &U, Tasks &T, L key, std::function<void()> end) {
     const Front &f = S->F[i]; auto t = std::make_shared<Tiled>(); t->i = i; for (I x = 0; x < f.k; x += TB) t->cut.push_back(x); t->nk = (I)t->cut.size(); for (I x = f.k; x < f.m; x += TB) t->cut.push_back(x); t->nb = (I)t->cut.size(); t->cut.push_back(f.m);
-    const size_t n2 = size_t(t->nb) * t->nb; t->step.assign(n2, 0); t->ready.assign(n2, 0); t->busy.assign(n2, 0); for (int z = 0; z < (sym ? 1 : 2); z++) { t->pa[z].resize(n2); t->pb[z].resize(n2); } t->left = t->nb * (t->nb + 1) / 2; t->columns = t->nb; t->end = std::move(end); space(i, U);
+    const size_t n2 = size_t(t->nb) * t->nb; t->step.assign(n2, 0); t->ready.assign(n2, 0); t->busy.assign(n2, 0); for (int z = 0; z < (sym ? 1 : 2); z++) { t->pa[z].resize(n2); t->pb[z].resize(n2); } t->left = t->nb * (t->nb + 1) / 2; t->columns = t->nb; t->end = std::move(end); room(i, U);
     for (I c = 0; c < t->nb; c++) T.put(key, [this, t, A, At, &U, &T, key, c] { collect(t->i, A, At, U, t->cut[c], t->cut[c + 1]); if (--t->columns == 0) { for (I q : S->F[t->i].child) U[q].reset(); advance(t, 0, 0, U, T, key); } }); }
   static bool can(const Tiled &t, I r, I c) { const I s = t.step[r + size_t(c) * t.nb]; auto ok = [&](I x, I y) { return t.ready[x + size_t(y) * t.nb]; }; return s < std::min(c, t.nk) ? ok(r, s) && ok(c, s) : s == c && c < t.nk && (r == c || ok(c, c)); }
   void advance(const std::shared_ptr<Tiled> &t, I r, I c, std::vector<Mem> &U, Tasks &T, L key) {
