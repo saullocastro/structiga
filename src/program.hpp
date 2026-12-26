@@ -84,10 +84,10 @@ template <class T> struct Lift { static T of(const Sym &a) { return T(a); } }; t
 #define AS_WRITTEN
 #endif
 FAST AS_WRITTEN static void follow(const Program::Run *r, const Program::Run *end, const Program::Ins *I, double *v) {
-  typedef double V4 __attribute__((vector_size(32), may_alias)); V4 *const u = (V4 *)v;
 #ifdef __clang__
-#pragma clang fp contract(off)
+#pragma clang fp contract(off)      // has to be the first thing in the function
 #endif
+  typedef double V4 __attribute__((vector_size(32), may_alias)); V4 *const u = (V4 *)v;
   for (; r < end; r++) { const Program::Ins *i = I + r->from, *e = I + r->end; switch (r->op) {
       case Program::ADD: for (; i < e; i++) u[i->to] = u[i->a] + u[i->b]; break; case Program::SUB: for (; i < e; i++) u[i->to] = u[i->a] - u[i->b]; break; case Program::MUL: for (; i < e; i++) u[i->to] = u[i->a] * u[i->b]; break;
       case Program::NEG: for (; i < e; i++) u[i->to] = -u[i->a]; break; case Program::INV: for (; i < e; i++) u[i->to] = 1.0 / u[i->a]; break; case Program::ROOT: for (; i < e; i++) for (int l = 0; l < 4; l++) v[4 * size_t(i->to) + l] = std::sqrt(v[4 * size_t(i->a) + l]); break;
