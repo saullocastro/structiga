@@ -208,5 +208,17 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **One function and a tape** (`src/flux.hpp`) in place of a reverse sweep by hand. Columns that follow from linearity are not computed.
 - **One side, not a mean**: with three shells on a line the forces of two are not equal. The side must be a leaf among all joints of the line; the first version chose it joint by joint, and the blade converged at first order.
 - **Stiffness of the stresses**: the product of strain, turn and opening may count once only; the sum over the three permutations must give the third derivative of the energy.
-- **Contact by springs that become stiffer** (`Nonlinear._by_stiffness`): with the true stiffness each iteration takes away one row of points, so the iterations grew with the mesh. Used above 20 000 free unknowns; the largest cases still take minutes.
 - **Left out**: transverse shear, varying sections, two trimmed sides (the local quotient in cut elements), supports, a mean force for the energy-momentum scheme.
+
+## Contact on large models, and the joints again (`iga_contact3`)
+- **The contact in full, the shell linear** (`structiga/condensed.py`). Counting showed that the springs that became stiffer failed at a step of the trimmed panel after 46 factorisations, and that the whole path was then followed again. Now every step of Newton's method for the shell contains the contact with its true
+  forces. The unknowns outside of the zone are eliminated by the factors that exist already; `Factor.flexibility` gives the part of the inverse for less than a factorisation, since only fronts between the zone and the root take part.
+- **No wide zone at the start.** The line search along the energy stops where the first points carry, and the zone grows from there. A coarse mesh as predictor was not needed.
+- **Factors live as long as they help**: through the last iterations, into the next step, and through the estimate with more points, since they do not contain the contact.
+- **The common way takes over** if the shell alone is not stable, the matrix is not symmetric (follower loads), a body is free, or the zone has more than 6 000 unknowns, and below 5 000 unknowns, where a factorisation is cheap.
+- **Points far from a rigid body** are left out by a bound: the gap changes by no more than the control points move.
+- **The constant of Nitsche's method can fail** for coupled laminates: the normal force and the moment then grow together. How much more is needed depends on the distance from the reference surface against the size of the elements, so no closed form does it. `joints._more` solves the eigenvalue problem of one
+  element for eight directions of the edge and rounds the factor up to a power of two, which has no derivative.
+- **Record of the operations**: a number knows the record it belongs to, for looking up that of the thread took three quarters of the time; second derivatives are swept along the record in place of recording with numbers of 13 parts.
+- **Nitsche's method is not the default**: transverse shear, two trimmed sides, the energy-momentum scheme and `edge_force` still need the penalty, and its tangents take four times as long to assemble. A mean force for the energy-momentum scheme must keep the angular momentum too, so
+  the mean of the gradient along the step would not do.

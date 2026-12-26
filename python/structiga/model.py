@@ -192,8 +192,17 @@ class Model:
                 c.points.add_force(_flat(d), f)
         return f
 
+    @contextlib.contextmanager
+    def _without_contacts(self):
+        """Tangents without the springs of the contacts, for :mod:`structiga.condensed`; the forces stay complete."""
+        self._bare = True
+        try:
+            yield
+        finally:
+            self._bare = False
+
     def _with_contacts(self, K, d):
-        for c in self._contacts:
+        for c in () if self.__dict__.get("_bare") else self._contacts:
             K = K + c.points.stiffness(_flat(d), self.n)
         return K
 

@@ -102,3 +102,19 @@ def test_contact_corrected_on_the_path(monkeypatch):
     b = path()
     assert np.array_equal(a.load_factors, b.load_factors) and a.tangents < 1.5 * b.tangents        # b counts the second path alone
     assert np.abs(a.d - b.d).max() < 1e-7 * np.abs(b.d).max() and max(a.residual(i) for i in range(len(a.d))) < 1e-7
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+def test_part_of_the_inverse(symmetric, threads):
+    """The flexibility of some unknowns against dense algebra, in any order of them, with equal bits for any number of threads."""
+    n, rng = 900, np.random.default_rng(0)
+    A = sp.random(n, n, .004, random_state=1).toarray()
+    A = A + A.T + (0 if symmetric else np.triu(A) / 2)
+    A += np.diag(np.abs(A).sum(1) * np.where(np.arange(n) % 7, 1, -1) + .1)
+    f, at = Factor(sp.csc_matrix(A), pivoting=False), rng.permutation(n)[:130]
+    W = f.flexibility(at)
+    assert f.symmetric == symmetric and np.allclose(W, np.linalg.inv(A)[np.ix_(at, at)], rtol=0, atol=1e-13 * np.abs(W).max())
+    threads(1)
+    assert np.array_equal(W, f.flexibility(at))
+    with pytest.raises(ValueError, match="each once"):
+        f.flexibility([3, 3])

@@ -1,6 +1,7 @@
 r"""Equilibrium states along a history of loads and displacements, for contact with friction, where the state depends on the way. Used through ``quasistatic`` of the models."""
 import numpy as np
 
+from . import condensed
 from . import gradients as gr
 from .analyses import _lu, _supported
 from .dynamics import Point, Transient, _Large, _Step
@@ -119,6 +120,7 @@ class Quasistatic(Transient):
     """
 
     _limit = STATIC
+    _last_zone = None                                           # factors that the solutions of one estimate share
 
     def __init__(self, model, times=(0.0, 1.0), loads=None, moves=None, step=None, tolerance=1e-9, memory=256.0):
         t = self.times = np.array(times, float).ravel()
@@ -148,10 +150,11 @@ class Quasistatic(Transient):
         self._first_try = False
 
     @classmethod
-    def _equilibrium(cls, model, d, load):
+    def _equilibrium(cls, model, d, load, keep=None):
         """Balanced displacements next to d for the loads of the model times a factor, or None."""
         q = cls.__new__(cls)
         q.model, q.tolerance, q.iterations, q._slides, q._eq = model, 1e-6, 0, model._slides(), _Still(model, cases_of(model, [(model, 1.0)]))
+        q._last_zone = keep
         try:
             return q._solve(d, [float(load)])
         except (_Step, RuntimeError, ValueError):
@@ -206,6 +209,20 @@ class Quasistatic(Transient):
             if not np.all(np.isfinite(a)):
                 raise _Step("the forces are not finite")
             return Z.T @ (a - b), max(np.abs(a).max(), np.abs(b).max(), 1e-300)
+        if self.model._contacts and Z.shape[1] > condensed.MANY:
+            def ratio(d):
+                r, size = out(d)
+                return -r, np.abs(r).max() / (size * self.tolerance)
+
+            def tangent(d, before):
+                with self.model._without_contacts():
+                    return eq.stiffness(f, d, () if before is None else before)
+            try:
+                d, _, n = condensed.balance(self.model, Z, d, ratio, tangent, None, self._last_zone)
+                self.iterations += n
+                return d
+            except (condensed.Lost, _Step, ValueError):         # what it cannot find is left to the common way, from the same start
+                pass
         (r, size), last, previous = out(d), np.inf, ()
         for k in range(60):
             lu = _lu(Z.T @ eq.stiffness(f, d, previous) @ Z)

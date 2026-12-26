@@ -29,7 +29,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 1.6 | 0.6 | 2.9 | 0.2 | 0.3 |
 |  | buckling | 3.1 | 1.1 | 2.9 | 0.3 | 0.3 |
 |  | nonlinear | 4.9 | 1.8 | 2.8 | 0.4 | 0.3 |
-|  | contact | 21.6 | 16.6 | 1.3 | 1.8 | 1.9 |
+|  | contact | 21.6 | 13.2 | 1.6 | 1.8 | 1.9 |
 |  | gradient10 | 3.7 | 1.6 | 2.2 | 0.3 | 0.4 |
 |  | gradient1000 | 3.9 | 1.5 | 2.6 | 0.3 | 0.4 |
 | stiffened panel, 32 634 | assembly | 2.7 | 1.7 | 1.6 | 0.2 | 0.4 |
@@ -37,7 +37,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 22.0 | 2.4 | 9.0 | 0.9 | 0.9 |
 |  | buckling | 40.3 | 5.3 | 7.6 | 1.4 | 1.2 |
 |  | nonlinear | 167.9 | 9.3 | 18.0 | 4.2 | 1.1 |
-|  | contact | > 280 | 47.2 | > 6 |  | 2.2 |
+|  | contact | > 280 | 27.4 | > 10 |  | 1.8 |
 |  | gradient10 | 48.6 | 7.5 | 6.5 | 1.7 | 1.4 |
 |  | gradient1000 | 52.6 | 7.2 | 7.3 | 1.7 | 1.4 |
 | stiffened panel, 220 275 | assembly | 13.8 | 7.7 | 1.8 | 1.0 | 1.0 |
@@ -45,7 +45,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 276.3 | 25.2 | 11.0 | 6.6 | 6.1 |
 |  | buckling | > 280 | 51.7 | > 5 |  | 8.7 |
 |  | nonlinear | > 280 | 87.0 | > 3 |  | 8.2 |
-|  | contact | > 280 | > 280 |  |  |  |
+|  | contact | > 280 | 190.9 | > 1 |  | 5.3 |
 |  | gradient10 | > 280 | 66.4 | > 4 |  | 10.1 |
 |  | gradient1000 | > 280 | 63.2 | > 4 |  | 10.0 |
 | trimmed panel, 10 065 | assembly | 0.7 | 0.3 | 2.1 | 0.2 | 0.2 |
@@ -53,7 +53,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 2.7 | 0.7 | 4.0 | 0.3 | 0.3 |
 |  | buckling | 4.4 | 1.1 | 3.9 | 0.4 | 0.5 |
 |  | nonlinear | 17.4 | 3.1 | 5.7 | 0.8 | 0.4 |
-|  | contact | 64.6 | 13.0 | 5.0 | 1.1 | 1.2 |
+|  | contact | 64.6 | 6.1 | 10.6 | 1.1 | 1.2 |
 |  | gradient10 | 5.3 | 2.0 | 2.7 | 0.5 | 0.5 |
 |  | gradient1000 | 5.4 | 2.1 | 2.6 | 0.5 | 0.5 |
 | trimmed panel, 53 997 | assembly | 2.7 | 1.6 | 1.7 | 0.5 | 0.5 |
@@ -61,7 +61,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 48.4 | 3.7 | 13.1 | 1.6 | 1.4 |
 |  | buckling | 76.6 | 8.0 | 9.6 | 2.4 | 2.0 |
 |  | nonlinear | > 280 | 19.9 | > 14 |  | 2.0 |
-|  | contact | > 280 | > 280 |  |  |  |
+|  | contact | > 280 | 24.8 | > 11 |  | 2.1 |
 |  | gradient10 | 78.4 | 13.0 | 6.0 | 2.8 | 2.5 |
 |  | gradient1000 | 86.3 | 13.4 | 6.5 | 2.9 | 2.5 |
 | trimmed panel, 207 195 | assembly | 9.7 | 5.6 | 1.8 | 1.6 | 1.7 |
@@ -69,7 +69,7 @@ Seconds for the whole task without making the model, before and after the work o
 |  | frequencies | 258.4 | 19.2 | 13.5 | 6.6 | 5.6 |
 |  | buckling | > 280 | 41.7 | > 7 |  | 8.5 |
 |  | nonlinear | > 280 | 97.7 | > 3 |  | 8.3 |
-|  | contact | > 280 | > 280 |  |  |  |
+|  | contact | > 280 | 159.6 | > 2 |  | 8.7 |
 |  | gradient10 | > 280 | 63.3 | > 4 |  | 10.2 |
 |  | gradient1000 | > 280 | 60.6 | > 5 |  | 9.9 |
 | wing box, 10 911 | assembly | 1.9 | 0.8 | 2.2 | 0.4 | 0.4 |
@@ -109,7 +109,7 @@ Where both ended, the results agree to 9e-07 or better; the largest differences 
     python verification/speed.py run --threads 4 --out after.json
     python verification/speed.py table before.json after.json
 
-The wing box has no contact case. The static solution of the smallest models became slower: the nested dissection costs more than it gains there, and only repeated factorisations get it back. The contact on the two finest trimmed panels and on the finest stiffened panel still does not end in 280 s.
+The wing box has no contact case. The static solution of the smallest models became slower: the nested dissection costs more than it gains there, and only repeated factorisations get it back. The contact was measured again after its problem had been condensed to the unknowns of the zone (`docs/DESIGN.md`).
 
 ### Notebooks
 

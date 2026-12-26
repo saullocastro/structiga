@@ -201,6 +201,26 @@ struct Numeric {
       if (r) { const I parts = (k + 63) / 64; auto part = [&](I z) { const I c = z / parts, y = (z % parts) * 64; up(r, std::min(64, k - y), A + k + size_t(y) * m, m, g + size_t(c) * r, X.data() + size_t(c) * n + f.first + y); }; if (t) t->loop(parts * nc, part); else for (I z = 0; z < parts * nc; z++) part(z); }
       for (I c = 0; c < nc; c++) { double *x = X.data() + size_t(c) * n + f.first; for (I a = (k - 1) / NB * NB; a >= 0; a -= NB) { const I b = std::min(k, a + NB); up(k - b, b - a, A + b + size_t(a) * m, m, x + b, x + a); for (I j = b - 1; j >= a; j--) up(b - j - 1, 1, A + j + 1 + size_t(j) * m, m, x + j + 1, x + j); } } });
     for (I c = 0; c < nc; c++) for (I j = 0; j < n; j++) B[S->perm[j] + size_t(c) * n] = X[j + size_t(c) * n]; }
+
+  // Rows and columns `at` of the inverse, W (m x m), without the solution for whole vectors: E' inv(A) E = (inv(U') E)' inv(D) (inv(L) E), summed front by front. Only the fronts between the unknowns and the root take part,
+  // each with the columns that reach it, so a zone of a few hundred unknowns costs less than the factorisation. X: rows of the transposed solution of the front
+  void flexibility(const VI &at, double *W, I threads) const {
+    if (pivoted) throw std::invalid_argument("the inverse of a part needs factors without pivots");
+    const I nf = (I)S->F.size(), nw = (I)at.size(); Team T(threads); const std::vector<double> one(KC, 1.0); std::vector<VI> act(nf); std::vector<std::pair<I, I>> own(nw); for (I c = 0; c < nw; c++) own[c] = {S->inv[at[c]], c}; std::sort(own.begin(), own.end());
+    VI begin(nf + 1); { I c = 0; for (I i = 0; i < nf; i++) { begin[i] = c; while (c < nw && own[c].first < S->F[i].first + S->F[i].k) c++; } begin[nf] = c; }
+    VI order(nw); { for (I i = 0; i < nf; i++) for (I c = begin[i]; c < begin[i + 1]; c++) order[c] = own[c].second; }                 // columns in the order of the elimination: those of a subtree follow each other
+    VI lo(nf), hi(nf); for (I i = 0; i < nf; i++) { lo[i] = begin[i]; hi[i] = begin[i + 1]; for (I c : S->F[i].child) if (hi[c] > lo[c]) lo[i] = std::min(lo[i], lo[c]); }
+    std::vector<double> V(size_t(nw) * nw, 0.0); std::vector<std::unique_ptr<double[]>> U[2]; const int sides = sym ? 1 : 2; for (int z = 0; z < sides; z++) U[z].resize(nf);
+    for (I i = 0; i < nf; i++) { const Front &f = S->F[i]; const I k = f.k, m = f.m, r = m - k, na = hi[i] - lo[i]; if (na <= 0) continue; std::unique_ptr<double[]> X[2];
+      for (int z = 0; z < sides; z++) { const double *A = z ? q(i) : P[i].get(); X[z].reset(new double[size_t(na) * k]()); if (r) U[z][i].reset(new double[size_t(na) * r]()); double *x = X[z].get(), *u = U[z][i].get();
+        for (I c = begin[i]; c < begin[i + 1]; c++) x[c - lo[i] + size_t(own[c].first - f.first) * na] = 1;
+        for (I c : f.child) { const Front &g = S->F[c]; const I nc = hi[c] - lo[c], shift = lo[c] - lo[i]; if (nc <= 0) continue; const I *to = S->rel.data() + g.row; const double *v = U[z][c].get();
+          T.loop((g.m - g.k + 31) / 32, [&](I b) { for (I j = b * 32; j < std::min(g.m - g.k, (b + 1) * 32); j++) { double *o = (to[j] < k ? x + size_t(to[j]) * na : u + size_t(to[j] - k) * na) + shift; const double *w = v + size_t(j) * nc; for (I y = 0; y < nc; y++) o[y] += w[y]; } }); U[z][c].reset(); }
+        for (I a = 0; a < k; a += NB) { const I b = std::min(k, a + NB); T.loop((na + 255) / 256, [&](I c) { right_solve(std::min(256, na - c * 256), b - a, x + c * 256 + size_t(a) * na, na, A + a + size_t(a) * m, m); }); subtract(&T, na, k - b, b - a, x + size_t(a) * na, na, one.data(), A + b + size_t(a) * m, m, x + size_t(b) * na, na, false); }
+        for (I a = 0; a < k && r; a += KC) subtract(&T, na, r, std::min(KC, k - a), x + size_t(a) * na, na, one.data(), A + k + size_t(a) * m, m, u, na, false); }
+      std::vector<double> e(k); for (I j = 0; j < k; j++) e[j] = -1 / d[f.first + j];                                 // rows: of U, columns: of L
+      subtract(&T, na, na, k, X[sides - 1].get(), na, e.data(), X[0].get(), na, V.data() + lo[i] + size_t(lo[i]) * nw, nw, sym); }
+    for (I b = 0; b < nw; b++) for (I a = 0; a < nw; a++) { const double v = sym && a < b ? V[b + size_t(a) * nw] : V[a + size_t(b) * nw]; W[size_t(order[a]) * nw + order[b]] = v; } }
 };
 using Arr = py::array_t<double, py::array::c_style | py::array::forcecast>;
 }  // namespace
@@ -214,5 +234,7 @@ void bind_sparse(py::module_ &m, int &(*threads)()) {
       const double *x = a.data(), *y = t.is_none() ? nullptr : b.data(); const I n = threads(); py::gil_scoped_release nogil; return std::make_unique<Numeric>(s, x, y, pivot, n); }))
     .def("solve", [threads](const Numeric &f, Arr b, bool trans) { if (b.ndim() != 2 || b.shape(1) != f.S->n) throw std::invalid_argument("size of the right-hand side"); py::array_t<double> x({b.shape(0), b.shape(1)}); std::copy(b.data(), b.data() + b.size(), x.mutable_data());   // rows of b: right-hand sides
       double *p = x.mutable_data(); const I c = (I)b.shape(0), n = threads(); { py::gil_scoped_release nogil; f.solve(p, c, trans, n); } return x; })
+    .def("flexibility", [threads](const Numeric &f, py::array_t<I, py::array::c_style | py::array::forcecast> at) { VI a(at.data(), at.data() + at.size()); const size_t m = a.size(); std::vector<char> seen(f.S->n, 0); for (I i : a) { if (i < 0 || i >= f.S->n || seen[i]) throw std::invalid_argument("numbers of unknowns: each once, below the size of the matrix"); seen[i] = 1; }
+      py::array_t<double> w({m, m}); double *p = w.mutable_data(); const I n = threads(); { py::gil_scoped_release nogil; f.flexibility(a, p, n); } return w; })
     .def_readonly("negative", &Numeric::negative).def_property_readonly("sign", [](const Numeric &f) { L c = 0; for (double x : f.d) c += x < 0; for (I j = 0; j < (I)f.piv.size(); j++) c += f.piv[j] != j; return c % 2 ? -1 : 1; }).def_readonly("smallest", &Numeric::smallest).def_property_readonly("pivots", [](const Numeric &f) { py::array_t<double> r(f.S->n); for (I j = 0; j < f.S->n; j++) r.mutable_data()[f.S->perm[j]] = f.d[j]; return r; });
 }

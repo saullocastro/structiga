@@ -13,35 +13,51 @@
 //
 // The derivatives come from a tape: the function is written once, for numbers that note their operations.
 #pragma once
+#include <algorithm>
+#include <memory>
 #include "joint.hpp"
 
 namespace iga {
 
 template <class T> inline void more(T &r, const T &a, const T &b) { r += a * b; }
-template <class T> struct Tape { struct Node { int a, b; T da, db; }; std::vector<Node> node; std::vector<T> bar; static Tape &get() { static thread_local Tape t; return t; }
-  static int put(int a, const T &da, int b = -1, const T &db = T(0.0)) { if (a < 0 && b < 0) return -1; auto &n = get().node; n.push_back({a, b, da, db}); return (int)n.size() - 1; }
+// The operations of a point: a node holds the numbers of its operands and the first derivatives; for the second ones, b = -1 is a linear function of a, BOTH = 1 a product, and one of a alone (b = -2) has its second derivative in db.
+// Every number knows its record: finding that of the thread at each operation took three quarters of the time
+template <class T> struct Tape { struct Node { int a, b, both; T da, db; }; Node *at = nullptr; int n = 0, room = 0; std::unique_ptr<Node[]> own; std::vector<T> bar, t, s;
+  static Tape &get() { static thread_local Tape t; return t; }
+  void clear() { n = 0; if (!room) more_room(); }
+  void more_room() { std::unique_ptr<Node[]> q(new Node[room ? 2 * room : 8192]); std::copy(at, at + n, q.get()); own.swap(q); at = own.get(); room = room ? 2 * room : 8192; }
+  int put(int a, const T &da, int b, const T &db, int both) { if (a < 0) { if (b < 0) return -1; Node &x = next(); x.a = b; x.b = -1; x.both = 0; x.da = db; return n++; } Node &x = next(); x.a = a; x.b = b < 0 ? -1 : b; x.both = b < 0 ? 0 : both; x.da = da; if (b >= 0) x.db = db; return n++; }
+  int line(int a, const T &da) { if (a < 0) return -1; Node &x = next(); x.a = a; x.b = -1; x.both = 0; x.da = da; return n++; }
+  int bend(int a, const T &da, const T &dd) { if (a < 0) return -1; Node &x = next(); x.a = a; x.b = -2; x.both = 0; x.da = da; x.db = dd; return n++; }
+  int input() { Node &x = next(); x.a = x.b = -1; x.both = 0; return n++; }
+  Node &next() { if (n == room) more_room(); return at[n]; }
   // derivatives of the number i with respect to all numbers before it
-  const std::vector<T> &back(int i) { bar.assign(node.size(), T(0.0)); if (i < 0) return bar; bar[i] = T(1.0); for (; i >= 0; i--) { const Node &n = node[i]; if (n.a >= 0) more(bar[n.a], bar[i], n.da); if (n.b >= 0) more(bar[n.b], bar[i], n.db); } return bar; } };
-template <class T> struct Rev { T v; int i; Rev() : v(0.0), i(-1) {} Rev(double a) : v(a), i(-1) {} Rev(const T &a, int i) : v(a), i(i) {}
-  static Rev input(const T &a) { auto &n = Tape<T>::get().node; n.push_back({-1, -1, T(0.0), T(0.0)}); return {a, (int)n.size() - 1}; }
+  const std::vector<T> &back(int i) { bar.assign(n, T(0.0)); if (i < 0) return bar; bar[i] = T(1.0); for (; i >= 0; i--) { const Node &x = at[i]; if (x.a >= 0) more(bar[x.a], bar[i], x.da); if (x.b >= 0) more(bar[x.b], bar[i], x.db); } return bar; }
+  // Second derivatives of the number i with respect to the first `rows` inputs and N of them, col: G[k][l]; after back(i) and use(i, rows), which leaves out the half of the record on which the number does not depend
+  // Which operations these are is the same for most points of a joint, so it is found again only when the record has changed (its branches cannot be predicted and cost more than the numbers)
+  struct Op { int a, b, both; }; std::vector<Op> known; std::vector<int> list, place; std::vector<Node> live; std::vector<T> weight; std::vector<char> on; int top = -1, kept = 0;
+  void use(int i, int rows) { bool same = i == top && rows == kept && (int)known.size() == i + 1; if (same) { int d = 0; for (int k = 0; k <= i; k++) d |= (known[k].a ^ at[k].a) | (known[k].b ^ at[k].b) | (known[k].both ^ at[k].both); same = d == 0; }
+    if (!same) { top = i; kept = rows; known.resize(i + 1); for (int k = 0; k <= i; k++) known[k] = {at[k].a, at[k].b, at[k].both}; place.assign(i + 1, -1); list.clear(); on.assign(i + 1, 0); on[i] = 1; for (int k = i; k >= 0; k--) if (on[k]) { if (at[k].a >= 0) on[at[k].a] = 1; if (at[k].b >= 0) on[at[k].b] = 1; }
+      for (int k = 0; k <= i; k++) if (on[k] || k < rows) { place[k] = (int)list.size(); list.push_back(k); }
+      const size_t m = list.size(); live.resize(m); weight.resize(m); t.resize(m * 16); s.resize(m * 16); for (size_t k = 0; k < m; k++) { const Op &x = known[list[k]]; live[k].a = x.a >= 0 ? place[x.a] : -1; live[k].b = x.b >= 0 ? place[x.b] : x.b; live[k].both = x.both; } }
+    for (size_t k = 0; k < list.size(); k++) { const Node &x = at[list[k]]; live[k].da = x.da; live[k].db = x.db; weight[k] = bar[list[k]]; } }
+  template <int N> INLINE void second(const int *col, int nc, int rows, T *G) { static_assert(N <= 16, "room"); const int m = (int)live.size(); std::fill(s.begin(), s.begin() + size_t(m) * N, T(0.0)); T *t = this->t.data(), *s = this->s.data(); std::fill(t, t + size_t(rows) * N, T(0.0)); for (int l = 0; l < nc; l++) t[size_t(col[l]) * N + l] = T(1.0);
+    for (int k = 0; k < m; k++) { const Node &x = live[k]; T *o = t + size_t(k) * N; if (x.a < 0) { if (k >= rows) std::fill(o, o + N, T(0.0)); continue; } const T *a = t + size_t(x.a) * N; if (x.b < 0) for (int l = 0; l < N; l++) o[l] = a[l] * x.da; else { const T *b = t + size_t(x.b) * N; for (int l = 0; l < N; l++) o[l] = a[l] * x.da + b[l] * x.db; } }
+    for (int k = m - 1; k >= 0; k--) { const Node &x = live[k]; if (x.a < 0) continue; const T *o = s + size_t(k) * N, *ta = t + size_t(x.a) * N; T *a = s + size_t(x.a) * N; const T &w = weight[k];
+      if (x.b == -1) for (int l = 0; l < N; l++) a[l] += o[l] * x.da; else if (x.b == -2) { const T c = w * x.db; for (int l = 0; l < N; l++) a[l] += o[l] * x.da + ta[l] * c; }
+      else { T *b = s + size_t(x.b) * N; const T *tb = t + size_t(x.b) * N; if (x.both) for (int l = 0; l < N; l++) { const T u = o[l], y = ta[l]; a[l] += u * x.da + tb[l] * w; b[l] += u * x.db + y * w; } else for (int l = 0; l < N; l++) { const T u = o[l]; a[l] += u * x.da; b[l] += u * x.db; } } }
+    std::copy(s, s + size_t(rows) * N, G); } };
+template <class T> struct Rev { T v; int i; Tape<T> *rec; Rev() : v(0.0), i(-1), rec(nullptr) {} Rev(double a) : v(a), i(-1), rec(nullptr) {} Rev(const T &a, int i, Tape<T> *rec = nullptr) : v(a), i(i), rec(rec) {}
+  static Rev input(const T &a) { auto &t = Tape<T>::get(); return {a, t.input(), &t}; }
   Rev &operator+=(const Rev &b) { return *this = *this + b; } Rev &operator-=(const Rev &b) { return *this = *this - b; } };
-template <class T> inline Rev<T> operator+(const Rev<T> &a, const Rev<T> &b) { return {a.v + b.v, Tape<T>::put(a.i, T(1.0), b.i, T(1.0))}; }
-template <class T> inline Rev<T> operator-(const Rev<T> &a, const Rev<T> &b) { return {a.v - b.v, Tape<T>::put(a.i, T(1.0), b.i, T(-1.0))}; }
-template <class T> inline Rev<T> operator-(const Rev<T> &a) { return {a.v * -1.0, Tape<T>::put(a.i, T(-1.0))}; }
-template <class T> inline Rev<T> operator*(const Rev<T> &a, const Rev<T> &b) { return {a.v * b.v, Tape<T>::put(a.i, b.v, b.i, a.v)}; }
-template <class T> inline Rev<T> operator*(const Rev<T> &a, double b) { return {a.v * b, Tape<T>::put(a.i, T(b))}; }
-template <class T> inline Rev<T> inv(const Rev<T> &a) { const T i = inv(a.v); return {i, Tape<T>::put(a.i, i * i * -1.0)}; }
-template <class T> inline Rev<T> sqrt(const Rev<T> &a) { const T r = sqrt(a.v); return {r, Tape<T>::put(a.i, inv(r) * 0.5)}; }
-
-// a number with N derivatives, each a number T
-template <class T, int N> struct Bundle { T v, e[N]; Bundle() : v(0.0) { for (T &x : e) x = T(0.0); } Bundle(double a) : v(a) { for (T &x : e) x = T(0.0); } explicit Bundle(const T &a, int) : v(a) { for (T &x : e) x = T(0.0); }
-  Bundle &operator+=(const Bundle &b) { v += b.v; for (int i = 0; i < N; i++) e[i] += b.e[i]; return *this; } };
-template <class T, int N> inline Bundle<T, N> operator+(Bundle<T, N> a, const Bundle<T, N> &b) { return a += b; }
-template <class T, int N> inline Bundle<T, N> operator-(Bundle<T, N> a, const Bundle<T, N> &b) { a.v -= b.v; for (int i = 0; i < N; i++) a.e[i] -= b.e[i]; return a; }
-template <class T, int N> inline Bundle<T, N> operator*(const Bundle<T, N> &a, const Bundle<T, N> &b) { Bundle<T, N> r; r.v = a.v * b.v; for (int i = 0; i < N; i++) r.e[i] = a.v * b.e[i] + a.e[i] * b.v; return r; }
-template <class T, int N> inline Bundle<T, N> operator*(Bundle<T, N> a, double b) { a.v = a.v * b; for (T &x : a.e) x = x * b; return a; }
-template <class T, int N> inline Bundle<T, N> inv(const Bundle<T, N> &a) { Bundle<T, N> r; r.v = inv(a.v); const T s = r.v * r.v * -1.0; for (int i = 0; i < N; i++) r.e[i] = a.e[i] * s; return r; }
-template <class T, int N> inline Bundle<T, N> sqrt(const Bundle<T, N> &a) { Bundle<T, N> r; r.v = sqrt(a.v); const T s = inv(r.v) * 0.5; for (int i = 0; i < N; i++) r.e[i] = a.e[i] * s; return r; }
+template <class T> inline Rev<T> noted(const T &v, const Rev<T> &a, const T &da, const Rev<T> &b, const T &db, int both) { Tape<T> *r = a.rec ? a.rec : b.rec; return r ? Rev<T>(v, r->put(a.i, da, b.i, db, both), r) : Rev<T>(v, -1); }
+template <class T> inline Rev<T> operator+(const Rev<T> &a, const Rev<T> &b) { return noted(a.v + b.v, a, T(1.0), b, T(1.0), 0); }
+template <class T> inline Rev<T> operator-(const Rev<T> &a, const Rev<T> &b) { return noted(a.v - b.v, a, T(1.0), b, T(-1.0), 0); }
+template <class T> inline Rev<T> operator*(const Rev<T> &a, const Rev<T> &b) { return noted(a.v * b.v, a, b.v, b, a.v, 1); }
+template <class T> inline Rev<T> operator-(const Rev<T> &a) { return {a.v * -1.0, a.rec ? a.rec->line(a.i, T(-1.0)) : -1, a.rec}; }
+template <class T> inline Rev<T> operator*(const Rev<T> &a, double b) { return {a.v * b, a.rec ? a.rec->line(a.i, T(b)) : -1, a.rec}; }
+template <class T> inline Rev<T> inv(const Rev<T> &a) { const T i = inv(a.v); return {i, a.rec ? a.rec->bend(a.i, i * i * -1.0, i * i * i * 2.0) : -1, a.rec}; }
+template <class T> inline Rev<T> sqrt(const Rev<T> &a) { const T r = sqrt(a.v); if (!a.rec) return {r, -1}; const T h = inv(r) * 0.5; return {r, a.rec->bend(a.i, h, h * h * h * -2.0), a.rec}; }
 
 // derivatives of a field up to the order 4: 1, _1, _2, _11, _22, _12, _111, _222, _112, _122, then _1111, _2222, _1112, _1222, _1122; the energy needs the first ten, the motion of a point the rest
 constexpr int KU[15] = {0, 1, 0, 2, 0, 1, 3, 0, 2, 1, 4, 0, 3, 1, 2}, KV[15] = {0, 0, 1, 0, 2, 1, 0, 3, 1, 2, 0, 4, 1, 3, 2};

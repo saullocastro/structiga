@@ -5,7 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .joints import Curve, Joint, _Line, _normals, _outer, _flux, _size, _soft, _tree, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _outer, _flux, _more, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES
 from .shell import Shell
@@ -122,6 +122,8 @@ class Structure(Model):
     True
     """
 
+    _factors = True                                             # penalties of joints by Nitsche's method that depend on the laminate, see joints._more
+
     def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
         shells = list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
@@ -153,6 +155,8 @@ class Structure(Model):
                 self._core.soften(j, a, b)
             for j, side in enumerate(_flux(self)):
                 self._core.joint_flux(j, side, [] if side < 0 else self._links[j]["outer"][side])
+                if side >= 0 and self._factors:
+                    self._core.joint_more(j, _more(self, j, side))
             self._soft = self._state()
         return self._core
 
