@@ -707,12 +707,13 @@ def _free(model, S, F, by, j, side):
     """Whether nothing else takes or brings forces at the line of the link j on this side: the shell ends there, is in no other joint on it, has no support that the other side lacks and no load along the line. Returns how it is cut: 0 whole, 1 cut, or None."""
     l, t = model._links[j], S[j][side]
     s = model.shells[t.p]
-    if l["outer"][side] is None or np.any(t.held > S[j][1 - side].held):
-        return None
+    if l["outer"][side] is None or (len(S[j]) == 2 and np.any(t.held > S[j][1 - side].held)):
+        return None                                             # a support holds the rotation with the moment alone, which does not mind what else holds the displacements
     whole = _whole(s, t.uv)
     if not whole and type(s.patch).__name__ == "LocalPatch":
         return None
-    if any(i != j and t.meets(o) for i, o in by[t.p]) or any(o.p == t.p and t.meets(o) for o, _ in F):
+    ground = len(S[j]) == 1
+    if any(i != j and t.meets(o) and not (ground and len(S[i]) == 1 and not model._links[i]["rotation"]) for i, o in by[t.p]) or (not ground and any(o.p == t.p and t.meets(o) for o, _ in F)):
         return None
     if any(k == "moment" and t.meets(_Seat(model.shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
         return None
@@ -753,6 +754,9 @@ def _flux(model):
             r.append(None)
             continue
         side, (ext, per) = -best[0][2], best[1]
+        if len(S[j]) == 1:
+            r.append({"side": 0, "smooth": 0.0, "other": 0, "ext": ext, "per": per})
+            continue
         thick = [shells[t.p].theory != "thin" for t in S[j]]
         smooth, other = 0.0, 0
         if any(thick):

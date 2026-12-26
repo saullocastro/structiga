@@ -108,7 +108,8 @@ template <class S> struct FluxIn { V<S> X[3][10], x[3][10], u[3][10]; S y[3][6][
 // mix: six forces and six openings that take the place of those of x, while their derivatives stay: Newton's method with these as unknowns of their own (see joint_hessian)
 // What does not change with the numbers. smooth: +-1 if the normals of the sides are equal or opposite, 0 if any shells on the line meet at an angle: then each director is held along the curve (z = 0) by itself.
 // other: side 1 - s has a director of its own that must be held in this way: 1 if the shell goes on over the line (by a penalty alone), 2 if it ends there (its moment acts too); kz: factor of the penalty
-struct FluxLaw { const Material *M[2]; int s, from; bool thick[2], varies[2]; double smooth, kz; int other; };
+// ground: side 1 - s is the shell at rest, a support, and the moment about the line acts alone
+struct FluxLaw { const Material *M[2]; int s, from; bool thick[2], varies[2]; double smooth, kz; int other; bool ground; };      
 template <class S> struct FluxOut { S f[6], o[6], k; };                 // forces and openings that belong together, the sixth for the director of the other side; k: its penalty
 
 // forces N on the strains (times the area), and the derivatives of the energy with respect to x_1, x_2 and x_11, x_22, x_12
@@ -159,7 +160,8 @@ template <class S> inline void own(const FluxIn<S> &I, const FluxLaw &L, const S
   const V<S> d = v(B[0].m), t = unit(g[0] * I.r[s][0] + g[1] * I.r[s][1]), b = cross(t, d); m = g[0] * mb[0] + g[1] * mb[1];
   if (I.arms) m = m - q * I.e[s];
   for (int i = 0; i < 3; i++) f[i] = q[i]; f[3] = dot(m, b); f[4] = dot(m, t);
-  if (thick && !still) { const S c = dot(t, d), i = inv(S(1.0) - c * c); f[3] = f[3] * i; f[4] = (f[4] - c * dot(m, d)) * i; } }      // m . dt with t = the director, which may lean along the curve
+  if (thick && !still) { const S c = dot(t, d), i = inv(S(1.0) - c * c); f[3] = f[3] * i; f[4] = (f[4] - c * dot(m, d)) * i; }
+  if (L.ground) f[0] = f[1] = f[2] = f[4] = S(0.0); }      // m . dt with t = the director, which may lean along the curve
 // moment along the curve on the director of the other side, which ends at the line too
 template <class S> inline S far(const FluxIn<S> &I, const FluxLaw &L, const S *given, bool still) {
   const int w = 1 - L.s; V<S> g[5]; S m[6]; const V<S> *G = I.X[w] + 1; Bent<S> B; for (int i = 0; i < 5; i++) g[i] = G[i] + I.x[w][1 + i]; if (given) std::copy(given, given + 6, m); else if (!I.heat) strains<S>(G, g, I.y[w], m);

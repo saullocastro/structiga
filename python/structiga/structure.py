@@ -170,10 +170,10 @@ class Structure(Model):
         if f is None:
             return self._core.joint_flux(j, -1, [], [], 0.0, 0.0, 0, [], no)
         side = f["side"]
-        out, back = l["outer"][side], l["outer"][1 - side]
+        out, back = l["outer"][side], None if l["b"] is None else l["outer"][1 - side]
         self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"].ravel(), no if f["ext"] is None else f["ext"])
         self._core.joint_more(j, _more(self, j, side) if self._factors else 1.0, 0.0 if soft[side] else _stiff(self, j, side))
-        for k, p in enumerate((l["a"], l["b"])):
+        for k, p in enumerate((l["a"], l["b"])[:1 if l["b"] is None else 2]):
             s = self.shells[p]
             if s._varies and (k == side or f["other"]):
                 laws = l.setdefault("beside", {})
@@ -498,7 +498,11 @@ class Structure(Model):
         v = Q @ v
         el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
         self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v, rotation == "plane", self._grow([curve.patch] * 2, [curve.uv] * 2, curve.d_uv))
-        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single, plane=rotation == "plane")
+        # the moment of the shell on its rotation takes the place of most of the penalty, as in a joint; not beside a pole
+        outer = None
+        if rotation and penalty is None and self.coupling == "nitsche" and not np.any(self._grow([curve.patch], [curve.uv], curve.d_uv)[:, 0] > 1.1):
+            outer = [_ending(self.shells[curve.patch], curve.uv, curve.tangents)]
+        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single, plane=rotation == "plane", outer=outer, tangents_of=curve.tangents[None], weights=curve.weights, elements=None if curve.elements is None else curve.elements[None])
 
     def _load_curve(self, curve, kind, par):
         if not isinstance(curve, Curve):

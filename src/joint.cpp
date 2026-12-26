@@ -80,7 +80,7 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
   if (m.joint.empty()) return;
   // the threads make the matrices of some pieces, which are then added in the order of the joints: the result does not depend on the threads
   struct Work { std::unique_ptr<Both> B = std::make_unique<Both>(), dB = std::make_unique<Both>(); Point x[2]; Work() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } };
-  std::vector<std::pair<const Joint *, const Joint::Group *>> todo; for (auto &j : m.joint) if (!(m.penalty_only && j.flux >= 0)) for (auto &g : j.group) todo.push_back({&j, &g});
+  std::vector<std::pair<const Joint *, const Joint::Group *>> todo; for (auto &j : m.joint) if (!(m.penalty_only && j.flux >= 0 && !j.ground)) for (auto &g : j.group) todo.push_back({&j, &g});
   std::vector<JointK> laws; for (auto &j : m.joint) laws.push_back(m.factors(j));
   constexpr int PIECES = 256; std::vector<Mats> all(std::min<size_t>(PIECES, todo.size())); for (auto &K : all) K.full = full;
   auto one = [&](const Joint &J, const Joint::Group &g, Work &W, Mats &K) { static thread_local double dR[2][6][MAXN]; auto &B = W.B; auto &dB = W.dB; JointK law = laws[&J - m.joint.data()];
@@ -90,7 +90,7 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
     for (double &h : dH) h *= x[0].w;
     const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen, (int)g.ext.size()); if (j.ground) for (auto &R : dB->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     K.add(dH, *B, *B, th); K.add(H, *dB, *B, th); K.add(H, *B, *dB, th);
-  }); if (task && J.flux >= 0) flux_matrix(m, *task, J, g, K); };
+  }); if (task && J.flux >= 0 && !m.penalty_only) flux_matrix(m, *task, J, g, K); };
   for (size_t at = 0; at < todo.size(); at += PIECES) { const int n = (int)std::min<size_t>(PIECES, todo.size() - at); std::atomic<int> next(0); std::vector<std::exception_ptr> err(n);
     auto work = [&] { Work W; for (int i; (i = next++) < n;) try { one(*todo[at + i].first, *todo[at + i].second, W, all[i]); } catch (...) { err[i] = std::current_exception(); } };
     { py::gil_scoped_release nogil; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), (n + 7) / 8); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }

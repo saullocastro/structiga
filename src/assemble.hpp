@@ -215,17 +215,19 @@ struct Model {
   JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const Shell &S = sh[j.patch[i]]; const auto &C = S.mat.C;
       static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = j.soft[i] ? f[std::min(4, std::min(S.p, S.q))] : 1e300; k.is[i] = S.thick && j.soft[i] ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]);
-    if (j.flux >= 0) { const int s = j.flux, o = 1 - s; const Shell &S = sh[j.patch[s]]; const double p = std::max(S.p, S.q), t = (p + 1) * (p + 1); double c = 0; for (int n = 1; n <= p; n++) c += (2 * n + 1.0) * n * n * (n + 1) * (n + 1);
+    if (j.flux >= 0 && penalty_only) k.a[1] = 0;                         // a support, see matrix()
+    else if (j.flux >= 0) { const int s = j.flux, o = 1 - s; const Shell &S = sh[j.patch[s]]; const double p = std::max(S.p, S.q), t = (p + 1) * (p + 1); double c = 0; for (int n = 1; n <= p; n++) c += (2 * n + 1.0) * n * n * (n + 1) * (n + 1);
       // the penalty that makes the sum positive, twice the largest quotient of the squares of a polynomial, or of its slope, at the end of an element and of its mean over the element. That is enough for joints at all four sides of an element, as the forces
       // depend on slopes, of the degree p - 1 across the side: 2 p (p + 1) < 2 (p + 1)^2. More makes coarse meshes too stiff and rounding larger
-      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
+      if (k.a[1] != 0) k.a[1] = t * j.more; k.dd[o] = 1e300; if (j.ground) return k;      // the moment of a support acts on its rotation; its displacements keep their penalty
+      if (k.a[0] != 0) k.a[0] = t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
     for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
-    const double a[2] = {k.a[0], k.a[1]}, f = k.f[std::max(j.flux, 0)]; for (auto &p : g.pt) { if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; for (int i = 0; i < 2; i++) k.a[i] = a[i] * q[0]; k.f[j.flux] = f * (q[1] / q[0]); } for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
-        if (!j.law[s].empty() && (j.flux < 0 || j.flux == s)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.own[s] != 0) k.is[s] = -k.own[s] / t[0]; else if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
+    const double a[2] = {k.a[0], k.a[1]}, f = k.f[std::max(j.flux, 0)]; for (auto &p : g.pt) { if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; k.a[1] = a[1] * q[0]; if (!j.ground) { k.a[0] = a[0] * q[0]; k.f[j.flux] = f * (q[1] / q[0]); } } for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
+        if (!j.law[s].empty() && (j.flux < 0 || j.flux == s || j.ground)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; if (!(s && j.ground && j.flux >= 0)) k.dd[s] = t[1]; if (k.own[s] != 0) k.is[s] = -k.own[s] / t[0]; else if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
       point(j, k, p.g, x); } k.a[0] = a[0]; k.a[1] = a[1]; if (j.flux >= 0) k.f[j.flux] = f; }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
