@@ -53,7 +53,7 @@ the exact beam to ten digits at a shear angle of 0.2.
 The price is two more unknowns per control point: the stiffness matrix has 2.8 times as many entries and takes 2.3 times as long.
 
 Supports hold the director instead of the normal. {meth}`~structiga.Shell.fix_shear` holds single components: on an edge that is supported along the normal, the component *along* the edge (hard
-support), as in the solutions of Navier. Left free, it is a soft support, with a boundary layer as wide as the thickness. {meth}`~structiga.Shell.clamp` and
+support), as in the solutions of Navier. `fix_shear(edges, "along")` does this for whole edges. Left free, it is a soft support, with a boundary layer as wide as the thickness; a sandwich plate of 0.8 x 1 m with a core of 20 mm (30 MPa) deflects 14 % more. {meth}`~structiga.Shell.clamp` and
 {meth}`~structiga.Shell.symmetry` do what is needed for both theories.
 
 ## Poles

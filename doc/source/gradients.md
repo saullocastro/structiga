@@ -19,6 +19,11 @@ The same objects hold the derivatives with respect to the stiffness and mass of 
 name, `si.isotropic(..., h_name="h")` or `si.Ply(..., h_name="t", angle_name="a")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.
 
+### Loads
+
+Forces, moments, pressures and accelerations are per length, area and mass, and the gradients contain the change of these. Their numbers are constants unless they are given as a {class}`structiga.Value`: a total force F on an edge of the length b is `si.cad.value(m, F / m["b"])`. With the plain number `F / b` the derivative by b is that of a load that grows with the edge.
+A force that turns with the shell can change its size but not its direction. Functions of the place are not possible; see [Dynamics](dynamics.md) for pressures and forces at given points.
+
 ### Fields
 
 The derivatives with respect to the control values of a {class}`~structiga.SplineField` are in `g.fields["theta"]`, in the shape of the values. The kernel gives the derivatives of a result with respect to the stiffness at every quadrature point, and these

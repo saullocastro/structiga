@@ -39,7 +39,7 @@ def examples(name):
         return "\n".join(re.findall(r"```python\n(.*?)```", f.read(), re.S))
 
 
-@pytest.mark.parametrize("name", ["doc/source/llms.txt", "README.md", "doc/source/installation.md"])
+@pytest.mark.parametrize("name", ["doc/source/llms.txt", "README.md", "doc/source/installation.md", "doc/source/first_tasks.md"])
 def test_first_pages(name):
     """What a new user copies first runs as it is written."""
     if "structcad" in examples(name):
