@@ -7,8 +7,8 @@ Newton's method, orders of convergence, and all gradients against central differ
 | Problem | structiga | Reference |
 |---|---|---|
 | Scordelis-Lo roof, deflection of the free edge | 0.30059 | 0.3024 (deep shell theory, includes other terms) |
-| Pinched cylinder, deflection under the load | 1.8249e-5 | 1.8248e-5 |
-| Pinched hemisphere, linear | 0.0935 | 0.0924 and 0.094 in the literature |
+| Pinched cylinder, deflection under the load, 48 x 48 elements of degree 4 | 1.8274e-5, rising | 1.82820e-5 (Fourier series); the usual 1.8248e-5 is not the limit of thin shells |
+| Pinched hemisphere, linear | 0.09350 | 0.09352 (Fourier series, shell of revolution); 0.093 and 0.094 in the literature |
 | Cylinder between diaphragms, R/h = 20, frequencies n = 2, 3 | 0.12111, 0.12998 | 0.121249, 0.129881 (three-dimensional) |
 | [0/90] plate, frequencies | within 4e-6 | Navier solution |
 | Slit ring, lifted end, points A, B | 13.833, 17.468 | 13.835, 17.473 (Kirchhoff-Love, PENGoLINS) |
@@ -16,12 +16,15 @@ Newton's method, orders of convergence, and all gradients against central differ
 | Hinged roof, h = 12.7, limits / 3000 | 0.7415, 0.1703 | 0.7421, 0.1729 (S4R, Sze et al.); 0.7425, 0.1706 (structfea) |
 | Hinged roof, h = 6.35, limits / 3000 | 0.1948, -0.1284 | 0.1953, -0.1288 (S4R, Sze et al.) |
 
+`verification/problems/run.py` solves thirty problems with the public interface only: plates, laminates, a sandwich, shells, a tank, large displacements, contact, flutter, a stiffened panel and a box. Each has two references that do not depend on each other, most of them computed there from
+series, polynomials or differential equations. It prints the errors on several meshes, the estimated error over the true one, and the largest deviation of the derivatives with respect to a length, a thickness and a modulus from differences.
+
 Structures of several patches, with different meshes on the two sides of each joint:
 
 | Problem | structiga | Reference |
 |---|---|---|
 | Scordelis-Lo roof, 2 x 2 patches | error 5e-5 | 0.300592, one patch |
-| Pinched cylinder, 2 x 2 patches | 1.8252e-5 | 1.8248e-5; one patch 1.8249e-5 |
+| Pinched cylinder, 2 x 2 patches | 1.8252e-5 | one patch of the same size 1.8249e-5; limit 1.82820e-5 |
 | Slit ring, 4 patches, points A, B | 13.812, 17.448 | 13.833, 17.468, one patch |
 | Box beam, twist | 0.9995 | Bredt with the torsion of the walls = 1 |
 | Box beam and T beam, bending | 0.9992, 1.0050 | beam with shear of the web = 1; T beam: without shear, whose share is 0.0055 |

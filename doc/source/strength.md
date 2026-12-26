@@ -19,7 +19,7 @@ path.first_failure(strength.hashin(), "pnorm").load_factor # on a nonlinear path
 | {func}`~structiga.strength.tsai_hill` | {math}`\sigma_1^2/X^2 - \sigma_1 \sigma_2/X^2 + \sigma_2^2/Y^2 + \tau^2/S^2 = 1` with the strengths for the signs of the stresses |
 | {func}`~structiga.strength.hashin` | four modes: fibre and matrix, in tension and in compression |
 | {func}`~structiga.strength.max_stress`, {func}`~structiga.strength.max_strain` | each component on its own |
-| {func}`~structiga.measures.von_mises` | the equivalent stress, for metals |
+| {func}`~structiga.measures.von_mises` | the equivalent stress, for metals, over the `limit` of the section or a given one |
 
 The failure index is not the left side of these conditions. It is the number I for which the stresses {math}`\sigma / I` fulfil the condition. So it is proportional to the load, 1 at failure, and {math}`1 / I` is the factor by which all stresses can grow. For a condition with linear and quadratic terms,
 {math}`a I^{-2} + b I^{-1} = 1`, the index is {math}`I = b/2 + \sqrt{b^2/4 + a}`.

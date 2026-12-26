@@ -418,7 +418,7 @@ class PointResult(StrengthBound):
     Parameters
     ----------
     measure : structiga.measures.Measure
-        What is measured, for example ``measures.von_mises()`` or ``measures.moment(1)``.
+        What is measured, for example ``measures.von_mises(1.0)`` or ``measures.moment(1)``.
     uv : tuple of float
         Parameters of the point.
     shell : int, optional

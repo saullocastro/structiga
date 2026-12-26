@@ -572,9 +572,17 @@ class FailureIndex(Measure):
 
 class _VonMises(FailureIndex):
     def __init__(self, limit):
-        self.strengths = {"limit": float(limit)}
+        self.strengths = None if limit is None else {"limit": float(limit)}
 
     interaction = -0.5
+
+    def _of(self, shell):
+        s = super()._of(shell)
+        if self.strengths is None and not any(e and "limit" in e for e in s):
+            raise ValueError("von_mises: no ply has a limit. Give it to the section, isotropic(..., limit=), or to the criterion, von_mises(limit); von_mises(1.0) is the stress itself")
+        if any(e and "limit" not in e for e in s):
+            raise ValueError("von_mises: a ply has the strengths of a fibre composite, use a criterion of structiga.strength, which takes limits of metals as well")
+        return s
 
     def _form(self, s):
         F = np.diag([1.0, 1, 3, 3, 3]) / s["limit"]**2
@@ -582,13 +590,13 @@ class _VonMises(FailureIndex):
         return F, np.zeros(5)
 
 
-def von_mises(limit=1.0):
+def von_mises(limit=None):
     r"""Equivalent stress of von Mises in all plies, divided by a limit.
 
     Parameters
     ----------
     limit : float, optional
-        Allowed stress, 1 by default: then the measure is the stress itself.
+        Allowed stress. By default the limits of the plies, as in ``isotropic(..., limit=)``. With 1 the measure is the stress itself.
 
     Returns
     -------
@@ -598,9 +606,9 @@ def von_mises(limit=1.0):
     Raises
     ------
     ValueError
-        If the limit is not positive.
+        If the limit is not positive, or, when the measure is evaluated, no ply of a shell has one.
     """
-    if not limit > 0:
+    if limit is not None and not limit > 0:
         raise ValueError(f"limit {limit}: it must be positive")
     return _VonMises(limit)
 

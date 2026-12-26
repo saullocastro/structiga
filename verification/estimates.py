@@ -95,7 +95,7 @@ CASES = {"plate": (plate, (3, 6)), "cantilever": (cantilever, (3, 6)), "roof": (
 
 
 def goals(uv, k):
-    return [rf.Compliance(), rf.Displacement(uv, (1, 1, 1), k), rf.PointResult(ms.von_mises(), uv, k), rf.Frequency(), rf.BucklingLoad()]
+    return [rf.Compliance(), rf.Displacement(uv, (1, 1, 1), k), rf.PointResult(ms.von_mises(1.), uv, k), rf.Frequency(), rf.BucklingLoad()]
 
 
 def states(m):

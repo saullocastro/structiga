@@ -95,6 +95,20 @@ def test_direction_from_cad():
         assert np.allclose(x.strains(d.ravel(), (.3, .6), linear=True)[0][0, :3], (1e-6, 0, 0), atol=1e-14)
 
 
+def test_limit_of_the_section():
+    """von_mises() takes the limit of the section; it was 1 whatever the section said."""
+    from structiga import measures
+    p = si.Patch(NET, 1).refine(3, 4)
+    s, t = (si.Shell(p, si.isotropic(70e9, .3, .01, limit=k)) for k in (300e6, None))
+    for x in s, t:
+        x.clamp("u0"), x.add_pressure(1e3)
+    r = s.static()
+    assert np.isclose(r.strength(measures.von_mises()).reserve_factor, 300e6 * r.strength(measures.von_mises(1.)).reserve_factor)
+    assert np.isclose(r.measure_value(measures.von_mises(), (.5, .5)), r.measure_value(measures.von_mises(1.), (.5, .5)) / 300e6)
+    with pytest.raises(ValueError, match="no ply has a limit"):
+        t.static().strength(measures.von_mises())
+
+
 def test_corners():
     """A corner is one control point, also of a refined model."""
     s = plate()
