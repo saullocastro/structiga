@@ -167,11 +167,19 @@ class Flutter:
 
     def _refine(self, lam, unstable, V):
         K, S, M = self._K, self._Sr, self._M
-        s, right = np.linalg.eig(self._reduced(np.array([unstable]))[0])
-        grow = s.real.argmax()
         n = len(self._w2)
-        w = abs(s[grow].imag)
-        self.kind = "divergence" if w < 1e-3 * np.sqrt(self._w2[0]) and abs(s[grow].imag) <= abs(s[grow].real) else "flutter"
+        if self._damps:
+            s, right = np.linalg.eig(self._reduced(np.array([unstable]))[0])
+            grow = s.real.argmax()
+            w = abs(s[grow].imag)
+            static = w < 1e-3 * np.sqrt(self._w2[0]) and w <= abs(s[grow].real)
+        else:                                                   # by the squares of the frequencies as in _growth: so close to the limit the exponents of all modes only differ by rounding
+            mu, right = np.linalg.eig(np.diag(self._w2) + unstable * self._R)
+            turn = np.abs(mu.imag) / np.abs(mu)
+            turn[turn <= 1e-7] = 0.0
+            grow = np.where((mu.real < 0) & (turn == 0), 2.0, turn).argmax()
+            static, w = turn[grow] == 0, np.sqrt(abs(mu[grow].real))
+        self.kind = "divergence" if static else "flutter"
         if self.kind == "divergence":
             w = 0.0
         # an entry of the right and of the left mode that is not small

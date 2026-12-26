@@ -76,6 +76,11 @@ def test_conservative_loads():
     for damping in (0, 0), (.1, .01):
         f = s.flutter(damping)
         assert f.kind == "divergence" and f.frequency == 0 and np.isclose(f.load_factor, s.buckling(1).values[0], rtol=1e-9) and np.isclose(f.load_factor, np.pi**2 / 4, rtol=1e-4)
+        for q in 1 + 1e-13 * np.random.default_rng(1).normal(size=(12, 2)):       # whatever the last digits: near the limit the exponents of all modes differ only by rounding
+            v = si.Shell(rect(q[0], .1, 4, 8, 1), si.isotropic(12e6 * q[1], 0., .01, 100.))
+            v.clamp("u0"), v.add_edge_force("u1", (-1, 0, 0))
+            v = v.flutter(damping)
+            assert v.kind == "divergence" and np.isclose(v.load_factor, f.load_factor, rtol=1e-9)
     g, b = f.gradient(), s.buckling(1).gradient()
     assert np.allclose(g.P, b.P, atol=1e-6 * np.abs(b.P).max())
     s._loads.clear(), s.add_edge_force("u1", (1, 0, 0))
