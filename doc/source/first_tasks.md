@@ -75,7 +75,8 @@ print(strength.reserve_factor, strength.place["X"])             # lowest beside 
 
 ## The best hole
 
-A plate is pulled along x with twice the stress that pulls along y. In a large plate an elliptic hole with axes in the same ratio, 2 to 1, is the best: the stress along its rim is constant and equal to the sum of both, here 3: at the ends of the axes a and b it is {math}`\sigma_y (1 + 2 a / b) - \sigma_x` and {math}`\sigma_x (1 + 2 b / a) - \sigma_y`. The area of the hole stays, its half axis {math}`a` is the parameter, and the smooth bound of the von Mises stress at the rim is made small.
+A plate is pulled along x with twice the stress that pulls along y. Which elliptic hole of a given area is the best? In a large plate the stress at the ends of the half axes a and b is {math}`\sigma_y (1 + 2 a / b) - \sigma_x` and {math}`\sigma_x (1 + 2 b / a) - \sigma_y`. For {math}`a / b = \sigma_x / \sigma_y`, here 2 to 1, both are {math}`\sigma_x + \sigma_y`: 3 in place of 5 at a round hole.
+The energy that the hole adds has the part {math}`\sigma_x^2 b^2 + \sigma_y^2 a^2` that depends on the shape, which is smallest for the same ellipse. So the compliance, which is smooth and cheap, can be made small, and the stress is checked at the end.
 
 ```python
 from scipy.optimize import minimize
@@ -86,27 +87,30 @@ sheet = m.rect(W, W) - m.face(m.ellipse(m["a"], A / np.pi / m["a"], center=(W / 
 at = lambda i, x: lambda e: abs(e.midpoint[i] - x) < 1e-9
 
 
-def rim(a):
+def plate(a, like=None):
     s = si.Structure.from_shape(sheet.rebuild(a=a), si.isotropic(70e9, 0.3, 0.002, direction=(1, 0, 0)), size=0.05)
     s.fix(at(0, 0), "xz"), s.fix(at(1, 0), "y"), s.fix(at(0, W), "z")
     s.add_edge_force(at(0, W), (2.0 * 0.002, 0, 0)), s.add_edge_force(at(1, W), (0, 1.0 * 0.002, 0))
-    return s.refined("holes", distance=0.015, levels=4).static().strength(measures.von_mises(1.0))      # von_mises(1.0) is the stress itself
+    return s.refined(like=like) if like else s.refined("holes", distance=0.02, levels=4)
+
+
+def rim(a):
+    return plate(a).static().strength(measures.von_mises(1.0)).index       # von_mises(1.0) is the stress itself
+
+
+mesh = plate(0.04)                                              # the same elements for all designs
+start = mesh.static().compliance
 
 
 def objective(x):
-    r = rim(x[0])
-    return r.bound, [r.gradient().parameters["a"]]
+    r = plate(0.04 * x[0], mesh).static()
+    return 1e3 * (r.compliance / start - 1), [1e3 * r.compliance_gradient().parameters["a"] * 0.04 / start]
 
 
-first = rim(0.04).index
-best = minimize(objective, [0.04], jac=True, method="L-BFGS-B", bounds=[(0.03, 0.08)], options=dict(ftol=1e-6))
-a = best.x[0]
-last = rim(a).index
-print(f"axes {a**2 * np.pi / A:.2f} to 1, stress {first:.2f} -> {last:.2f}")
-exact = rim(np.sqrt(2 * A / np.pi)).index                       # axes of 2 to 1
-print(f"{exact:.2f}")
-assert abs(a**2 * np.pi / A - 2) < 0.15 and abs(first - 5) < 0.1 and abs(last - 3) < 0.25 and abs(exact - 3) < 0.05
+best = minimize(objective, [1.0], jac=True, method="L-BFGS-B", bounds=[(0.8, 2.0)])
+a = 0.04 * best.x[0]
+print(f"axes {a**2 * np.pi / A:.2f} to 1, stress {rim(0.04):.2f} -> {rim(a):.2f}")
+assert abs(a**2 * np.pi / A - 2) < 0.05 and abs(rim(0.04) - 5) < 0.1 and abs(rim(a) - 3) < 0.15
 ```
 
-The optimiser stops at 2.09 to 1 with the stress 3.20, not at 2 to 1 with 3.02: it sees the smooth bound, a p-norm with the exponent 20, which also counts how many points are stressed. A second run from there with `strength(..., parameter=60)` comes to 2.04 and 3.09. A high exponent from the start, or elements that are
-too large at the rim, can end beside the optimum (2.34 and 3.58 with `levels=3` and 60), so check the last design on a finer mesh.
+The largest stress itself can be the objective too, through `strength(...).bound`; it is needed where no such formula exists. It is harder: the bound also counts how many points are stressed, so its optimum here is 2.15 to 1 with a stress of 3.3, and the rim moves over fixed points, which gives it small waves in which a line search can stop. Start from several designs, keep the mesh, and compare the results by `index`.
