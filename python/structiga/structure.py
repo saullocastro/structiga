@@ -118,7 +118,7 @@ class Structure(Model):
     True
     """
 
-    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="nitsche"):
+    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
         shells = list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")
@@ -302,7 +302,7 @@ class Structure(Model):
         nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
         # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
         c = next((i for i, e in enumerate(ends) if e is None), 0)
-        pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])
+        pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche and len(ends) > 2 else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])
         for i, k in pairs:
             s = [i, k]
             el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])

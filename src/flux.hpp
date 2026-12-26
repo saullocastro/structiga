@@ -17,10 +17,11 @@
 
 namespace iga {
 
+template <class T> inline void more(T &r, const T &a, const T &b) { r += a * b; }
 template <class T> struct Tape { struct Node { int a, b; T da, db; }; std::vector<Node> node; std::vector<T> bar; static Tape &get() { static thread_local Tape t; return t; }
   static int put(int a, const T &da, int b = -1, const T &db = T(0.0)) { if (a < 0 && b < 0) return -1; auto &n = get().node; n.push_back({a, b, da, db}); return (int)n.size() - 1; }
   // derivatives of the number i with respect to all numbers before it
-  const std::vector<T> &back(int i) { bar.assign(node.size(), T(0.0)); if (i < 0) return bar; bar[i] = T(1.0); for (; i >= 0; i--) { const Node &n = node[i]; if (n.a >= 0) bar[n.a] += bar[i] * n.da; if (n.b >= 0) bar[n.b] += bar[i] * n.db; } return bar; } };
+  const std::vector<T> &back(int i) { bar.assign(node.size(), T(0.0)); if (i < 0) return bar; bar[i] = T(1.0); for (; i >= 0; i--) { const Node &n = node[i]; if (n.a >= 0) more(bar[n.a], bar[i], n.da); if (n.b >= 0) more(bar[n.b], bar[i], n.db); } return bar; } };
 template <class T> struct Rev { T v; int i; Rev() : v(0.0), i(-1) {} Rev(double a) : v(a), i(-1) {} Rev(const T &a, int i) : v(a), i(i) {}
   static Rev input(const T &a) { auto &n = Tape<T>::get().node; n.push_back({-1, -1, T(0.0), T(0.0)}); return {a, (int)n.size() - 1}; }
   Rev &operator+=(const Rev &b) { return *this = *this + b; } Rev &operator-=(const Rev &b) { return *this = *this - b; } };
@@ -67,9 +68,11 @@ template <class S> inline void openings(const FluxIn<S> &I, const V<S> (*x)[10],
   for (int k = 0; k < 3; k++) o[k] = j[k];
   T = unit(I.X[s][1] * I.r[s][0] + I.X[s][2] * I.r[s][1]); t = unit(g[s][0] * I.r[s][0] + g[s][1] * I.r[s][1]);
   c[0] = dot(N[w], N[s]); q[0] = dot(T, cross(N[w], N[s])); c[1] = dot(n[w], n[s]); q[1] = dot(t, cross(n[w], n[s])); o[3] = q[1] * c[0] - c[1] * q[0];
-  V<S> y = g[w][0] * I.r[w][0] + g[w][1] * I.r[w][1];
-  if (arms) { const V<S> m = cross(g[w][0], g[w][1]), xt[2] = {g[w][2] * I.r[w][0] + g[w][4] * I.r[w][1], g[w][4] * I.r[w][0] + g[w][3] * I.r[w][1]}, d = (cross(xt[0], g[w][1]) + cross(g[w][0], xt[1])) * inv(sqrt(dot(m, m))); y += (d - n[w] * dot(n[w], d)) * I.e[w]; }
-  o[4] = dot(n[s], y) * inv(sqrt(dot(y, y))); }
+  // tilt, less that of the reference, which is zero but for rounding and the tolerance of the points
+  auto tilt = [&](const V<S> *g, const V<S> &nw, const V<S> &ns) { V<S> y = g[0] * I.r[w][0] + g[1] * I.r[w][1];
+    if (arms) { const V<S> m = cross(g[0], g[1]), xt[2] = {g[2] * I.r[w][0] + g[4] * I.r[w][1], g[4] * I.r[w][0] + g[3] * I.r[w][1]}, d = (cross(xt[0], g[1]) + cross(g[0], xt[1])) * inv(sqrt(dot(m, m))); y += (d - nw * dot(nw, d)) * I.e[w]; }
+    return dot(ns, y) * inv(sqrt(dot(y, y))); };
+  o[4] = tilt(g[w], n[w], n[s]) - tilt(I.X[w] + 1, N[w], N[s]); }
 
 constexpr int NEAR[3][5] = {{1, 2, 3, 4, 5}, {3, 5, 6, 9, 8}, {5, 4, 8, 7, 9}};      // derivatives _1 .. _12 of the field, and their derivatives along u and v
 // force and moment of side s; given: strains and their derivatives that take the place of those of x; still: forces on the base vectors of the reference
