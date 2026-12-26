@@ -2,6 +2,7 @@
 
     python doc/deploy.py doc/build/html main            # after every push to the main branch
     python doc/deploy.py doc/build/html 1.2.0           # after the tag 1.2.0
+    python doc/deploy.py --remove 1.2.0                 # takes a withdrawn release from the site
 
 The site has one folder for each release, which stays as it is unless its tag is built again, and the folder `main`, which is replaced. At its root are
 
@@ -51,7 +52,7 @@ def arrange(site, html, version, base, first=None):
     Parameters
     ----------
     site, html : str
-        Folder of the whole site and folder of the new pages.
+        Folder of the whole site and folder of the new pages; without `html` the version is removed.
     version : str
         ``main`` or the number of a release.
     base : str
@@ -65,7 +66,9 @@ def arrange(site, html, version, base, first=None):
         Contents of ``versions.json``."""
     if version != "main" and order(version) is None:
         raise ValueError(f"version {version!r}: use main or a number such as 1.2.0")
-    if not os.path.isfile(os.path.join(html, "index.html")):
+    if html is None and not os.path.isdir(os.path.join(site, version)):
+        raise ValueError(f"the site has no version {version}")
+    if html is not None and not os.path.isfile(os.path.join(html, "index.html")):
         raise ValueError(f"{html} contains no index.html")
     keep = {".git", ".nojekyll", "CNAME"}
     if os.path.exists(os.path.join(site, "objects.inv")):
@@ -77,7 +80,8 @@ def arrange(site, html, version, base, first=None):
                 shutil.move(os.path.join(site, n), os.path.join(site, first, n))
     target = os.path.join(site, version)
     shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(html, target, ignore=shutil.ignore_patterns(".doctrees", ".buildinfo"))
+    if html is not None:
+        shutil.copytree(html, target, ignore=shutil.ignore_patterns(".doctrees", ".buildinfo"))
     names = [n for n in os.listdir(site) if n != "main" and order(n) and os.path.isfile(os.path.join(site, n, "index.html"))]
     names.sort(key=order, reverse=True)
     final = [n for n in names if order(n)[1]]
@@ -99,13 +103,17 @@ def git(*a, cwd, **k):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("html", help="folder with the new pages")
-    p.add_argument("version", help="main or the number of a release")
+    p.add_argument("html", nargs="?", help="folder with the new pages")
+    p.add_argument("version", nargs="?", help="main or the number of a release")
+    p.add_argument("--remove", metavar="VERSION", help="remove the pages of this version instead")
     p.add_argument("--base", required=True, help="address of the site, such as https://name.github.io/package/")
     p.add_argument("--first", help="release of the pages that are at the root without a version")
     p.add_argument("--remote", help="address of the repository, by default that of origin")
     p.add_argument("--branch", default="gh-pages")
     a = p.parse_args()
+    if bool(a.remove) == bool(a.version) or bool(a.remove) == bool(a.html):
+        p.error("a folder and a version are needed, or --remove with a version")
+    version = a.remove or a.version
     here = os.getcwd()
     out = lambda *q: subprocess.run(["git", *q], cwd=here, check=True, capture_output=True, text=True).stdout.strip()
     remote, commit = a.remote or out("remote", "get-url", "origin"), out("rev-parse", "--short", "HEAD")
@@ -128,13 +136,13 @@ def main():
                 git("init", "-q", site, cwd=t)
                 git("checkout", "-q", "--orphan", a.branch, cwd=site)
                 git("remote", "add", "origin", remote, cwd=site)
-            for v in arrange(site, a.html, a.version, a.base.rstrip("/") + "/", a.first):
+            for v in arrange(site, a.html, version, a.base.rstrip("/") + "/", a.first):
                 print(v["name"], v["url"])
             git("add", "-A", ".", cwd=site)
             if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=site).returncode == 0:
                 print("nothing has changed")
                 return
-            git("-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "-q", "-m", f"Documentation of {a.version}, commit {commit}", cwd=site)
+            git("-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "-q", "-m", f"Documentation of {version} removed" if a.remove else f"Documentation of {version}, commit {commit}", cwd=site)
             if subprocess.run(["git", "push", "-q", "origin", f"HEAD:{a.branch}"], cwd=site, env=env).returncode == 0:
                 return
             print(f"attempt {attempt + 1}: another run was faster")
