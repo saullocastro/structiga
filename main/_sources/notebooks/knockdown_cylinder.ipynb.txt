@@ -64,7 +64,7 @@
     "\n",
     "def eighth(r, t=T, theory=\"thin\", elements=(20, 12), kind=\"sss\"):\n",
     "    m = sc.Model(r=r, t=t)\n",
-    "    wall = m.arc((0, 0, 0), R, 0, np.pi / 2, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L / 2, 0))\n",
+    "    wall = m.arc(R, 0, np.pi / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L / 2, 0))\n",
     "    if r:\n",
     "        wall = wall - m.cylinder(m[\"r\"], 1.0, origin=(-0.5, L / 2, 0), axis=(1, 0, 0))\n",
     "    s = si.Structure.from_shape(wall, si.isotropic(E, NU, si.cad.value(m, m[\"t\"]), RHO), elements=elements, theory=theory)\n",
@@ -320,7 +320,7 @@
    "source": [
     "def half(elements=(30, 36)):\n",
     "    m = sc.Model(r=0.05)\n",
-    "    arcs = [m.arc((0, 0, 0), R, k * np.pi / 2, (k + 1) * np.pi / 2, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L, 0)) for k in (3, 0)]\n",
+    "    arcs = [m.arc(R, k * np.pi / 2, (k + 1) * np.pi / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L, 0)) for k in (3, 0)]\n",
     "    wall = arcs[0] + arcs[1] - m.cylinder(m[\"r\"], 1.0, origin=(-0.5, L / 2, 0), axis=(1, 0, 0))\n",
     "    s = si.Structure.from_shape(wall, si.isotropic(E, NU, T, RHO), elements=elements)\n",
     "    at = lambda axis, x: (lambda e: abs(e.midpoint[axis] - x) < 1e-6)\n",

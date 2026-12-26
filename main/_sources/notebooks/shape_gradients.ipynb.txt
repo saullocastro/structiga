@@ -67,7 +67,7 @@
     "def panel(**change):\n",
     "    m = sc.Model(**{**VALUES, **change})\n",
     "    a = m[\"angle\"] / 2\n",
-    "    arc = m.arc((0, 0, 0), m[\"radius\"], sc.rad(90 - a), sc.rad(90 + a), normal=(0, -1, 0))\n",
+    "    arc = m.arc(m[\"radius\"], sc.rad(90 - a), sc.rad(90 + a), (0, 0, 0), normal=(0, -1, 0))\n",
     "    return m.extrude(arc, (0, m[\"length\"], 0))\n",
     "\n",
     "\n",
