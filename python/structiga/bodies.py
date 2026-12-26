@@ -14,14 +14,13 @@ In these axes the inertia J is constant and the equations are
 
     m \ddot u = F + f_c, \qquad J \dot\omega + \omega \times J \omega = R^T m_c ,
 
-with the force :math:`f_c` and the moment :math:`m_c` of the contacts, the opposites of those on the shells with the same line of action. The generalised-alpha scheme takes :math:`\Theta, \omega, \dot\omega` for the displacement, velocity and
+with the force :math:`f_c` and the moment :math:`m_c` of the contacts, the opposites of those on the shells with the same line of action. The generalized-alpha scheme takes :math:`\Theta, \omega, \dot\omega` for the displacement, velocity and
 acceleration: for one step this is its form for rotations, of the second order and without singular angles. Shells and bodies are solved together.
 """
 import numpy as np
 import scipy.sparse as sp
 
 from .contact import rotation
-from .sliding import _cross
 
 __all__ = ["RigidMotion"]
 

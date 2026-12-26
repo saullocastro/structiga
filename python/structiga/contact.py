@@ -590,7 +590,7 @@ class _Points:
         on = np.flatnonzero(self.depth(z) > 0)
         if not len(on):
             return
-        body, m = _pick(self.body, on), len(on)
+        body = _pick(self.body, on)
         zeta = (self.M @ v[:len(self.X)]).reshape(-1, self.nz)[on]
         z, k, wJ = z[on], self.k[on], (self.w * self.sides[0].J)[on]
         g, p = body.slope(z, body.par), self.depth(self.at(d))[on]

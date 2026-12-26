@@ -331,7 +331,7 @@ class Laminates:
     def _pull_shear(self, S, K, q):
         """The calculation of the transverse shear in section._laminate backwards, for all plies at once: derivatives of sum(S H) + sum(K R tau H q), where K, shape (m, n, 3, 2), multiplies the stresses at the three
         levels of the plies for the shear strains q. Returns those with respect to C, the stiffnesses Q of the plies, the angles and the heights of the interfaces."""
-        r, n, lo, hi = self._r, self._n, self._z[:, :-1], self._z[:, 1:]
+        r, lo, hi = self._r, self._z[:, :-1], self._z[:, 1:]
         R, Gi, f0, f1, f2, H = r["R"], r["Gi"], r["f0"], r["f1"], r["f2"], self.shear
         dR = np.stack([np.stack([R[..., 1, 0], R[..., 0, 0]], -1), np.stack([-R[..., 0, 0], R[..., 1, 0]], -1)], -2) * (np.pi / 180)
         a, blo, bhi, b0, b1, b2 = np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(f0.shape), np.zeros(f0.shape), np.zeros(f0.shape)

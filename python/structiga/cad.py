@@ -2,7 +2,6 @@
 import warnings
 
 import numpy as np
-import scipy.sparse as sp
 
 from .hierarchy import LocalPatch
 from .joints import Curve, Joint, _normals, _Surface

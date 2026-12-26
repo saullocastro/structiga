@@ -10,7 +10,7 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from . import _core
-from .hierarchy import LocalPatch, blossoms
+from .hierarchy import LocalPatch
 from .model import unrecorded
 
 __all__ = ["Adapted", "BucklingLoad", "Compliance", "Displacement", "Estimate", "Frequency", "StrengthBound", "adapt", "estimate", "transfer"]

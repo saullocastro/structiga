@@ -34,11 +34,11 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
-dependencies = ["numpy", "scipy", "structsolve"]
+dependencies = ["numpy>=1.21", "scipy>=1.8", "structsolve>=0.14"]
 
 [project.optional-dependencies]
 cad = ["structcad"]
-test = ["pytest"]
+test = ["pytest", "structcad"]
 doc = ["sphinx", "myst-nb", "numpydoc", "pydata-sphinx-theme", "matplotlib"]
 
 [project.urls]

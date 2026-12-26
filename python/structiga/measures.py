@@ -386,7 +386,6 @@ class _FibreCurvature(Measure):
     def _at(self, shell, d, uv, linear=False, load=1.0):
         from .fields import _constant, _Place, _Sink
         from .gradients import ShapeGradient
-        from .interlaminar import _slopes
         from .section import Laminate
         from .varying import _named
         s = shell.section

@@ -375,9 +375,6 @@ class SplineField(Field):
     (3,)
     """
 
-    def __repr__(self):
-        return f"SplineField({self.name!r}, {self.values.shape[0]} x {self.values.shape[1]} values)"
-
     def __init__(self, name, values, degree=2, knots=None, chart=None, domain=None, periodic=(False, False)):
         self.name, self.values = str(name), np.array(values, float)
         self._shape = self.values.shape

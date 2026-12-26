@@ -141,7 +141,7 @@ class Model:
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
-        rows, values, first = list(self._rows), list(self._values), []
+        rows, values = list(self._rows), list(self._values)
         for i, s in enumerate(self.shells):
             if s is not self:
                 a = self._places(i)
