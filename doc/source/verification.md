@@ -127,6 +127,8 @@ Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory
 by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the axis shortens by {math}`(h k)^2/12`, and the end stays
 0.0055 away from the clamp for {math}`L = 12`, {math}`h = 0.1`. The test compares with this closed solution, not with the ideal circle.
 
+The times below are those of the first version of the assembly; [](speed.md) has the present ones for whole analyses.
+
 Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from `verification/timing.py`: {math}`f_{int}` 0.07 s, {math}`K` 0.74 s,
 {math}`K_G` 0.95 s, {math}`M` 0.38 s, {math}`a^T (\partial K/\partial P)\, b` for all control points 0.45 s, the same for {math}`K_G` 0.75 s, {math}`\partial K/\partial p` for one parameter 1.0 s. With three threads
 all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.

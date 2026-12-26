@@ -15,8 +15,10 @@ template <class T, class F> static void hess(const Shell &s, const Point &x, con
 // heat: the force of the temperature, the gradient of the integral of heat . strains, in the place of the internal force; likewise in all functions below. Joints have none
 In fint(const Model &m, const In &d_, bool heat) {
   const double *D = ptr(d_, m.nd, "d"); In f(m.nd, 0.0);
-  run(m.surface(), [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data());
+  const auto jobs = m.surface(true); std::vector<In> own(jobs.size()), ownY(jobs.size());
+  run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data()); if (J.own) { own[J.index].assign(3 * s.nn, 0.0); fl = own[J.index].data(); if (fy) { ownY[J.index].assign(2 * s.nn, 0.0); fy = ownY[J.index].data(); } }
     s.loop(J, [&](const Point &x) { Fields q; fields(s, x, D, q); V3 c[5]; double cy[3][2] = {}; const Material &M = s.law(x); gradient<double>(q.G, q.g, q.py, M, nullptr, c, cy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); x.add(c, fl, 1, 5); if (fy) x.add_shear(cy, fy); }, [](auto &) {}); });
+  for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; double *a = s.loc(f.data()), *b = s.shear(f.data()); const In &x = own[J.index], &y = ownY[J.index]; for (size_t i = 0; i < x.size(); i++) a[i] += x[i]; for (size_t i = 0; i < y.size(); i++) b[i] += y[i]; }
   if (!heat) joint_fint(m, D, f.data());
   return f; }
 
@@ -25,7 +27,7 @@ In fint(const Model &m, const In &d_, bool heat) {
 // point by point. The residual and so the solution are unchanged.
 py::tuple tangent(const Model &m, const In &d_, const In &prev_, bool heat) {
   const double *D = ptr(d_, m.nd, "d", true), *Q = ptr(prev_, m.nd, "previous", true); auto data = m.zeros(); double *dat = data.mutable_data();
-  m.assemble(m.surface(), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { Fields q; fields(s, x, D, q);
+  m.assemble(m.surface(true), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { Fields q; fields(s, x, D, q);
     double e[6]; if (Q) { V<D1> h[5], v; V3 u[5]; double z[3][2]; D1 y[3][2], l[6]; x.all(s.loc(Q), u, 1, 5); for (int k = 0; k < 15; k++) { const double a = q.G[k / 3][k % 3] + u[k / 3][k % 3]; h[k / 3][k % 3] = D1(a, q.g[k / 3][k % 3] - a); }
       if (s.thick) { x.shear(s.shear(Q), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(z[k / 2][k % 2], q.y[k / 2][k % 2] - z[k / 2][k % 2]); }
       const auto F = forms(q.G); Forms<D1> o; for (int i = 0; i < 6; i++) o.q[i] = F.q[i]; strain(o, h, forms(h), opt<D1>(s.thick, y), l, v); for (int i = 0; i < 6; i++) e[i] = l[i].v + l[i].e; }
@@ -39,7 +41,7 @@ template <class T> static void linear(const Shell &s, const V<T> *G, const V<T> 
 // the derivative of the tangent along d; stress: only the part of the stresses, without that of the displacements before the buckling
 py::tuple geometric(const Model &m, const In &d_, bool stress) {
   const double *D = ptr(d_, m.nd, "d"); auto data = m.zeros(); double *dat = data.mutable_data();
-  m.assemble(m.surface(), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { V<D1> G[5], g[5]; V3 X[5], e[5]; double z[3][2]; D1 y[3][2]; x.all(s.P.data(), X, 1, 5); x.all(s.loc(D), e, 1, 5); reg(X, x);
+  m.assemble(m.surface(true), dat, 5, 1, 3, true, [&](const Shell &s, const Point &x, double *H, double *) { V<D1> G[5], g[5]; V3 X[5], e[5]; double z[3][2]; D1 y[3][2]; x.all(s.P.data(), X, 1, 5); x.all(s.loc(D), e, 1, 5); reg(X, x);
     for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(X[k][a]); g[k][a] = D1(X[k][a], e[k][a]); }
     if (s.thick) { x.shear(s.shear(D), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0, z[k / 2][k % 2]); }
     D1 l[6]; if (stress) { linear<D1>(s, G, g, y, l); for (int k = 0; k < 5; k++) g[k] = G[k]; for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(0.0); }
@@ -56,7 +58,7 @@ static void changes(const Shell &s, const Point &x, const double dR[6][MAXN], co
 py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const In &dw_, const In &dd_, bool heat) {
   const double *Dd = ptr(d_, m.nd, "d", true), *DP = ptr(dP_, 3 * m.nn, "dP"), *Dw = ptr(dw_, m.nn, "dw"), *Dq = ptr(dd_, m.nd, "dd", true); auto data = m.zeros(); double *dat = data.mutable_data();
   bool fixed = true; for (double v : dw_) fixed = fixed && v == 0;      // constant functions: only R' dH R is left, a third of the work
-  m.assemble(m.surface(), dat, 5, 1, 3, fixed, [&](const Shell &s, const Point &x, double *H, double *dH) { static thread_local double dR[6][MAXN]; s.dbasis(x, s.loc(Dw, 1), dR); Change c; changes(s, x, dR, Dd, DP, Dq, c); const int N = s.thick ? 441 : 225;
+  m.assemble(m.surface(true), dat, 5, 1, 3, fixed, [&](const Shell &s, const Point &x, double *H, double *dH) { static thread_local double dR[6][MAXN]; s.dbasis(x, s.loc(Dw, 1), dR); Change c; changes(s, x, dR, Dd, DP, Dq, c); const int N = s.thick ? 441 : 225;
     if (!kind) { V<D1> G[5], g[5]; D1 y[3][2]; for (int k = 0; k < 5; k++) for (int a = 0; a < 3; a++) { G[k][a] = D1(c.X[k][a], c.X1[k][a]); g[k][a] = D1(c.X[k][a] + c.u[k][a], c.X1[k][a] + c.u1[k][a]); }
       if (s.thick) for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(c.y[k / 2][k % 2], c.y1[k / 2][k % 2]);
       hess<D1>(s, x, G, g, y, [&](int k, const D1 &h) { H[k] = h.v; dH[k] = h.e; }, nullptr, heat); }
@@ -73,8 +75,9 @@ py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const I
 // derivative e_ab of the strains: the energy of the strains e(a, b) + t l has it as a mixed derivative, and l depends on the displacements and the geometry
 // 4: the derivative of a' KT(d) b along c, for any d: the third derivative of the energy; that with respect to d is then the fourth derivative along a, b and c
 py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In &b_, const In &c_, bool heat) {
-  const double *Dd = ptr(d_, m.nd, "d", kind == 1), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", kind == 0), *Dc = ptr(c_, m.nd, "c", kind != 4); const auto jobs = m.surface(); Adj A(m, jobs, true);
-  run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; const double *d = s.loc(Dd), *a = s.loc(Da), *b = s.loc(Db), *c = s.loc(Dc); double *gP = s.loc(A.P.data()), *gw = s.loc(A.w.data(), 1), *gd = s.loc(A.d.data()); auto &part = A.part[J.index];
+  const double *Dd = ptr(d_, m.nd, "d", kind == 1), *Da = ptr(a_, m.nd, "a"), *Db = ptr(b_, m.nd, "b", kind == 0), *Dc = ptr(c_, m.nd, "c", kind != 4); const auto jobs = m.surface(true); Adj A(m, jobs, true); struct Own { In P, w, d, y; }; std::vector<Own> own(jobs.size());
+  run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; const double *d = s.loc(Dd), *a = s.loc(Da), *b = s.loc(Db), *c = s.loc(Dc); double *gP = s.loc(A.P.data()), *gw = s.loc(A.w.data(), 1), *gd = s.loc(A.d.data()), *gsh = s.shear(A.d.data()); auto &part = A.part[J.index];
+    if (J.own) { Own &o = own[J.index]; o.P.assign(3 * s.nn, 0.0); o.w.assign(s.nn, 0.0); o.d.assign(3 * s.nn, 0.0); gP = o.P.data(); gw = o.w.data(); gd = o.d.data(); if (s.thick) { o.y.assign(2 * s.nn, 0.0); gsh = o.y.data(); } }
     s.loop(J, [&](const Point &x) {
       V3 X[6], u[6], al[6], be[6], ga[6], cX[5], cx[5], ca[5], cb[5], cc[5], sum[5]; x.all(s.P.data(), X); x.all(d, u); x.all(a, al); x.all(b, be); x.all(c, ga); reg(X + 1, x);
       const Material &M = s.law(x); double *tab = A.section(J.patch, x);
@@ -109,8 +112,9 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
       if (b) s.weights(x, cb, 1, 5, b, be, gw);
       if (c) s.weights(x, cc, 1, 5, c, ga, gw);
       if (!s.thick) return;
-      x.add_shear(ky, s.shear(A.d.data())); s.weights(x, ky, s.shear(Dd), y, gw); s.weights(x, ka, s.shear(Da), ay, gw); if (b) s.weights(x, kb, s.shear(Db), by, gw); if (c) s.weights(x, kc, s.shear(Dc), gy, gw);
+      x.add_shear(ky, gsh); s.weights(x, ky, s.shear(Dd), y, gw); s.weights(x, ka, s.shear(Da), ay, gw); if (b) s.weights(x, kb, s.shear(Db), by, gw); if (c) s.weights(x, kc, s.shear(Dc), gy, gw);
     }, [](auto &) {}); });
+  for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; Own &o = own[J.index]; auto to = [](const In &x, double *y) { for (size_t i = 0; i < x.size(); i++) y[i] += x[i]; }; to(o.P, s.loc(A.P.data())); to(o.w, s.loc(A.w.data(), 1)); to(o.d, s.loc(A.d.data())); to(o.y, s.shear(A.d.data())); }
   if (!heat) joint_adjoint(m, kind, Dd, Da, Db, A, false, Dc);
   return A.get(); }
 

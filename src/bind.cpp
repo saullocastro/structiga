@@ -1,6 +1,7 @@
 // Mass, loads, results and the Python module
 #include "assemble.hpp"
 
+void bind_sparse(py::module_ &m, int &(*threads)());                    // sparse.cpp
 int &threads() { static int n = 1; return n; }
 
 // ---- mass ---- I: three moments of the density for every patch. With displacements d the directors are those of the deformed shell.
@@ -124,6 +125,7 @@ PYBIND11_MODULE(_core, m) {
     .def("mass", &massm).def("dmass", &dmass).def("adjoint_mass", &adjoint_mass)
     .def("load", [](const Model &s, const Loads &l, const In &d, const In &v) { return out(load_vector(s, l, d, v)); }, "loads"_a, "d"_a, "v"_a = In()).def("dload", [](const Model &s, const Loads &l, const In &d, const In &dP, const In &dw) { return out(dload(s, l, d, dP, dw)); })
     .def("load_tangent", &load_tangent, "loads"_a, "d"_a, "v"_a = In()).def("load_rate", &load_rate).def("load_adjoint", &load_adjoint, "loads"_a, "d"_a, "a"_a, "b"_a, "v"_a = In()).def("functions", &functions).def("strains", &strains).def("strains_adjoint", &strains_adjoint).def("joint", &joint_state).def("prescribed", [](const Model &s) { return out(prescribed(s)); }).def("prescribed_adjoint", &prescribed_adjoint);
+  bind_sparse(m, threads);
   m.def("threads", [](int n) { if (n > 0) threads() = n; return threads(); });
   m.def("gauss", &gauss_rule);
   m.def("refine", [](const Knots &U, int p, const Knots &Uf, int q) { const Triplets t = refine(U, p, (int)U.size() - p - 1, Uf, q, (int)Uf.size() - q - 1); return py::make_tuple(py::array_t<int>(t.i.size(), t.i.data()), py::array_t<int>(t.j.size(), t.j.data()), Arr(t.v.size(), t.v.data())); });

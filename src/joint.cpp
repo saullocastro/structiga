@@ -78,14 +78,24 @@ static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const
       if (th[i] && th[k]) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + py + b] += Y[(2 * a + b) * n]; } } }
 template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill, bool full = false) {      // fill(..., H, dH) as in Model::assemble
   if (m.joint.empty()) return;
-  Mats K; K.full = full; auto B = std::make_unique<Both>(), dB = std::make_unique<Both>(); static thread_local double dR[2][6][MAXN];
-  m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
+  // the threads make the matrices of some pieces, which are then added in the order of the joints: the result does not depend on the threads
+  struct Work { std::unique_ptr<Both> B = std::make_unique<Both>(), dB = std::make_unique<Both>(); Point x[2]; Work() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } };
+  std::vector<std::pair<const Joint *, const Joint::Group *>> todo; for (auto &j : m.joint) for (auto &g : j.group) todo.push_back({&j, &g});
+  std::vector<JointK> laws; for (auto &j : m.joint) laws.push_back(m.factors(j));
+  constexpr int PIECES = 256; std::vector<Mats> all(std::min<size_t>(PIECES, todo.size())); for (auto &K : all) K.full = full;
+  auto one = [&](const Joint &J, const Joint::Group &g, Work &W, Mats &K) { static thread_local double dR[2][6][MAXN]; auto &B = W.B; auto &dB = W.dB; JointK law = laws[&J - m.joint.data()];
+  m.joint_group(J, law, g, W.x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     fill(j, k, p, x, H, dH); for (double &h : H) h *= x[0].w;
     if (!dw) { K.add(H, *B, *B, th); return; }
     for (double &h : dH) h *= x[0].w;
     const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen); if (j.ground) for (auto &R : dB->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     K.add(dH, *B, *B, th); K.add(H, *dB, *B, th); K.add(H, *B, *dB, th);
-  }, [&](const Joint &j, const Joint::Group &g) { scatter(m, j, g, K, dat); K.on = false; }); }
+  }); };
+  for (size_t at = 0; at < todo.size(); at += PIECES) { const int n = (int)std::min<size_t>(PIECES, todo.size() - at); std::atomic<int> next(0); std::vector<std::exception_ptr> err(n);
+    auto work = [&] { Work W; for (int i; (i = next++) < n;) try { one(*todo[at + i].first, *todo[at + i].second, W, all[i]); } catch (...) { err[i] = std::current_exception(); } };
+    { py::gil_scoped_release nogil; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), (n + 7) / 8); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
+    for (auto &e : err) if (e) std::rethrow_exception(e);
+    for (int i = 0; i < n; i++) if (all[i].on) { scatter(m, *todo[at + i].first, *todo[at + i].second, all[i], dat); all[i].on = false; } } }
 
 void joint_tangent(const Model &m, const double *d, const double *prev, double *dat) {
   matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); const V3 u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y); const bool th = thick(m, j);

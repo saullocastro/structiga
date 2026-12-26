@@ -7,9 +7,11 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import gradients as gr
+from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
+from .sparse import Factor
 
 
 def _structsolve():
@@ -91,15 +93,15 @@ def _tilts(model, pairs):
 
 
 def _lu(A, bordered=False):
-    """Factors of a regular matrix with a symmetric pattern, or of a bordered one.
+    """Factors of a regular matrix, or of one with `bordered` more rows and columns at its end, see :class:`structiga.sparse.Factor`.
 
-    A matrix that is not finite is refused here: SuperLU finds no pivot in a column of nan, goes on with a block of more columns than rows, for which BLAS reports illegal arguments of DTRSV and DGEMV, and may crash.
-    Newton's method leads to such matrices when it diverges, so the callers must be able to catch this."""
-    A = sp.csc_matrix(A)
-    if not np.all(np.isfinite(A.data)):
-        raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
-    # the ordering for symmetric patterns, with pivots off the diagonal only where they are needed: half the entries; a dense border spoils it
-    return splu(A) if bordered else splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
+    A matrix that is not finite is refused. Newton's method leads to such matrices when it diverges, so the callers must be able to catch this."""
+    if np.iscomplexobj(A):
+        A = sp.csc_matrix(A)
+        if not np.all(np.isfinite(A.data)):
+            raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
+        return splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
+    return Factor(A, last=int(bordered))
 
 
 class _Factor:
@@ -110,13 +112,13 @@ class _Factor:
         self.use = np.flatnonzero(self.size.diagonal() > 0)     # unknowns without stiffness stay zero
         A = self.K if len(self.use) == K.shape[0] else self.K[self.use][:, self.use]
         try:                                                    # no pivoting is needed: the ordering for symmetric matrices gives far fewer entries
-            self.lu = splu(sp.csc_matrix(A), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(SymmetricMode=True))
+            self.lu = Factor(A, pivoting=False)
         except RuntimeError as e:
             raise ValueError(f"the linear equations cannot be solved: the stiffness matrix is singular ({e})") from None
 
     def once(self, b):
         q = np.zeros(len(b))
-        q[self.use] = self.lu.solve(b[self.use])
+        q[self.use] = self.lu.once(b[self.use])
         return q
 
     def solve(self, b):
@@ -966,13 +968,15 @@ class Frequencies(Eigenvalues):
         self._M = shell.calc_M(rotary, self._at)
         K, M = sp.csr_matrix(Z.T @ self._K @ Z), sp.csr_matrix(Z.T @ self._M @ Z)
         m = min(k + 3, K.shape[0] - 2)                          # some more, to see the neighbours of the last one
-        lam, V = _structsolve().freq(K, M, num_eigvalues=m, silent=True, symmetric=True, sort=False)
-        lam, V = -np.real(lam), np.real(V)
+        _structsolve()
+        lam, V = frequencies(K, M, m)
         o = np.argsort(lam)
         lam, V = lam[o], V[:, o]
         V = V / np.sqrt(np.sum(V * (M @ V), 0))
         if state is not None and lam[0] < -1e-9 * np.abs(lam).max():
             raise ValueError(f"the loaded state is not stable: the square of the lowest frequency is {lam[0]:.6g}")
+        # what the rounding of K leaves of a rigid motion is zero; compared with each other alone, several such numbers would look like frequencies
+        lam = np.where(np.abs(lam) <= 2e-14 * np.sum(np.abs(V) * (abs(K) @ np.abs(V)), 0), 0.0, lam)
         self._eig = lam
         self._all = np.sqrt(np.maximum(lam, 0))
         self._zero = 1e-5 * self._all.max()
@@ -1065,7 +1069,9 @@ class Buckling(Eigenvalues):
         # the load stiffness is not symmetric if the load is not conservative: then the derivatives need the left modes as well
         self._left = KG if shell.follower and abs(KG - KG.T).max() > 1e-9 * abs(KG).max() else None
         m = min(k + 3, K.shape[0] - 2)
-        lam, V = _structsolve().lb(K, KG, num_eigvalues=m, silent=True)
+        _structsolve()
+        known = self.prebuckling._factor.lu
+        lam, V = buckling(K, KG, m, known if known.shape == K.shape else None)
         if np.iscomplexobj(lam):
             if np.abs(np.imag(lam)).max() > 1e-8 * np.abs(lam).max():
                 raise ValueError(f"complex load factors {lam}: the loads that follow the shell are not conservative; flutter() finds the critical load by the vibrations")
@@ -1201,7 +1207,8 @@ class Nonlinear:
                 break
             before = dict(self.__dict__)
             try:
-                self._follow(method, options, mixed, start)
+                if not self._correct(method):
+                    self._follow(method, options, mixed, start)
             except RuntimeError:
                 self.__dict__ = before
                 for c, x in zip(shell._contacts, self._levels):
@@ -1213,6 +1220,44 @@ class Nonlinear:
         for c in self._bodies:
             c.release()
         tell(shell, errors, STATIC, 5)
+
+    def _correct(self, method):
+        """Bring the states of the path to equilibrium after the watched points of the contacts have changed, each from where it is, by Newton's method at its load factor. Returns False, and changes nothing, if the
+        states are not determined by the loads alone (sliding contacts remember their sides, other methods choose the load factors) or if one of them does not converge or moves far: then the path has to be followed again."""
+        s = self.shell
+        if method != "NR" or s._slides() or self.analysis.stop_criterion is not None:
+            return False
+        Z, d0 = s.reduction
+        new, free, top = [], [], max(np.linalg.norm(q) for q in self._free)
+        least = max(1e-2 * self.analysis.relTOL, 1e-11)
+        for q0, lam in zip(self._free, self.load_factors):
+            def out(q, lam=lam):
+                d = Z @ q + lam * d0
+                inner = s.calc_fint(d)
+                return d, Z.T @ (lam * s.calc_fext(d) - inner)
+            q = q0.copy()
+            d, r = out(q)
+            size, scale = np.linalg.norm(r), np.linalg.norm(Z.T @ (lam * s.calc_fext(d) - (s.calc_K0() @ (lam * d0) if np.any(d0) else 0.0)))
+            for _ in range(12):
+                if size <= least * scale:
+                    break
+                K = s.calc_KT(d)
+                self.tangents += 1
+                step = _lu(Z.T @ (K - lam * s.calc_KL(d) if s.follower else K) @ Z).solve(r)
+                for part in (1.0, 0.5, 0.25, 0.125):
+                    d_new, r_new = out(q + part * step)
+                    if np.linalg.norm(r_new) < size:
+                        break
+                else:
+                    break
+                q, d, r, size = q + part * step, d_new, r_new, np.linalg.norm(r_new)
+            if not size <= self.analysis.relTOL * scale or np.linalg.norm(q - q0) > 0.2 * top:
+                return False
+            new.append(d)
+            free.append(q)
+        self.d, self._free, self._kept, self._levels = np.array(new), free, None, [c.level for c in s._contacts]
+        self.analysis.cs = [q.copy() for q in free]
+        return True
 
     def _carry(self, lam):
         """Move the bodies to where they are at a load factor."""
@@ -1351,7 +1396,8 @@ class Nonlinear:
             an.minInc = float((options or {}).get("minInc", 1e-6 * size))
         for x in slides:
             x.accept(np.zeros(shell.n), 0 * x.slip0)
-        an.static(NLgeom=True, silent=True)
+        with fast_solver():
+            an.static(NLgeom=True, silent=True)
         for x in slides:
             x.release()
         if start is not None:                                   # the state itself is the first of the path

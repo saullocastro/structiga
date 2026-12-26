@@ -22,6 +22,7 @@ dynamics
 strength
 gradients
 verification
+speed
 examples
 api
 documentation_levels

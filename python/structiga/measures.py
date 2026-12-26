@@ -237,7 +237,8 @@ class Measure:
 
         def back(k):
             g = pull(np.einsum("mlc,lci->mi", k, X))
-            g._own = {n: float(np.einsum("mlc,lci,mi->", k, x, e)) for n, x in dX.items()}
+            ke = np.tensordot(k, e, (0, 0)) if dX else None      # the sum over the points once for all parameters
+            g._own = {n: float(np.sum(ke * x)) for n, x in dX.items()}
             for n, x in dx0.items():
                 g._own[n] = g._own.get(n, 0.0) - load * float(np.einsum("mlc,lc->", k, x))
             return g
@@ -559,7 +560,7 @@ class FailureIndex(Measure):
         return flat(X), {a: flat(x) for a, x in d.items()}
 
     def _value(self, x):
-        g = np.einsum("lij,mlj->mli", self._F, x)
+        g = np.swapaxes(np.swapaxes(x, 0, 1) @ np.swapaxes(self._F, 1, 2), 0, 1)
         b = np.einsum("li,mli->ml", self._f, x) / 2
         r = np.sqrt(b * b + np.sum(g * x, -1))
         i = 1 / np.where(r > 0, r, np.inf)

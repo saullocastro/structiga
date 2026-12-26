@@ -9,6 +9,7 @@
 #include <exception>
 #include <memory>
 #include <thread>
+#include "dense.hpp"
 #include "joint.hpp"
 #include "shell.hpp"
 #include "spline.hpp"
@@ -20,12 +21,6 @@ using IArr = py::array_t<int, py::array::c_style | py::array::forcecast>;
 using In = std::vector<double>;
 using D1 = D<double>; using D2 = D<D1>; using D3 = D<D2>;
 
-// the inner loop for the instructions of the machine it runs on
-#if defined(__GNUC__) && !defined(__clang__) && defined(__linux__) && defined(__x86_64__)
-#define FAST __attribute__((target_clones("arch=haswell", "default")))
-#else
-#define FAST
-#endif
 
 static constexpr int MAXN = 256;                                       // functions of an element: degrees up to 15
 // Ke(i, j) += sum_kl Ra[k][i] H(k, l) Rb[l][j] with blocks of ca x cb numbers (at most 3); H has rows of the length ld. Ke is stored as [j][block][i] for the vector loop
@@ -52,12 +47,18 @@ struct Point {                                                         // a quad
 // depends on the mesh only, never on the number of threads: every sum is made in the same order, and the results are equal to the last bit.
 struct List { std::vector<int> start, k; std::vector<double> u, v, w; };  // any points, sorted by elements: those of the element (s, t) are start[s nb + t] to start[s nb + t + 1] - 1; k: their places in the input
 struct CurvePt { double w, t[2]; Rule::Pt u, v; }; struct Curve { int patch; struct Group { std::vector<int> id; std::vector<CurvePt> pt; int leaf = -1; }; std::vector<Group> group; };   // points along a curve on a patch, or single points; t: chart tangent
-struct Job { int patch, colour, index; const Rule *A, *B; int a0, a1, b0, b1; const List *L = nullptr; const Curve *C = nullptr; };
+struct Job { int patch, colour, index; const Rule *A, *B; int a0, a1, b0, b1; const List *L = nullptr; const Curve *C = nullptr; bool own = false; };      // own: the job may touch unknowns of others of its colour, so its results are kept apart and added in the order of the jobs
 int &threads();                                                        // bind.cpp
 inline void make_jobs(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L = nullptr) {
   const int na = (int)A.span.size(), nb = (int)B.span.size(), n = std::max(na, nb), d = na >= nb ? A.p : B.p, width = na * nb < 32 ? n : std::max(d + 1, (n + 31) / 32);
   for (int s = 0, c = 0; s < n; c++) { int e = std::min(n, s + width); if (n - e < d + 1) e = n;                    // a rest that is too narrow joins the last strip
     J.push_back(na >= nb ? Job{patch, c % 2, (int)J.size(), &A, &B, s, e, 0, nb, L} : Job{patch, c % 2, (int)J.size(), &A, &B, 0, na, s, e, L}); s = e; } }
+// Strips leave most threads without work on a small mesh. There a job is a block of few elements, all of one colour, for loops that keep the results of the jobs apart
+inline void make_blocks(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L) {
+  const int na = (int)A.span.size(), nb = (int)B.span.size(); if (na * nb < 8 || na * nb > 1600) return make_jobs(J, patch, A, B, L);
+  // single elements in the smallest meshes: at a hole one element can have as many points as all others, cut or divided as it is
+  const bool one = na * nb <= 256; const int ka = one ? na : std::min(8, (na + 1) / 2), kb = one ? nb : std::min(8, (nb + 1) / 2);
+  for (int i = 0; i < ka; i++) for (int j = 0; j < kb; j++) J.push_back(Job{patch, 0, (int)J.size(), &A, &B, na * i / ka, na * (i + 1) / ka, nb * j / kb, nb * (j + 1) / kb, L, nullptr, true}); }
 template <class F> void run(const std::vector<Job> &J, F f) {
   py::gil_scoped_release nogil; std::vector<std::exception_ptr> err(J.size());
   for (int colour = 0; colour < 2; colour++) {
@@ -89,6 +90,7 @@ struct Local {
 // a point in its element: place of the first functions, size of the element
 struct Site { int leaf = -1, a = 0, b = 0; Rule::Pt u, v; double hu = 0, hv = 0; };
 
+inline void make_jobs_(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L) { make_jobs(J, patch, A, B, L); }
 struct Shell {
   int p, q, nu, nv; Knots U, W; In w, P; Rule ru, rv; List list; Material mat; int nn, off = 0;      // off: number of the first control point in the model
   std::shared_ptr<const Local> local;                                   // null: a tensor product mesh
@@ -208,15 +210,16 @@ struct Model {
   JointK factors(const Joint &j) const { JointK k; for (int i = 0; i < 2; i++) { const Shell &S = sh[j.patch[i]]; const auto &C = S.mat.C;
       static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = j.soft[i] ? f[std::min(4, std::min(S.p, S.q))] : 1e300; k.is[i] = S.thick && j.soft[i] ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]); return k; }
-  std::vector<Job> surface() const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) make_jobs(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
+  std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
+  template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
+    for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
+    for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
+        if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
+      point(j, k, p.g, x); } }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
-    for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
-      for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
-          if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
-        point(j, k, p.g, x); }
-      end(j, g); } } }
+    for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { joint_group(j, k, g, x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { point(j, k, p, x); }); end(j, g); } } }
 
   const Layout &layout() const {
     if (ready) return lay;
@@ -259,17 +262,22 @@ struct Model {
   // data += matrices of the elements. fill(shell, x, H, dH) gives the matrix for the derivatives k0 .. k0 + nb - 1 of the displacements and, in patches with
   // shear, the first ny of 1, _1, _2 of the shear variables: N x N, N = 3 nb + 2 ny. With dw the element matrix is R' dH R + dR' H R + R' H dR, otherwise R' H R
   template <class F> void assemble(const std::vector<Job> &J, double *dat, int nb, int k0, int ny, bool sym, F fill, const double *dw_ = nullptr) const {
+    struct Piece { std::vector<int> id; std::vector<double> e, s, y, t; }; std::vector<std::vector<Piece>> apart(J.size()); const bool keep = threads() > 1;      // one thread makes the same sums in the same order at once
     run(J, [&](const Job &job) { const Shell &s = sh[job.patch]; const double *dw = s.loc(dw_, 1); const int big = s.local ? s.local->nmax : (s.p + 1) * (s.q + 1), m = s.thick ? ny : 0, N = 3 * nb + 2 * m; int n = big; static thread_local double dR[6][MAXN];
-      std::vector<double> Ke(9 * n * n, 0.0), Ks(m ? 6 * n * n : 0, 0.0), Kt(m && !sym ? 6 * n * n : 0, 0.0), Ky(m ? 4 * n * n : 0, 0.0), H(N * N), dH(N * N);
-      auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data());
-        if (m) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data()); if (!sym) add_btHb(n, m, 2, nb, 3, h + 3 * nb * N, N, a, b + k0, false, Kt.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); } };
+      std::vector<double> Ke(9 * n * n, 0.0), Ks(m ? 6 * n * n : 0, 0.0), Kt(m && !sym ? 6 * n * n : 0, 0.0), Ky(m ? 4 * n * n : 0, 0.0), H(N * N), dH(N * N); static thread_local dense::Batch B; bool open = false;
+      auto shear = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data());
+        if (!sym) add_btHb(n, m, 2, nb, 3, h + 3 * nb * N, N, a, b + k0, false, Kt.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); };
+      auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data()); if (m) shear(h, a, b, half); };
       s.loop(job, [&](const Point &x) { n = x.nen;
         fill(s, x, H.data(), dH.data()); for (double &h : H) h *= x.w;
-        if (!dw) { add(H.data(), x.r, x.r, sym); return; }
+        if (!dw) { if (!open) { B.start(n, sym); open = true; } if (B.r + nb > dense::Batch::ROWS) product(B, Ke.data()); rows_of_point(B, nb, H.data(), N, x.r + k0); if (m) shear(H.data(), x.r, x.r, sym); return; }
         for (double &h : dH) h *= x.w;
         const double *r[6]; s.dbasis(x, dw, dR); for (int k = 0; k < 6; k++) r[k] = dR[k];
         add(dH.data(), x.r, x.r, false); add(H.data(), r, x.r, false); add(H.data(), x.r, r, false);
-      }, [&](const std::vector<int> &id) { scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); }); }
+      }, [&](const std::vector<int> &id) { if (open) { product(B, Ke.data()); mirror(B, Ke.data()); open = false; }
+        if (job.own && keep) { Piece q; q.id = id; q.e.assign(Ke.begin(), Ke.begin() + 9 * n * n); if (m) { q.s.assign(Ks.begin(), Ks.begin() + 6 * n * n); q.y.assign(Ky.begin(), Ky.begin() + 4 * n * n); q.t = Kt; } apart[job.index].push_back(std::move(q)); }
+        else scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); });
+    for (auto &job : J) for (auto &q : apart[job.index]) scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); }
 };
 
 inline const double *ptr(const In &a, int n, const char *what, bool optional = false) {
