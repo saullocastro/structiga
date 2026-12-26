@@ -139,6 +139,28 @@ The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, 
 The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.54 s, {math}`K` with the rule for the joints 0.89 s (0.62 s when repeated), {math}`K_G` 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
 {math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.38 s.
 
+## Why structiga and Quad4 differ for the panel with three blades
+
+The buckling loads of the shortened panel had the limits 72 036 N (structiga, thin) and 71 356 N (Quad4), 0.9 % apart. The panel with diaphragms at its ends has an exact solution in both theories (`verification/strips.py theories` and `quad4`):
+
+| Panel with diaphragms, end force at buckling, N | |
+|---|---|
+| exact, thin theory; structiga, thin, corrected for the penalty | 73 413.0; within 1e-8 of it |
+| exact, shear theory | 73 060.8 |
+| exact, shear theory without a condition on the shear strain along the joints | 72 671.4 |
+| Quad4, 20 x 18, 40 x 36, 80 x 72, 160 x 144 elements | 78 770, 74 386, 73 392, 73 065 |
+
+- **Transverse shear** makes 0.5 % here and 0.7 % in the panel with free blades (structiga with shear: 71 521 N). It is large for such thin plates because the free edge of a blade twists: thin theory overrates the torsional stiffness of a strip of the width b by about {math}`0.63\, h / b`, 6 % for these blades. Shear theory has this term.
+- **The turning of a director along a joint** is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. How three-dimensional elasticity decides was not examined.
+- The geometric stiffness of Quad4, which leaves out displacements in the plane, makes 0.004 %.
+
+The exact values come from polynomials of degree 16 in every strip and from the exponential of the differential equations, equal to 1e-11 or better; the plate also from the closed formula.
+
+## Eigenvalues of the largest panel, old against new solver
+
+Stiffened panel with 220 275 unknowns, frequencies: the solvers differ by 9e-7. Inverse iteration with residuals in 64 bits of mantissa (`verification/eigen_accuracy.py l`) shows the present solver right to 4e-9, 6e-9, 1e-9, 2e-10 and 1e-11 for the first five, and the former values wrong by 9e-7, 6e-7, 3e-7, 1e-7 and 1e-8.
+The rounding of the entries of K alone may change them by up to 2e-6 for the first, so more than five or six digits of the lowest frequencies mean nothing on this mesh.
+
 ## Post-buckling, loaded states, temperature
 
 | Problem | structiga | reference |

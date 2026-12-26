@@ -687,6 +687,7 @@ oblique lines: functions that vanish along such a line vanish nearly everywhere,
 <ul class="simple">
 <li><p>shells that continue each other are joined directly, the others to the first shell;</p></li>
 <li><p>a side is soft along its normal only if every shell connected behind it continues it. Otherwise it has the stiffness of the plane in all directions;</p></li>
+<li><p>the same holds if the line runs into a support of this shell that the others lack: a blade that ends at the supported edge of a skin hands its reaction over there. Before this rule a panel of quadratic elements was 17 % too soft instead of 6 % too stiff; cubic ones changed by 0.4 %;</p></li>
 <li><p>the same holds if only this shell is supported there while others hang at it, or if a force acts on it that the others carry in their planes.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">add_edge_force</span></code> of a CAD structure puts the force on the shell that carries it best in its plane. A coarse wing box with degree 2 (elements of 0.1 for a chord of 1) is 0.6 % off the converged work.</p>
@@ -744,6 +745,13 @@ divided into 2 x 2 patches with four different meshes (<code class="docutils lit
 follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. A Nitsche term would remove the part <span class="math notranslate nohighlight">\(1/\alpha\)</span>,
 but it needs the forces of the shell at the joint, thus third derivatives of the displacements, and their derivatives for finite rotations and for the
 gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.</p>
+<p>Whatever the factor, the error of the penalty is of the first order in the size of the elements. <a class="reference internal" href="api.html#structiga.refinement.joint_error" title="structiga.refinement.joint_error"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.refinement.joint_error()</span></code></a> gives it, see <a class="reference internal" href="refinement.html"><span class="std std-doc">Local refinement and error estimates</span></a>.</p>
+</section>
+<section id="forces-through-a-joint">
+<h2>Forces through a joint<a class="headerlink" href="#forces-through-a-joint" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="api.html#structiga.Structure.joint_results" title="structiga.Structure.joint_results"><code class="xref py py-meth docutils literal notranslate"><span class="pre">joint_results()</span></code></a> gives force and moment per length at the points of a joint, from its opening. <a class="reference internal" href="api.html#structiga.analyses.Static.edge_force" title="structiga.analyses.Static.edge_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">static().edge_force</span></code></a> recovers the force from the equilibrium of the shell at the joint; it is more accurate, its resultant balances the loads to rounding, and
+it has derivatives. Moments and membrane forces beside the joint come from <code class="docutils literal notranslate"><span class="pre">resultants</span></code>, their derivatives from <code class="docutils literal notranslate"><span class="pre">measure_gradient</span></code>. Supported plate, divided into 12 and 24 cubic elements, against the closed solution: force 9e-3 and 1.2e-4, moment from the joint 2e-2 and 2.7e-3, moment from
+<code class="docutils literal notranslate"><span class="pre">resultants</span></code> 3.3e-3 and 8.5e-4 (<code class="docutils literal notranslate"><span class="pre">tests/test_edge_force.py</span></code>).</p>
 </section>
 <section id="contact">
 <h2>Contact<a class="headerlink" href="#contact" title="Link to this heading">#</a></h2>
@@ -923,6 +931,7 @@ an undivided skin does not, and <code class="docutils literal notranslate"><span
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-a-joint-does">What a joint does</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#penalty-factor-and-why-there-is-no-nitsche-term">Penalty factor, and why there is no Nitsche term</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forces-through-a-joint">Forces through a joint</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contact">Contact</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#large-sliding-and-friction">Large sliding and friction</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#moving-and-free-rigid-bodies">Moving and free rigid bodies</a></li>

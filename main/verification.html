@@ -1029,6 +1029,43 @@ all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
 <span class="math notranslate nohighlight">\(K_G\)</span> 1.1 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> 2.6 s. With the Greville points <span class="math notranslate nohighlight">\(K\)</span> takes 0.22 s.</p>
 <p>The wing box with 36699 unknowns (<code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span> <span class="pre">times</span></code>): the model from the CAD shape with all derivatives 0.54 s, <span class="math notranslate nohighlight">\(K\)</span> with the rule for the joints 0.89 s (0.62 s when repeated), <span class="math notranslate nohighlight">\(K_G\)</span> 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
 <span class="math notranslate nohighlight">\(a^T (\partial K/\partial p)\, b\)</span> for all six parameters 0.38 s.</p>
+<section id="why-structiga-and-quad4-differ-for-the-panel-with-three-blades">
+<h2>Why structiga and Quad4 differ for the panel with three blades<a class="headerlink" href="#why-structiga-and-quad4-differ-for-the-panel-with-three-blades" title="Link to this heading">#</a></h2>
+<p>The buckling loads of the shortened panel had the limits 72 036 N (structiga, thin) and 71 356 N (Quad4), 0.9 % apart. The panel with diaphragms at its ends has an exact solution in both theories (<code class="docutils literal notranslate"><span class="pre">verification/strips.py</span> <span class="pre">theories</span></code> and <code class="docutils literal notranslate"><span class="pre">quad4</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Panel with diaphragms, end force at buckling, N</p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact, thin theory; structiga, thin, corrected for the penalty</p></td>
+<td><p>73 413.0; within 1e-8 of it</p></td>
+</tr>
+<tr class="row-odd"><td><p>exact, shear theory</p></td>
+<td><p>73 060.8</p></td>
+</tr>
+<tr class="row-even"><td><p>exact, shear theory without a condition on the shear strain along the joints</p></td>
+<td><p>72 671.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Quad4, 20 x 18, 40 x 36, 80 x 72, 160 x 144 elements</p></td>
+<td><p>78 770, 74 386, 73 392, 73 065</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul class="simple">
+<li><p><strong>Transverse shear</strong> makes 0.5 % here and 0.7 % in the panel with free blades (structiga with shear: 71 521 N). It is large for such thin plates because the free edge of a blade twists: thin theory overrates the torsional stiffness of a strip of the width b by about <span class="math notranslate nohighlight">\(0.63\, h / b\)</span>, 6 % for these blades. Shear theory has this term.</p></li>
+<li><p><strong>The turning of a director along a joint</strong> is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. How three-dimensional elasticity decides was not examined.</p></li>
+<li><p>The geometric stiffness of Quad4, which leaves out displacements in the plane, makes 0.004 %.</p></li>
+</ul>
+<p>The exact values come from polynomials of degree 16 in every strip and from the exponential of the differential equations, equal to 1e-11 or better; the plate also from the closed formula.</p>
+</section>
+<section id="eigenvalues-of-the-largest-panel-old-against-new-solver">
+<h2>Eigenvalues of the largest panel, old against new solver<a class="headerlink" href="#eigenvalues-of-the-largest-panel-old-against-new-solver" title="Link to this heading">#</a></h2>
+<p>Stiffened panel with 220 275 unknowns, frequencies: the solvers differ by 9e-7. Inverse iteration with residuals in 64 bits of mantissa (<code class="docutils literal notranslate"><span class="pre">verification/eigen_accuracy.py</span> <span class="pre">l</span></code>) shows the present solver right to 4e-9, 6e-9, 1e-9, 2e-10 and 1e-11 for the first five, and the former values wrong by 9e-7, 6e-7, 3e-7, 1e-7 and 1e-8.
+The rounding of the entries of K alone may change them by up to 2e-6 for the first, so more than five or six digits of the lowest frequencies mean nothing on this mesh.</p>
+</section>
 <section id="post-buckling-loaded-states-temperature">
 <h2>Post-buckling, loaded states, temperature<a class="headerlink" href="#post-buckling-loaded-states-temperature" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -1405,6 +1442,8 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#why-structiga-and-quad4-differ-for-the-panel-with-three-blades">Why structiga and Quad4 differ for the panel with three blades</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eigenvalues-of-the-largest-panel-old-against-new-solver">Eigenvalues of the largest panel, old against new solver</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#post-buckling-loaded-states-temperature">Post-buckling, loaded states, temperature</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#laminates-that-vary-loads-without-a-potential-symmetry-classes">Laminates that vary, loads without a potential, symmetry classes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strength-stresses-between-plies-flutter">Strength, stresses between plies, flutter</a></li>

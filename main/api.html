@@ -6930,7 +6930,7 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 <dd class="field-odd"><dl class="simple">
 <dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>The model, without contacts.</p>
 </dd>
-<dt><strong>goal</strong><span class="classifier">Compliance, Displacement, StrengthBound, BucklingLoad or Frequency</span></dt><dd><p>The result.</p>
+<dt><strong>goal</strong><span class="classifier">Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency</span></dt><dd><p>The result.</p>
 </dd>
 <dt><strong>state</strong><span class="classifier">object, optional</span></dt><dd><p>The result of <code class="docutils literal notranslate"><span class="pre">model.static()</span></code>, <code class="docutils literal notranslate"><span class="pre">model.buckling()</span></code> or <code class="docutils literal notranslate"><span class="pre">model.frequencies()</span></code>, if it is there already.</p>
 </dd>
@@ -6954,6 +6954,36 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="structiga.refinement.joint_error">
+<span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">joint_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">goal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.joint_error" title="Link to this definition">#</a></dt>
+<dd><p>Error of a result by the penalty of the joints and supports, on the mesh as it is.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>The model, without contacts.</p>
+</dd>
+<dt><strong>goal</strong><span class="classifier">Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency</span></dt><dd><p>The result.</p>
+</dd>
+<dt><strong>state</strong><span class="classifier">object, optional</span></dt><dd><p>The result of <code class="docutils literal notranslate"><span class="pre">model.static()</span></code>, <code class="docutils literal notranslate"><span class="pre">model.buckling()</span></code> or <code class="docutils literal notranslate"><span class="pre">model.frequencies()</span></code>, if it is there already.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p>What has to be added to the result; 0 without joints.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A joint with the stiffness <span class="math notranslate nohighlight">\(k = \alpha D / h\)</span> opens by its force divided by k. For smooth solutions this is an error of the first order in h whatever the degree, about <span class="math notranslate nohighlight">\(h / (\alpha L)\)</span>, and the elements have the order 2 (p - 1). Let <span class="math notranslate nohighlight">\(K_j\)</span> be
+the stiffness of the joints alone and <span class="math notranslate nohighlight">\(f_j\)</span> their forces from prescribed displacements. A step of the method of multipliers applies the forces of the joints once more as loads. Its effect on a result with the adjoint state z is, to the first order,</p>
+<div class="math notranslate nohighlight">
+\[\delta J = -z \cdot (K_j d - f_j), \qquad \delta \omega^2 = \phi^T K_j \phi \ \text{for}\ \phi^T M \phi = 1, \qquad \delta \lambda = \phi^T K_j \phi + \lambda\, \phi^T K_G(\delta d)\, \phi \ \text{for}\ \phi^T K_G \phi = -1 .\]</div>
+<p>The rest is of the second order in <span class="math notranslate nohighlight">\(1 / \alpha\)</span>. The price is one or two products with matrices and one solution with known factors. <a class="reference internal" href="#structiga.refinement.estimate" title="structiga.refinement.estimate"><code class="xref py py-func docutils literal notranslate"><span class="pre">estimate()</span></code></a> contains this on the finer mesh.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="structiga.refinement.adapt">
 <span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">adapt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">goal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.6</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">most</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unknowns</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">safety</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.adapt" title="Link to this definition">#</a></dt>
 <dd><p>Divide the elements to which the error belongs until the estimated error is below a tolerance.</p>
@@ -6962,7 +6992,7 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 <dd class="field-odd"><dl class="simple">
 <dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>The model to start from. Its mesh must see the solution roughly: a buckle must span at least two elements.</p>
 </dd>
-<dt><strong>goal</strong><span class="classifier">Compliance, Displacement, StrengthBound, BucklingLoad or Frequency</span></dt><dd><p>The result.</p>
+<dt><strong>goal</strong><span class="classifier">Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency</span></dt><dd><p>The result.</p>
 </dd>
 <dt><strong>tolerance</strong><span class="classifier">float</span></dt><dd><p>Relative error of the result.</p>
 </dd>
@@ -6972,7 +7002,7 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 </dd>
 <dt><strong>unknowns</strong><span class="classifier">int, optional</span></dt><dd><p>No mesh with more unknowns than this is made.</p>
 </dd>
-<dt><strong>safety</strong><span class="classifier">float, optional</span></dt><dd><p>The estimate times this number is compared with the tolerance. 2 is right for an error that halves with the elements, the slowest that is common.</p>
+<dt><strong>safety</strong><span class="classifier">float, optional</span></dt><dd><p>The estimate times this number is compared with the tolerance, as in the <span class="math notranslate nohighlight">\(margin\)</span> of <a class="reference internal" href="#structiga.refinement.Estimate" title="structiga.refinement.Estimate"><code class="xref py py-class docutils literal notranslate"><span class="pre">Estimate</span></code></a>. 2 is right for an error that halves with the elements, the slowest that is common.</p>
 </dd>
 </dl>
 </dd>
@@ -7049,16 +7079,21 @@ is the coefficient. So every row needs one element, and nothing is solved.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.refinement.Estimate">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">Estimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">finer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">goal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">corrected</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indicators</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.Estimate" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">Estimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">finer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">goal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">corrected</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indicators</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">joints</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.Estimate" title="Link to this definition">#</a></dt>
 <dd><p>Error of a result of a model, estimated with a model that has all elements halved. Made by <a class="reference internal" href="#structiga.refinement.estimate" title="structiga.refinement.estimate"><code class="xref py py-func docutils literal notranslate"><span class="pre">estimate()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Attributes<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>value</strong><span class="classifier">float</span></dt><dd><p>The result of the model.</p>
 </dd>
-<dt><strong>error</strong><span class="classifier">float</span></dt><dd><p>Result of the finer model less <span class="math notranslate nohighlight">\(value\)</span>, with its sign.</p>
+<dt><strong>error</strong><span class="classifier">float</span></dt><dd><p><span class="math notranslate nohighlight">\(corrected\)</span> less <span class="math notranslate nohighlight">\(value\)</span>, with its sign.</p>
 </dd>
-<dt><strong>corrected</strong><span class="classifier">float</span></dt><dd><p>The result of the finer model.</p>
+<dt><strong>corrected</strong><span class="classifier">float</span></dt><dd><p>The result of the finer model, without the error by the penalty of its joints (<a class="reference internal" href="#structiga.refinement.joint_error" title="structiga.refinement.joint_error"><code class="xref py py-func docutils literal notranslate"><span class="pre">joint_error()</span></code></a>).</p>
+</dd>
+<dt><strong>margin</strong><span class="classifier">float</span></dt><dd><p>A cautious figure for the distance to the exact result: twice the size of <span class="math notranslate nohighlight">\(error\)</span>, or more where the errors by the elements and by the penalty of the joints cancel, then the larger of the two. Measured on nine structures, see
+the page “Local refinement and error estimates”.</p>
+</dd>
+<dt><strong>joints</strong><span class="classifier">float</span></dt><dd><p>The part of <span class="math notranslate nohighlight">\(error\)</span> that comes from the penalty of the joints of the model, <a class="reference internal" href="#structiga.refinement.joint_error" title="structiga.refinement.joint_error"><code class="xref py py-func docutils literal notranslate"><span class="pre">joint_error()</span></code></a>.</p>
 </dd>
 <dt><strong>indicators</strong><span class="classifier">list of numpy.ndarray</span></dt><dd><p>For every shell the share of every element in the error, not negative.</p>
 </dd>
@@ -7078,8 +7113,8 @@ is the coefficient. So every row needs one element, and nothing is solved.</p>
 <p>where the solutions of the model are written with the functions of the finer one. This is the dual weighted residual <a class="reference internal" href="#re3f73852751c-1" id="id41">[1]</a> with the finer model in the place of the exact adjoint state. Each function of the finer model has one term of this sum: its
 residual times its coefficient. These terms are given to the elements in the support of the function. The functions have the sum 1, so no derivatives and no jumps of forces are needed, and joints and supports are contained.</p>
 <p><strong>This is not a bound.</strong> It is the distance to the finer model. If the error falls by the factor q with halved elements, the estimate is the share 1 - 1/q of the true error: nearly all of it for smooth solutions, a half for an error
-of the first order, as at re-entrant corners. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory and the penalty of the joints at a given size are not
-contained; the change of the penalty with the size is.</p>
+of the first order. At re-entrant corners the order can be lower: a third was measured for a supported plate with a corner of 270 degrees. <code class="xref py py-attr docutils literal notranslate"><span class="pre">margin</span></code> is twice the estimate for this reason. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory is not
+contained. That by the penalty of the joints is, see <a class="reference internal" href="#structiga.refinement.joint_error" title="structiga.refinement.joint_error"><code class="xref py py-func docutils literal notranslate"><span class="pre">joint_error()</span></code></a>.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="re3f73852751c-1" role="doc-biblioentry">
@@ -7159,6 +7194,27 @@ contained; the change of the penalty with the size is.</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="structiga.refinement.PointResult">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">PointResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">measure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.PointResult" title="Link to this definition">#</a></dt>
+<dd><p>A stress, strain, force or moment per length, or a failure index at one point, linear analysis.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured, for example <code class="docutils literal notranslate"><span class="pre">measures.von_mises()</span></code> or <code class="docutils literal notranslate"><span class="pre">measures.moment(1)</span></code>.</p>
+</dd>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A measure with several places at a point, such as the faces of the plies, gives the largest of them on the first mesh, and the same place on the finer one. At a corner or under a force at a point stresses can have no limit; then the estimates do
+not fall with the elements. Stresses on the line of a joint are those of the side <span class="math notranslate nohighlight">\(shell\)</span>.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -7355,6 +7411,54 @@ doi:10.1137/0610013</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.analyses.Static.edge_force">
+<span class="sig-name descname"><span class="pre">edge_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edge</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.analyses.Static.edge_force" title="Link to this definition">#</a></dt>
+<dd><p>Force per length that a shell receives through one of its edges from the joints and penalty supports there, recovered from equilibrium.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>: a whole side of an untrimmed patch without local refinement.</p>
+</dd>
+<dt><strong>t</strong><span class="classifier">float</span></dt><dd><p>Place on the edge: the parameter that runs along it.</p>
+</dd>
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Vector, shape (3,); the result is its product with the force per length.</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell in a structure.</p>
+</dd>
+<dt><strong>gradient</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, a gradient whose <span class="math notranslate nohighlight">\(value\)</span> is the force. False by default: the number alone.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float or structiga.gradients.ShapeGradient</dt><dd><p>The force per length, or its derivative.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the edge is not a whole side, the parameter lines do not cross it at a right angle, or the gradient is asked for a rational patch or a section that varies.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">Structure.joint_results</span></code></dt><dd><p>Force and moment at the points of a joint, from its opening.</p>
+</dd>
+<dt><a class="reference internal" href="#structiga.analyses.Static.measure_gradient" title="structiga.analyses.Static.measure_gradient"><code class="xref py py-obj docutils literal notranslate"><span class="pre">measure_gradient</span></code></a></dt><dd><p>Derivatives of stresses, membrane forces and moments per length at points of the shells, also on the line of a joint.</p>
+</dd>
+</dl>
+</div>
+<p class="rubric">Notes</p>
+<p>The joints give nodal forces r to the first two rows of control points at the edge, added so that the moment does no work. The force per length q is the combination of the functions of the edge with the
+same nodal forces, <span class="math notranslate nohighlight">\(\\int R_i\\, q\\, dL = r_i\)</span>. Since the functions have the sum 1 and contain the straight lines, resultant and moment of q are exact: they balance the loads of a shell that hangs at this edge alone, to
+rounding. This is the total force, for thin shells with the derivative of the twisting moment along the edge as in Kirchhoff’s edge force. Reactions of exact supports (<code class="docutils literal notranslate"><span class="pre">fix</span></code>) at the ends of the edge are not contained. Several shells that meet at the
+line have forces with the sum of the loads on it.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -11289,6 +11393,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.estimate"><code class="docutils literal notranslate"><span class="pre">estimate()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.joint_error"><code class="docutils literal notranslate"><span class="pre">joint_error()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.adapt"><code class="docutils literal notranslate"><span class="pre">adapt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.transfer"><code class="docutils literal notranslate"><span class="pre">transfer()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.Estimate"><code class="docutils literal notranslate"><span class="pre">Estimate</span></code></a><ul class="nav section-nav flex-column">
@@ -11298,6 +11403,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.Adapted"><code class="docutils literal notranslate"><span class="pre">Adapted</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.Compliance"><code class="docutils literal notranslate"><span class="pre">Compliance</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.Displacement"><code class="docutils literal notranslate"><span class="pre">Displacement</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.PointResult"><code class="docutils literal notranslate"><span class="pre">PointResult</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.StrengthBound"><code class="docutils literal notranslate"><span class="pre">StrengthBound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.BucklingLoad"><code class="docutils literal notranslate"><span class="pre">BucklingLoad</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.refinement.Frequency"><code class="docutils literal notranslate"><span class="pre">Frequency</span></code></a></li>
@@ -11310,6 +11416,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.adjoint"><code class="docutils literal notranslate"><span class="pre">Static.adjoint()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.gradient"><code class="docutils literal notranslate"><span class="pre">Static.gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.displacement_gradient"><code class="docutils literal notranslate"><span class="pre">Static.displacement_gradient()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.edge_force"><code class="docutils literal notranslate"><span class="pre">Static.edge_force()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.measure_value"><code class="docutils literal notranslate"><span class="pre">Static.measure_value()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.measure_gradient"><code class="docutils literal notranslate"><span class="pre">Static.measure_gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.analyses.Static.strength"><code class="docutils literal notranslate"><span class="pre">Static.strength()</span></code></a></li>
