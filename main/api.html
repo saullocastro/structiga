@@ -3186,7 +3186,7 @@ frequency.</p>
 </dd>
 <dt><strong>coupling</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;nitsche&quot;</span></code>, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche’s method), so that the results have the full order 2 (p - 1) and <span class="math notranslate nohighlight">\(penalty\)</span> has no
 influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-Other joints, joints with a factor of their own, and all supports keep the penalty; <a class="reference internal" href="#structiga.Structure.nitsche_joints" title="structiga.Structure.nitsche_joints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">nitsche_joints()</span></code></a> tells which. <code class="docutils literal notranslate"><span class="pre">&quot;penalty&quot;</span></code>: all joints are penalties, which take less time but open under load and make
+Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; <a class="reference internal" href="#structiga.Structure.nitsche_joints" title="structiga.Structure.nitsche_joints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">nitsche_joints()</span></code></a> tells which. <code class="docutils literal notranslate"><span class="pre">&quot;penalty&quot;</span></code>: all joints are penalties, which take less time but open under load and make
 buckling loads on coarse meshes too high. See Notes.</p>
 </dd>
 </dl>
@@ -3471,7 +3471,8 @@ support where the contact is narrower than an element; the model then keeps the 
 <p>The energy is that of a joint to a rigid copy of the shell at its place in the reference, see <a class="reference internal" href="#structiga.Structure" title="structiga.Structure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code></a>,</p>
 <div class="math notranslate nohighlight">
 \[\Pi = \frac12 \int \left\{ q^T K_d\, q + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL, \qquad q = Q (u - \lambda u_0),\]</div>
-<p>with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions that are held. In a plane of symmetry only <span class="math notranslate nohighlight">\(s^2\)</span> is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
+<p>with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions that are held. By default (<span class="math notranslate nohighlight">\(coupling\)</span> of the structure, no <span class="math notranslate nohighlight">\(penalty\)</span> given) the moment of the shell <span class="math notranslate nohighlight">\(m_b\)</span> works on the rotation as well, <span class="math notranslate nohighlight">\(-\int m_b\, s\, dL\)</span>,
+and the factor of the rotation is the smallest that keeps the energy positive: a clamp then has no error of the first order. In a plane of symmetry only <span class="math notranslate nohighlight">\(s^2\)</span> is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
 fourth order that linear analyses do not show. A single point has the stiffness <span class="math notranslate nohighlight">\(\alpha \bar A\)</span>. The place of the curve on the patch may depend on the design.</p>
 </dd></dl>
 
@@ -7967,6 +7968,8 @@ left mode <span class="math notranslate nohighlight">\(y\)</span>, with <span cl
 <dt><strong>d</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Displacements of the control points of the converged steps, shape (n_steps, n).</p>
 </dd>
 <dt><strong>tangents</strong><span class="classifier">int</span></dt><dd><p>Number of tangent matrices that were assembled.</p>
+</dd>
+<dt><strong>returns</strong><span class="classifier">int</span></dt><dd><p>How often an arc-length step was taken back and repeated with half the length, because it turned sharply against the last one: a long step can end on another branch. Not counted in paths with contact, which are not checked, and in load control.</p>
 </dd>
 <dt><strong>analysis</strong><span class="classifier">structsolve.Analysis</span></dt><dd><p>The object that ran the analysis.</p>
 </dd>

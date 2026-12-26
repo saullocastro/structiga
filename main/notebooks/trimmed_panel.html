@@ -741,9 +741,9 @@ the height <code class="docutils literal notranslate"><span class="pre">h</span>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mass (kg)               1.8494   finer mesh     1.8494
 stress / allowable      0.8574   finer mesh     0.8714
-load factor 1           2.2298   finer mesh     2.2184
-load factor 2           2.4034   finer mesh     2.4007
-load factor 3           2.5635   finer mesh     2.5508
+load factor 1           2.2297   finer mesh     2.2184
+load factor 2           2.4033   finer mesh     2.4007
+load factor 3           2.5634   finer mesh     2.5507
 </pre></div>
 </div>
 </div>
@@ -771,11 +771,11 @@ load factor 3           2.5635   finer mesh     2.5508
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mass           2.6645e-15            0       -0.243       -0.243       11.502       11.502       626.79       626.79       115.02       115.02
-stress            -1.2968      -1.2968       1.7834       1.7835       1.2956       1.2956      -310.15      -310.15      -43.609      -43.609
-factor 1          -18.375      -18.374       1.8064       1.8061       7.6507       7.6507       2250.7       2250.8       407.43       407.43
-factor 2          -29.372      -29.372      -3.0345      -3.0346       6.1402       6.1402       2493.8       2493.8        398.6        398.6
-factor 3          -48.678      -48.678      -1.0245      -1.0246       8.0339        8.034       2738.9       2738.9       339.29       339.29
-largest difference, relative to value / parameter: 2.7870515875829914e-05
+stress            -1.2964      -1.2964        1.783       1.7831       1.2962       1.2962      -310.15      -310.15      -43.612      -43.612
+factor 1          -18.378      -18.378       1.8059       1.8056       7.6499       7.6499       2250.7       2250.7       407.41       407.41
+factor 2          -29.375      -29.375      -3.0335      -3.0336       6.1402       6.1402       2493.7       2493.7       398.54       398.54
+factor 3          -48.671       -48.67      -1.0248      -1.0249       8.0319       8.0319       2738.8       2738.8       339.26       339.26
+largest difference, relative to value / parameter: 2.7866268750352238e-05
 </pre></div>
 </div>
 </div>
@@ -823,22 +823,21 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Optimization terminated successfully 13 iterations, 14 analyses with gradients
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Optimization terminated successfully 12 iterations, 13 analyses with gradients
      mass (kg)   stress                 factors    y (mm)    x (mm)    h (mm)    t (mm)   tb (mm)
    0    1.8494   0.8574   2.230   2.403   2.563    90.000   250.000    30.000     2.400     3.000
-   1    1.4512   1.0040   1.077   1.274   1.617    66.723   239.032    20.437     1.961     2.814
-   2    1.4791   0.9852   1.374   1.669   1.732    82.414   193.066    18.000     2.035     2.834
-   3    1.5193   0.9416   1.486   1.767   1.771    85.286   204.288    18.000     2.077     3.050
-   4    1.5075   0.9501   1.499   1.786   1.844    83.689   210.591    18.000     1.998     3.600
-   5    1.5074   0.9486   1.501   1.774   1.823    84.191   209.194    18.000     1.997     3.600
-   6    1.4962   0.9551   1.394   1.517   1.527    91.268   185.387    18.000     1.973     3.600
-   7    1.5053   0.9555   1.499   1.730   1.762    85.547   203.919    18.000     1.992     3.600
-   8    1.5046   0.9595   1.500   1.732   1.765    85.367   202.561    18.000     1.991     3.600
-   9    1.5002   0.9744   1.496   1.748   1.786    84.297   197.103    18.000     1.982     3.600
-  10    1.5000   0.9773   1.497   1.774   1.826    83.164   194.359    18.000     1.981     3.600
-  11    1.5007   0.9761   1.499   1.774   1.829    83.183   196.216    18.000     1.983     3.600
-  12    1.5009   0.9761   1.500   1.775   1.830    83.170   196.062    18.000     1.983     3.600
-  13    1.5009   0.9761   1.500   1.775   1.830    83.170   196.062    18.000     1.983     3.600
+   1    1.4511   1.0040   1.077   1.273   1.617    66.719   239.029    20.437     1.961     2.814
+   2    1.4789   0.9852   1.374   1.669   1.731    82.415   192.986    18.000     2.035     2.834
+   3    1.5193   0.9411   1.485   1.766   1.770    85.298   204.504    18.000     2.077     3.049
+   4    1.5076   0.9500   1.500   1.787   1.844    83.673   210.537    18.000     1.998     3.600
+   5    1.5073   0.9485   1.501   1.772   1.819    84.271   208.534    18.000     1.997     3.600
+   6    1.4916   0.9489   1.389   1.515   1.529    90.795   181.926    18.000     1.964     3.600
+   7    1.5047   0.9556   1.499   1.739   1.775    85.124   204.191    18.000     1.991     3.600
+   8    1.5037   0.9583   1.500   1.749   1.791    84.604   203.512    18.000     1.990     3.600
+   9    1.4976   0.9789   1.490   1.774   1.846    82.454   196.161    18.000     1.978     3.600
+  10    1.5008   0.9753   1.499   1.775   1.836    83.033   197.025    18.000     1.983     3.600
+  11    1.5009   0.9759   1.500   1.774   1.831    83.150   196.334    18.000     1.983     3.600
+  12    1.5009   0.9759   1.500   1.774   1.831    83.150   196.334    18.000     1.983     3.600
 </pre></div>
 </div>
 </div>
@@ -858,7 +857,7 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>optimum on a finer mesh: mass 1.5009 kg, stress 0.9825, factors 1.483 1.771 1.814
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>optimum on a finer mesh: mass 1.5009 kg, stress 0.9826, factors 1.482 1.771 1.815
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest von Mises stress at an integration point: 60 MPa, mean of order 8: 29 MPa
@@ -886,7 +885,7 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/3f232d98bec0b6065c52936a5775d32262c78ca44288f0f06fc94f920fbb0f16.png" src="../_images/3f232d98bec0b6065c52936a5775d32262c78ca44288f0f06fc94f920fbb0f16.png" />
+<img alt="../_images/dcb9135163db84ec632d007c786af655cd3cda6afa0a270ec6b7c598bf6866ea.png" src="../_images/dcb9135163db84ec632d007c786af655cd3cda6afa0a270ec6b7c598bf6866ea.png" />
 </div>
 </div>
 <p>The first and the best panel with their lowest buckling modes, seen from above. Black lines are the blades.</p>
@@ -919,7 +918,7 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/ebe39653652d53478072d5e547500cc1ffd0f7e8dfde0f54acc2343b79f4e3b8.png" src="../_images/ebe39653652d53478072d5e547500cc1ffd0f7e8dfde0f54acc2343b79f4e3b8.png" />
+<img alt="../_images/ae63b4adee5d9d483f31c214cf159bd4caee9fe4a3873d00b1e04589d5683d59.png" src="../_images/ae63b4adee5d9d483f31c214cf159bd4caee9fe4a3873d00b1e04589d5683d59.png" />
 </div>
 </div>
 </section>
@@ -939,7 +938,7 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>6 kB, 6 faces, area 0.2586769070652658 against 0.25867690706526575
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>6 kB, 6 faces, area 0.2586720114386123 against 0.2586720114386125
 </pre></div>
 </div>
 </div>

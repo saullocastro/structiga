@@ -742,7 +742,7 @@ divided into 2 x 2 patches with four different meshes (<code class="docutils lit
 </table>
 </div>
 <p>The error falls like <span class="math notranslate nohighlight">\(1/\alpha\)</span>. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
-follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. This table holds for joints that are penalties (<code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code>, or whenever <code class="docutils literal notranslate"><span class="pre">penalty</span></code> is given), and for all supports; the default, described below, does not have this error.</p>
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. This table holds for joints that are penalties (<code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code>, or whenever <code class="docutils literal notranslate"><span class="pre">penalty</span></code> is given), and for the displacements of supports; the default, described below, does not have this error.</p>
 <p>Whatever the factor, the error of the penalty is of the first order in the size of the elements. <a class="reference internal" href="api.html#structiga.refinement.joint_error" title="structiga.refinement.joint_error"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.refinement.joint_error()</span></code></a> gives it, see <a class="reference internal" href="refinement.html"><span class="std std-doc">Local refinement and error estimates</span></a>.</p>
 </section>
 <section id="joints-by-the-forces-of-one-side-the-default">
@@ -842,11 +842,42 @@ energy differs from the series of Navier by</p>
 </div>
 <ul class="simple">
 <li><p><strong>The default</strong> for buckling at any mesh, for errors below about 1e-4, and for the forces in joints. In post-buckling, in contact across a joint and for coupled laminates with transverse shear the mesh of the shells sets the error, and the default is as good as the penalty or up to 20 % better.</p></li>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code></strong> when time counts more than the error of the joints: a tangent takes 1.13 to 1.30 times as long by default, the internal forces alone (explicit steps) 1.3 to 1.9 times. Also for frequency and compliance on the coarsest quadratic meshes, where the default can be the
-stiffer one (blade above), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code></strong> when time counts more than the error of the joints: by default a tangent takes 1.13 to 1.7 times as long and the internal forces alone (explicit steps) 1.3 to 4.6 times, most in small models with many joints, whole analyses 1.0 to 2.0 times (see <a class="reference internal" href="speed.html"><span class="std std-doc">Speed</span></a>). Also for frequency and compliance on the coarsest quadratic meshes, where the penalty that the default needs for a positive energy
+makes the joint stiffer (blade above; hardly with 12 elements), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.</p></li>
 </ul>
-<p>A joint stays a penalty, and <code class="docutils literal notranslate"><span class="pre">Structure.nitsche_joints()</span></code> says which, at a support or load of the shell’s own along the line, where two shells both go on, beside a pole, for cut elements of locally refined patches, and for elements about a thousand times narrower than the shell is thick; so do all supports.
-<code class="docutils literal notranslate"><span class="pre">edge_force</span></code> needs some more control points across a shell at such a joint, and says so if they are missing.</p>
+<p><strong>Supports</strong> by <code class="docutils literal notranslate"><span class="pre">add_support</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span></code> and <code class="docutils literal notranslate"><span class="pre">clamp</span></code> on trimmed edges hold the displacements by penalties and the rotation by the moment of the shell, unless <code class="docutils literal notranslate"><span class="pre">penalty</span></code> is given. Error of the energy of a clamped round plate whose edge cuts the elements, and of a supported plate with a disc,
+elements refined locally at the line (<code class="docutils literal notranslate"><span class="pre">verification/penalty_places.py</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>degree 4, 4 / 8 / 16 elements</p></th>
+<th class="head"><p>penalty</p></th>
+<th class="head"><p>default</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>clamped edge</p></td>
+<td><p>3.0e-3, 1.5e-3, 7.5e-4</p></td>
+<td><p>7.9e-6, 1.7e-6, 5.6e-7</p></td>
+</tr>
+<tr class="row-odd"><td><p>locally refined joint</p></td>
+<td><p>1.8e-4, 1.0e-4, 5.1e-5</p></td>
+<td><p>-2.7e-5, -5.9e-7, -3.8e-7</p></td>
+</tr>
+<tr class="row-even"><td><p>supported edge, displacements only (always a penalty)</p></td>
+<td><p>2.5e-6, 4.3e-7, 1.2e-7</p></td>
+<td><p>the same</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Penalties stay in these places; <code class="docutils literal notranslate"><span class="pre">Structure.nitsche_joints()</span></code> says which joints keep them:</p>
+<ul class="simple">
+<li><p>the displacements of supports: the last row shows what they cost;</p></li>
+<li><p>where two shells both go on over the line. There the mesh sets the error, not the penalty: smooth functions cannot follow the jump of the forces. Penalty factors of 1e3 and 1e5 give the same error, for a plate and a blade that cross 6.6e-4 at degree 4 with 16 elements, and 3.4e-7 if both are divided at the line. Divide them;</p></li>
+<li><p>the rotation at a support that holds two shells at one line, or that leaves the displacement along the normal free (the normal could then tilt along the line);</p></li>
+<li><p>beside a support or load of the shell’s own along the line, beside a pole, and for elements about a thousand times narrower than the shell is thick. There the error of the first order is left.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">edge_force</span></code> needs some more control points across a shell at such a joint, and says so if they are missing.</p>
 <p>At a line where shells meet at an angle, each holds the director of the other. <code class="docutils literal notranslate"><span class="pre">verification/director_3d.py</span></code> compares this with the exact three-dimensional solution of a skin with a blade: the frequencies differ by 4e-6 to 2.4e-3 for 4 and 8 half waves,
 against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treatments agree.</p>
 </section>

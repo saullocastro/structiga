@@ -20,7 +20,42 @@ SuperLU of SciPy remains for complex matrices (harmonic vibration) and where the
 
 ## Times
 
-These times belong to joints that are penalties (`coupling="penalty"`). With the default a tangent of a structure of flat strips takes 1.13 to 1.30 times as long, one of a single shell the same time (`docs/DESIGN.md`).
+**One thread, joints of the default and penalties**, the shortest of three runs (small models) or two (`python verification/speed.py run stiffened-s --threads 1 --repeat 3 --coupling penalty`), on a shared computer. The tasks are explained below.
+
+| model, free unknowns | task | default, s | penalties, s | ratio |
+|---|---|---:|---:|---:|
+| stiffened panel, 7 680 | assembly | 2.0 | 1.1 | 1.86 |
+|  | static | 0.8 | 0.5 | 1.45 |
+|  | frequencies | 1.0 | 0.7 | 1.44 |
+|  | buckling | 2.0 | 1.5 | 1.36 |
+|  | nonlinear | 4.7 | 2.5 | 1.85 |
+|  | contact | 21.2 | 14.3 | 1.48 |
+|  | gradient10 | 4.7 | 2.4 | 2.01 |
+| trimmed panel, 10 065 | assembly | 1.5 | 0.9 | 1.61 |
+|  | static | 0.5 | 0.5 | 1.00 |
+|  | frequencies | 0.8 | 0.8 | 0.97 |
+|  | buckling | 1.9 | 1.8 | 1.09 |
+|  | nonlinear | 7.2 | 4.4 | 1.63 |
+|  | contact | 10.0 | 7.1 | 1.41 |
+|  | gradient10 | 5.0 | 3.2 | 1.55 |
+| stiffened panel, 32 634 | assembly | 6.0 | 3.8 | 1.60 |
+|  | static | 3.0 | 2.3 | 1.35 |
+|  | frequencies | 4.7 | 3.5 | 1.33 |
+|  | buckling | 9.9 | 8.2 | 1.20 |
+|  | nonlinear | 19.8 | 13.6 | 1.46 |
+|  | contact | 61.0 | 39.9 | 1.53 |
+|  | gradient10 | 18.2 | 12.6 | 1.45 |
+| trimmed panel, 53 997 | assembly | 5.8 | 4.4 | 1.30 |
+|  | static | 3.3 | 3.3 | 1.00 |
+|  | frequencies | 5.9 | 5.8 | 1.02 |
+|  | buckling | 12.1 | 12.4 | 0.98 |
+|  | nonlinear | 43.1 | 31.5 | 1.37 |
+|  | contact | 40.1 | 32.9 | 1.22 |
+|  | gradient10 | 27.6 | 22.6 | 1.22 |
+
+What the default costs depends on the share of the points at joints: in the smaller stiffened panel, with four joint lines in few elements, a tangent takes 1.7 times as long and the internal force 4.6 times, in larger models less. Static solutions, frequencies and buckling loads of the trimmed panel take the same time.
+
+**Four threads, penalties.** The table below is older. It belongs to joints that are penalties (`coupling="penalty"`) and was not measured again; it shows the largest models and the memory.
 
 Seconds for the whole task without making the model, and the largest memory of the process in GB. The tasks: `assembly`: internal force, {math}`K_0`, {math}`K_T`, {math}`K_G` and {math}`M`, twice each; `static`; five `frequencies`; `buckling`: static solution and five load factors; `nonlinear`: a path of four steps; `contact`: the same onto a round support, with automatic density; `gradient`: a buckling analysis, a static one, and the derivatives of the load factor and of the compliance by 10 or 1000 control values of a thickness field.
 
