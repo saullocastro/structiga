@@ -52,7 +52,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Knock-down factor of a cylinder with cutouts" href="knockdown_cylinder.html" />
+    <link rel="next" title="A stiffened panel that buckles onto a rigid support" href="panel_onto_support.html" />
     <link rel="prev" title="Shells in contact" href="contact.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -528,6 +528,7 @@
 <li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
 <li class="toctree-l1"><a class="reference internal" href="knockdown_cylinder.html">Knock-down factor of a cylinder with cutouts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="steered_panel.html">Lightest panel with a hole: steered fibres and local thickness</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sized_panel.html">Lightest stiffened panel with an imperfection</a></li>
@@ -658,12 +659,12 @@ and the panel slides back. The coefficient of friction is not well known, so the
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>friction   time   force on the panel (N): along, up    tip down (mm)   energy lost (J)
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.05      1                  389      5202                12.52           0.015
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.05      1                  389      5202                12.51           0.015
     0.05      2                 -132      4760                11.01           0.032
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.40      1                 2194      5160                12.45           0.103
-    0.40      2                -1793      4796                11.07           0.185
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.40      1                 2194      5160                12.44           0.103
+    0.40      2                -1793      4797                11.06           0.185
 </pre></div>
 </div>
 </div>
@@ -701,7 +702,7 @@ The gradients are checked first.</p>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>change along a direction by differences and by the gradients, relative difference: 5.661951574253976e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>change along a direction by differences and by the gradients, relative difference: 2.5717409313230633e-09
 </pre></div>
 </div>
 </div>
@@ -732,8 +733,8 @@ The gradients are checked first.</p>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>{'t': np.float64(4.89), 'b': np.float64(3.72), 'H': np.float64(55.84)} mm; mass 3.096 kg, before 2.924 kg; 5 designs, 21 s
-limits, not positive (friction 0.05, then 0.4): [ 1.000e-04 -9.410e-02 -2.033e-01 -9.000e-04 -9.340e-02 -2.073e-01]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>{'t': np.float64(4.89), 'b': np.float64(3.72), 'H': np.float64(55.84)} mm; mass 3.096 kg, before 2.924 kg; 5 designs, 26 s
+limits, not positive (friction 0.05, then 0.4): [ 1.000e-04 -9.410e-02 -2.038e-01 -9.000e-04 -9.340e-02 -2.078e-01]
 </pre></div>
 </div>
 </div>
@@ -759,13 +760,13 @@ limits, not positive (friction 0.05, then 0.4): [ 1.000e-04 -9.410e-02 -2.033e-0
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>friction  stress/limit after pressing, after pulling   tip (mm)   d(stress)/d(friction)
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.05               0.9910               0.8999             7.85            -0.0031
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.05               0.9903               0.8993             7.85            -0.0031
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.20               0.9905               0.9003             7.84            -0.0029
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.20               0.9898               0.8996             7.83            -0.0030
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.40               0.9900               0.9007             7.81            -0.0028
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>    0.40               0.9893               0.9001             7.81            -0.0028
 </pre></div>
 </div>
 </div>
@@ -795,7 +796,7 @@ limits, not positive (friction 0.05, then 0.4): [ 1.000e-04 -9.410e-02 -2.033e-0
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/94b55299c74db75dde6dccbaf391ff636520431a09364940d7ebd82787f3e4c9.png" src="../_images/94b55299c74db75dde6dccbaf391ff636520431a09364940d7ebd82787f3e4c9.png" />
+<img alt="../_images/69a309897419c37abb2d82107c30328aa549ab12adeaa14637b50941bc3bc26b.png" src="../_images/69a309897419c37abb2d82107c30328aa549ab12adeaa14637b50941bc3bc26b.png" />
 </div>
 </div>
 <p>The sizes are set by the bending; friction changes the largest stress by about 0.1 % only, but it decides the horizontal force on the support. The bound of the stress is a p-norm of the values in the points of the elements. Before a real use, the details of the clamped end need a model
@@ -823,11 +824,11 @@ of their own.</p>
       </div>
     </a>
     <a class="right-next"
-       href="knockdown_cylinder.html"
+       href="panel_onto_support.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Knock-down factor of a cylinder with cutouts</p>
+        <p class="prev-next-title">A stiffened panel that buckles onto a rigid support</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

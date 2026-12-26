@@ -530,6 +530,7 @@
 <li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="panel_over_support.html">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
 <li class="toctree-l1"><a class="reference internal" href="knockdown_cylinder.html">Knock-down factor of a cylinder with cutouts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="steered_panel.html">Lightest panel with a hole: steered fibres and local thickness</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sized_panel.html">Lightest stiffened panel with an imperfection</a></li>
@@ -723,9 +724,9 @@ no damping, which is on the safe side here.</p>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>            derivative   relative difference for steps of 0.3 % and 0.1 %
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling       0.86186   5.3e-07  5.0e-07
-flutter        3.75208   9.4e-08  1.6e-07
-stress        -0.32262   7.2e-06  9.3e-07
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling       0.84665   3.7e-07  5.4e-08
+flutter        3.87114   2.0e-07  2.2e-09
+stress        -0.31065   3.8e-06  4.2e-07
 </pre></div>
 </div>
 </div>
@@ -762,32 +763,32 @@ design to the next. The linear parts of the last four designs are therefore all 
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mass kg  buckling  flutter  stress   design (mm, 10 mm)
-1.6316    3.707    7.802    1.097    [2.2 2.  3.  9. ]
+1.6316    3.593    7.895    1.092    [2.2 2.  3.  9. ]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.4640    1.833    2.095    0.906    [ 1.87  2.22  3.33 10.35]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.4639    1.803    2.098    0.908    [ 1.87  2.22  3.33 10.35]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.3398    1.706    1.856    0.886    [1.65 2.32 3.47 9.16]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.3396    1.665    1.904    0.880    [1.65 2.31 3.47 9.17]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2743    1.751    2.132    0.909    [1.51 2.41 3.61 8.28]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2704    1.692    2.246    0.910    [1.51 2.4  3.59 8.29]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2475    1.789    2.288    0.889    [1.44 2.47 3.71 7.85]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2459    1.718    2.441    0.893    [1.45 2.45 3.68 7.93]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2173    1.840    2.749    0.850    [1.37 2.55 3.83 7.37]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.2140    1.760    2.911    0.857    [1.37 2.53 3.8  7.44]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1801    1.588    1.947    0.856    [1.3  2.58 3.86 7.44]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1803    1.611    1.929    0.849    [1.3  2.57 3.86 7.34]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1541    1.549    1.386    0.888    [1.28 2.54 3.81 7.33]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1613    1.550    1.662    0.888    [1.29 2.52 3.78 7.37]
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1565    1.549    1.624    0.910    [1.29 2.5  3.76 7.42]
-best design [1.293 2.505 3.757 7.416], 29 % lighter than the first one, 56 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1.1581    1.550    1.674    0.907    [1.3  2.49 3.74 7.38]
+best design [1.299 2.494 3.741 7.38 ], 29 % lighter than the first one, 100 s
 </pre></div>
 </div>
 </div>
@@ -807,7 +808,7 @@ best design [1.293 2.505 3.757 7.416], 29 % lighter than the first one, 56 s
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/ae307bc7435d7c2fb8ac112d778b28244b17f877cb07337852aee5433b355671.png" src="../_images/ae307bc7435d7c2fb8ac112d778b28244b17f877cb07337852aee5433b355671.png" />
+<img alt="../_images/f7b02b64f0d766165ba312d3cfa4b22e1d30d34b2852b7ad92a0b9c0fb3b08ae.png" src="../_images/f7b02b64f0d766165ba312d3cfa4b22e1d30d34b2852b7ad92a0b9c0fb3b08ae.png" />
 </div>
 </div>
 </section>
@@ -828,9 +829,9 @@ best design [1.293 2.505 3.757 7.416], 29 % lighter than the first one, 56 s
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>             needed  in the loop    finer
-buckling       1.50        1.549    1.746
-flutter        1.50        1.624    1.564
-stress         1.00        0.910    0.976
+buckling       1.50        1.550    1.759
+flutter        1.50        1.674    1.587
+stress         1.00        0.907    0.977
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest stress more than 10 mm from supports and joints: 280 MPa
@@ -880,13 +881,13 @@ numbers come from the matrices of the whole model at every density and not from 
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>next to the hole: up to 4.9 mm, 3.8 times the thickness
-over a blade: up to 4.2 mm, 3.3 times the thickness
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>next to the hole: up to 4.8 mm, 3.7 times the thickness
+over a blade: up to 4.3 mm, 3.3 times the thickness
 </pre></div>
 </div>
-<img alt="../_images/efc55b5a28920b5d2b10061d676f95785fc9649e476208f3e74bb08aede393e0.png" src="../_images/efc55b5a28920b5d2b10061d676f95785fc9649e476208f3e74bb08aede393e0.png" />
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>without the damping of the structure: 1.020 times
-flutter at 1.624 times the density of the flow, with 261 Hz; 70 s in all
+<img alt="../_images/13bb4c1bc2435f40d0fde5abc15fc7fb5596e9493ef5628f7843f44014d07c4c.png" src="../_images/13bb4c1bc2435f40d0fde5abc15fc7fb5596e9493ef5628f7843f44014d07c4c.png" />
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>without the damping of the structure: 0.475 times
+flutter at 1.674 times the density of the flow, with 261 Hz; 121 s in all
 </pre></div>
 </div>
 </div>
@@ -895,7 +896,7 @@ flutter at 1.624 times the density of the flow, with 261 Hz; 70 s in all
 <section id="what-the-numbers-mean">
 <h2>What the numbers mean<a class="headerlink" href="#what-the-numbers-mean" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p>All three requirements size this panel: buckling and the stress in the blast end at the values that the optimisation aims at, and flutter 2 % above.</p></li>
+<li><p>All three requirements size this panel: buckling and the stress in the blast end at the values that the optimisation aims at, and flutter 5 % above.</p></li>
 <li><p>The finer analysis needs the reserves. Stresses come out higher there and the flutter density lower, both by 5 to 10 %. The buckling factor changes by more and in both directions on coarse meshes, because the stresses at the hole decide it: with 6, 7 and 8 elements along this panel it is 1.55, 1.83 and 1.49, and with 12, 16 and 24 it is 1.78, 1.76 and 1.75.</p></li>
 <li><p>The damping of the structure is an assumption, and the result depends on it: two frequencies that lie close together meet at a small density if there is no damping. For a real panel the damping comes from measurements, or the panel is sized without it.</p></li>
 <li><p>Piston theory holds for speeds well above that of sound and slow vibrations. The steady pressure of the flow on the bent panel is left out.</p></li>

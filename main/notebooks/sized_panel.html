@@ -530,6 +530,7 @@
 <li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="panel_over_support.html">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
 <li class="toctree-l1"><a class="reference internal" href="knockdown_cylinder.html">Knock-down factor of a cylinder with cutouts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="steered_panel.html">Lightest panel with a hole: steered fibres and local thickness</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Lightest stiffened panel with an imperfection</a></li>
@@ -667,7 +668,7 @@ Next to the joints and the supports, closer than 8 mm, the strength is not check
     <span class="n">ply</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">name</span><span class="p">,</span> <span class="n">angle</span><span class="p">:</span> <span class="n">si</span><span class="o">.</span><span class="n">Ply</span><span class="p">(</span><span class="n">si</span><span class="o">.</span><span class="n">cad</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">m</span><span class="p">[</span><span class="n">name</span><span class="p">]),</span> <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span> <span class="o">**</span><span class="n">PLY</span><span class="p">)</span>
     <span class="n">laminate</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">half</span><span class="p">:</span> <span class="n">si</span><span class="o">.</span><span class="n">Laminate</span><span class="p">([</span><span class="n">ply</span><span class="p">(</span><span class="o">*</span><span class="n">q</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">half</span> <span class="o">+</span> <span class="n">half</span><span class="p">[::</span><span class="o">-</span><span class="mi">1</span><span class="p">]],</span> <span class="n">direction</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
     <span class="n">sections</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">skin</span><span class="o">=</span><span class="n">laminate</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="mi">45</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="o">-</span><span class="mi">45</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="mi">90</span><span class="p">)]),</span> <span class="n">blade</span><span class="o">=</span><span class="n">laminate</span><span class="p">([(</span><span class="s2">"d"</span><span class="p">,</span> <span class="mi">45</span><span class="p">),</span> <span class="p">(</span><span class="s2">"d"</span><span class="p">,</span> <span class="o">-</span><span class="mi">45</span><span class="p">),</span> <span class="p">(</span><span class="s2">"e"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]))</span>
-    <span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="o">.</span><span class="n">from_shape</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">fragment</span><span class="p">([</span><span class="n">skin</span><span class="p">]</span> <span class="o">+</span> <span class="n">blades</span><span class="p">),</span> <span class="n">sections</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">skin</span><span class="o">=</span><span class="n">mesh</span><span class="p">[:</span><span class="mi">2</span><span class="p">],</span> <span class="n">blade</span><span class="o">=</span><span class="p">(</span><span class="n">mesh</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">mesh</span><span class="p">[</span><span class="mi">2</span><span class="p">])))</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="o">.</span><span class="n">from_shape</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">fragment</span><span class="p">([</span><span class="n">skin</span><span class="p">]</span> <span class="o">+</span> <span class="n">blades</span><span class="p">),</span> <span class="n">sections</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">skin</span><span class="o">=</span><span class="n">mesh</span><span class="p">[:</span><span class="mi">2</span><span class="p">],</span> <span class="n">blade</span><span class="o">=</span><span class="p">(</span><span class="n">mesh</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">mesh</span><span class="p">[</span><span class="mi">2</span><span class="p">])),</span> <span class="n">coupling</span><span class="o">=</span><span class="s2">"penalty"</span><span class="p">)</span>      <span class="c1"># less time in every tangent; the mesh at the hole decides the error</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span><span class="p">:</span>                                         <span class="c1"># elements at the hole are halved mesh[4] times; for every design in the same way as for the first one</span>
         <span class="n">s</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">refined</span><span class="p">(</span><span class="n">like</span><span class="o">=</span><span class="n">pattern</span><span class="p">[</span><span class="n">mesh</span><span class="p">])</span> <span class="k">if</span> <span class="n">mesh</span> <span class="ow">in</span> <span class="n">pattern</span> <span class="k">else</span> <span class="n">pattern</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">refined</span><span class="p">(</span><span class="s2">"holes"</span><span class="p">,</span> <span class="n">mesh</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">levels</span><span class="o">=</span><span class="n">mesh</span><span class="p">[</span><span class="mi">4</span><span class="p">]))</span>
     <span class="n">end</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">midpoint</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-6</span><span class="p">)</span>
@@ -807,7 +808,7 @@ collapse and 10 % for the strength.</p>
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8840     0.687     1.093     1.300    [ 2.04  1.2   5.67  2.   20.    2.83  6.79]
-64 s
+66 s
 </pre></div>
 </div>
 </div>
@@ -880,16 +881,16 @@ the value of the finest uniform one with a seventh of its unknowns.</p>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 26 x 22 elements, uniform                     7743 unknowns   index 0.502   0.6 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 60 x 50 elements, uniform                    34209 unknowns   index 0.750   3.4 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 60 x 50 elements, uniform                    34209 unknowns   index 0.750   3.5 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.706   0.5 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.706   0.6 s
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.747   0.8 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 4 times at the hole   8919 unknowns   index 0.766   1.4 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 4 times at the hole   8919 unknowns   index 0.766   1.5 s
 </pre></div>
 </div>
 </div>
@@ -930,10 +931,10 @@ the index leaves the straight line of the linear analysis. The collapse is far b
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/5182ecaf40fd122029b8aec72e7a2223d2a8f2766a0aaee3739eb31ca6015539.png" src="../_images/5182ecaf40fd122029b8aec72e7a2223d2a8f2766a0aaee3739eb31ca6015539.png" />
+<img alt="../_images/4863608b78f982ee057dcd414cc4e2b369a7ef868b5579d16e8a51cf1fbaa7f2.png" src="../_images/4863608b78f982ee057dcd414cc4e2b369a7ef868b5579d16e8a51cf1fbaa7f2.png" />
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>first failure: ply 2 bottom at [ 0.302 -0.025  0.001] m, hole edge at a radius of 0.025 m from (0.3, 0)
 0.1 mm more imperfection changes the load factor of first failure by -0.0138
-108 s in all
+111 s in all
 </pre></div>
 </div>
 </div>

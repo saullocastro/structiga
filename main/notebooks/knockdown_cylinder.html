@@ -55,7 +55,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Lightest panel with a hole: steered fibres and local thickness" href="steered_panel.html" />
-    <link rel="prev" title="A stiffened panel pressed over a round support, sized with friction" href="panel_over_support.html" />
+    <link rel="prev" title="A stiffened panel that buckles onto a rigid support" href="panel_onto_support.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -530,6 +530,7 @@
 <li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="panel_over_support.html">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Knock-down factor of a cylinder with cutouts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="steered_panel.html">Lightest panel with a hole: steered fibres and local thickness</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sized_panel.html">Lightest stiffened panel with an imperfection</a></li>
@@ -842,7 +843,8 @@ branch into another class before the limit point of the eighth. This happens at 
     <span class="k">return</span> <span class="n">knockdown</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">shape</span><span class="p">,</span> <span class="p">[</span><span class="n">a</span><span class="p">],</span> <span class="n">reference</span><span class="o">=</span><span class="n">linear</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">normalize</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
 
-<span class="n">mode</span> <span class="o">=</span> <span class="n">linear</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">modes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">linear</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">modes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+<span class="n">mode</span> <span class="o">=</span> <span class="n">linear</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">modes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">mode</span> <span class="o">=</span> <span class="o">-</span><span class="n">mode</span> <span class="o">/</span> <span class="n">mode</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">mode</span><span class="p">)</span><span class="o">.</span><span class="n">argmax</span><span class="p">()]</span>                    <span class="c1"># the sign of a mode is arbitrary: always the same one of the two</span>
 <span class="n">values</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">r</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">t</span><span class="o">=</span><span class="n">T</span><span class="p">,</span> <span class="n">a</span><span class="o">=</span><span class="mf">0.3</span> <span class="o">*</span> <span class="n">T</span><span class="p">)</span>
 <span class="n">k</span> <span class="o">=</span> <span class="n">carried</span><span class="p">(</span><span class="o">**</span><span class="n">values</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">mode</span><span class="p">)</span>
 <span class="n">g</span> <span class="o">=</span> <span class="n">k</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span>
@@ -878,7 +880,7 @@ branch into another class before the limit point of the eighth. This happens at 
 frequencies tell the buckling load. Here they would not: the shell with windows keeps three quarters of the value up to 88 % of its limit load, and the fall comes late and fast.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">s</span> <span class="o">=</span> <span class="n">shells</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">imperfect</span><span class="p">(</span><span class="n">linear</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">modes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="mf">0.3</span> <span class="o">*</span> <span class="n">T</span><span class="p">)</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">s</span> <span class="o">=</span> <span class="n">shells</span><span class="p">[</span><span class="mf">0.05</span><span class="p">]</span><span class="o">.</span><span class="n">imperfect</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="mf">0.3</span> <span class="o">*</span> <span class="n">T</span><span class="p">)</span>
 <span class="n">path</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">nonlinear</span><span class="p">(</span><span class="s2">"arc_length_crisfield"</span><span class="p">,</span> <span class="n">initialInc</span><span class="o">=</span><span class="mf">0.04</span><span class="p">,</span> <span class="n">maxInc</span><span class="o">=</span><span class="mf">0.06</span><span class="p">,</span> <span class="n">final_load_factor</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">maxArcLength</span><span class="o">=</span><span class="mf">1e30</span><span class="p">,</span> <span class="n">stop_criterion</span><span class="o">=</span><span class="k">lambda</span> <span class="n">an</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">an</span><span class="o">.</span><span class="n">cs</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">an</span><span class="o">.</span><span class="n">increments</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">an</span><span class="o">.</span><span class="n">increments</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">])</span>
 <span class="n">limit</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">critical_points</span><span class="p">(</span><span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
 <span class="n">load</span><span class="p">,</span> <span class="n">f</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">frequencies</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
@@ -916,12 +918,12 @@ frequencies tell the buckling load. Here they would not: the shell with windows 
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="panel_over_support.html"
+       href="panel_onto_support.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">A stiffened panel pressed over a round support, sized with friction</p>
+        <p class="prev-next-title">A stiffened panel that buckles onto a rigid support</p>
       </div>
     </a>
     <a class="right-next"

@@ -93,13 +93,13 @@ divided into 2 x 2 patches with four different meshes (`verification/convergence
 | 4, 3540 | 3.8e-3 | 3.8e-4 | 3.8e-5 | 3.6e-6 | -1.3e-6 |
 
 The error falls like {math}`1/\alpha`. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
-follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. Joints with `coupling="nitsche"`, described below, do not have this error.
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. This table holds for joints that are penalties (`coupling="penalty"`, or whenever `penalty` is given), and for all supports; the default, described below, does not have this error.
 
 Whatever the factor, the error of the penalty is of the first order in the size of the elements. {func}`structiga.refinement.joint_error` gives it, see [](refinement.md).
 
-## Joints by the forces of one side
+## Joints by the forces of one side: the default
 
-A penalty lets a joint open, with an error of about h / alpha of the first order. `coupling="nitsche"` of `Structure` and `Structure.from_shape` lets the forces {math}`q` and the moments {math}`m_b, m_t` of one shell, s, at its edge act on the opening:
+A penalty lets a joint open, with an error of about h / alpha of the first order. By default (`coupling="nitsche"` of `Structure` and `Structure.from_shape`) the forces {math}`q` and the moments {math}`m_b, m_t` of one shell, s, act at its edge on the opening:
 
 ```{math}
 \Pi_J = \Pi_{penalty} - \int [\, q \cdot j + (m_b - e\, q \cdot b)\, \sin\theta + (m_t - e\, q \cdot t)\, z \,]\, dt
@@ -111,12 +111,38 @@ so several shells can meet at a line.
 
 | three plates (blade), degree 3, 4 / 8 / 16 elements | penalty | `"nitsche"` |
 |---|---|---|
-| buckling | 1.1e-1, 8.5e-3, 7.7e-5 | 8.1e-2, 2.4e-3, 8.6e-5 |
-| frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 1.1e-4, 2.5e-6, 1.0e-7 |
-| compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -3.1e-4, -1.1e-5, -6.1e-7 |
+| buckling | 1.1e-1, 8.5e-3, 7.7e-5 | 6.5e-2, 1.9e-3, 8.4e-5 |
+| frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 6.9e-5, 2.0e-6, 1.0e-7 |
+| compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -2.3e-4, -1.0e-5, -6.0e-7 |
 
-The penalty stays, and `Structure.nitsche_joints()` says where: shells with transverse shear or varying sections, a temperature, a support or load of the shell's own along the line, two shells that both go on or are both trimmed there, and all supports.
-The scheme `"energy-momentum"` and `edge_force` refuse such joints. The penalty is the default for these reasons and because a tangent costs up to three times as much on small models.
+The method works for thin shells and shells with transverse shear, for sections that vary, with a temperature, for shells that are both trimmed at the line, and in all schemes in time. For a disc set into a supported plate (both sides trimmed, meshes that do not fit), 6, 12 and 24 elements, the
+energy differs from the series of Navier by
+
+| degree | thin, penalty | thin, `"nitsche"` | shear, `"nitsche"` |
+|---|---|---|---|
+| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.4e-2, -3.5e-3, -8.8e-4 | -1.3e-2, -3.4e-3, -8.4e-4 |
+| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -3.0e-4, -1.9e-5, -1.1e-6 | -2.5e-4, -1.7e-5, -9.8e-7 |
+| 4 (4, 8, 16 elements) | 1.8e-4, 1.0e-4, 5.2e-5 | -2.7e-5, -5.9e-7, -8.4e-9 | -2.6e-5, -5.6e-7, 1.3e-8 |
+
+(`verification/joint_orders.py`.) If the plate is five times as thick as the disc, the first meshes give no better results with either method: the edge of the disc is then nearly clamped, and a plate with a clamped hole and no joint has the same errors. From 24 elements on the order is back
+(degree 3, 36 elements: -1.1e-5 against 9.1e-5 with the penalty).
+
+### Which one to use
+
+| errors of structiga, buckling / frequency / compliance | penalty | `"nitsche"` |
+|---|---|---|
+| blade, degree 2, 6 elements | 1.6e-1 / 1.1e-3 / -5.1e-3 | 7.0e-2 / 2.0e-3 / -6.9e-3 |
+| blade, degree 3, 8 elements | 8.5e-3 / -7.0e-6 / -3.8e-6 | 1.9e-3 / 2.0e-6 / -1.0e-5 |
+| hat, degree 2, 6 elements | 2.6e-1 / 2.5e-3 / -5.0e-3 | 1.2e-1 / 2.2e-3 / -4.5e-3 |
+| hat, degree 3, 8 elements | 6.5e-2 / -2.3e-5 / 2.8e-5 | 1.5e-2 / 1.2e-6 / -4.3e-6 |
+| hat, degree 4, 4 elements | 1.9e-1 / -5.0e-5 / 6.6e-5 | 1.5e-1 / 9.8e-8 / -1.7e-7 |
+
+- **The default** for buckling at any mesh, for errors below about 1e-4, and for the forces in joints. In post-buckling, in contact across a joint and for coupled laminates with transverse shear the mesh of the shells sets the error, and the default is as good as the penalty or up to 20 % better.
+- **`coupling="penalty"`** when time counts more than the error of the joints: a tangent takes 1.13 to 1.30 times as long by default, the internal forces alone (explicit steps) 1.3 to 1.9 times. Also for frequency and compliance on the coarsest quadratic meshes, where the default can be the
+  stiffer one (blade above), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.
+
+A joint stays a penalty, and `Structure.nitsche_joints()` says which, at a support or load of the shell's own along the line, where two shells both go on, beside a pole, for cut elements of locally refined patches, and for elements about a thousand times narrower than the shell is thick; so do all supports.
+`edge_force` needs some more control points across a shell at such a joint, and says so if they are missing.
 
 At a line where shells meet at an angle, each holds the director of the other. `verification/director_3d.py` compares this with the exact three-dimensional solution of a skin with a blade: the frequencies differ by 4e-6 to 2.4e-3 for 4 and 8 half waves,
 against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treatments agree.
@@ -124,7 +150,7 @@ against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treat
 ## Forces through a joint
 
 {meth}`~structiga.Structure.joint_results` gives force and moment per length at the points of a joint, from its opening. {meth}`static().edge_force <structiga.analyses.Static.edge_force>` recovers the force from the equilibrium of the shell at the joint; it is more accurate, its resultant balances the loads to rounding, and
-it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, against the closed solution: force 9e-3 and 1.2e-4, moment from the joint 2e-2 and 2.7e-3, moment from
+it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, with `coupling="penalty"` against the closed solution: force 9e-3 and 1.2e-4 (3.7e-5 on the finer mesh by default), moment from the joint 2e-2 and 2.7e-3, moment from
 `resultants` 3.3e-3 and 8.5e-4 (`tests/test_edge_force.py`).
 
 ## Contact
@@ -192,7 +218,7 @@ shell itself: a ball on a coarse mesh needs small elements as well. In long time
 Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
 Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses.
 
-Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction.
+Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction, and a [panel that buckles](notebooks/panel_onto_support) comes down on one.
 
 With laminates that vary, the face follows the thickness and the offset at every point, and the stiffness of the contact those of the sections there. The gradients contain both.
 

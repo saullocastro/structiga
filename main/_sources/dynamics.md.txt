@@ -28,7 +28,7 @@ g.parameters, g.loads, run.load_times
 The motion starts at rest, at a loaded state or at given displacements and velocities. Loads of the model itself, like the compression here, act all the time. Without `step` the size of the steps follows from an estimate of the error.
 
 **Two schemes.** The *generalized-alpha* scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The *energy-momentum* scheme
-(`scheme="energy-momentum"`) keeps the momentum, the angular momentum and the energy of a free shell to rounding with steps of any size, thin shells included. It does not damp fast vibrations and refuses contact.
+(`scheme="energy-momentum"`) keeps the momentum, the angular momentum and the energy of a free shell to rounding with steps of any size, thin shells included. It does not damp fast vibrations and refuses contact. For structures that turn fast use it with `coupling="penalty"`: with the joints of the default most steps are divided, and a tumbling ring takes about seventy times as long, with the same result.
 
 | Bent piece of a tube thrown with a spin and a blow | momentum, angular momentum | energy |
 |---|---|---|

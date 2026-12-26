@@ -530,6 +530,7 @@
 <li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="panel_over_support.html">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
 <li class="toctree-l1"><a class="reference internal" href="knockdown_cylinder.html">Knock-down factor of a cylinder with cutouts</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Lightest panel with a hole: steered fibres and local thickness</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sized_panel.html">Lightest stiffened panel with an imperfection</a></li>
@@ -759,24 +760,24 @@ follow the mesh of the displacements, and here they do not.</p>
 </div>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mass</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">optimise</span><span class="p">(</span><span class="s2">"steered, one thickness"</span><span class="p">,</span> <span class="s2">"ab"</span><span class="p">,</span> <span class="p">[</span><span class="n">designs</span><span class="p">[</span><span class="s2">"straight, one thickness"</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="s2">"abt"</span><span class="p">],</span> <span class="mi">35</span><span class="p">))</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mass</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">optimise</span><span class="p">(</span><span class="s2">"steered, one thickness"</span><span class="p">,</span> <span class="s2">"ab"</span><span class="p">,</span> <span class="p">[</span><span class="n">designs</span><span class="p">[</span><span class="s2">"straight, one thickness"</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="s2">"abt"</span><span class="p">],</span> <span class="mi">42</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness            51 variables, 35 steps,  21 s:  697.9 g, smallest constraint -0.0021
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness            51 variables, 37 steps,  21 s:  697.9 g, smallest constraint -0.0000
 </pre></div>
 </div>
 </div>
 </div>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mass</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">optimise</span><span class="p">(</span><span class="s2">"steered, varying thickness"</span><span class="p">,</span> <span class="s2">"abt"</span><span class="p">,</span> <span class="p">[</span><span class="n">designs</span><span class="p">[</span><span class="s2">"steered, one thickness"</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="s2">"abt"</span><span class="p">],</span> <span class="mi">35</span><span class="p">))</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mass</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">optimise</span><span class="p">(</span><span class="s2">"steered, varying thickness"</span><span class="p">,</span> <span class="s2">"abt"</span><span class="p">,</span> <span class="p">[</span><span class="n">designs</span><span class="p">[</span><span class="s2">"steered, one thickness"</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="s2">"abt"</span><span class="p">],</span> <span class="mi">42</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness        75 variables, 35 steps,  31 s:  551.9 g, smallest constraint -0.0021
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness        75 variables, 42 steps,  39 s:  549.3 g, smallest constraint -0.0007
 </pre></div>
 </div>
 </div>
@@ -813,7 +814,7 @@ follow the mesh of the displacements, and here they do not.</p>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/d9af9b991a16112cc6bb8a528ce453fb0448d44bcb1d1a14bbdbdd6a2da487f6.png" src="../_images/d9af9b991a16112cc6bb8a528ce453fb0448d44bcb1d1a14bbdbdd6a2da487f6.png" />
+<img alt="../_images/fc3dc177e3fe920f408a83752c6d92a8e23e729f192c5e1f21610d81014c212f.png" src="../_images/fc3dc177e3fe920f408a83752c6d92a8e23e729f192c5e1f21610d81014c212f.png" />
 </div>
 </div>
 <p>In all three designs the angle a carries the load along the panel and b supports it across. With steering, the fibres of ply 1 turn from an oblique direction in the middle to that of the load at the two held sides, so more load passes there and less through
@@ -841,10 +842,10 @@ the middle with the hole. The third design adds thickness at the same two sides,
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>straight, one thickness                   1.0002        0.9976        0.9971        0.9842
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness                    1.0033        0.9904        0.9897        0.9790
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness                    1.0036        0.9908        0.9900        0.9793
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness                1.0031        0.9776        0.9759        0.9655
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness                1.0035        0.9745        0.9728        0.9633
 </pre></div>
 </div>
 </div>
@@ -875,11 +876,11 @@ the finer model with transverse shear carries the load.</p>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>straight, one thickness          thickness times 1.0075:  781.6 g (+0.0%), load factor 1.00000, straight paths, largest membrane strain 2.5 per mille
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness           thickness times 1.0094:  704.5 g (-9.9%), load factor 1.00000, smallest radius of the paths 0.47 m, largest membrane strain 2.7 per mille
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, one thickness           thickness times 1.0093:  704.4 g (-9.9%), load factor 1.00000, smallest radius of the paths 0.46 m, largest membrane strain 2.7 per mille
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness       thickness times 1.0163:  560.9 g (-28.2%), load factor 1.00000, smallest radius of the paths 0.46 m, largest membrane strain 2.8 per mille
-time of the notebook 81 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>steered, varying thickness       thickness times 1.0175:  558.9 g (-28.5%), load factor 1.00000, smallest radius of the paths 0.46 m, largest membrane strain 2.8 per mille
+time of the notebook 90 s
 </pre></div>
 </div>
 </div>
