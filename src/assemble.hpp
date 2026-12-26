@@ -223,12 +223,14 @@ struct Model {
       if (k.a[0] != 0) k.a[0] = t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
+  // the factors at a point, where they vary along the joint; k0: factors()
+  void law_at(const Joint &j, const JointK &k0, const Joint::Pt &p, JointK &k) const {
+    if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; k.a[1] = k0.a[1] * q[0]; if (!j.ground) { k.a[0] = k0.a[0] * q[0]; k.f[j.flux] = k0.f[j.flux] * (q[1] / q[0]); } }
+    for (int s = 0; s < 2; s++) if (!j.law[s].empty() && (j.flux < 0 || j.flux == s || j.ground)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; if (!(s && j.ground && j.flux >= 0)) k.dd[s] = t[1]; if (k0.own[s] != 0) k.is[s] = -k0.own[s] / t[0]; else if (k0.is[s] != 0) k.is[s] = 1 / t[2]; } }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
     for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
-    const double a[2] = {k.a[0], k.a[1]}, f = k.f[std::max(j.flux, 0)]; for (auto &p : g.pt) { if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; k.a[1] = a[1] * q[0]; if (!j.ground) { k.a[0] = a[0] * q[0]; k.f[j.flux] = f * (q[1] / q[0]); } } for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
-        if (!j.law[s].empty() && (j.flux < 0 || j.flux == s || j.ground)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; if (!(s && j.ground && j.flux >= 0)) k.dd[s] = t[1]; if (k.own[s] != 0) k.is[s] = -k.own[s] / t[0]; else if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
-      point(j, k, p.g, x); } k.a[0] = a[0]; k.a[1] = a[1]; if (j.flux >= 0) k.f[j.flux] = f; }
+    const JointK k0 = k; for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w; } law_at(j, k0, p, k); point(j, k, p.g, x); } k = k0; }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
     for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { joint_group(j, k, g, x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { point(j, k, p, x); }); end(j, g); } } }
@@ -328,9 +330,10 @@ py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c
 void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 // flux.cpp: the part of the forces of a side. kind: 0 tangent at d; 1 its derivative; 2 geometric stiffness along d, of the stresses only (stress) or complete; 3 its derivative
 struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; bool heat = false; const double *mean = nullptr, *d1 = nullptr, *previous = nullptr; bool fast = false; };      // previous: displacements of the last iteration, for the mixed method. mean: begin of the step to d1 (energy-momentum scheme), fast: see mean_matrix
-struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
+struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n, bool thick = true); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
 int flux_size(const Joint &j, const Joint::Group &g);      // number of functions of both sides and of the element of the forces
 void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K);
+void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K);      // part: 1 penalty, 2 forces of a side
 void flux_only(const Model &m, const FluxTask &t, double *dat);      // these alone, into the matrix of the model
 void flux_fint(const Model &m, const double *d, double *f, bool heat = false);
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat = false);

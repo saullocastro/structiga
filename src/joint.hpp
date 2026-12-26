@@ -65,7 +65,7 @@ template <class T, class N> inline Bond<T> bond(const Metric<T> &M, const JointK
   const V<T> w = cross(m[0], m[1]); const T rr = r[0] * r[1], id = inv(r[0] * dot(m[0], m[0]) + r[1] * dot(m[1], m[1]) + rr * dot(w, w) + T(1.0));
   const T z0 = (r[0] * dot(m[0], q) + rr * dot(cross(q, m[1]), w)) * id, z1 = (r[1] * dot(m[1], q) + rr * dot(cross(m[0], q), w)) * id;
   B.l = (q - m[0] * z0 - m[1] * z1) * ic; for (int s = 0; s < 2; s++) B.p[s] = dot(m[s], B.l); return B; }
-inline void put(double &a, double v) { a = v; }
+template <class T, class U> inline void put(T &a, const U &v) { a = T(v); }
 template <class T, class U> inline void put(D<T> &a, const U &v) { a.v = T(v); }
 // first derivatives of e with respect to G (may be null), g, j and y (null for two thin shells), and with G also those to A_a, A_b, D_a, D_b, H_a, H_b (SK), the chart tangents (Sr) and the arms (Se).
 // mix: cosine, sine and jump, less the reference, that take the place of those of g, while their derivatives stay (see joint_hessian).
