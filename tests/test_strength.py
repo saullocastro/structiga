@@ -1,6 +1,8 @@
 """Failure criteria, reserve factors, first ply failure, places that are left out and means: against closed solutions, published values and differences."""
 import numpy as np
 import pytest
+from scipy.integrate import solve_bvp
+from scipy.optimize import brentq
 from shapes import rect, si
 from structiga import measures as me
 from structiga import strength as st
@@ -140,11 +142,11 @@ def test_trimmed_gradients(theory, criterion):
 NEWTON = dict(relTOL=1e-10, maxNumIter=60, too_slow_TOL=-1e9)
 
 
-def strip(h=.01, L=1., n=10, load=.25, heat=0., clamp=None):
+def strip(h=.01, L=1., n=10, load=.25, heat=0., p=3):
     """Clamped strip bent by a force across its end, beyond the linear range."""
-    p = dict(Q, strengths=dict(Xt=1500., Xc=1500., Yt=40., Yc=246., S12=68.))
-    s = si.Shell(rect(L, .05, 3, n, 1), si.Laminate([si.Ply(si.Value(h / 3, {"h": 1 / 3}), angle=a, **p) for a in (0., 90., 0.)], (1, 0, 0)))
-    s.clamp("u0", clamp), s.fix(np.arange(s.patch.n), "y"), s.add_edge_force("u1", (0, 0, load * .01**3 * 181e3))
+    q = dict(Q, strengths=dict(Xt=1500., Xc=1500., Yt=40., Yc=246., S12=68.))
+    s = si.Shell(rect(L, .05, p, n, 1), si.Laminate([si.Ply(si.Value(h / 3, {"h": 1 / 3}), angle=a, **q) for a in (0., 90., 0.)], (1, 0, 0)))
+    s.clamp("u0"), s.fix(np.arange(s.patch.n), "y"), s.add_edge_force("u1", (0, 0, load * .01**3 * 181e3))
     if heat:
         s.add_temperature(heat)
     return s
@@ -159,12 +161,33 @@ def test_first_failure_on_a_path(how, heat):
     assert np.isclose(f(.01, .4).load_factor, r.load_factor, rtol=1e-8)
     q = strip(heat=heat).nonlinear(**NEWTON, initialInc=r.load_factor / 4, maxInc=r.load_factor / 4, final_load_factor=r.load_factor).strength(c)
     assert np.isclose(q.index if how == "largest" else q.bound, 1, rtol=1e-7)
-    if how == "largest" and not heat:
-        # the arm of the force gets shorter; the reference is a strip that does not stretch, so its clamp must hold the strain across the edge too, which the moment times the curvature causes in the shell
-        a, b = strip(clamp="row").nonlinear(**NEWTON, initialInc=.25, maxInc=.25).first_failure(c, how).load_factor, strip(clamp="row").static().strength(c).reserve_factor
-        assert np.isclose(a / b, .12856099 / .11262555, rtol=1e-6)
     e = [(f(.01 + t).load_factor - f(.01 - t).load_factor) / 2 / t for t in (1e-4, 5e-5)]
     assert np.isclose((4 * e[1] - e[0]) / 3, r.gradient().parameters["h"], rtol=1e-5)
+
+
+def test_first_failure_by_the_elastica():
+    """The strip in cylindrical bending against the elastica with the index written out. No force acts along the axis at the clamp, but the resultant N of the shell theory is F sin(angle) - M k, so the axis
+    is strained by -M k / A there. A strip that does not stretch fails at a load that is 4e-3 lower; the clamp that holds the second row of control points suppresses the strain as well and is 3e-3 off."""
+    s, F = strip(n=20, p=4), .25 * .01**3 * 181e3
+    s.symmetry("v0"), s.symmetry("v1")
+    A, D, x = s.section.A[0, 0], s.section.D[0, 0], s.patch.evaluate([((1 - np.polynomial.legendre.leggauss(5)[0][-1]) / 40, .5)])[0, 0]    # the first point of the quadrature
+    E = Q["E1"] / (1 - Q["nu12"]**2 * Q["E2"] / Q["E1"]) * np.array([[1, Q["nu12"] * Q["E2"] / Q["E1"]], [Q["nu12"] * Q["E2"] / Q["E1"], Q["E2"] / Q["E1"]]])
+
+    def index(e, k):
+        i = 0
+        for angle, z in ((0, -.5), (0, -1 / 6), (90, -1 / 6), (90, 1 / 6), (0, 1 / 6), (0, .5)):
+            a, b = E @ ((e + .01 * z * k, 0) if angle == 0 else (0, e + .01 * z * k))
+            f, g = b * (1 / 40 - 1 / 246), a * a / 1500**2 + b * b / 40 / 246 - a * b / 1500 / np.sqrt(40 * 246)
+            i = max(i, f / 2 + np.sqrt(f * f / 4 + g))
+        return i
+
+    def state(load):
+        f, X = load * F / D, np.linspace(0, 1, 80)
+        t, k = solve_bvp(lambda s, y: [y[1], -f * np.cos(y[0])], lambda a, b: [a[0], b[1]], X, [f * X, f * (1 - X)], tol=1e-10).sol(x)
+        return (load * F * np.sin(t) - D * k * k) / A, k
+    assert np.isclose(s.static().strength(st.tsai_wu()).index, index(0, F * (1 - x) / D), rtol=1e-6)
+    r = s.nonlinear(**NEWTON, initialInc=.25, maxInc=.25).first_failure(st.tsai_wu())
+    assert np.isclose(r.load_factor, brentq(lambda q: index(*state(q)) - 1, .2, .8), rtol=3e-4)
 
 
 @pytest.mark.filterwarnings("ignore:ply 2. the thickness of steered tows")

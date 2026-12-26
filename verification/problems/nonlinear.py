@@ -53,7 +53,8 @@ def cantilever_rolled_up():
 @problem
 def slit_annulus():
     """Sze, Liu and Lo 2004 (doi:10.1016/j.finel.2003.11.001): 17.528 with shell elements; 17.473 with a Kirchhoff-Love isogeometric code.
-    The warning about a jump is right: on these coarse meshes the path has a small limit point (4 elements: at the load factor 0.953), after which the load rises again."""
+    The warning about a jump is right: on these coarse meshes the path has a small limit point (4 elements: at the load factor 0.953), after which the load rises again.
+    Plain Newton steps pass it; the mixed ones stop there with 6 elements."""
     def model(n, a, h, E):
         m = sc.Model(a=a)
         faces = []
@@ -68,7 +69,7 @@ def slit_annulus():
         return t
 
     def goal(t):
-        return t.nonlinear(initialInc=.1, maxNumIter=80, too_slow_TOL=-1e9).displacement_gradient((1, 1), (0, 0, 1), shell=3)
+        return t.nonlinear(initialInc=.1, maxNumIter=80, too_slow_TOL=-1e9, mixed=False).displacement_gradient((1, 1), (0, 0, 1), shell=3)
     return Problem(model, dict(a=6., h=.03, E=21e6), goal, ((17.473, "Kirchhoff-Love, PENGoLINS"), (17.528, "Sze, Liu and Lo 2004")), meshes=(4, 6), tol=4e-3, agree=4e-3)
 
 
