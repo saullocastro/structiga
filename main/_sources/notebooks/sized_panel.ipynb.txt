@@ -279,7 +279,7 @@
      "output_type": "stream",
      "text": [
       "0.8840     0.687     1.093     1.300    [ 2.04  1.2   5.67  2.   20.    2.83  6.79]\n",
-      "136 s\n"
+      "56 s\n"
      ]
     }
    ],
@@ -389,42 +389,42 @@
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 18 x 15 elements, uniform                     4158 unknowns   index 0.501   0.4 s\n"
+      " 18 x 15 elements, uniform                     4158 unknowns   index 0.501   0.3 s\n"
      ]
     },
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 26 x 22 elements, uniform                     7743 unknowns   index 0.502   0.7 s\n"
+      " 26 x 22 elements, uniform                     7743 unknowns   index 0.502   0.6 s\n"
      ]
     },
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 60 x 50 elements, uniform                    34209 unknowns   index 0.750   5.1 s\n"
+      " 60 x 50 elements, uniform                    34209 unknowns   index 0.750   3.3 s\n"
      ]
     },
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.706   0.5 s\n"
+      " 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.706   0.4 s\n"
      ]
     },
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.747   0.9 s\n"
+      " 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.747   1.0 s\n"
      ]
     },
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      " 12 x 10 elements, halved 4 times at the hole   8919 unknowns   index 0.766   1.8 s\n"
+      " 12 x 10 elements, halved 4 times at the hole   8919 unknowns   index 0.766   1.7 s\n"
      ]
     }
    ],
@@ -471,7 +471,7 @@
      "text": [
       "first failure: ply 2 bottom at [ 0.302 -0.025  0.001] m, hole edge at a radius of 0.025 m from (0.3, 0)\n",
       "0.1 mm more imperfection changes the load factor of first failure by -0.0138\n",
-      "239 s in all\n"
+      "104 s in all\n"
      ]
     }
    ],

@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Speed &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'speed';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Worked examples" href="examples.html" />
+    <link rel="prev" title="Verification" href="verification.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Speed
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Speed
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Speed</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="speed">
+<h1>Speed<a class="headerlink" href="#speed" title="Link to this heading">#</a></h1>
+<p>How long the analyses take on models of the size of design work, where the time goes, and how this compares with flat shell elements at equal accuracy.</p>
+<section id="what-takes-the-time">
+<h2>What takes the time<a class="headerlink" href="#what-takes-the-time" title="Link to this heading">#</a></h2>
+<p>A linear analysis has three parts: the matrices of the elements, the factorisation of the reduced stiffness <span class="math notranslate nohighlight">\(Z^T K Z\)</span>, and solutions with the factors. A shell with <span class="math notranslate nohighlight">\(n\)</span> free unknowns costs <span class="math notranslate nohighlight">\(O(n)\)</span> for the first,
+<span class="math notranslate nohighlight">\(O(n^{3/2})\)</span> for the second and <span class="math notranslate nohighlight">\(O(n \log n)\)</span> for each of the third, so the factorisation decides for large models. A buckling analysis needs three factorisations, one of vibrations two, a nonlinear path one for each iteration.</p>
+<ul class="simple">
+<li><p><strong>Factorisation</strong> (<a class="reference internal" href="api.html#structiga.sparse.Factor" title="structiga.sparse.Factor"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.sparse.Factor</span></code></a>): multifrontal, in the order of a nested dissection, with dense blocks that fit the caches. The order is kept for matrices with the same pattern, so Newton’s method pays for it once.</p></li>
+<li><p><strong>Eigenvalues</strong> (<a class="reference internal" href="api.html#module-structiga.eigen" title="structiga.eigen"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.eigen</span></code></a>): Lanczos iterations near a shift just below the lowest value. The number of negative pivots of a last factorisation proves that no eigenvalue was missed; without this proof structsolve takes over.</p></li>
+<li><p><strong>Matrices</strong>: the points of an element are collected and multiplied as dense blocks. Joints and small meshes use all threads too.</p></li>
+<li><p><strong>Gradients</strong>: one evaluation gives the derivatives for all variables, so 1000 variables cost as much as 10. The terms of a gradient are added before they are led back through the laminate.</p></li>
+<li><p><strong>Contacts</strong> with automatic density: when points are added, each state of a path under load control is corrected where it is. The path is followed again only if that fails.</p></li>
+</ul>
+<p><a class="reference internal" href="api.html#structiga.threads" title="structiga.threads"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.threads()</span></code></a> sets the number of threads. At the start it is that of <code class="docutils literal notranslate"><span class="pre">STRUCTIGA_THREADS</span></code>, else of <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code>, else the number of processors, at most 4. On one computer the matrices, factors, solutions and gradients are equal to
+the last bit for any number of threads (<code class="docutils literal notranslate"><span class="pre">tests/test_sparse.py</span></code>). Another processor may have other instructions and then other last digits.</p>
+<p>SuperLU of SciPy remains for complex matrices (harmonic vibration) and where the pivots on the diagonal are too small; every solution is checked by its backward error.</p>
+</section>
+<section id="before-and-after">
+<h2>Before and after<a class="headerlink" href="#before-and-after" title="Link to this heading">#</a></h2>
+<p>Seconds for the whole task without making the model, before and after the work of 26 December 2026, and the largest memory of the process in GB. The tasks: <code class="docutils literal notranslate"><span class="pre">assembly</span></code>: internal force, <span class="math notranslate nohighlight">\(K_0\)</span>, <span class="math notranslate nohighlight">\(K_T\)</span>, <span class="math notranslate nohighlight">\(K_G\)</span> and <span class="math notranslate nohighlight">\(M\)</span>, twice each; <code class="docutils literal notranslate"><span class="pre">static</span></code>; five <code class="docutils literal notranslate"><span class="pre">frequencies</span></code>; <code class="docutils literal notranslate"><span class="pre">buckling</span></code>: static solution and five load factors; <code class="docutils literal notranslate"><span class="pre">nonlinear</span></code>: a path of four steps; <code class="docutils literal notranslate"><span class="pre">contact</span></code>: the same onto a round support, with automatic density; <code class="docutils literal notranslate"><span class="pre">gradient</span></code>: a buckling analysis, a static one, and the derivatives of the load factor and of the compliance by 10 or 1000 control values of a thickness field. A case was stopped after 280 s.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>model, free unknowns</p></th>
+<th class="head"><p>task</p></th>
+<th class="head text-right"><p>before, s</p></th>
+<th class="head text-right"><p>after, s</p></th>
+<th class="head text-right"><p>ratio</p></th>
+<th class="head text-right"><p>before, GB</p></th>
+<th class="head text-right"><p>after, GB</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>stiffened panel, 7 680</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>0.9</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>0.1</p></td>
+<td class="text-right"><p>0.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.9</p></td>
+<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>0.6</p></td>
+<td class="text-right"><p>2.9</p></td>
+<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>3.1</p></td>
+<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>2.9</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.3</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>4.9</p></td>
+<td class="text-right"><p>1.8</p></td>
+<td class="text-right"><p>2.8</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>21.6</p></td>
+<td class="text-right"><p>16.6</p></td>
+<td class="text-right"><p>1.3</p></td>
+<td class="text-right"><p>1.8</p></td>
+<td class="text-right"><p>1.9</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>3.7</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>2.2</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>3.9</p></td>
+<td class="text-right"><p>1.5</p></td>
+<td class="text-right"><p>2.6</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.4</p></td>
+</tr>
+<tr class="row-even"><td><p>stiffened panel, 32 634</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>2.7</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>1.4</p></td>
+<td class="text-right"><p>1.2</p></td>
+<td class="text-right"><p>0.6</p></td>
+<td class="text-right"><p>0.7</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>22.0</p></td>
+<td class="text-right"><p>2.4</p></td>
+<td class="text-right"><p>9.0</p></td>
+<td class="text-right"><p>0.9</p></td>
+<td class="text-right"><p>0.9</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>40.3</p></td>
+<td class="text-right"><p>5.3</p></td>
+<td class="text-right"><p>7.6</p></td>
+<td class="text-right"><p>1.4</p></td>
+<td class="text-right"><p>1.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>167.9</p></td>
+<td class="text-right"><p>9.3</p></td>
+<td class="text-right"><p>18.0</p></td>
+<td class="text-right"><p>4.2</p></td>
+<td class="text-right"><p>1.1</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>47.2</p></td>
+<td class="text-right"><p>&gt; 6</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>2.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>48.6</p></td>
+<td class="text-right"><p>7.5</p></td>
+<td class="text-right"><p>6.5</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>1.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>52.6</p></td>
+<td class="text-right"><p>7.2</p></td>
+<td class="text-right"><p>7.3</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>1.4</p></td>
+</tr>
+<tr class="row-even"><td><p>stiffened panel, 220 275</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>13.8</p></td>
+<td class="text-right"><p>7.7</p></td>
+<td class="text-right"><p>1.8</p></td>
+<td class="text-right"><p>1.0</p></td>
+<td class="text-right"><p>1.0</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>21.9</p></td>
+<td class="text-right"><p>13.8</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>3.6</p></td>
+<td class="text-right"><p>4.4</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>276.3</p></td>
+<td class="text-right"><p>25.2</p></td>
+<td class="text-right"><p>11.0</p></td>
+<td class="text-right"><p>6.6</p></td>
+<td class="text-right"><p>6.1</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>51.7</p></td>
+<td class="text-right"><p>&gt; 5</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>8.7</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>87.0</p></td>
+<td class="text-right"><p>&gt; 3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>8.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>66.4</p></td>
+<td class="text-right"><p>&gt; 4</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>10.1</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>63.2</p></td>
+<td class="text-right"><p>&gt; 4</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>10.0</p></td>
+</tr>
+<tr class="row-even"><td><p>trimmed panel, 10 065</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>2.1</p></td>
+<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.3</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>2.7</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>4.0</p></td>
+<td class="text-right"><p>0.3</p></td>
+<td class="text-right"><p>0.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>4.4</p></td>
+<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>3.9</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.5</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>17.4</p></td>
+<td class="text-right"><p>3.1</p></td>
+<td class="text-right"><p>5.7</p></td>
+<td class="text-right"><p>0.8</p></td>
+<td class="text-right"><p>0.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>64.6</p></td>
+<td class="text-right"><p>13.0</p></td>
+<td class="text-right"><p>5.0</p></td>
+<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>1.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>5.3</p></td>
+<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>2.7</p></td>
+<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>0.5</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>5.4</p></td>
+<td class="text-right"><p>2.1</p></td>
+<td class="text-right"><p>2.6</p></td>
+<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>0.5</p></td>
+</tr>
+<tr class="row-even"><td><p>trimmed panel, 53 997</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>2.7</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>0.5</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>3.1</p></td>
+<td class="text-right"><p>2.4</p></td>
+<td class="text-right"><p>1.3</p></td>
+<td class="text-right"><p>1.0</p></td>
+<td class="text-right"><p>1.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>48.4</p></td>
+<td class="text-right"><p>3.7</p></td>
+<td class="text-right"><p>13.1</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>1.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>76.6</p></td>
+<td class="text-right"><p>8.0</p></td>
+<td class="text-right"><p>9.6</p></td>
+<td class="text-right"><p>2.4</p></td>
+<td class="text-right"><p>2.0</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>19.9</p></td>
+<td class="text-right"><p>&gt; 14</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>2.0</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>78.4</p></td>
+<td class="text-right"><p>13.0</p></td>
+<td class="text-right"><p>6.0</p></td>
+<td class="text-right"><p>2.8</p></td>
+<td class="text-right"><p>2.5</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>86.3</p></td>
+<td class="text-right"><p>13.4</p></td>
+<td class="text-right"><p>6.5</p></td>
+<td class="text-right"><p>2.9</p></td>
+<td class="text-right"><p>2.5</p></td>
+</tr>
+<tr class="row-even"><td><p>trimmed panel, 207 195</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>9.7</p></td>
+<td class="text-right"><p>5.6</p></td>
+<td class="text-right"><p>1.8</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>1.7</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>20.8</p></td>
+<td class="text-right"><p>10.9</p></td>
+<td class="text-right"><p>1.9</p></td>
+<td class="text-right"><p>4.0</p></td>
+<td class="text-right"><p>4.3</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>258.4</p></td>
+<td class="text-right"><p>19.2</p></td>
+<td class="text-right"><p>13.5</p></td>
+<td class="text-right"><p>6.6</p></td>
+<td class="text-right"><p>5.6</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>41.7</p></td>
+<td class="text-right"><p>&gt; 7</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>8.5</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>97.7</p></td>
+<td class="text-right"><p>&gt; 3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>8.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>63.3</p></td>
+<td class="text-right"><p>&gt; 4</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>10.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>60.6</p></td>
+<td class="text-right"><p>&gt; 5</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>9.9</p></td>
+</tr>
+<tr class="row-even"><td><p>wing box, 10 911</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>1.9</p></td>
+<td class="text-right"><p>0.8</p></td>
+<td class="text-right"><p>2.2</p></td>
+<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>1.5</p></td>
+<td class="text-right"><p>0.6</p></td>
+<td class="text-right"><p>0.7</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>7.5</p></td>
+<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>6.6</p></td>
+<td class="text-right"><p>0.6</p></td>
+<td class="text-right"><p>0.7</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>13.2</p></td>
+<td class="text-right"><p>2.6</p></td>
+<td class="text-right"><p>5.2</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.8</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>31.3</p></td>
+<td class="text-right"><p>4.8</p></td>
+<td class="text-right"><p>6.5</p></td>
+<td class="text-right"><p>1.4</p></td>
+<td class="text-right"><p>0.8</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>16.3</p></td>
+<td class="text-right"><p>5.1</p></td>
+<td class="text-right"><p>3.2</p></td>
+<td class="text-right"><p>0.9</p></td>
+<td class="text-right"><p>1.1</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>16.4</p></td>
+<td class="text-right"><p>4.9</p></td>
+<td class="text-right"><p>3.4</p></td>
+<td class="text-right"><p>0.9</p></td>
+<td class="text-right"><p>1.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>wing box, 47 346</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>6.1</p></td>
+<td class="text-right"><p>3.1</p></td>
+<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>1.4</p></td>
+<td class="text-right"><p>1.5</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>12.0</p></td>
+<td class="text-right"><p>4.5</p></td>
+<td class="text-right"><p>2.7</p></td>
+<td class="text-right"><p>2.4</p></td>
+<td class="text-right"><p>2.6</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>141.9</p></td>
+<td class="text-right"><p>6.2</p></td>
+<td class="text-right"><p>22.8</p></td>
+<td class="text-right"><p>3.5</p></td>
+<td class="text-right"><p>2.9</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>188.9</p></td>
+<td class="text-right"><p>13.1</p></td>
+<td class="text-right"><p>14.4</p></td>
+<td class="text-right"><p>4.0</p></td>
+<td class="text-right"><p>3.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>34.0</p></td>
+<td class="text-right"><p>&gt; 8</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>3.2</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>203.7</p></td>
+<td class="text-right"><p>21.3</p></td>
+<td class="text-right"><p>9.5</p></td>
+<td class="text-right"><p>4.6</p></td>
+<td class="text-right"><p>4.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>208.1</p></td>
+<td class="text-right"><p>21.6</p></td>
+<td class="text-right"><p>9.7</p></td>
+<td class="text-right"><p>4.6</p></td>
+<td class="text-right"><p>4.2</p></td>
+</tr>
+<tr class="row-even"><td><p>wing box, 167 055</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>15.5</p></td>
+<td class="text-right"><p>9.6</p></td>
+<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>4.9</p></td>
+<td class="text-right"><p>4.9</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>80.1</p></td>
+<td class="text-right"><p>19.1</p></td>
+<td class="text-right"><p>4.2</p></td>
+<td class="text-right"><p>9.2</p></td>
+<td class="text-right"><p>9.1</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>26.8</p></td>
+<td class="text-right"><p>&gt; 10</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>10.3</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>57.3</p></td>
+<td class="text-right"><p>&gt; 5</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>12.0</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>157.4</p></td>
+<td class="text-right"><p>&gt; 2</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>10.9</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>86.2</p></td>
+<td class="text-right"><p>&gt; 3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>14.9</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>85.0</p></td>
+<td class="text-right"><p>&gt; 3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>15.2</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Where both ended, the results agree to 9e-07 or better; the largest differences belong to eigenvalues of fine meshes. For the buckling of the middle trimmed panel both were compared with quotients of Rayleigh: the values from before were wrong by up to 5.8e-7, those of now by 1.5e-8. The other cases were not examined in this way.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>processor</p></td>
+<td><p>AMD EPYC 9354P 32-Core Processor, 4 threads for each process</p></td>
+</tr>
+<tr class="row-odd"><td><p>system</p></td>
+<td><p>Linux-3.10.0-1160.119.1.el7.x86_64-x86_64-with-glibc2.17, shared computer, three such processes side by side, load average 12 to 30 of 64</p></td>
+</tr>
+<tr class="row-even"><td><p>versions</p></td>
+<td><p>structiga before: commit <code class="docutils literal notranslate"><span class="pre">fecdc59</span></code>, after: <code class="docutils literal notranslate"><span class="pre">e2701a2</span></code>; GCC 11.2.1 <code class="docutils literal notranslate"><span class="pre">-O3</span></code>; Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, structsolve 0.15.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>date</p></td>
+<td><p>25 and 26 December 2026</p></td>
+</tr>
+<tr class="row-even"><td><p>measured</p></td>
+<td><p>wall clock, one run of each case in a process of its own</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">verification/speed.py</span></code> makes these numbers:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>python verification/speed.py run --threads 4 --out after.json
+python verification/speed.py table before.json after.json
+</pre></div>
+</div>
+<p>The wing box has no contact case. The static solution of the smallest models became slower: the nested dissection costs more than it gains there, and only repeated factorisations get it back. The contact on the two finest trimmed panels and on the finest stiffened panel still does not end in 280 s.</p>
+<section id="notebooks">
+<h3>Notebooks<a class="headerlink" href="#notebooks" title="Link to this heading">#</a></h3>
+<p>Execution of the three longest notebooks with 4 threads on the same loaded computer. The times before are those from before the work, not measured again side by side.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>notebook</p></th>
+<th class="head text-right"><p>before, s</p></th>
+<th class="head text-right"><p>after, s</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">knockdown_cylinder</span></code></p></td>
+<td class="text-right"><p>224</p></td>
+<td class="text-right"><p>86</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">steered_panel</span></code></p></td>
+<td class="text-right"><p>160</p></td>
+<td class="text-right"><p>71</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sized_panel</span></code></p></td>
+<td class="text-right"><p>236</p></td>
+<td class="text-right"><p>94 to 109</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">sized_panel</span></code> misses the aim of 90 s; with 8 threads it took 91 s, with one 138 s. It is a long row of small analyses, and its time is now in the gradients of the energy and the tangents, not in the solver. <code class="docutils literal notranslate"><span class="pre">knockdown_cylinder</span></code> and <code class="docutils literal notranslate"><span class="pre">sized_panel</span></code> print the same results as before.
+In <code class="docutils literal notranslate"><span class="pre">steered_panel</span></code> the optimiser stops after 35 steps before it has converged, so the last digits depend on the rounding: the mass of the best design is 560.3 g instead of 561.1 g, both for a load factor of 1.</p>
+</section>
+</section>
+<section id="against-flat-shell-elements-at-equal-accuracy">
+<h2>Against flat shell elements at equal accuracy<a class="headerlink" href="#against-flat-shell-elements-at-equal-accuracy" title="Link to this heading">#</a></h2>
+<p>The panel with three blades of <code class="docutils literal notranslate"><span class="pre">tests/test_structure_linear.py</span></code> (0.5 x 0.45 m, skin 2 mm, blades 30 x 3 mm), shortened until it buckles. The other tool is the four-node element Quad4 of structfea, version 0.12.4. Made by
+<code class="docutils literal notranslate"><span class="pre">verification/speed_structfea.py</span></code>, 4 threads. The error is that against the limit of the same tool, from its three finest meshes. This matters: the limits are 72 036 N here and 71 356 N for Quad4, 0.9 % apart. Quad4 has transverse shear and a
+drilling stiffness, structiga is here the theory of thin shells. How much of the difference belongs to the theories was not separated, so errors below 1 % say how well a tool approaches its own limit, not which load is right.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>tool</p></th>
+<th class="head text-right"><p>free unknowns</p></th>
+<th class="head text-right"><p>buckling load, N</p></th>
+<th class="head text-right"><p>error</p></th>
+<th class="head text-right"><p>matrices, s</p></th>
+<th class="head text-right"><p>solution, s</p></th>
+<th class="head text-right"><p>with SuperLU and structsolve, s</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>structiga, degree 4</p></td>
+<td class="text-right"><p>1 402</p></td>
+<td class="text-right"><p>72 293</p></td>
+<td class="text-right"><p>3.6e-3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>0.19 in all</p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td class="text-right"><p>3 018</p></td>
+<td class="text-right"><p>72 136</p></td>
+<td class="text-right"><p>1.4e-3</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>0.48 in all</p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td class="text-right"><p>8 650</p></td>
+<td class="text-right"><p>72 084</p></td>
+<td class="text-right"><p>6.6e-4</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>1.5 in all</p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td class="text-right"><p>28 554</p></td>
+<td class="text-right"><p>72 058</p></td>
+<td class="text-right"><p>3.1e-4</p></td>
+<td class="text-right"><p></p></td>
+<td class="text-right"><p>5.8 in all</p></td>
+<td class="text-right"><p></p></td>
+</tr>
+<tr class="row-even"><td><p>Quad4</p></td>
+<td class="text-right"><p>2 650</p></td>
+<td class="text-right"><p>75 954</p></td>
+<td class="text-right"><p>6.4e-2</p></td>
+<td class="text-right"><p>0.06</p></td>
+<td class="text-right"><p>0.07</p></td>
+<td class="text-right"><p>0.20</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td class="text-right"><p>11 070</p></td>
+<td class="text-right"><p>72 894</p></td>
+<td class="text-right"><p>2.2e-2</p></td>
+<td class="text-right"><p>0.24</p></td>
+<td class="text-right"><p>0.27</p></td>
+<td class="text-right"><p>1.9</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td class="text-right"><p>43 738</p></td>
+<td class="text-right"><p>71 923</p></td>
+<td class="text-right"><p>7.9e-3</p></td>
+<td class="text-right"><p>0.98</p></td>
+<td class="text-right"><p>1.2</p></td>
+<td class="text-right"><p>14</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td class="text-right"><p>173 874</p></td>
+<td class="text-right"><p>71 565</p></td>
+<td class="text-right"><p>2.9e-3</p></td>
+<td class="text-right"><p>4.0</p></td>
+<td class="text-right"><p>6.5</p></td>
+<td class="text-right"><p>not run</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For an error of 0.3 to 0.4 % structiga needs 1 402 unknowns and 0.19 s, Quad4 173 874 unknowns and 10.5 s, although Quad4 got the faster solver of structiga here. At equal numbers of unknowns Quad4 is the faster one: its matrices have fewer
+entries in a row. The loop over the elements of Quad4 is written in Python in this comparison. The convergence of structiga is only of first order in this example (the error halves with the size of the elements), so its lead shrinks when more digits are wanted.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="verification.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Verification</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="examples.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Worked examples</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-takes-the-time">What takes the time</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#before-and-after">Before and after</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#notebooks">Notebooks</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#against-flat-shell-elements-at-equal-accuracy">Against flat shell elements at equal accuracy</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/speed.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

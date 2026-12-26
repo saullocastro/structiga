@@ -226,6 +226,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="speed.html">
+    Speed
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="examples.html">
     Worked examples
   </a>
@@ -421,6 +428,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="speed.html">
+    Speed
   </a>
 </li>
 
@@ -4769,7 +4783,7 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 <dl class="py function">
 <dt class="sig sig-object py" id="structiga.threads">
 <span class="sig-prename descclassname"><span class="pre">structiga.</span></span><span class="sig-name descname"><span class="pre">threads</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.threads" title="Link to this definition">#</a></dt>
-<dd><p>Number of threads for the assembly of vectors, matrices and gradients.</p>
+<dd><p>Number of threads for the assembly of vectors, matrices and gradients and for the solution of the equations.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -4779,7 +4793,7 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>int</dt><dd><p>The number in use, 1 at the start.</p>
+<dt>int</dt><dd><p>The number in use. At the start it is that of the environment variable <span class="math notranslate nohighlight">\(STRUCTIGA_THREADS\)</span>, else of <span class="math notranslate nohighlight">\(OMP_NUM_THREADS\)</span>, else the number of processors, at most 4.</p>
 </dd>
 </dl>
 </dd>
@@ -10027,7 +10041,7 @@ the axes of the kernel, shape (2, 2).</p>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>fields</strong><span class="classifier">dict</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">array}</span></code> with the derivatives with respect to the control values of every <a class="reference internal" href="#structiga.SplineField" title="structiga.fields.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.SplineField</span></code></a>, in their shape.</p>
+<dt><a class="reference internal" href="#structiga.gradients.ShapeGradient.fields" title="structiga.gradients.ShapeGradient.fields"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fields</span></code></a><span class="classifier">dict</span></dt><dd><p>Derivatives with respect to the control values of the fields of the laminates.</p>
 </dd>
 <dt><strong>A, B, D</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Derivatives with respect to the matrices of the section, shape (3, 3): a change gives <code class="docutils literal notranslate"><span class="pre">sum(g.A</span> <span class="pre">*</span> <span class="pre">dA)</span></code> over all nine entries.</p>
 </dd>
@@ -10050,6 +10064,48 @@ the axes of the kernel, shape (2, 2).</p>
 <p>Gradients can be added and multiplied by numbers; the values follow. The energy is linear in the stiffness <span class="math notranslate nohighlight">\(C\)</span>,
 <span class="math notranslate nohighlight">\(W = \frac12 \int e^T C e\, dA\)</span>, so its derivative is <span class="math notranslate nohighlight">\(\frac12 \int e e^T dA\)</span>, and those of the matrices follow by the same
 directional derivatives as for the geometry.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.gradients.ShapeGradient.P">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">P</span></span><a class="headerlink" href="#structiga.gradients.ShapeGradient.P" title="Link to this definition">#</a></dt>
+<dd><p>Derivatives with respect to the control points.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>numpy.ndarray</dt><dd><p>Shape (nu, nv, 3).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.gradients.ShapeGradient.w">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">w</span></span><a class="headerlink" href="#structiga.gradients.ShapeGradient.w" title="Link to this definition">#</a></dt>
+<dd><p>Derivatives with respect to the weights.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>numpy.ndarray</dt><dd><p>Shape (nu, nv).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.gradients.ShapeGradient.fields">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fields</span></span><a class="headerlink" href="#structiga.gradients.ShapeGradient.fields" title="Link to this definition">#</a></dt>
+<dd><p>Derivatives with respect to the control values of the fields of the laminates.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>dict</dt><dd><p>Arrays by the names of the fields.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="structiga.gradients.ShapeGradient.parameters">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">parameters</span></span><a class="headerlink" href="#structiga.gradients.ShapeGradient.parameters" title="Link to this definition">#</a></dt>
@@ -10786,6 +10842,124 @@ the values at two of the points give the others. They hold for displacements of 
 </dd></dl>
 
 </section>
+<section id="module-structiga.sparse">
+<span id="equations-and-eigenvalues"></span><h2>Equations and eigenvalues<a class="headerlink" href="#module-structiga.sparse" title="Link to this heading">#</a></h2>
+<p>Direct solution of the sparse equations of all analyses, by the factorisation in the kernel.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="structiga.sparse.Factor">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.sparse.</span></span><span class="sig-name descname"><span class="pre">Factor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">A</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">last</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pivoting</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sparse.Factor" title="Link to this definition">#</a></dt>
+<dd><p>Factors of a sparse regular matrix.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>A</strong><span class="classifier">sparse matrix, shape (n, n)</span></dt><dd><p>Real matrix. Symmetric ones take half the time and memory.</p>
+</dd>
+<dt><strong>last</strong><span class="classifier">int, default 0</span></dt><dd><p>Number of rows and columns at the end that border the matrix. They are eliminated last, so they do not spoil the ordering.</p>
+</dd>
+<dt><strong>pivoting</strong><span class="classifier">bool, default True</span></dt><dd><p>Choose pivots in the last block. Then a matrix whose leading part is singular, as that of a bordered system at a critical point, is solved accurately. Without it, <span class="math notranslate nohighlight">\(negative\)</span> is known.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>negative</strong><span class="classifier">int or None</span></dt><dd><p>Number of negative eigenvalues of a symmetric matrix, by Sylvester’s law of inertia; None if pivots were chosen or the matrix is not symmetric.</p>
+</dd>
+<dt><strong>smallest</strong><span class="classifier">float</span></dt><dd><p>Smallest ratio of a pivot to the entry of the matrix in its place.</p>
+</dd>
+<dt><strong>fallback</strong><span class="classifier">bool</span></dt><dd><p>Whether SuperLU of SciPy had to take over, because the factors were not accurate.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>RuntimeError</dt><dd><p>If an entry is not finite, or the matrix is singular.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The matrix is written as <span class="math notranslate nohighlight">\(P A P^T = L D U\)</span> with unit triangles; <span class="math notranslate nohighlight">\(U = L^T\)</span> if it is symmetric. The order <span class="math notranslate nohighlight">\(P\)</span> comes from nested dissection <a class="reference internal" href="#rded6fbc87cf2-1" id="id92">[1]</a>: a small set of nodes divides the shell into two parts, which are divided again, and
+each set is eliminated after its parts. For a shell with n unknowns the factors have about n log n entries, and the work grows with n^(3/2). The separators come from a multilevel search with the improvement of Fiduccia and Mattheyses.
+The factorisation is multifrontal <a class="reference internal" href="#rded6fbc87cf2-2" id="id93">[2]</a>: groups of columns are dense blocks, which use the vector units and the caches well, and threads work on independent parts of the tree. The ordering is kept for the last matrices, so matrices with an equal pattern, as in Newton’s method, need only the numbers.</p>
+<p>Pivots are the diagonal entries, in the order of <span class="math notranslate nohighlight">\(P\)</span>. For positive definite matrices this is always stable. For others a small pivot can lose digits, therefore every solution is checked by its backward error
+and refined, and SuperLU, which exchanges rows, takes over if that does not help.</p>
+<p class="rubric">References</p>
+<div role="list" class="citation-list">
+<div class="citation" id="rded6fbc87cf2-1" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id92">1</a><span class="fn-bracket">]</span></span>
+<ol class="upperalpha simple">
+<li><p>George, “Nested dissection of a regular finite element mesh”, <em>SIAM Journal on Numerical Analysis</em> 10 (1973) 345-363. doi:10.1137/0710032</p></li>
+</ol>
+</div>
+<div class="citation" id="rded6fbc87cf2-2" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id93">2</a><span class="fn-bracket">]</span></span>
+<ol class="upperroman simple">
+<li><ol class="upperalpha simple" start="19">
+<li><p>Duff and J. K. Reid, “The multifrontal solution of indefinite sparse symmetric linear equations”, <em>ACM Transactions on Mathematical Software</em> 9 (1983) 302-325. doi:10.1145/356044.356047</p></li>
+</ol>
+</li>
+</ol>
+</div>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.sparse.Factor.pivots">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">pivots</span></span><a class="headerlink" href="#structiga.sparse.Factor.pivots" title="Link to this definition">#</a></dt>
+<dd><p>The diagonal D in the order of the unknowns; their signs are those of the eigenvalues if the matrix is symmetric and no pivots were chosen.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.sparse.Factor.sign">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sign</span></span><a class="headerlink" href="#structiga.sparse.Factor.sign" title="Link to this definition">#</a></dt>
+<dd><p>Sign of the determinant.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.sparse.Factor.once">
+<span class="sig-name descname"><span class="pre">once</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">b</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'N'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sparse.Factor.once" title="Link to this definition">#</a></dt>
+<dd><p>Solution without the check, for iterations that check their results themselves. Several right-hand sides are columns.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.sparse.Factor.solve">
+<span class="sig-name descname"><span class="pre">solve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">b</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'N'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sparse.Factor.solve" title="Link to this definition">#</a></dt>
+<dd><p>Solution of A x = b, or of A’ x = b with trans = “T”, with the smallest backward error that refinement gives.</p>
+</dd></dl>
+
+</dd></dl>
+
+<p id="module-structiga.eigen">Eigenvalues of buckling and vibration near a good shift, each result confirmed by the law of inertia.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="structiga.eigen.frequencies">
+<span class="sig-prename descclassname"><span class="pre">structiga.eigen.</span></span><span class="sig-name descname"><span class="pre">frequencies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.eigen.frequencies" title="Link to this definition">#</a></dt>
+<dd><p>The m lowest eigenvalues <span class="math notranslate nohighlight">\(\omega^2\)</span> of <span class="math notranslate nohighlight">\(K x = \omega^2 M x\)</span> and their modes.</p>
+<p class="rubric">Notes</p>
+<p>The method of Lanczos with the factors of K, that is with the shift zero, because the lowest values are wanted. The number of eigenvalues below a value between two results is the number of negative pivots of
+<span class="math notranslate nohighlight">\(K - \sigma M\)</span>: it shows that none is missing. If K is not positive definite, as for a shell without supports, or a check fails, structsolve takes over with its own strategies.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="structiga.eigen.buckling">
+<span class="sig-prename descclassname"><span class="pre">structiga.eigen.</span></span><span class="sig-name descname"><span class="pre">buckling</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">G</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.eigen.buckling" title="Link to this definition">#</a></dt>
+<dd><p>The m lowest positive load factors of <span class="math notranslate nohighlight">\((K + \lambda G) x = 0\)</span> and their modes; if there are fewer, those of structsolve, with negative ones.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>K, G</strong><span class="classifier">sparse matrix</span></dt><dd><p>Stiffness and geometric stiffness.</p>
+</dd>
+<dt><strong>m</strong><span class="classifier">int</span></dt><dd><p>Number of load factors.</p>
+</dd>
+<dt><strong>factor</strong><span class="classifier">Factor, optional</span></dt><dd><p>Factors of K that are known already.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Some steps of the method of Lanczos with the factors of K give an upper bound of the lowest load factor that is close to it. The shift <span class="math notranslate nohighlight">\(\sigma\)</span> lies below. With <span class="math notranslate nohighlight">\(\theta = \lambda / (\lambda - \sigma)\)</span> the
+problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \theta x\)</span> has the wanted load factors as its largest eigenvalues, far apart from each other. The matrix <span class="math notranslate nohighlight">\(K + \sigma G\)</span> has as many negative pivots as there are load factors between 0 and
+<span class="math notranslate nohighlight">\(\sigma\)</span>, so two factorisations show that the results are the lowest ones and that none is missing.</p>
+</dd></dl>
+
+</section>
 </section>
 
 
@@ -11261,6 +11435,9 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.gradients">Derivatives</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id87">Notes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient"><code class="docutils literal notranslate"><span class="pre">ShapeGradient</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.P"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.P</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.w"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.w</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.fields"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.fields</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.parameters"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.parameters</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.gradients.ShapeGradient.base"><code class="docutils literal notranslate"><span class="pre">ShapeGradient.base</span></code></a></li>
 </ul>
@@ -11305,6 +11482,18 @@ the values at two of the points give the others. They hold for displacements of 
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.supports.Pole.gradient"><code class="docutils literal notranslate"><span class="pre">Pole.gradient()</span></code></a></li>
 </ul>
 </li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-structiga.sparse">Equations and eigenvalues</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor"><code class="docutils literal notranslate"><span class="pre">Factor</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.pivots"><code class="docutils literal notranslate"><span class="pre">Factor.pivots</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.sign"><code class="docutils literal notranslate"><span class="pre">Factor.sign</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.once"><code class="docutils literal notranslate"><span class="pre">Factor.once()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.solve"><code class="docutils literal notranslate"><span class="pre">Factor.solve()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.eigen.frequencies"><code class="docutils literal notranslate"><span class="pre">frequencies()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.eigen.buckling"><code class="docutils literal notranslate"><span class="pre">buckling()</span></code></a></li>
 </ul>
 </li>
 </ul>

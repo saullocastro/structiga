@@ -316,3 +316,17 @@ Supports
 
 .. autoclass:: structiga.supports.Pole
    :members:
+
+Equations and eigenvalues
+-------------------------
+
+.. automodule:: structiga.sparse
+
+.. autoclass:: structiga.sparse.Factor
+   :members:
+
+.. automodule:: structiga.eigen
+
+.. autofunction:: structiga.eigen.frequencies
+
+.. autofunction:: structiga.eigen.buckling

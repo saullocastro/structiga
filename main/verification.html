@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Worked examples" href="examples.html" />
+    <link rel="next" title="Speed" href="speed.html" />
     <link rel="prev" title="Gradients with respect to the shape" href="gradients.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -221,6 +221,13 @@
 <li class=" current active">
   <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
     Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="speed.html">
+    Speed
   </a>
 </li>
 
@@ -421,6 +428,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="#" aria-current="page">
     Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="speed.html">
+    Speed
   </a>
 </li>
 
@@ -1007,6 +1021,7 @@ hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of 
 <p>Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
 by the moment <span class="math notranslate nohighlight">\(2 \pi EI/L\)</span> does not close exactly with Green strains: the axis shortens by <span class="math notranslate nohighlight">\((h k)^2/12\)</span>, and the end stays
 0.0055 away from the clamp for <span class="math notranslate nohighlight">\(L = 12\)</span>, <span class="math notranslate nohighlight">\(h = 0.1\)</span>. The test compares with this closed solution, not with the ideal circle.</p>
+<p>The times below are those of the first version of the assembly; <a class="reference internal" href="speed.html"><span class="std std-doc">Speed</span></a> has the present ones for whole analyses.</p>
 <p>Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from <code class="docutils literal notranslate"><span class="pre">verification/timing.py</span></code>: <span class="math notranslate nohighlight">\(f_{int}\)</span> 0.07 s, <span class="math notranslate nohighlight">\(K\)</span> 0.74 s,
 <span class="math notranslate nohighlight">\(K_G\)</span> 0.95 s, <span class="math notranslate nohighlight">\(M\)</span> 0.38 s, <span class="math notranslate nohighlight">\(a^T (\partial K/\partial P)\, b\)</span> for all control points 0.45 s, the same for <span class="math notranslate nohighlight">\(K_G\)</span> 0.75 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> for one parameter 1.0 s. With three threads
 all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.</p>
@@ -1363,11 +1378,11 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
       </div>
     </a>
     <a class="right-next"
-       href="examples.html"
+       href="speed.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Worked examples</p>
+        <p class="prev-next-title">Speed</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

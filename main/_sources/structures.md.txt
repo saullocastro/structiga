@@ -204,4 +204,4 @@ an undivided skin does not, and `parameters` refuses it with the distance by whi
 
 ## Threads
 
-{func}`structiga.threads` sets the number of threads for the assembly, 1 by default. The results are equal to the last bit for any number.
+{func}`structiga.threads` sets the number of threads for the matrices, the gradients and the solution of the equations, see [](speed.md). The results are equal to the last bit for any number.
