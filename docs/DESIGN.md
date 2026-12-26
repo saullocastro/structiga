@@ -208,5 +208,5 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **One function and a tape** (`src/flux.hpp`) in place of a reverse sweep by hand. Columns that follow from linearity are not computed.
 - **One side, not a mean**: with three shells on a line the forces of two are not equal. The side must be a leaf among all joints of the line; the first version chose it joint by joint, and the blade converged at first order.
 - **Stiffness of the stresses**: the product of strain, turn and opening may count once only; the sum over the three permutations must give the third derivative of the energy.
-- **Contact by springs that become stiffer** (`Nonlinear._by_stiffness`): with the true stiffness each iteration takes away one row of points, so the iterations grew with the mesh.
+- **Contact by springs that become stiffer** (`Nonlinear._by_stiffness`): with the true stiffness each iteration takes away one row of points, so the iterations grew with the mesh. Used above 20 000 free unknowns; the largest cases still take minutes.
 - **Left out**: transverse shear, varying sections, two trimmed sides (the local quotient in cut elements), supports, a mean force for the energy-momentum scheme.
