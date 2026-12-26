@@ -627,6 +627,8 @@ def _legendre(x, p):
 
 
 FORCE = 8.0                                                     # factor of the penalty in the surface for elements that are cut, of any degree
+STEP = 0.1                                                     # factors that are powers of two change a little beyond round proportions (thickness 0.2 of an element, elements twice as wide as long), where a design is likely to be: there
+                                                               # the results jump by about 1e-6, and differences across the jump say nothing about the derivative. It takes 7 % of the reserve of 2
 
 
 def _support(shell, uv, r, w, el=None):
@@ -816,7 +818,7 @@ def _short(shell, uv, r):
     if shell.theory == "thin":
         return None
     h, along = _sizes(shell, uv, r)
-    x = 2.0**np.ceil(np.log2(np.maximum((h / along)**2 / 2, 1.0)) - 1e-6)
+    x = 2.0**np.ceil(np.log2(np.maximum((h / along)**2 / 2, 1.0)) - STEP)
     return np.stack([np.ones(len(x)), x], 1) if x.max() > 1 else None
 
 
@@ -827,7 +829,7 @@ def _stiff(model, j, side):
     s, uv = model.shells[(l["a"], l["b"])[side]], l["uv"][side]
     C, p = s._stiffness_at(uv[len(uv) // 2]), max(s.patch.p, s.patch.q)
     x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / _sizes(s, uv, l["tangents_of"][side])[0].min()**2
-    x = 2.0**np.ceil(np.log2(x)) if x > 0.25 else 0.0
+    x = 2.0**np.ceil(np.log2(x) - STEP) if x > 2**(STEP - 2) else 0.0
     return x / (1 + x) if x < 1e6 else None                        # 1 - x is lost in rounding: elements a thousand times narrower than the thickness keep the penalty
 
 

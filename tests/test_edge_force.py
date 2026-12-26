@@ -31,14 +31,15 @@ def plate(n, p=3, move=lambda X: X, alpha=1e3, load="sine", blade=False, couplin
     return t
 
 
-def test_closed_solution():
+@pytest.mark.parametrize("coupling", ["penalty", "nitsche"])
+def test_closed_solution(coupling):
     """w = W sin(a x) sin(b y): Kirchhoff's force -D (w_yyy + (2 - nu) w_xxy) and the moment D (w_yy + nu w_xx) at the joint; the order of both."""
     a, b = np.pi / A, np.pi / B
     W = 1 / D / (a * a + b * b)**2
     V, M = D * W * np.cos(b * C) * (b**3 + (2 - NU) * a * a * b), D * W * np.sin(b * C) * (b * b + NU * a * a)
     x, e = np.array([.2, .37, .5, .7]), []
     for n in (12, 24):
-        t = plate(n)
+        t = plate(n, coupling=coupling)
         r = t.static()
         F = np.array([[r.edge_force(k, v, (0, 0, 1), i) for v in x] for i, k in enumerate(("v1", "v0"))])
         j = t.joint_results(r.d)
@@ -66,11 +67,12 @@ def test_equilibrium():
     assert np.isclose(abs(np.sum(j["force"][c, 2] * j["length"][c])), 2 * A, rtol=1e-7)
 
 
+@pytest.mark.parametrize("coupling", ["penalty", "nitsche"])
 @pytest.mark.parametrize("blade", [False, True])
-def test_gradient(blade):
+def test_gradient(blade, coupling):
     move = lambda e: lambda X: X + e * np.stack([.3 * X[..., 0] + .2 * X[..., 0] * X[..., 1], .5 * X[..., 1], .4 * X[..., 2]], -1)
     i, edge = (2, "v0") if blade else (1, "v0")
-    f = lambda e: plate(5, move=move(e), load="uniform", blade=blade).static()
+    f = lambda e: plate(5, move=move(e), load="uniform", blade=blade, coupling=coupling).static()
     r = f(0.)
     g = r.edge_force(edge, .4, (0, .1, 1), i, gradient=True)
     exact = sum(np.sum(a.P * (move(1.)(s.patch.P) - s.patch.P)) for a, s in zip(g.shells, r.shell.shells))
