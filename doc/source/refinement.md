@@ -74,17 +74,17 @@ Measured on nine structures with all five kinds of result, degrees 2 and 3, two 
 | Structure | `margin` / true error, smallest, median, largest | outside of 0.5 to 5 |
 |---|---|---|
 | Supported plate | 0.73, 1.5, 2.3 | 0 of 20 |
-| Cantilever plate, singular corners | 1.2, 1.4, 3.7 | 0 of 18 |
+| Cantilever plate, singular corners | 0.88, 1.5, 4.0 | 0 of 20 |
 | Roof of Scordelis and Lo | 1.5, 1.8, 9.7 | 1 of 19 |
-| Folded plate, 90 degrees | 0.89, 1.4, 3.8 | 0 of 18 |
-| Panel with three blades | 0.87, 1.3, 2.3 | 0 of 20 |
-| Box beam | 1.0, 1.2, 2.2 | 0 of 17 |
-| Tube of two parts | 0.72, 1.9, 2.8 | 0 of 19 |
-| T-shaped cantilever, transverse shear | 0.92, 1.1, 2.5 | 0 of 13 |
-| L-shaped plate on supports, corner of 270 degrees | 0.39, 0.93, 9.3 | 4 of 20 |
+| Folded plate, 90 degrees | 0.69, 1.4, 1.6 | 0 of 20 |
+| Panel with three blades | 0.86, 1.3, 2.3 | 0 of 20 |
+| Box beam | 1.1, 1.3, 2.2 | 0 of 19 |
+| Tube of two parts | 0.71, 1.9, 2.8 | 0 of 19 |
+| T-shaped cantilever, transverse shear | 0.93, 1.1, 2.5 | 0 of 13 |
+| L-shaped plate on supports, corner of 270 degrees | 0.36, 1.1, 3.7 | 1 of 19 |
 
-So the margin is a good figure, but **it is not a bound**. The largest ratios belong to stresses at a point on very coarse meshes. At the supported corner of 270 degrees the error falls only with {math}`h^{2/3}`, and the estimate sees a third of it; there `adapt` with the tolerance 5e-3 stopped at true errors
-of 7e-3 to 1.3e-2 for three of five results. On the other structures, the results that `adapt` reported as reached had true errors within the tolerance, but for one: 1.1e-3 instead of 1e-3 for the buckling load of the box. With singular corners a tolerance of 1e-3 often needs more than 12 000 unknowns, and `adapt` says so.
+So the margin is a good figure, but **it is not a bound**. The largest ratios belong to stresses at a point on very coarse meshes. At the supported corner of 270 degrees the error falls only with {math}`h^{2/3}`, and the estimate sees a third to a half of it; there `adapt` with the tolerance 5e-3 stopped at true errors
+of 1e-3 to 5.1e-3, so without a reserve. On the other structures, all results that `adapt` reported as reached had true errors within the tolerance. With singular corners a tolerance of 1e-3 can need more than 12 000 unknowns, and `adapt` says so.
 At the rim of a hole of a tenth of the width it gives 3.0858 with the estimated error 8e-5, against 3.08609 from Airy's series.
 
 The estimate fails if neither mesh sees the solution. The bound of the failure index is estimated at fixed points, so a peak between them is not seen. At re-entrant corners and under single forces stresses have no limit, and no mesh is fine enough: leave these places out with `away_from`. The errors of the shell theory

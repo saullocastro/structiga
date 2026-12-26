@@ -1623,14 +1623,15 @@ class Nonlinear:
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
 
-    TURN, OPEN, BACK = 0.8, 0.3, 5                              # cosine between steps, energy left over, and how often a step is halved
+    TURN, BACK = 0.8, 5                                         # cosine between steps, and how often a step is halved
 
     def _followed(self, an, method, start, full, Z, d0, ref):
         """Arc-length path that goes back where a step leaves it: a long step can end on another branch. Such a step turns sharply against the last one; on a smooth path the angle falls with the length of the step, so the step is repeated with half
-        the length until it does. A path with a real corner is accepted after some halvings. The energy is a second sign for dead loads: its change must be the work by the trapezoidal rule. It misses branches that lie close to each other,
-        and the sign of the determinant changes at every branch point that is passed rightly, so it is not asked."""
+        the length until it does. If no halving helps, the turn lies in the last accepted step: `_bends` looks whether that step cut a bend, and there is a warning if it did not. A first step that passes a critical point is halved as well: there is no step
+        before it that could tell a jump. The sign of the determinant is not asked:
+        it changes at every branch point that is passed rightly."""
         s, user = self.shell, an.stop_criterion
-        dead = not s.follower and not np.any(d0) and not any(getattr(x, "_temperature", None) for x in getattr(s, "shells", [s]))
+        dead = not s.follower and not np.any(d0) and not any(x._heated() for x in s.shells)
         q0, l0 = (np.zeros(Z.shape[1]), 0.0) if start is None else (np.array(start[0]), float(start[1]))
         C, L, first = [q0], [l0], None if start is None else (np.array(start[2]), float(start[3]))        # accepted states, and the step before the first of them
         self.returns, tries, state = 0, 0, {}
@@ -1642,14 +1643,13 @@ class Nonlinear:
 
         def left(c, l):
             last, (dc, dl) = steps(c, l)
+            if last is None and dead and start is None and not s._contacts and self._unstable(Z, full(c, l), l):
+                return True                                     # a shell without stress is stable
             if last is not None:                                # of displacements, not of the free unknowns, whose scale is arbitrary
                 a, b = Z @ dc, Z @ last[0]
                 if a @ b < self.TURN * np.linalg.norm(a) * np.linalg.norm(b):
                     return True
-            if not dead or last is None:
-                return False
-            work = 0.5 * (l + L[-1]) * (ref @ (Z @ dc))
-            return abs(s.energy(full(c, l)) - s.energy(full(C[-1], L[-1])) - work) > self.OPEN * abs(work)
+            return False
 
         def stop(an):
             nonlocal tries
@@ -1658,7 +1658,10 @@ class Nonlinear:
                 if tries < self.BACK:
                     state["bad"] = c, l
                     return True
-                warnings.warn(f"the path turns sharply between the load factors {L[-1]:.6g} and {l:.6g} also after its step was halved {self.BACK} times: it has a corner there, or the solver went to another path. Compare with a smaller maxArcLength or maxInc", stacklevel=2)
+                if len(C) < 2 and first is None:
+                    warnings.warn(f"the first step passes a critical point, also after it was halved {self.BACK} times: the shell is not stable at the load factor {l:.6g}. Start with a smaller initialInc", stacklevel=2)
+                elif s._contacts or not self._bends(Z, ref, d0, C[-3:] + [c], L[-3:] + [l]):
+                    warnings.warn(f"the path turns sharply between the load factors {L[-1]:.6g} and {l:.6g} also after its step was halved {self.BACK} times: it has a corner there, or the solver went to another path. Compare with a smaller maxArcLength or maxInc", stacklevel=2)
             tries = 0
             C.append(c), L.append(l)
             if user is None:
@@ -1693,6 +1696,45 @@ class Nonlinear:
         finally:
             an.stop_criterion = user
         an.cs, an.increments = C[1:], L[1:]
+
+    def _unstable(self, Z, d, lam):
+        """Whether the tangent stiffness of a state has negative eigenvalues."""
+        from .postbuckling import _negative
+        try:
+            return _negative(reduced(Z, self._tangent(d, lam))) > 0
+        except (RuntimeError, ValueError):                      # not known: on a critical point
+            return False
+
+    def _bends(self, Z, ref, d0, C, L, most=10):
+        """Whether the last states of a path lie on one curve, although it turns sharply there. More states are put between them where the path turns most, on the plane through the middle of the chord, until no angle is above the limit. Between
+        two branches there is none on the way, or the angle stays."""
+        s, C, L = self.shell, list(C), list(L)
+        for _ in range(most):
+            v = [Z @ (b - a) for a, b in zip(C[:-1], C[1:])]
+            size = [np.linalg.norm(x) for x in v]
+            turn = [a @ b / m / n for a, b, m, n in zip(v[:-1], v[1:], size[:-1], size[1:])]
+            i = int(np.argmin(turn))
+            if turn[i] >= self.TURN:
+                return True
+            i += size[i + 1] > size[i]                          # the longer one of the two chords at the turn
+            n, c, l = Z.T @ v[i], (C[i] + C[i + 1]) / 2, (L[i] + L[i + 1]) / 2
+            middle, last = c, np.inf
+            for _ in range(12):
+                d = Z @ c + l * d0
+                r = Z.T @ (l * s.calc_fext(d) - s.calc_fint(d))
+                try:
+                    x = _lu(reduced(Z, self._tangent(d, l))).solve(np.stack([r, Z.T @ (ref - s.calc_KT(d) @ d0 if np.any(d0) else ref)], 1))
+                except RuntimeError:
+                    return False
+                dl = (n @ (middle - c) - n @ x[:, 0]) / (n @ x[:, 1])
+                dc = x[:, 0] + dl * x[:, 1]
+                c, l, last = c + dc, l + dl, np.linalg.norm(Z @ dc)
+                if not last < 1e3 * size[i] or last < 1e-7 * size[i]:
+                    break
+            if not last < 1e-7 * size[i] or np.linalg.norm(Z @ (c - middle)) > size[i]:
+                return False
+            C.insert(i + 1, c), L.insert(i + 1, l)
+        return False
 
     def _bare_tangent(self, d, before):
         return self.shell._csr(self.shell._k.tangent(d, [] if before is None else before))

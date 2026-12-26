@@ -143,7 +143,7 @@ def test_path_goes_back_after_a_jump(monkeypatch):
     from shapes import roof
     from structiga.analyses import Nonlinear
     s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
-    s.clamp("u0", "row"), s.clamp("u1", "row")                 # with the exact clamp, five halvings are not enough for this very long step
+    s.clamp("u0", "row"), s.clamp("u1", "row")
     s.add_surface_force((0, 0, -400.))
     seen = []
     stop = lambda an: seen.append(len(an.increments)) or len(an.increments) >= 12
@@ -154,13 +154,31 @@ def test_path_goes_back_after_a_jump(monkeypatch):
     c = np.sum(v[1:] * v[:-1], 1) / np.linalg.norm(v[1:], axis=1) / np.linalg.norm(v[:-1], axis=1)
     assert r.returns > 0 and c.min() > .8 and seen == list(range(1, 13))
     assert max(r.residual(i) for i in range(12)) < 1e-4
-    # with exact clamps five halvings are not enough: that is told
-    t = si.Shell(s.patch, s.section)
-    t.clamp("u0"), t.clamp("u1"), t.add_surface_force((0, 0, -400.))
-    with pytest.warns(UserWarning, match="the path turns sharply between the load factors"):
-        t.nonlinear("arc_length_crisfield", **{**o, "stop_criterion": lambda an: len(an.increments) >= 12})
     monkeypatch.setattr(Nonlinear, "BACK", 0)
     o["stop_criterion"] = lambda an: len(an.increments) >= 12
     q = s.nonlinear("arc_length_crisfield", **o)
     v = np.diff(np.vstack([0 * q.d[:1], q.d]), axis=0)
     assert (np.sum(v[1:] * v[:-1], 1) / np.linalg.norm(v[1:], axis=1) / np.linalg.norm(v[:-1], axis=1)).min() < .8
+
+
+def test_first_step_and_bends_of_a_path(monkeypatch, recwarn):
+    """A flat arch with exact clamps. Its first limit load is a third of the load; a first step as long as the whole load used to end on a far part of the path, without a word. From there a later step cuts a bend: the five halvings
+    did not help, since the bend lies in the step before, and the warning of a jump was a false alarm."""
+    from shapes import roof
+    from structiga.analyses import Nonlinear
+    s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
+    s.clamp("u0"), s.clamp("u1"), s.add_surface_force((0, 0, -400.))
+    path = lambda n, first, most: s.nonlinear("arc_length_crisfield", initialInc=first, maxInc=most, maxArcLength=1e30, final_load_factor=None, stop_criterion=lambda an: len(an.increments) >= n, line_search=True, relTOL=1e-6)
+    r, fine = path(12, 1., 1e30), path(12, .1, .2)
+    assert r.returns > 0 and r.load_factors[0] < .32
+    assert np.isclose(r.limit_point(0).load_factor, fine.limit_point(0).load_factor, rtol=1e-6)
+    monkeypatch.setattr(Nonlinear, "_unstable", lambda *a: False)
+    r = path(12, 1., 1e30)
+    d = np.diff(np.vstack([0 * r.d[:1], r.d]), axis=0)
+    c = np.sum(d[1:] * d[:-1], 1) / np.linalg.norm(d[1:], axis=1) / np.linalg.norm(d[:-1], axis=1)
+    assert r.load_factors[0] > .7 and c.min() < .8 and not len(recwarn)
+    # the states before and after the bend belong to one curve; states of two parts of the path do not
+    Z, d0 = s.reduction
+    q = [np.zeros(Z.shape[1]), *(Z.T @ x for x in r.d)]
+    l, f, k = [0., *r.load_factors], s.calc_fext(), int(c.argmin()) + 1
+    assert r._bends(Z, f, d0, q[k - 1:k + 3], l[k - 1:k + 3]) and not r._bends(Z, f, d0, [q[0], q[1], q[7], q[2]], [l[0], l[1], l[7], l[2]])

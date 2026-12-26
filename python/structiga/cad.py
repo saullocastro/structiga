@@ -27,7 +27,7 @@ class _Part(Shell):
     def _divided(self, elements, patch=None):
         p = (patch or self.patch).split(elements)
         while self._spline is not None:                         # until all elements in the holes that matter are known, see LocalPatch
-            rule = _local_rule(self._spline, p)
+            rule = _local_rule(self._spline, p, _bends(self.section, p))
             q = p._remade(p._marks()[1], p.leaves[rule[2] == 0])
             if len(q.leaves) == len(p.leaves):
                 q._rule = rule                                  # the model takes it from here
@@ -159,30 +159,58 @@ def _grid(spline, size):
     return tuple(r)
 
 
-def _rule(spline, grid, patch):
+def _bends(section, patch):
+    """Knot lines along u and v at which a field of the section on the parameters of the patch has a jump in one of its first two derivatives. An outline that moves changes an integral by the exact integral
+    over the strip that it sweeps, and the sum over the points follows only if it is as exact: cut elements are therefore divided at these lines. A field with a chart has its lines in space, anywhere in the elements."""
+    r = [[], []]
+    for f in getattr(section, "fields", {}).values():
+        if getattr(f, "chart", 0) is None:
+            for k, (U, q, A) in enumerate(zip(f.knots, f.degree, (patch.U, patch.V))):
+                x, m = np.unique(U, return_counts=True)
+                x = x[1:-1][m[1:-1] >= q - 1]
+                r[k].append(A[0] + (A[-1] - A[0]) * x)
+    return tuple(np.concatenate(x) if x else np.zeros(0) for x in r)
+
+
+def _with(lines, more):
+    """Lines and those of `more` that are not among them but for rounding."""
+    return np.union1d(lines, [x for x in more if np.abs(lines - x).min() > 1e-9 * (lines[-1] - lines[0])])
+
+
+def _rule(spline, grid, patch, bends=((), ())):
     """Points and weights of a trimmed face, with Gauss points of the degrees in whole elements, and its outline."""
     p, q = patch.p, patch.q
     if isinstance(patch, LocalPatch):
-        return patch._rule if hasattr(patch, "_rule") else _local_rule(spline, patch)
-    degree = min(4 * max(p, q) - 2, 30)
-    r = spline.trimmed_quadrature(degree, *grid)
-    s, n = r.status.ravel(), np.diff(r.start)
-    cut = np.repeat(s == 2, n)
+        return patch._rule if hasattr(patch, "_rule") else _local_rule(spline, patch, bends)
+    r = spline.trimmed_quadrature(min(4 * max(p, q) - 2, 30), *(_with(*x) for x in zip(grid, bends)))
+    i, j = (np.searchsorted(g, (x[:-1] + x[1:]) / 2) - 1 for g, x in zip(grid, (r.u, r.v)))
+    shape = tuple(len(g) - 1 for g in grid)
+    own = np.add.outer(i * shape[1], j).ravel()                 # the element of each part
+    s = _whole(own, r.status.ravel(), np.prod(shape))
+    at = np.repeat(own, np.diff(r.start))
+    cut = s[at] == 2
     (x, a), (y, b) = (np.polynomial.legendre.leggauss(k + 1) for k in (p, q))
-    i, j = np.nonzero(r.status == 1)
-    hu, hv = np.diff(r.u), np.diff(r.v)
-    u = r.u[i][:, None, None] + hu[i][:, None, None] * (x[:, None] + 1) / 2 + 0 * y
-    v = r.v[j][:, None, None] + hv[j][:, None, None] * (y + 1) / 2 + 0 * x[:, None]
+    i, j = np.nonzero(s.reshape(shape) == 1)
+    hu, hv = np.diff(grid[0]), np.diff(grid[1])
+    u = grid[0][i][:, None, None] + hu[i][:, None, None] * (x[:, None] + 1) / 2 + 0 * y
+    v = grid[1][j][:, None, None] + hv[j][:, None, None] * (y + 1) / 2 + 0 * x[:, None]
     w = (hu[i] * hv[j])[:, None, None] * np.outer(a, b) / 4
-    at = np.r_[np.repeat(np.arange(len(s)), n)[cut], np.repeat(i * r.status.shape[1] + j, x.size * y.size)]
+    at = np.r_[at[cut], np.repeat(i * shape[1] + j, x.size * y.size)]
     o = np.argsort(at, kind="stable")
     if not len(o):
         raise ValueError(f"face {spline.face.index} has no area")
     uv = np.concatenate([r.points[cut], np.stack([u.ravel(), v.ravel()], 1)])[o]
-    return (uv, np.r_[r.weights[cut], w.ravel()][o]), (r.outline_points, r.outline_rates), r.status
+    return (uv, np.r_[r.weights[cut], w.ravel()][o]), (r.outline_points, r.outline_rates), s.reshape(shape)
 
 
-def _local_rule(spline, patch):
+def _whole(own, status, n):
+    """Status of n elements from that of their parts: 0 if all are outside, 1 if all are inside, else 2."""
+    parts = [np.bincount(own, status == k, n) for k in (0, 1)]
+    all_ = np.bincount(own, minlength=n)
+    return np.where(parts[0] == all_, 0, np.where(parts[1] == all_, 1, 2))
+
+
+def _local_rule(spline, patch, bends=((), ())):
     """The same for a locally refined patch: level by level, with the lines of the level where it has elements, and coarse lines elsewhere."""
     p, q, L, degree = patch.p, patch.q, patch.leaves, min(4 * max(patch.p, patch.q) - 2, 30)
     status, uv, w, at, moving = np.zeros(len(L), int), [], [], [], []
@@ -190,15 +218,17 @@ def _local_rule(spline, patch):
         e = np.flatnonzero(L[:, 0] == l)
         if not len(e):
             continue
-        lines = [np.union1d(patch.levels[0].breaks[k], np.concatenate([x[L[e, 1 + k]], x[L[e, 1 + k] + 1]])) for k, x in enumerate(level.breaks)]
+        lines = [_with(np.union1d(patch.levels[0].breaks[k], np.concatenate([x[L[e, 1 + k]], x[L[e, 1 + k] + 1]])), bends[k]) for k, x in enumerate(level.breaks)]
         r = spline.trimmed_quadrature(degree, *lines)
-        k = np.ravel_multi_index([np.searchsorted(g, x[L[e, 1 + c]]) for c, (g, x) in enumerate(zip((r.u, r.v), level.breaks))], r.status.shape)
-        status[e] = r.status.ravel()[k]
-        own = np.full(r.status.size, -1)
-        own[k[status[e] == 2]] = e[status[e] == 2]
-        o = own[np.repeat(np.arange(r.status.size), np.diff(r.start))]
+        shape = tuple(len(x) - 1 for x in level.breaks)
+        number = np.full(np.prod(shape), -1)                    # places of the elements of this level
+        number[np.ravel_multi_index((L[e, 1], L[e, 2]), shape)] = e
+        i, j = (np.searchsorted(g, (x[:-1] + x[1:]) / 2) - 1 for g, x in zip(level.breaks, (r.u, r.v)))
+        own = number[np.add.outer(i * shape[1], j).ravel()]
+        k = own >= 0
+        status[e] = _whole(own[k], r.status.ravel()[k], len(L))[e]
+        o = np.where(k & (status[own] == 2), own, -1)[np.repeat(np.arange(r.status.size), np.diff(r.start))]
         uv.append(r.points[o >= 0]), w.append(r.weights[o >= 0]), at.append(o[o >= 0])
-        own[k] = e
         o = own[r.outline_element] >= 0
         moving.append((r.outline_points[o], r.outline_rates[o]))
     full = np.flatnonzero(status == 1)
@@ -439,7 +469,7 @@ class CadStructure(Structure):
         self.elements, self.status, shells, creases = [], [], [], []
         for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
             g = np.unique(patch.U), np.unique(patch.V)
-            rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch)
+            rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch, _bends(sections[i], patch))
             if outline is not None and len(patch.names) > len(s.names):         # the amplitudes of an imperfection do not move the outline
                 outline = outline[0], np.hstack([outline[1], np.zeros((len(outline[0]), len(patch.names) - len(s.names)))])
             shells.append(_Part(patch, sections[i], rule, theories[i], outline))

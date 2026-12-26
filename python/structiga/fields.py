@@ -358,6 +358,9 @@ class SplineField(Field):
 
     A field with its own chart stays in space when the surface moves, so the gradients for the geometry contain its slope.
 
+    Between two knots the field is smooth, at a knot of degree 1 its slope jumps. Elements that the outline of a trimmed face cuts are divided at the knots of a field without a chart, so that the points add up what
+    the moving outline sweeps. The knots of a field with a chart lie anywhere in the elements: with degree 1 the derivatives for a moving hole were wrong by 1e-4 on 5 x 5 elements; take degree 2 or more there.
+
     Examples
     --------
     A plate with fibres that turn from 0 degrees in the middle to 45 degrees at both ends:
