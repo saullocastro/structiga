@@ -161,9 +161,10 @@ def test_threads():
     def results():
         g = [gr.d_KT(big, d, a, b), gr.d_KG(big, d, a, b), gr.d_M(big, a, b), gr.d_fext(big, a, d)]
         return [big.calc_fint(d), big.calc_KT(d).data, big.calc_KG(d).data, big.calc_M().data, big.calc_fext(d), big.calc_KL(d).data, gr.dK_dp(big, w).data, gr.dfint_dp(big, w, d)] + [x for q in g for x in (q.P, q.w, q.shells[0].A, q.value)]
-    assert si.threads() == 1
-    ref = results()
+    before = si.threads()
     try:
+        assert si.threads(1) == 1
+        ref = results()
         for n in (2, 3):
             assert si.threads(n) == n
             assert all(np.array_equal(x, y) for x, y in zip(ref, results()))
@@ -174,7 +175,7 @@ def test_threads():
         with pytest.raises(ValueError, match="no normal"):
             bad.calc_K0()
     finally:
-        si.threads(1)
+        si.threads(before)
     with pytest.raises(ValueError, match="0 threads"):
         si.threads(0)
 
