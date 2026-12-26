@@ -100,7 +100,7 @@ Every quadrature point then has its own stiffness, mass and thermal forces. All 
 
 A steered tow has a constant width. Where neighbouring paths are shifted copies along an axis, they come closer by the cosine of the angle, and the overlaps, taken as smeared, make the ply thicker: {func}`~structiga.steered_thickness` gives
 {math}`t = t_0 / \lvert \cos(\theta - \varphi) \rvert` as a field. It warns if the angle changes across that axis, where the formula does not hold.
-{meth}`~structiga.Shell.fibre_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
+{meth}`~structiga.Shell.fiber_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
 
 ### Stresses between the plies
 

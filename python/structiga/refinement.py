@@ -837,7 +837,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     Examples
     --------
     >>> import structiga as si
-    >>> P = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (4, 4))
+    >>> P = si.Patch([[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]], 1).refine((3, 3), (4, 4))
     >>> s = si.Shell(P, si.isotropic(70e9, 0.3, 0.01))
     >>> s.clamp("u0")
     >>> s.add_edge_force("u1", (0, 0, 1))

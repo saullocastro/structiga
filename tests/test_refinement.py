@@ -46,7 +46,7 @@ def test_functions(p, q):
         x = .01 + .98 * uv
         slope = (L.functions(x + e)[0] - L.functions(x - np.array(e))[0]).toarray() / 2 / h
         assert np.abs(slope - L.functions(x)[k]).max() < 1e-6
-    again = L.split(L.element_at(P.centres()[:0]))
+    again = L.split(L.element_at(P.centers()[:0]))
     assert np.array_equal(again.boxes, L.boxes)                 # nothing to divide: the same mesh, no creeping
 
 
@@ -269,7 +269,7 @@ def test_imperfections_and_contact():
 def test_refusals():
     s = plate(4)
     for call, word in ((lambda: s.refined("nowhere", .1), "nowhere"), (lambda: s.refined((5., 5., 5.), .1), "no element"), (lambda: s.refined(elements=[99]), "99"), (lambda: s.refined("joints", .1), "joints"),
-                       (lambda: s.refined(like=plate(5).refined((.5, .5, 0), .1)), "coarse meshes"), (lambda: s.patch.split([3]).refine((4, 4)), "refine"), (lambda: s.patch.split([3]).greville(), "centres"), (lambda: s.patch.split([3]).edge("u0", 2), "row 2"),
+                       (lambda: s.refined(like=plate(5).refined((.5, .5, 0), .1)), "coarse meshes"), (lambda: s.patch.split([3]).refine((4, 4)), "refine"), (lambda: s.patch.split([3]).greville(), "centers"), (lambda: s.patch.split([3]).edge("u0", 2), "row 2"),
                        (lambda: rf.adapt(s, rf.Compliance(), 0.), "tolerance 0"), (lambda: rf.estimate(s, rf.Compliance()).elements(2.), "share 2")):
         with pytest.raises((ValueError, NotImplementedError), match=word):
             call()

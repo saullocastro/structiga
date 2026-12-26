@@ -7,7 +7,7 @@ import numpy as np
 
 from .section import Laminate
 
-__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fibre_curvature"]
+__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fiber_curvature"]
 
 NAMES = ("11", "22", "12", "k11", "k22", "k12", "13", "23")
 RESULTANTS = ("N11", "N22", "N12", "M11", "M22", "M12", "Q13", "Q23")
@@ -488,6 +488,9 @@ class FailureIndex(Measure):
 
     kind, modes = "index", ("",)
 
+    def __repr__(self):
+        return f"{type(self).__name__}({self.kind})"
+
     def __init__(self, strengths=None, interaction=-0.5):
         self.strengths, self.interaction = strengths, float(interaction)
         if not abs(self.interaction) < 1:
@@ -731,7 +734,7 @@ def delamination(S13, S23):
     return _Interlaminar(strengths=np.array([S13, S23], float))
 
 
-def fibre_curvature(ply=0, kind="curvature"):
+def fiber_curvature(ply=0, kind="curvature"):
     r"""Curvature of the fibre paths of a ply, or how fast they run apart. It belongs to the laminate, not to a load.
 
     Parameters
@@ -744,7 +747,7 @@ def fibre_curvature(ply=0, kind="curvature"):
     Returns
     -------
     Measure
-        Signed values, one over a length. ``Shell.fibre_curvature`` and ``fibre_curvature_gradient`` use it; it can also take the place of a stress.
+        Signed values, one over a length. ``Shell.fiber_curvature`` and ``fiber_curvature_gradient`` use it; it can also take the place of a stress.
 
     Raises
     ------

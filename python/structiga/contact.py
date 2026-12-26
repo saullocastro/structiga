@@ -115,6 +115,9 @@ class Free:
 class _Body:
     """Rigid body: numbers `par` with their rates, `gap(x, par)` and `slope(x, par)`, its derivative, for points x (m, 3); both take complex numbers."""
 
+    def __repr__(self):
+        return f"{type(self).__name__}({', '.join(f'{x:.6g}' for x in self.par)}{', moving' if self.path is not None else ', free' if self.loose is not None else ''})"
+
     def _keep(self, *numbers):
         flat = [x for v in numbers for x in (v if np.ndim(v) else (v,))]
         self.par = np.array([float(x) for x in flat])
@@ -201,13 +204,19 @@ class _Body:
         return np.r_[a, rotation(b).ravel()]
 
 
+def _sizes(what, **given):
+    for name, (x, n) in given.items():
+        if np.size(x) != n or np.ndim(x) != (n > 1):
+            raise ValueError(f"{what}: the {name} {x!r} must be {'one number' if n == 1 else 'three numbers'}")
+
+
 class Plane(_Body):
     """Rigid half space.
 
     Parameters
     ----------
-    point, normal : sequence of float or structiga.Value
-        A point on the surface and the direction out of the body, towards the shell. Numbers with derivatives, as from ``structiga.cad.value``, give the gradients with respect to their parameters.
+    origin, normal : sequence of float or structiga.Value
+        A point on the surface and the direction out of the body, towards the shell. The plane z = 0 with the shell above it by default. Numbers with derivatives, as from ``structiga.cad.value``, give the gradients with respect to their parameters.
 
     Raises
     ------
@@ -215,10 +224,11 @@ class Plane(_Body):
         If the normal is zero.
     """
 
-    def __init__(self, point, normal):
-        self._keep(point, normal)
+    def __init__(self, origin=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0)):
+        _sizes("plane", origin=(origin, 3), normal=(normal, 3))
+        self._keep(origin, normal)
         if len(self.par) != 6 or not np.any(self.par[3:]):
-            raise ValueError(f"plane with the point {point} and the normal {normal}: three numbers each are needed, the normal not zero")
+            raise ValueError(f"plane with the origin {origin} and the normal {normal}: a normal not zero is needed")
 
     def gap(self, x, p):
         """Distances of points from the surface of the body.
@@ -260,10 +270,10 @@ class Sphere(_Body):
 
     Parameters
     ----------
-    center : sequence of float or structiga.Value
-        Centre.
     radius : float or structiga.Value
         Radius.
+    center : sequence of float or structiga.Value, optional
+        Center, (0, 0, 0) by default.
     inside : bool, optional
         True if the shell lies inside the sphere.
 
@@ -273,11 +283,12 @@ class Sphere(_Body):
         If the radius is not positive.
     """
 
-    def __init__(self, center, radius, inside=False):
+    def __init__(self, radius, center=(0.0, 0.0, 0.0), inside=False):
+        _sizes("sphere", radius=(radius, 1), center=(center, 3))
         self._keep(center, radius)
         self.sign = -1.0 if inside else 1.0
         if len(self.par) != 4 or not self.par[3] > 0:
-            raise ValueError(f"sphere with the centre {center} and the radius {radius}: three numbers and a positive one are needed")
+            raise ValueError(f"sphere with the radius {radius}: it must be positive")
 
     def gap(self, x, p):
         """Distances of points from the surface of the body.
@@ -319,10 +330,10 @@ class Cylinder(_Body):
 
     Parameters
     ----------
-    point, axis : sequence of float or structiga.Value
-        A point of the axis and its direction.
     radius : float or structiga.Value
         Radius.
+    origin, axis : sequence of float or structiga.Value, optional
+        A point of the axis and its direction. The axis z by default.
     inside : bool, optional
         True if the shell lies inside.
 
@@ -332,11 +343,12 @@ class Cylinder(_Body):
         If the radius is not positive or the axis is zero.
     """
 
-    def __init__(self, point, axis, radius, inside=False):
-        self._keep(point, axis, radius)
+    def __init__(self, radius, origin=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 1.0), inside=False):
+        _sizes("cylinder", radius=(radius, 1), origin=(origin, 3), axis=(axis, 3))
+        self._keep(origin, axis, radius)
         self.sign = -1.0 if inside else 1.0
         if len(self.par) != 7 or not self.par[6] > 0 or not np.any(self.par[3:6]):
-            raise ValueError(f"cylinder with the point {point}, the axis {axis} and the radius {radius}: two times three numbers, the axis not zero, and a positive radius are needed")
+            raise ValueError(f"cylinder with the radius {radius} and the axis {axis}: a positive radius and an axis that is not zero are needed")
 
     def _across(self, x, p):
         a, r = _unit(p[3:6]), x - p[:3]

@@ -159,7 +159,7 @@ class LocalPatch(Patch):
     Examples
     --------
     >>> import structiga as si
-    >>> s = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[2, 0, 0], [2, 1, 0]]]).refine((3, 3), (8, 8))
+    >>> s = si.Patch([[[0, 0, 0], [0, 1, 0]], [[2, 0, 0], [2, 1, 0]]], 1).refine((3, 3), (8, 8))
     >>> t = s.split([0])
     >>> len(t.leaves), t.n, round(t.area(), 12)
     (76, 133, 2.0)
@@ -367,15 +367,15 @@ class LocalPatch(Patch):
         return r
     element_at.__doc__ = Patch.element_at.__doc__
 
-    def centres(self):
+    def centers(self):
         r = []
         for L, a in zip(self.levels, self._active):
             r.append(np.stack([np.stack([K[a[:, c] + 1 + s] for s in range(d)], 1).mean(1) for c, (K, d) in enumerate(zip(L.knots, L.degrees))], 1))
         return np.concatenate(r)
-    centres.__doc__ = Patch.centres.__doc__
+    centers.__doc__ = Patch.centers.__doc__
 
     def greville(self):
-        """Refused: the control points have no rows and columns. :meth:`centres` gives one point for every function.
+        """Refused: the control points have no rows and columns. :meth:`centers` gives one point for every function.
 
         Returns
         -------
@@ -387,7 +387,7 @@ class LocalPatch(Patch):
         ValueError
             Always.
         """
-        raise ValueError("a locally refined patch has no rows and columns of control points: use centres()")
+        raise ValueError("a locally refined patch has no rows and columns of control points: use centers()")
 
     def edge(self, name, row=0):
         """Numbers of the control points along an edge, of all levels, in the direction of the increasing parameter.
@@ -416,7 +416,7 @@ class LocalPatch(Patch):
         k, (level, at) = "uv".index(name[0]), self._of
         size = np.array([L.shape[k] for L in self.levels])[level]
         on = np.flatnonzero(at[:, k] == (row if name[1] == "0" else size - 1 - row))
-        return on[np.lexsort((level[on], self.centres()[on, 1 - k]))]
+        return on[np.lexsort((level[on], self.centers()[on, 1 - k]))]
 
     def _slopes(self, side):
         """Slope of the functions beside an edge across it, over that of the first level; side: numbers of control points."""
@@ -457,7 +457,7 @@ class LocalPatch(Patch):
         N = [BSpline.design_matrix(np.clip(x, K[0], K[-1]), K, d).toarray() for x, K, d in zip(g, (self.U, self.V), (self.p, self.q))]
         H = np.linalg.solve(N[0], H.reshape(len(g[0]), -1)).reshape(H.shape)
         H = np.moveaxis(np.linalg.solve(N[1], np.moveaxis(H, 1, 0).reshape(len(g[1]), -1)).reshape(len(g[1]), len(g[0]), 4), 1, 0)
-        return Patch(self.p, self.q, self.U, self.V, H[..., :3] / H[..., 3:], H[..., 3])
+        return Patch(H[..., :3] / H[..., 3:], (self.p, self.q), (self.U, self.V), H[..., 3])
 
     def to_structcad(self, model):
         """Make a structCAD sheet of this surface, see :meth:`as_tensor`.

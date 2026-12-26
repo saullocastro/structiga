@@ -29,7 +29,7 @@ def test_polar_laminate():
     H = np.array([[(r, 0, 0, 1), (r, r * np.tan(a), 0, np.cos(a)), (r * np.cos(2 * a), r * np.sin(2 * a), 0, 1)] for r in (1., 2.)])
     turn = si.FunctionField(lambda x: 180 / np.pi * np.arctan(x[:, 1] / x[:, 0]))
     for n in (6, 12):
-        X, v = si.Patch(1, 2, BEZ[1], BEZ[2], H[..., :3], H[..., 3]).refine((4, 4), (n, n)), []
+        X, v = si.Patch(H[..., :3], (1, 2), (BEZ[1], BEZ[2]), H[..., 3]).refine((4, 4), (n, n)), []
         d = np.zeros((X.n, 3))
         x = np.stack(np.meshgrid(*X.greville(), indexing="ij"), -1).reshape(-1, 2)
         R, x = X.functions(x)[0], X.evaluate(x)

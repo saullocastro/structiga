@@ -8,7 +8,7 @@ E, nu, h, rho = 70e9, 0.3, 0.01, 2700.0
 
 
 def plate(a):
-    p = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[(0, 0, 0), (0, 1, 0)], [(a, 0, 0), (a, 1, 0)]])
+    p = si.Patch([[(0, 0, 0), (0, 1, 0)], [(a, 0, 0), (a, 1, 0)]], 1)
     s = si.Shell(p.refine(degree=(4, 4), elements=(6, 6)), si.isotropic(E=E, nu=nu, h=h, rho=rho))
     for e in ("u0", "u1", "v0", "v1"):
         s.fix(e, "xyz")

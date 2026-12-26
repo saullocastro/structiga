@@ -14,7 +14,7 @@ from .section import _rates
 
 
 def _greville(patch):
-    return patch.centres()
+    return patch.centers()
 
 
 def _fit(shell, uv, f, weights=None):

@@ -90,7 +90,7 @@ def test_left_to_the_common_way(monkeypatch):
 def test_far_points_are_left_out():
     """The forces with the points that are too far away left out, along a way of states, against all points."""
     s = strip(3, 30)
-    s.add_contact(ct.Cylinder((.5, 0, -1.01), (0, 1, 0), 1.), density=(24, 6))
+    s.add_contact(ct.Cylinder(1., (.5, 0, -1.01), (0, 1, 0)), density=(24, 6))
     p, rng = s._contacts[0].points, np.random.default_rng(0)
     d, less = np.zeros(s.n), 0
     for _ in range(30):

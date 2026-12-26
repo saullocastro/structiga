@@ -169,7 +169,7 @@ def test_limit_load(theory):
     dP[1], dP[:, 1] = dP[0], dP[:, 0]                                             # the planes of symmetry stay
 
     def make(t=0.0, h=0.0):
-        s = si.Shell(p.moved(p.P + t * dP, p.w), si.isotropic(3102.75, .3, 12.7 + h, name="h"), None, theory)
+        s = si.Shell(p.moved(p.P + t * dP, p.w), si.isotropic(3102.75, .3, 12.7 + h, h_name="h"), None, theory)
         s.symmetry("u0")
         s.symmetry("v0")
         s.fix("u1")

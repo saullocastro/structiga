@@ -2,7 +2,7 @@
 
 Isogeometric shell analysis for structural design: the spline surfaces of the CAD model are the finite elements, and the
 control points are the unknowns. Geometry comes from [structCAD](https://github.com/saullocastro/structCAD) or from plain
-arrays, solutions from [structsolve](https://github.com/saullocastro/structsolve).
+arrays; nonlinear paths and some eigenvalues are solved by [structsolve](https://github.com/saullocastro/structsolve).
 
 - linear static, linear buckling, natural frequency and geometrically nonlinear static analyses, with large displacements and rotations
 - exact gradients of the stiffness, mass and geometric stiffness matrices, of the internal forces and of the results, with respect to
@@ -29,8 +29,8 @@ https://saullocastro.github.io/structiga/main/, built after every push. The menu
 ```python
 import structiga as si
 
-plate = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]])   # or si.Patch.from_face(face of structCAD)
-shell = si.Shell(plate.refine(degree=(3, 3), elements=(8, 8)), si.isotropic(E=70e9, nu=0.3, h=0.01, rho=2700))
+plate = si.Patch([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], degree=1)   # or si.Patch.from_face(face of structCAD)
+shell = si.Shell(plate.refine(degree=3, elements=8), si.isotropic(E=70e9, nu=0.3, h=0.01, rho=2700))
 shell.clamp("u0")
 shell.add_edge_force("u1", (0, 0, 100))
 

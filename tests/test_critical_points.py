@@ -21,7 +21,7 @@ def overhang(left, right, n, h=.01, p=4, hinge=.9):
     A = cylinder(1., -left, right, 0, .05, 2, 1, 1)
     u = [brentq(lambda x: np.arctan2(*A.evaluate([[x, 0]])[0][[0, 2]]) - t, 0, 1, xtol=1e-15) for t in (-hinge, hinge) if t < right]
     A = A.refine((p, 2), knots=([x for x in u for _ in range(p - 2)], ())).refine(elements=(n // (len(u) + 1), 1))        # the shear force jumps at the hinges
-    s = si.Shell(A, si.isotropic(E, 0., h, name="h", rho=1.))
+    s = si.Shell(A, si.isotropic(E, 0., h, h_name="h", rho=1.))
     s.fix(np.arange(A.n), "y")
     B = A.functions([[x, v] for x in (u + [1.])[:2] for v in (0., 1.)])[0].toarray()
     C = np.zeros((2 * len(B), s.n))
@@ -80,7 +80,7 @@ def snapped(n=12, h=.002, rise=1.4):
     f = rise * h
     R = (1 / 4 + f**2) / 2 / f
     half = np.arcsin(.5 / R)
-    s = si.Shell(cylinder(R, -half, half, 0, .05, 4, n, 1), si.isotropic(E, 0., h, name="h", rho=1.))
+    s = si.Shell(cylinder(R, -half, half, 0, .05, 4, n, 1), si.isotropic(E, 0., h, h_name="h", rho=1.))
     s.fix("u0"), s.fix("u1"), s.fix(np.arange(s.patch.n), "y")
     s.constrain(sp.csr_matrix(s.patch.functions([[.5, 0.], [.5, 1.]])[0].toarray() @ np.eye(s.n)[2::3]), [-2 * f] * 2)
     return s

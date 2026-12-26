@@ -2,6 +2,12 @@
 import numpy as np
 
 
+def _few(x):
+    """The first numbers of a list, for a text of one line."""
+    x = list(x)
+    return "[" + ", ".join(v if isinstance(v, str) else f"{v:.6g}" if isinstance(v, (float, int, np.number)) else repr(v) for v in x[:6]) + (f", .. {len(x)} in all]" if len(x) > 6 else "]")
+
+
 class Value(float):
     """Number with its derivatives with respect to named design parameters, for thicknesses, angles and offsets.
 
@@ -86,6 +92,9 @@ class Section:
     resultants (St. Venant-Kirchhoff) hold for small strains with rotations of any size. Matrices of classical laminate theory can be used as they are, if
     the plies are counted along the same normal.
     """
+
+    def __repr__(self):
+        return f"Section(A11 = {self.A[0, 0]:.6g}, D11 = {self.D[0, 0]:.6g}, mass {np.ravel(self.mass)[0]:.6g})"
 
     def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None, heat=None):
         A, D = np.array(A, float), np.array(D, float)
@@ -202,6 +211,9 @@ class Ply:
     Laminate
     """
 
+    def __repr__(self):
+        return f"Ply(h = {self.h}, angle = {self.angle}, E1 = {self.E1:.6g}, E2 = {self.E2:.6g})"
+
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
         self.strengths = None if strengths is None else dict(strengths)
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
@@ -290,6 +302,9 @@ class Laminate(Section):
     >>> print(round(s.shear[0, 0] / (20e6 * 0.02), 2))       # (h_core + h_face)^2 / h_core^2
     1.1
     """
+
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.plies)} pl{"y" if len(self.plies) == 1 else "ies"}, thicknesses {_few(p.h for p in self.plies)}, angles {_few(p.angle for p in self.plies)})"
 
     def __new__(cls, plies=(), direction=None, angle=0.0, offset=0.0):
         plies = list(plies) if isinstance(plies, (list, tuple)) else []
@@ -409,7 +424,7 @@ def _laminate(plies, h, angle, offset, shear=True, stresses=True):
     return r
 
 
-def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
+def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -422,7 +437,7 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
         Thickness (length).
     rho : float, optional
         Density (mass per volume), 0 by default.
-    name : str, optional
+    h_name : str, optional
         Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.
     offset : float or Value, optional
         Distance from the reference surface to the middle of the thickness, as in :class:`Laminate`; 0 by default.
@@ -447,4 +462,4 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
     if not (E > 0 and (_varies(h) or h > 0) and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     G = E / 2 / (1 + nu)
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], offset=offset)
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=h_name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], offset=offset)

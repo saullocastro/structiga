@@ -88,6 +88,9 @@ class Flutter:
        204-215. doi:10.1016/j.jmps.2016.03.011
     """
 
+    def __repr__(self):
+        return f"{type(self).__name__}({self.kind} at the load factor {self.load_factor:.6g}, {self.frequency:.6g} rad per time)"
+
     def __init__(self, shell, damping=(0.0, 0.0), most=None, modes=20, rotary=None):
         a, b = self.damping = tuple(float(x) for x in damping)
         if not (a >= 0 and b >= 0 and np.isfinite(a + b)):

@@ -9,6 +9,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from .section import _few
 from . import gradients as gr
 from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
 from .eigen import buckling
@@ -209,6 +210,9 @@ class BranchPoint:
     """
 
     kind = "branch"
+
+    def __repr__(self):
+        return f"BranchPoint(load factor {self.load_factor:.6g})"
 
     def __init__(self, shell, d, load_factor, mode=None):
         _expandable(shell, "branch points")
@@ -508,6 +512,9 @@ class MultiplePoint:
     """
 
     kind = "multiple"
+
+    def __repr__(self):
+        return f"MultiplePoint(load factor {self.load_factor:.6g}, {self.count} modes)"
 
     def __init__(self, shell, d, load_factor, count):
         self.shell, self.d, self.load_factor, self.count = shell, np.asarray(d, float), float(load_factor), int(count)
@@ -1179,6 +1186,9 @@ class StateBuckling(Eigenvalues):
     It contains the rotations of the state, unlike linear buckling. The error falls with the square of the distance to the critical load at a branch point. Before a limit point :math:`\dot d` grows without bound and the
     estimate is always below twice the distance. The derivative is that at a fixed load factor of the state, and contains the change of the state and of its tangent by adjoint solutions.
     """
+
+    def __repr__(self):
+        return f"StateBuckling(load factors {_few(self.values)})"
 
     def __init__(self, shell, k, path, step=-1):
         if not isinstance(path, Nonlinear) or path.shell is not shell:

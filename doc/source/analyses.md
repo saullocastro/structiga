@@ -1,6 +1,6 @@
 # Analyses
 
-One shell and a structure of several shells have the same analyses. All solvers come from structsolve. structiga gives them the matrices on the free displacements and turns the results back.
+One shell and a structure of several shells have the same analyses. The linear equations and most eigenvalues are solved by solvers of structiga, see [](speed.md). The nonlinear paths follow [structsolve](https://github.com/saullocastro/structsolve), which also takes over eigenvalue problems that are small or that the fast solver cannot confirm. Frequencies are angular, in radians per time.
 
 | Method | Problem | Result |
 |---|---|---|

@@ -76,7 +76,7 @@ Stresses and strength
 .. autofunction:: structiga.measures.von_mises
 .. autofunction:: structiga.measures.interlaminar
 .. autofunction:: structiga.measures.delamination
-.. autofunction:: structiga.measures.fibre_curvature
+.. autofunction:: structiga.measures.fiber_curvature
 .. autofunction:: structiga.measures.smooth_maximum
 
 .. autoclass:: structiga.measures.FailureIndex

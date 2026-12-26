@@ -6,6 +6,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from .section import _few
 from . import gradients as gr
 from . import condensed
 from .condensed import Lost, balance
@@ -15,6 +16,9 @@ from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
 from .sparse import Factor
+
+
+METHODS = "NR", "stabilized_NR", "arc_length_riks", "arc_length_crisfield", "displacement_control", "generalized_displacement_control"
 
 
 def _structsolve():
@@ -106,6 +110,11 @@ def _lu(A, bordered=False):
             raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
         return splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
     return Factor(A, last=int(bordered))
+
+
+def _count(k):
+    if isinstance(k, (str, float)) or np.ndim(k) or k < 1:
+        raise ValueError(f"k = {k!r}: a number of eigenvalues, at least 1, is needed")
 
 
 class _Factor:
@@ -213,6 +222,10 @@ class Static:
     .. [1] M. Arioli, J. W. Demmel and I. S. Duff, "Solving sparse linear systems with sparse backward error", *SIAM Journal on Matrix Analysis and Applications* 10 (1989) 165-190.
        doi:10.1137/0610013
     """
+
+    def __repr__(self):
+        d = np.linalg.norm(self.d[:3 * int(self.shell._first[-1])].reshape(-1, 3), axis=1)
+        return f"{type(self).__name__}(largest displacement of a control point {d.max():.6g}, accuracy {self.accuracy:.1g})"
 
     def __init__(self, shell):
         gr._no_contact(shell, "linear static analysis")
@@ -1041,7 +1054,11 @@ class Frequencies(Eigenvalues):
     for a step of a nonlinear path. The frequency vanishes at a buckling or limit load. The derivative contains the change of the state by its adjoint solution.
     """
 
+    def __repr__(self):
+        return f"Frequencies({_few(self.values)} rad per time)"
+
     def __init__(self, shell, k=5, rotary=None, state=None):
+        _count(k)
         gr._no_contact(shell, "frequencies")
         if not all(s.section._heavy for s in shell.shells):
             raise ValueError("a section has no mass per area")
@@ -1153,7 +1170,11 @@ class Buckling(Eigenvalues):
     left mode :math:`y`, with :math:`y^T K \phi = 1`.
     """
 
+    def __repr__(self):
+        return f"Buckling(load factors {_few(self.values)})"
+
     def __init__(self, shell, k=5, displacements=False):
+        _count(k)
         self.shell, self.prebuckling, self._with = shell, shell.static(), bool(displacements)
         Z = shell.reduction[0]
         d = self.prebuckling.d
@@ -1282,6 +1303,9 @@ class Nonlinear:
        discretized via displacement-based finite elements", *Computer Methods in Applied Mechanics and Engineering* 313 (2017) 986-1005.
        doi:10.1016/j.cma.2016.10.023
     """
+
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.load_factors)} states, load factors {_few(self.load_factors)})"
 
     def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
@@ -1481,6 +1505,8 @@ class Nonlinear:
                 return inc * (Z.T @ ref)
 
         an = _structsolve().Analysis(calc_fext, calc_fint, calc_kC, calc_kG)
+        if method not in METHODS:
+            raise ValueError(f"method {method!r}: use one of {METHODS}")
         an.NL_method = method
         # below 1e-8 lies the rounding of the membrane forces of thin shells; a prescribed displacement enlarges the reference
         # force of the criterion by the ratio of membrane and bending stiffness, so it needs a smaller number
@@ -1927,6 +1953,9 @@ class LimitPoint:
     """
 
     kind = "limit"
+
+    def __repr__(self):
+        return f"LimitPoint(load factor {self.load_factor:.6g})"
 
     def __init__(self, shell, d, load_factor, reach=np.inf):
         self.shell = s = shell

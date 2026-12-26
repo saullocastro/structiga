@@ -102,7 +102,7 @@ def test_scaling_laws():
 def test_plate_length_against_formula():
     """Simply supported plate a x b: derivatives of the frequency and of the buckling load with respect to a, from the closed formulas."""
     a, b = 1.3, 1.0
-    q = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, b, 0]], [[a, 0, 0], [a, b, 0]]], dP=[[[[0, 0, 0]] * 2, [[1, 0, 0]] * 2]], names=["a"])
+    q = si.Patch([[[0, 0, 0], [0, b, 0]], [[a, 0, 0], [a, b, 0]]], 1, dP=[[[[0, 0, 0]] * 2, [[1, 0, 0]] * 2]], names=["a"])
     s = si.Shell(q.refine((4, 4), (8, 8)), si.isotropic(E, NU, H, RHO))
     for e in ("u0", "u1", "v0", "v1"):
         s.fix(e, "z")

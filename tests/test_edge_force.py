@@ -10,7 +10,7 @@ D = E * H**3 / 12 / (1 - NU**2)
 def plate(n, p=3, move=lambda X: X, alpha=1e3, load="sine", blade=False):
     """Supported plate A x B divided at y = C, meshes that do not fit; the pressure is sin sin, or a uniform one."""
     parts = [flat((0, 0, 0), (A, 0, 0), (0, C, 0), p, n, max(1, n // 2)), flat((0, C, 0), (A, 0, 0), (0, B - C, 0), p, n + 1, n)] + ([flat((0, C, 0), (A, 0, 0), (0, 0, .1), p, n, 2)] if blade else [])
-    parts = [si.Patch(q.p, q.q, q.U, q.V, move(q.P)) for q in parts]
+    parts = [si.Patch(move(q.P), (q.p, q.q), (q.U, q.V)) for q in parts]
     t = si.Structure([si.Shell(q, si.isotropic(E, NU, H)) for q in parts], penalty=alpha)
     for s, side in zip(t.shells, ("v0", "v1")):
         for e in ("u0", "u1", side):

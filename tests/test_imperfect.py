@@ -9,7 +9,7 @@ from test_patch import curved
 
 
 def iso(h=.05):
-    return si.isotropic(1e3, .3, h, 2., name="h")
+    return si.isotropic(1e3, .3, h, 2., h_name="h")
 
 
 def shell(patch, theory):

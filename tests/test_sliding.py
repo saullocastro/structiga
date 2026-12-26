@@ -28,7 +28,7 @@ def step(kind, t=0., change=(0, 0, 0, 0), h=0., mu=.3, limit=.5, z=0.):
     dP, dQ, dw, dv = change
     s = [si.Shell(a.moved(P + t * dP, a.w + t * dw), lam(.004)), si.Shell(b.moved(Q + t * dQ, b.w + t * dv), lam(-.006))][:1 + (kind == "pair")]
     s = si.Structure(s, joints="none")
-    s.add_contact(0, 1 if kind == "pair" else ct.Sphere((.1, .2, si.Value(-1.8 + z, dict(z=1.))), 1.7), sliding=True, friction=si.Value(mu, dict(mu=1.)), shear_limit=si.Value(limit, dict(limit=1.)))
+    s.add_contact(0, 1 if kind == "pair" else ct.Sphere(1.7, (.1, .2, si.Value(-1.8 + z, dict(z=1.)))), sliding=True, friction=si.Value(mu, dict(mu=1.)), shear_limit=si.Value(limit, dict(limit=1.)))
     return s
 
 
@@ -115,10 +115,10 @@ def test_borders():
 def drum(n, h, mu=.3, limit=None):
     """A quarter of a turn of a belt on a drum of radius 1, held at one end and pulled at the other."""
     r, c = 1 + h / 2, np.sqrt(.5)
-    q = si.Patch(2, 1, [0, 0, 0, 1, 1, 1], [0, 0, 1, 1], [[[0, 0, r], [0, .1, r]], [[r, 0, r], [r, .1, r]], [[r, 0, 0], [r, .1, 0]]], [[1, 1], [c, c], [1, 1]]).refine(degree=(3, 2), elements=(n, 1))
+    q = si.Patch([[[0, 0, r], [0, .1, r]], [[r, 0, r], [r, .1, r]], [[r, 0, 0], [r, .1, 0]]], (2, 1), weights=[[1, 1], [c, c], [1, 1]]).refine(degree=(3, 2), elements=(n, 1))
     s = si.Shell(q, si.isotropic(E, 0., h))
     s.symmetry("v0"), s.symmetry("v1"), s.fix("u0", "xz"), s.fix("u1", "z", -2e-3)
-    s.add_contact(ct.Cylinder((0, 0, 0), (0, 1, 0), 1.), friction=mu, shear_limit=limit)
+    s.add_contact(ct.Cylinder(1., (0, 0, 0), (0, 1, 0)), friction=mu, shear_limit=limit)
     return s
 
 
@@ -143,7 +143,7 @@ def three_points(mu):
     a, h, r = rect(1., .02, 3, 40, 1, 2), .004, .05
     s = si.Shell(a, si.isotropic(E, 0., h))
     s.symmetry("v0"), s.symmetry("v1"), s.symmetry("u0"), s.fix("u0", "z", -1.)
-    s.add_contact(ct.Cylinder((.5, 0, -r - h / 2), (0, 1, 0), r), sliding=True, friction=mu, density=(64, 1))
+    s.add_contact(ct.Cylinder(r, (.5, 0, -r - h / 2), (0, 1, 0)), sliding=True, friction=mu, density=(64, 1))
     return s
 
 
@@ -215,11 +215,11 @@ def arch(kind, h=.004, mu=.25, R=.15, load=1., hump=0., angle=20.):
     if kind == "pair":
         r, c, x = .15, np.cos(.9), .15 * np.sin(.9)
         Q = [[[q, y, z] for y in (-.01, .06)] for q, z in ((.2 - x, r * c - r), (.2, r / c - r), (.2 + x, r * c - r))]
-        s.append(si.Shell(si.Patch(2, 1, [0, 0, 0, 1, 1, 1], [0, 0, 1, 1], Q, [[1, 1], [c, c], [1, 1]]).refine(degree=(2, 2), elements=(6, 1)), si.isotropic(E, NU, V(h, h=1), rho=2700.)))
+        s.append(si.Shell(si.Patch(Q, (2, 1), weights=[[1, 1], [c, c], [1, 1]]).refine(degree=(2, 2), elements=(6, 1)), si.isotropic(E, NU, V(h, h=1), rho=2700.)))
         s[1].clamp("u0"), s[1].clamp("u1")
     s[0].clamp("u0"), s[0].fix("u1", "y")
     m = si.Structure(s, joints="none")
-    m.add_contact(0, 1 if kind == "pair" else ct.Cylinder((.2, 0, si.Value(-R, dict(R=-1.))), (0, 1, 0), V(R, R=1)), sliding=True, friction=V(mu, mu=1), density=(2, 1))
+    m.add_contact(0, 1 if kind == "pair" else ct.Cylinder(V(R, R=1), (.2, 0, si.Value(-R, dict(R=-1.))), (0, 1, 0)), sliding=True, friction=V(mu, mu=1), density=(2, 1))
     m.shells[0].add_edge_force("u1", (0, 0, -4000. * load))
     pull = m.without_loads()
     pull.shells[0].add_edge_force("u1", (6000. * load, 0, -3000. * load))
@@ -266,7 +266,7 @@ def hairpin(both, h=.002, R=.03, L=.1, n=24):
     U = np.r_[[0] * 3, np.linspace(0, T, m + 1), [T] * 3]
     g = np.array([U[i + 1:i + 4].mean() for i in range(m + 3)])
     C = make_interp_spline(g, line(g), k=3, t=U).c
-    q = si.Patch(3, 1, U, [0, 0, 1, 1], np.stack([C, C + (0, .02, 0)], 1)).refine(degree=(3, 2))
+    q = si.Patch(np.stack([C, C + (0, .02, 0)], 1), (3, 1), (U, [0, 0, 1, 1])).refine(degree=(3, 2))
     law, F = si.isotropic(E, 0., h), 8000.
     if both:
         s = si.Shell(q, law)
@@ -276,7 +276,7 @@ def hairpin(both, h=.002, R=.03, L=.1, n=24):
     q = q.refine(knots=([U[np.abs(U - .09).argmin()]] * 2, ()))
     K = q.U
     i = np.flatnonzero(K == U[np.abs(U - .09).argmin()])[0]
-    s = si.Structure([si.Shell(si.Patch(3, 2, np.r_[K[:i], [K[i]] * 4], q.V, q.P[:i], q.w[:i]), law), si.Shell(si.Patch(3, 2, np.r_[[K[i]] * 4, K[i + 3:]], q.V, q.P[i - 1:], q.w[i - 1:]), law)])
+    s = si.Structure([si.Shell(si.Patch(q.P[:i], (3, 2), (np.r_[K[:i], [K[i]] * 4], q.V), q.w[:i]), law), si.Shell(si.Patch(q.P[i - 1:], (3, 2), (np.r_[[K[i]] * 4, K[i + 3:]], q.V), q.w[i - 1:]), law)])
     for x in s.shells:
         x.symmetry("v0"), x.symmetry("v1")
     s.shells[1].symmetry("u1"), s.shells[0].fix("u0", "x"), s.shells[0].add_edge_force("u0", (0, 0, -F)), s.add_contact(0, ct.Plane((0, 0, 0), (0, 0, 1)), sliding=True, density=(2, 1))

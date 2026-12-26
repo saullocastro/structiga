@@ -8,8 +8,8 @@ from scipy.sparse.linalg import spsolve
 from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
-from .patch import EDGES
-from .section import Laminate, Value, _rates
+from .patch import EDGES, Patch, _number, _vector
+from .section import Laminate, Section, Value, _rates
 from .supports import Pole, Tilt
 from .varying import VaryingLaminate
 
@@ -139,7 +139,7 @@ class Shell(Model):
     Examples
     --------
     >>> import structiga as si
-    >>> plate = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]])
+    >>> plate = si.Patch([[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]], 1)
     >>> shell = si.Shell(plate.refine(degree=(3, 3), elements=(8, 8)), si.isotropic(E=70e9, nu=0.3, h=0.01))
     >>> for e in ("u0", "u1", "v0", "v1"):
     ...     shell.fix(e, "z")
@@ -153,7 +153,13 @@ class Shell(Model):
 
     _kinks = False                                              # parts of a CAD shape hold the angle at such knots by a joint
 
+    def __repr__(self):
+        kind = " trimmed," if self.trimmed else ""
+        return f"Shell({self.theory},{kind} degrees {self.patch.p}, {self.patch.q}, {len(self.patch.boxes)} elements, {self.n} unknowns, {len(self._supports)} supports, {len(self._loads)} loads)"
+
     def __init__(self, patch, section, quadrature=None, theory="thin", outline=None):
+        if not isinstance(patch, Patch) or not isinstance(section, Section):
+            raise TypeError(f"Shell(patch, section): a Patch and a Section, as from isotropic or Laminate, are needed, not {type(patch).__name__} and {type(section).__name__}")
         for n, p, U in (("u", patch.p, patch.U), ("v", patch.q, patch.V)):
             if p < 2:
                 raise ValueError(f"degree {p} in {n}: the shell needs at least 2, use Patch.refine")
@@ -173,7 +179,7 @@ class Shell(Model):
         self._into(self._k)
         m = section.direction
         if m is not None:
-            g = patch.centres()
+            g = patch.centers()
             R, P = patch.functions(g), patch.P.reshape(-1, 3)
             N = np.cross(R[1] @ P, R[2] @ P)
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
@@ -208,7 +214,7 @@ class Shell(Model):
         lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
         bad = np.any((uv < lo) | (uv > hi), axis=1)
         if bad.any():
-            raise ValueError(f"quadrature point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
+            raise ValueError(f"quadrature point (u, v) = {tuple(uv[bad.argmax()].tolist())} outside the patch, which goes from {tuple(np.asarray(lo).tolist())} to {tuple(np.asarray(hi).tolist())}")
         return _core.gauss(P.U, P.p, P.p + 1), _core.gauss(P.V, P.q, P.q + 1), [uv[:, 0], uv[:, 1], w]
 
     def _check_outline(self, uv, rates):
@@ -297,7 +303,7 @@ class Shell(Model):
             raise ValueError("the section does not vary over the shell: its numbers are the members of shell.section")
         return self.section.at(self.patch, uv)
 
-    def fibre_curvature(self, ply=0, uv=None, kind="curvature"):
+    def fiber_curvature(self, ply=0, uv=None, kind="curvature"):
         """Curvature of the fibre paths of a ply in the surface.
 
         Parameters
@@ -307,7 +313,7 @@ class Shell(Model):
         uv : array_like, optional
             Points, shape (m, 2). By default all quadrature points.
         kind : str, optional
-            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fibre_curvature`.
+            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fiber_curvature`.
 
         Returns
         -------
@@ -316,10 +322,10 @@ class Shell(Model):
 
         See Also
         --------
-        fibre_curvature_gradient : Their smooth maximum with derivatives.
+        fiber_curvature_gradient : Their smooth maximum with derivatives.
         """
-        from .measures import fibre_curvature
-        return fibre_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else uv)[0][:, 0, 0]
+        from .measures import fiber_curvature
+        return fiber_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else uv)[0][:, 0, 0]
 
     @property
     def _turn(self):
@@ -338,14 +344,14 @@ class Shell(Model):
         self._loads.append((kind, where, par if len(par) > 3 else np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
 
     @recorded
-    def add_point_force(self, uv, F):
+    def add_point_force(self, uv, force):
         """Force of constant direction at a point.
 
         Parameters
         ----------
         uv : tuple of float
             Parameters of the point.
-        F : array_like
+        force : array_like
             Force, shape (3,).
 
         Raises
@@ -354,7 +360,7 @@ class Shell(Model):
             If the point is outside the patch.
         """
         self.patch.functions(uv)
-        self._add("point", "point", np.reshape(F, 3), uv)
+        self._add("point", "point", _vector(force, "force"), uv)
 
     def _load_edge(self, edge):
         if self.trimmed and self.outline is not None:
@@ -362,14 +368,14 @@ class Shell(Model):
         return _edge(edge)
 
     @recorded
-    def add_edge_force(self, edge, f, follower=False):
+    def add_edge_force(self, edge, force, follower=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
         Parameters
         ----------
         edge : str
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
-        f : array_like
+        force : array_like
             Force per reference length, shape (3,).
         follower : bool, optional
             If True, the force turns with the shell. False by default.
@@ -390,17 +396,17 @@ class Shell(Model):
         It keeps its size, a force in the surface stays along the same material line, and one along the normal stays normal. Such a force has no potential in general: its load stiffness is not symmetric, and the shell can lose its stability by vibrations that grow, see
         :meth:`structiga.Shell.flutter`.
         """
-        self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(f) if follower else np.reshape(f, 3))
+        self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(_vector(force, "force")) if follower else _vector(force, "force"))
 
     @recorded
-    def add_edge_moment(self, edge, m):
+    def add_edge_moment(self, edge, moment):
         r"""Moment about an edge that turns with the shell.
 
         Parameters
         ----------
         edge : str
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
-        m : float
+        moment : float
             Moment per reference length, right-handed about the direction of the increasing parameter along the edge.
 
         Notes
@@ -408,15 +414,15 @@ class Shell(Model):
         The virtual work per reference length is :math:`m\, \delta a_3 \cdot (t \times a_3)` with the unit tangent :math:`t` of the deformed edge. The force
         depends on the displacements and brings a load stiffness, which is not symmetric in general. With transverse shear the moment also works on the shear strain across the edge.
         """
-        self._add("moment", self._load_edge(edge), m)
+        self._add("moment", self._load_edge(edge), _number(moment, "moment"))
 
     @recorded
-    def add_surface_force(self, f, follower=False):
+    def add_surface_force(self, force, follower=False):
         """Force on the whole surface, of constant direction or turning with the shell.
 
         Parameters
         ----------
-        f : array_like
+        force : array_like
             Force per reference area, shape (3,).
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`add_edge_force`. False by default.
@@ -426,15 +432,15 @@ class Shell(Model):
         ValueError
             If a force that turns is zero.
         """
-        self._add("turned" if follower else "surface", "surface", _force(f) if follower else np.reshape(f, 3))
+        self._add("turned" if follower else "surface", "surface", _force(_vector(force, "force")) if follower else _vector(force, "force"))
 
     @recorded
-    def add_gravity(self, g):
+    def add_gravity(self, acceleration):
         """Weight.
 
         Parameters
         ----------
-        g : array_like
+        acceleration : array_like
             Acceleration, shape (3,), multiplied by the mass per area of the section.
 
         Raises
@@ -444,20 +450,20 @@ class Shell(Model):
         """
         if not self.section._heavy:
             raise ValueError("the section has no mass per area")
-        self._add("gravity", "surface", np.reshape(np.asarray(g, float), 3))
+        self._add("gravity", "surface", _vector(acceleration, "acceleration"))
 
     @recorded
-    def add_pressure(self, p, follower=False):
+    def add_pressure(self, pressure, follower=False):
         r"""Pressure, positive along the normal :math:`X_{,u} \times X_{,v}`.
 
         Parameters
         ----------
-        p : float
+        pressure : float
             Pressure.
         follower : bool, optional
             If True, the pressure acts on the deformed surface, along its normal. By default on the reference surface.
         """
-        self._add("follower" if follower else "pressure", "surface", p)
+        self._add("follower" if follower else "pressure", "surface", _number(pressure, "pressure"))
 
     @recorded
     def add_flow(self, direction, slope, damping=0.0, static=False):
@@ -775,6 +781,8 @@ class Shell(Model):
     # -- results
     def _net(self, d):
         """Displacements of the control points in a vector of the shell."""
+        if hasattr(d, "d"):
+            raise TypeError(f"displacements: give the attribute d of the result, not the {type(d).__name__} itself")
         d = np.asarray(d, float).ravel()
         if len(d) not in (self.n, 3 * self.patch.n):
             raise ValueError(f"a vector of {len(d)} values, the shell has {self.n} unknowns")

@@ -90,13 +90,13 @@ def test_plate_under_a_pulse():
     # large displacements: the plate stretches with the square of the load
     small = s.without_loads()
     small.add_pressure(1.)
-    for scheme in ("generalised-alpha", EM):
+    for scheme in ("generalized-alpha", EM):
         r = s.transient([0, end], loads=[(small, f)], damping=(a, b), step=end / 40, scheme=scheme)
         assert abs(r.value(p, end) / exact * 1e3 - 1) < 2e-3
     # a load that stretches the plate: second order as well, against the next finer steps
     s = supported(p=3, n=2)
     s.add_pressure(1e5)
-    for scheme in ("generalised-alpha", EM):
+    for scheme in ("generalized-alpha", EM):
         x = [s.transient([0, .005], loads=[(s, f)], step=.005 / n, scheme=scheme) for n in (32, 64, 128)]
         assert x[2].value(p, .005) > .005
         for k in "dv":
@@ -120,7 +120,7 @@ def test_free_motion(theory):
     assert np.ptp(p, 0).max() < 1e-12 * np.abs(p).max() and np.ptp(L, 0).max() < 1e-11 * np.abs(L).max() and np.abs(E["total"] / E["total"][0] - 1).max() < 1e-11
     assert E["strain"].max() > .02 * E["kinetic"].max() and np.abs(r.d).max() > 5
     if theory == "thin":
-        a = run(10., .125, "generalised-alpha")
+        a = run(10., .125, "generalized-alpha")
         assert np.all(np.diff(a.energies()["total"]) < 0) and np.ptp(a.momentum()[0], 0).max() < 1e-11
 
 
@@ -220,7 +220,7 @@ def test_load_derivatives_and_checkpoints():
     """Derivatives for the factors and values of the loads at one time; states computed again from a few that are kept give the same gradient to the last bit."""
     s = shell()
     q, loads = Point((.4, .6), (.3, .2, 1)), [(s, wave), (case(s, "points"), values)]
-    for scheme in ("generalised-alpha", EM):
+    for scheme in ("generalized-alpha", EM):
         r = s.transient([0, END], loads=loads, step=END / 40, scheme=scheme)
         low = s.transient([0, END], loads=loads, step=END / 40, scheme=scheme, memory=0)
         g, l = (x.gradient(q, how="ks", parameter=2e3) for x in (r, low))
@@ -259,7 +259,7 @@ def test_trimmed_structure():
         assert np.isclose(e, g[n], rtol=1e-4, atol=1e-6 * abs(g["h"])), (n, e, g[n])
 
 
-@pytest.mark.parametrize("scheme", ["generalised-alpha", EM])
+@pytest.mark.parametrize("scheme", ["generalized-alpha", EM])
 def test_steered(scheme):
     """Curved strip of a steered laminate without symmetry under a force that turns with its end: the control values of the angle and a thickness, and the force of the strain rates."""
     from test_flutter import DA, blade

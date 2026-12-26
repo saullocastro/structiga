@@ -39,6 +39,9 @@ class Point:
         If `of` is something else.
     """
 
+    def __repr__(self):
+        return f"Point({self.uv}, direction {self.direction.tolist()}, shell {self.shell}, {list(_STATE)[self.of]})"
+
     def __init__(self, uv, direction, shell=0, of="displacement"):
         if of not in _STATE:
             raise ValueError(f"of={of!r}: {', '.join(_STATE)} are possible")
@@ -285,7 +288,7 @@ class Transient:
     tolerance : float, optional
         Estimated error of the displacements in one step, relative to the largest displacement so far.
     scheme : str, optional
-        ``"generalised-alpha"`` or ``"energy-momentum"``.
+        ``"generalized-alpha"`` or ``"energy-momentum"``.
     dissipation : float, optional
         Ratio :math:`\rho` between 0 and 1 by which a step of the generalised-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.
     damping : tuple of float, optional
@@ -386,12 +389,15 @@ class Transient:
     ``run = panel.transient([0, 0.01, 0.02], loads=[(blast, lambda t: np.exp(-t / 0.002))])``, then ``run.gradient(Point((0.5, 0.5), (0, 0, 1)), how="pnorm")``.
     """
 
-    def __init__(self, model, times, loads=None, step=None, tolerance=1e-3, scheme="generalised-alpha", dissipation=0.8, damping=(0.0, 0.0), start=None, velocity=None, impulse=(), lumped=False, linear=False, rotary=None, memory=256.0):
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.steps)} steps from {self.times[0]:.6g} to {self.times[-1]:.6g})"
+
+    def __init__(self, model, times, loads=None, step=None, tolerance=1e-3, scheme="generalized-alpha", dissipation=0.8, damping=(0.0, 0.0), start=None, velocity=None, impulse=(), lumped=False, linear=False, rotary=None, memory=256.0):
         t = self.times = np.array(times, float).ravel()
         if len(t) < 2 or not np.all(np.diff(t) > 0) or not np.all(np.isfinite(t)):
             raise ValueError("times: at least two increasing numbers are needed, the first is the start")
-        if scheme not in ("generalised-alpha", "energy-momentum"):
-            raise ValueError(f"scheme {scheme!r}: 'generalised-alpha' or 'energy-momentum' are possible")
+        if scheme not in ("generalized-alpha", "energy-momentum"):
+            raise ValueError(f"scheme {scheme!r}: 'generalized-alpha' or 'energy-momentum' are possible")
         if not 0 <= dissipation <= 1:
             raise ValueError(f"dissipation {dissipation}: a ratio between 0 and 1 is needed")
         damping = tuple(float(x) for x in damping)

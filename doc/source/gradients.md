@@ -16,14 +16,14 @@ g.parameters       # {name: derivative} for the parameters of structCAD
 ## Sections
 
 The same objects hold the derivatives with respect to the stiffness and mass of the section: `g.A`, `g.B`, `g.D`, `g.shear` and `g.mass`. A thickness becomes a design parameter by its
-name, `si.isotropic(..., name="h")` or `si.Ply(..., h_name="t", angle_name="a")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
+name, `si.isotropic(..., h_name="h")` or `si.Ply(..., h_name="t", angle_name="a")`, and appears in `g.parameters` beside those of the shape. {meth}`structiga.Section.vary` does this for any section whose matrices have known
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.
 
 ### Fields
 
 The derivatives with respect to the control values of a {class}`~structiga.SplineField` are in `g.fields["theta"]`, in the shape of the values. The kernel gives the derivatives of a result with respect to the stiffness at every quadrature point, and these
 are led back through the laminate once for all plies. So their number does not matter: for a plate with 5547 unknowns the gradient of a buckling load takes 0.49 s for 800 control values, 0.53 s for 50, and 0.31 s without fields.
-The gradient for the shape contains the slope of fields that stay in space. {meth}`~structiga.Shell.fibre_curvature_gradient` differentiates the curvature of the fibre paths. The [steered panel](notebooks/steered_panel) uses all of this in an optimisation.
+The gradient for the shape contains the slope of fields that stay in space. {meth}`~structiga.Shell.fiber_curvature_gradient` differentiates the curvature of the fibre paths. The [steered panel](notebooks/steered_panel) uses all of this in an optimisation.
 
 ## Trimmed shells
 

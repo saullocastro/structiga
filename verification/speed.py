@@ -47,7 +47,7 @@ def model(name, size, contact=False, field=None):
         s.fix(near(1, 0.)), s.add_edge_force(near(1, 2.), (0, 0, 300.)), s.add_pressure("rib", 800.)
     elif contact:                                               # a pressure pushes the panel onto a round support
         s.clamp(near(0, 0.)), s.clamp(near(0, .6)), s.add_pressure("skin", -2e4)
-        s.add_contact(0, si.contact.Cylinder((.3, 0, -.2015), (0, 1, 0), .2)) if name == "stiffened" else [s.add_contact(k, si.contact.Cylinder((.12, 0, -.2015), (0, 1, 0), .2)) for k in s.shells_at("skin")]
+        s.add_contact(0, si.contact.Cylinder(.2, (.3, 0, -.2015), (0, 1, 0))) if name == "stiffened" else [s.add_contact(k, si.contact.Cylinder(.2, (.12, 0, -.2015), (0, 1, 0))) for k in s.shells_at("skin")]
     else:
         s.clamp(near(0, 0.)), s.add_edge_force(near(0, .6), (-1e4, 0, 0)), s.add_pressure("skin", -100.)
     return s

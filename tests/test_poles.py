@@ -47,7 +47,7 @@ TURN = np.array([.2, -.3])
 
 
 def dome(P, w, U, V, theory="shear", load=1.):
-    s = si.Shell(si.Patch(3, 3, U, V, P, w), si.isotropic(E, NU, .05, 2700.), theory=theory)
+    s = si.Shell(si.Patch(P, 3, (U, V), w), si.isotropic(E, NU, .05, 2700.), theory=theory)
     s.pole("u0"), s.clamp("u1", "exact"), s.add_pressure(load * 3e6), s.add_surface_force((load * 3e6, load * 2e6, 0))
     return s
 
@@ -131,7 +131,7 @@ def test_refused():
             s.pole("u1")
     P = b.P.copy()
     P[..., 2] = -np.hypot(P[..., 0], P[..., 1])
-    s = si.Shell(si.Patch(3, 3, b.U, b.V, P, b.w), si.isotropic(E, NU, .01), theory="shear")
+    s = si.Shell(si.Patch(P, 3, (b.U, b.V), b.w), si.isotropic(E, NU, .01), theory="shear")
     with pytest.raises(ValueError, match="tip, its tangents leave a plane by"):
         s.pole("u0")
 

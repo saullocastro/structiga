@@ -36,7 +36,7 @@ class VaryingLaminate(Laminate):
     See Also
     --------
     Shell.section_at : The laminate at given points.
-    Shell.fibre_curvature : Curvature of the steered paths.
+    Shell.fiber_curvature : Curvature of the steered paths.
     structiga.model.Model.with_fields : The same model with other control values.
 
     Notes

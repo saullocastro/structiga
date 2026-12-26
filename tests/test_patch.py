@@ -8,7 +8,7 @@ def curved(seed=0):
     """Rational patch without any symmetry, with knots inside and one parameter."""
     r = np.random.default_rng(seed)
     P = np.array([[[i, j, 0.3 * np.sin(i) * j] for j in range(4)] for i in range(6)]) + 0.1 * r.standard_normal((6, 4, 3))
-    return si.Patch(3, 2, [0, 0, 0, 0, .3, .6, 1, 1, 1, 1], [0, 0, 0, .5, 1, 1, 1], P, 1 + .4 * r.random((6, 4)), r.standard_normal((1, 6, 4, 3)), 0.3 * r.standard_normal((1, 6, 4)), ["a"])
+    return si.Patch(P, (3, 2), ([0, 0, 0, 0, .3, .6, 1, 1, 1, 1], [0, 0, 0, .5, 1, 1, 1]), 1 + .4 * r.random((6, 4)), dP=r.standard_normal((1, 6, 4, 3)), dw=0.3 * r.standard_normal((1, 6, 4)), names=["a"])
 
 
 def test_refinement_keeps_surface_and_functions():
@@ -21,7 +21,7 @@ def test_refinement_keeps_surface_and_functions():
         assert np.abs(f.T @ np.ones(s.n) - 1).max() < 1e-13                     # the functions add up to one
         # derivative of the refined control points against differences of the refinement
         h = 1e-5
-        g = [si.Patch(3, 2, s.U, s.V, s.P + e * s.dP[0], s.w + e * s.dw[0]).refine((f.p, f.q), knots=[_extra(f, s, k) for k in (0, 1)]) for e in (h, -h)]
+        g = [si.Patch(s.P + e * s.dP[0], (3, 2), (s.U, s.V), s.w + e * s.dw[0]).refine((f.p, f.q), knots=[_extra(f, s, k) for k in (0, 1)]) for e in (h, -h)]
         assert np.abs((g[0].P - g[1].P) / 2 / h - f.dP[0]).max() < 1e-8
         assert np.abs((g[0].w - g[1].w) / 2 / h - f.dw[0]).max() < 1e-8
 
@@ -59,7 +59,7 @@ def test_refusals():
     for args, text in (((2, 2, [0, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1], P), "5 knots in u"), ((2, 2, [0, 0, 0, 1, 1, 1], [0, 0, .5, 1, 1, 1], P), "clamped"),
                        ((2, 2, [0, 0, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], P, -np.ones((3, 3))), "smallest is -1"), ((1, 2, [0, 0, .5, .5, 1, 1], [0, 0, 0, 1, 1, 1], np.zeros((4, 3, 3))), "torn at u = 0.5")):
         with pytest.raises(ValueError, match=text):
-            si.Patch(*args)
+            si.Patch(args[4], args[:2], args[2:4], *args[5:])
     s = curved()
     with pytest.raises(ValueError, match="below the present degree 3"):
         s.refine((2, 2))

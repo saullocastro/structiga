@@ -134,7 +134,7 @@ def panel():
 
 def tee(L, n=1, b=.1, t=.004, H=.06, w=.004, E=70e9):
     """Cantilever with a flange b x t and a web H x w that cannot move sideways, under a uniform stress with the resultant 1; and Euler's load."""
-    s = si.Structure([si.Shell(si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], P).refine((3, 3), (8 * n, 2 * n)), si.isotropic(E, 0., h)) for P, h in (
+    s = si.Structure([si.Shell(si.Patch(P, 1).refine((3, 3), (8 * n, 2 * n)), si.isotropic(E, 0., h)) for P, h in (
         ([[[0, -b / 2, 0], [0, b / 2, 0]], [[L, -b / 2, 0], [L, b / 2, 0]]], t), ([[[0, 0, 0], [0, 0, H]], [[L, 0, 0], [L, 0, H]]], w))], penalty=1e4)
     A = b * t + H * w
     c = H * w * H / 2 / A
