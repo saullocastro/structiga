@@ -247,7 +247,7 @@ def test_gradients_through_a_path(kind, time, monkeypatch):
                  hump=[np.sum(x.shells[0].P.reshape(P.shape)[..., 2] * np.exp(-((P[..., 0] - .23) / .07)**2)) for x in g])
     if kind == "body":
         exact["R"] = [x.parameters["R"] for x in g]
-    for name, v, h in (("h", .004, 1e-8), ("mu", .25, 1e-4), ("angle", 20., 1e-4), ("load", 1., 1e-6), ("hump", 0., 1e-7), ("R", .15, 1e-7)):
+    for name, v, h in (("h", .004, 1e-8), ("mu", .25, 1e-4), ("angle", 20., 1e-4), ("load", 1., 1e-6), ("hump", 0., 1e-7), ("R", .15, 1e-5)):
         if name in exact and not ((time or kind == "pair") and name in ("angle", "load")) and not (time and name == "hump"):
             fd = slope(lambda x: f(run(r.steps, **{name: v + x})), h)
             assert np.allclose(fd, exact[name], rtol=2e-5, atol=0), (name, fd, exact[name])

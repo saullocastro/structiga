@@ -127,6 +127,8 @@ class Structure(Model):
     def __repr__(self):
         return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
 
+    _FIXED = dict.fromkeys(("shells", "penalty", "tol", "coupling"), "Make a new Structure.")
+
     def __init__(self, shells, joints="auto", penalty=None, tol=None, coupling=None):
         shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
@@ -135,6 +137,10 @@ class Structure(Model):
             raise ValueError("a shell is in the list twice")
         if joints not in ("auto", "none"):
             raise ValueError(f"joints {joints!r}: use 'auto' or 'none'")
+        for i, s in enumerate(shells):                          # what a structure does not read from its shells must not be lost in silence
+            if s._contacts or s._transfers:
+                raise ValueError(f"shell {i} has a contact or a transferred load of its own, which a structure does not take over: add them to the structure, with add_contact({i}, ...) or add_transfer(..., shells={i})")
+            s.__dict__["_member"] = i
         self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
         for i, s in enumerate(shells):
             s._into(self._core)
@@ -151,6 +157,7 @@ class Structure(Model):
             with unrecorded():
                 for j in find_joints([s.patch for s in shells], tol):
                     self.add_joint(j)
+        self._fix()
 
     @property
     def _k(self):

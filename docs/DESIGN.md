@@ -284,3 +284,10 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Quadratic elements, coarse meshes**: frequency and compliance of the blade at 6 elements are worse than with penalties because of the penalty that Nitsche's method needs for a positive energy. Factor times 0.5, 1, 4, 16: errors of the frequency 1.5e-3, 2.0e-3, 4.6e-3, 1.2e-2. It is locking: the quadratic functions of two sides cannot follow each other. The
   opening of the plain penalty makes the joint softer and hides a part of it. Less than the factor 1 has no reserve. With 12 elements the difference is nearly gone (3.0e-4 against 2.5e-4), with degree 3 the default is better from 12 elements on (3e-7 against 6e-6).
 - **Scatter** of the buckling load of a skin with fields, a moving hole and a blade: 2e-8 (penalty 5e-10). Derivatives are compared in `tests/test_default_joints.py` with a cubic through six designs.
+
+## Audit before the first release (`audit_iga2`)
+- **What a joint remembers.** Laminates, factors and thermal forces at joint points are handed to the kernel once and renewed when `Model._state` changes. A model made from another one (`imperfect._moved`) starts without that state, and the temperatures themselves belong to it.
+- **Programs under a key**: a number may be folded as one only if it is the same all along the joint; the factors 17, 18, 23, 24 of `flux.cpp` can vary, and for them only zero is folded.
+- **Copies in the kernel** (`_fixed.py`): attributes that the kernel has copied cannot be set and their arrays are read-only. Internal code takes `_loose()` copies.
+- **Exact clamp as the default.** The row of control points suppressed the membrane strain at the clamp, an error of the first order: 2 to 12 % in simple cases with coupling or tension. `"row"` stays for comparisons with beams that do not stretch.
+- **Rows of constraints along a joint** are counted by control points. Counting displacements made the choice between Nitsche's method and the penalty depend on coefficients of 1e-17.

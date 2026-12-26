@@ -1654,9 +1654,11 @@ class Nonlinear:
         def stop(an):
             nonlocal tries
             c, l = np.array(an.cs[-1]), float(an.increments[-1])
-            if tries < self.BACK and left(c, l):
-                state["bad"] = c, l
-                return True
+            if self.BACK and left(c, l):
+                if tries < self.BACK:
+                    state["bad"] = c, l
+                    return True
+                warnings.warn(f"the path turns sharply between the load factors {L[-1]:.6g} and {l:.6g} also after its step was halved {self.BACK} times: it has a corner there, or the solver went to another path. Compare with a smaller maxArcLength or maxInc", stacklevel=2)
             tries = 0
             C.append(c), L.append(l)
             if user is None:

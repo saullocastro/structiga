@@ -143,7 +143,7 @@ def test_path_goes_back_after_a_jump(monkeypatch):
     from shapes import roof
     from structiga.analyses import Nonlinear
     s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
-    s.clamp("u0"), s.clamp("u1")
+    s.clamp("u0", "row"), s.clamp("u1", "row")                 # with the exact clamp, five halvings are not enough for this very long step
     s.add_surface_force((0, 0, -400.))
     seen = []
     stop = lambda an: seen.append(len(an.increments)) or len(an.increments) >= 12
@@ -154,6 +154,11 @@ def test_path_goes_back_after_a_jump(monkeypatch):
     c = np.sum(v[1:] * v[:-1], 1) / np.linalg.norm(v[1:], axis=1) / np.linalg.norm(v[:-1], axis=1)
     assert r.returns > 0 and c.min() > .8 and seen == list(range(1, 13))
     assert max(r.residual(i) for i in range(12)) < 1e-4
+    # with exact clamps five halvings are not enough: that is told
+    t = si.Shell(s.patch, s.section)
+    t.clamp("u0"), t.clamp("u1"), t.add_surface_force((0, 0, -400.))
+    with pytest.warns(UserWarning, match="the path turns sharply between the load factors"):
+        t.nonlinear("arc_length_crisfield", **{**o, "stop_criterion": lambda an: len(an.increments) >= 12})
     monkeypatch.setattr(Nonlinear, "BACK", 0)
     o["stop_criterion"] = lambda an: len(an.increments) >= 12
     q = s.nonlinear("arc_length_crisfield", **o)

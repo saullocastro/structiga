@@ -112,12 +112,14 @@ struct JointNames { const Set &Z; const double (*C)[3][36], *n; bool single, fix
   static Sym input(int i) { return Sym::of(Graph::now()->input(i)); }
   Sym field(int f, int w, int z, int k, int a) const { return w > 0 && (z == Z.fixed || (w % 2 == 0 && !Z.S[z]->thick)) ? Sym(0.0) : input(FIELDS * f + 45 * (3 * w + z) + 3 * k + a); }
   Sym law(int s, int k, int i) const { return !Z.L.varies[s] && C[s][k][i] == 0 ? Sym(0.0) : input(4 * FIELDS + 108 * s + 36 * k + i); } // numbers that are zero or one all along a joint: arms, factors that are off, projector
+  // those that are the same all along a joint may also be one: the factors 17, 18, 23, 24 can vary, and then a one at the first point says nothing about the others
+  static bool one(int i) { return i < 6 || i > 26; }
   static bool plain(int i) { return i == 4 || i == 5 || i == 17 || i == 18 || i == 23 || i == 24 || i > 26; }
-  Sym num(int i) const { return plain(i) && (n[i] == 0 || n[i] == 1) ? Sym(n[i]) : input(4 * FIELDS + 216 + i); }
+  Sym num(int i) const { return plain(i) && (n[i] == 0 || (n[i] == 1 && one(i))) ? Sym(n[i]) : input(4 * FIELDS + 216 + i); }
   JointPtOf<Sym> point() const { JointPtOf<Sym> p; for (int i = 0; i < 4; i++) { p.r[i / 2][i % 2] = num(i); p.s[i / 2][i % 2] = num(11 + i); } for (int i = 0; i < 2; i++) p.q[i] = num(15 + i); return p; }
   JointKOf<Sym> law() const { JointKOf<Sym> k; int i = 17; for (Sym *q : {k.a, k.ad, k.dd, k.is, k.f, k.own}) for (int s = 0; s < 2; s++) q[s] = num(i++); for (int a = 0; a < 9; a++) k.Q[a / 3][a % 3] = num(i++); for (int s = 0; s < 2; s++) k.arm[s] = num(4 + s); k.single = single; k.ground = Z.L.ground; k.fixed = fixed; k.plane = plane; return k; }
   // all that the operations depend on besides the numbers
-  std::string key(int what, bool stress, bool heat) const { std::string k; auto put = [&](const auto &x) { k.append(reinterpret_cast<const char *>(&x), sizeof x); }; const FluxLaw &L = Z.L; put(what); put(parts); for (int i = 0; i < NUMBERS; i++) if (plain(i)) k.push_back(n[i] == 0 ? '0' : n[i] == 1 ? '1' : 'x'); for (bool b : {single, fixed, plane, stress, heat, Z.arms, L.thick[0], L.thick[1], L.varies[0], L.varies[1], L.ground, L.M[0]->vec, L.M[1]->vec}) k.push_back(b ? '1' : '0');
+  std::string key(int what, bool stress, bool heat) const { std::string k; auto put = [&](const auto &x) { k.append(reinterpret_cast<const char *>(&x), sizeof x); }; const FluxLaw &L = Z.L; put(what); put(parts); for (int i = 0; i < NUMBERS; i++) if (plain(i)) k.push_back(n[i] == 0 ? '0' : n[i] == 1 && one(i) ? '1' : 'x'); for (bool b : {single, fixed, plane, stress, heat, Z.arms, L.thick[0], L.thick[1], L.varies[0], L.varies[1], L.ground, L.M[0]->vec, L.M[1]->vec}) k.push_back(b ? '1' : '0');
     for (int i : {L.s, L.from, L.other, Z.sets}) put(i); put(L.smooth); for (int s = 0; s < 2; s++) { if (L.M[s]->vec) for (double x : L.M[s]->m.x) put(x); if (!L.varies[s]) for (int i = 0; i < 36; i++) k.push_back(C[s][0][i] != 0 ? '1' : '0'); } return k; } };
 // base vectors, jump and shear strains of the sides for the penalty; w: 1, or 3 for the state of the stresses
 template <class T> struct Sides { V<T> G[4], g[4], J; T y[2][2]; template <class F> Sides(F get, int w) { for (int s = 0; s < 2; s++) for (int b = 0; b < 2; b++) { y[s][b] = get(w + 1, s, 0, b); for (int a = 0; a < 3; a++) { G[2 * s + b][a] = get(0, s, 1 + b, a); g[2 * s + b][a] = G[2 * s + b][a] + get(w, s, 1 + b, a); } } for (int a = 0; a < 3; a++) J[a] = get(w, 0, 0, a) - get(w, 1, 0, a); } };
@@ -206,10 +208,6 @@ void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint:
     if (change) { product(Z, A, v, H1, R, R, w, N, true, K); product(Z, A, v, H, T, R, w, N, true, K); product(Z, A, v, H, R, T, w, N, true, K); } else product(Z, A, v, H, R, R, w, N, true, K); }
   mirror(N, K, Z.thick); }
 
-// energy (or for grad = false only its value), its gradient by all displacements at a point
-static double slope(const Set &Z, const Joint &j, const Joint::Pt &p, const JointFields &F, const double (*C)[3][36], bool heat, V3 (*gx)[3][10]) {
-  using S = Rev<double>; auto &tape = Tape<double>::get(); tape.clear(); static thread_local FluxIn<S> I; I = FluxIn<S>(); inputs<S, double>(Z, false, heat, false, [&](int w, int z, int k, int a) { return F.f[w][z][k][a]; }, [&](int s, int k, int i) { return C[s][k][i]; }, [&](int i) { return number(Z, j, p, i); }, I);
-  const S w = energy(I, Z.L); const auto &b = tape.back(w.i); for (int z = 0; z < Z.sets; z++) for (int k = 0; k < 10; k++) { for (int a = 0; a < 3; a++) gx[0][z][k][a] = b[I.x[z][k][a].i]; gx[1][z][k] = V3(); if (Z.thick && k < 6) for (int a = 0; a < 2; a++) gx[1][z][k][a] = b[I.y[z][k][a].i]; } return w.v; }
 static void spread(const Set &Z, const Wide *W, const V3 (*g)[3][10], double w, double *f) { for (int z = 0; z < Z.sets; z++) if (z != Z.fixed) { W[z].add(g[0][z], w, Z.S[z]->loc(f)); W[z].add(g[1][z], w, Z.S[z]->shear(f), 2); } }
 // first derivatives by all displacements, places of x and y as in the inputs; change: also their changes with a field
 static std::shared_ptr<const Program> force_program(const Set &Z, const JointNames &N, bool heat, bool change) {

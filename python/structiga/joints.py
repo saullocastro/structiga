@@ -1,5 +1,6 @@
 """Curves shared by patches: the interface for the points of a joint, and a finder for untrimmed patches."""
 import functools
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -7,6 +8,7 @@ from scipy.spatial import cKDTree
 
 from .patch import EDGES
 
+CLOSE = 1e-4                                                    # of the size of two patches: edges that are closer than this but not joined are told
 STATIONS = 33                                                   # points of a curve that are looked for on another patch
 
 
@@ -416,11 +418,13 @@ def find_joints(patches, tol=None):
 
     Notes
     -----
+    An edge that is farther away than `tol` but closer than 1e-4 of the size of the two patches gives a warning, because it is not joined and was probably meant to be.
+
     Patches that cross each other away from their edges are not found, nor are two edges of the same patch: these need :func:`find_joint` with
     named curves. Patches that only touch in single points are not joined.
     """
     boxes = [(p.P.reshape(-1, 3).min(0), p.P.reshape(-1, 3).max(0)) for p in patches]
-    surfaces, group, r = {}, {}, []
+    surfaces, group, r, apart = {}, {}, [], {}
 
     def root(e):
         while group.get(e, e) != e:
@@ -434,12 +438,17 @@ def find_joints(patches, tol=None):
                 continue                                        # an edge that is a point
             for j, q in enumerate(patches):
                 t = 1e-6 * _size([p, q]) if tol is None else tol
-                if i == j or np.any(X.max(0) < boxes[j][0] - t) or np.any(X.min(0) > boxes[j][1] + t):
+                far = max(t, CLOSE * _size([p, q]))
+                if i == j or np.any(X.max(0) < boxes[j][0] - far) or np.any(X.min(0) > boxes[j][1] + far):
                     continue
                 if j not in surfaces:
                     surfaces[j] = _Surface(q)
                 uv, d = surfaces[j].project(X)
                 near = d <= t
+                gap = (d > t) & (d <= far)
+                if np.any(gap[1:] & gap[:-1]):
+                    k = min(i, j), max(i, j)
+                    apart[k] = max(apart.get(k, (0.0,)), (float(d[gap].max()), i, e, j, t))
                 if not np.any(near[1:] & near[:-1]):
                     continue
                 f = [n for n, k, U in zip(EDGES, (0, 0, 1, 1), (q.U[0], q.U[-1], q.V[0], q.V[-1])) if np.ptp(uv[near, 1 - k]) > 0 and np.all(np.abs(uv[near, k] - U) < 1e-9 * np.ptp(q.U if k == 0 else q.V))]
@@ -454,6 +463,10 @@ def find_joints(patches, tol=None):
                     elif j < i:
                         continue                                # found from the other side
                 r.append(find_joint(patches, (i, e), j, tol))
+    if apart:
+        g, i, e, j, t = max(apart.values())
+        warnings.warn(f"edge {e} of shell {i} is up to {g:.3g} away from shell {j}, more than the tolerance {t:.3g}, and is not joined to it there" + (f"; so are {len(apart) - 1} more pairs of shells" if len(apart) > 1 else "")
+                      + ". If they belong together, give a larger tol; joints='none' leaves all shells apart", stacklevel=3)
     return r
 
 
@@ -727,7 +740,8 @@ def _free(model, S, F, by, j, side):
     on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
     rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
     rows = [i[i < len(on)] for i in rows]                       # those of displacements, not of shear strains
-    if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
+    # control points and not displacements are counted: a coefficient of a clamp across the end that is zero or only rounding must not decide
+    if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]] // 3)) > 0.7 * on.sum() / 3:
         return None
     return int(not whole)
 

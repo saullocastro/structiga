@@ -8,6 +8,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
+from ._fixed import Fixed
 from .supports import Extension, condition, reduce
 
 
@@ -78,7 +79,7 @@ def unrecorded():
         _building[0] = before
 
 
-class Model:
+class Model(Fixed):
     """Equations of one or more patches. Not used directly: see :class:`Shell` and :class:`Structure`.
 
     Derived classes set `shells` (the shells, one or more), `_first` (the number of the first control point of each), `n` and the kernel `_k`.
@@ -108,6 +109,11 @@ class Model:
     def _chosen(self, method, key, x):
         return x
 
+    def _alone(self, use):
+        i = self.__dict__.get("_member")
+        if i is not None:
+            raise ValueError(f"this is shell {i} of a structure, which would not see this: use its method " + use.format(i))
+
     def _start_outline(self):
         """Kernel with the points of the moving outlines, for the terms of the gradients that belong to them."""
         self._ko = None
@@ -136,8 +142,8 @@ class Model:
         return sum((t.force(self) for t in self._transfers), self._vector)
 
     def _state(self):
-        """Numbers that change when a joint, a support or a load is added: the joints depend on them."""
-        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads), s._hot))
+        """Numbers that change when a joint, a support, a load or a temperature is added: the joints depend on them."""
+        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads), *map(float, s._temperature)))
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
@@ -491,6 +497,7 @@ class Model:
         use = list(range(len(self.shells))) if shells is None else [int(i) for i in np.atleast_1d(shells)]
         if not use or min(use) < 0 or max(use) >= len(self.shells):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
+        self._alone("add_transfer(source, values, shells={})")
         self._transfers.append(source._bind(self, use, values))
 
     # -- constraints

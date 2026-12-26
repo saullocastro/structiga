@@ -14,6 +14,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
+from ._fixed import Fixed
 from .section import Value, _rates
 
 __all__ = ["Field", "SplineField", "FunctionField", "PlaneChart", "CylinderChart", "steered_thickness"]
@@ -53,7 +54,7 @@ def _constant(x):
     return x if isinstance(x, Field) else _Number(x)
 
 
-class Field:
+class Field(Fixed):
     """Number that changes over a shell. Not used directly: see :class:`SplineField` and :class:`FunctionField`.
 
     Sums, differences and products with numbers, :class:`structiga.Value` and other fields are fields again.
@@ -375,6 +376,8 @@ class SplineField(Field):
     (3,)
     """
 
+    _FIXED = {"values": "Use with_fields of the shell or structure, or make a new field."}
+
     def __init__(self, name, values, degree=2, knots=None, chart=None, domain=None, periodic=(False, False)):
         self.name, self.values = str(name), np.array(values, float)
         self._shape = self.values.shape
@@ -405,6 +408,7 @@ class SplineField(Field):
         self.domain = None if domain is None else np.array(domain, float).reshape(2, 2)
         if domain is not None and not np.all(self.domain[:, 1] > self.domain[:, 0]):
             raise ValueError(f"field {name!r}: domain {domain}: the last coordinate must be above the first")
+        self._fix()
 
     def __repr__(self):
         return self.name
@@ -422,11 +426,11 @@ class SplineField(Field):
     def _new(self, values, done):
         if self.name not in values:
             return self
-        import copy
-        v, new = np.array(values[self.name], float), copy.copy(self)
+        v, new = np.array(values[self.name], float), self._loose()
         if v.size != self.values.size or not np.all(np.isfinite(v)):
             raise ValueError(f"field {self.name!r}: {v.size} new values, {self.values.size} finite ones are needed")
         new.values = v.reshape(self._shape)
+        new._fix()
         return new
 
     def _coordinates(self, p):
