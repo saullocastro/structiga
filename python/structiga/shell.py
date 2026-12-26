@@ -1,5 +1,6 @@
 """Shell on one patch, thin or with transverse shear: matrices, loads, supports, analyses and results at points."""
 import functools
+import warnings
 
 import numpy as np
 import scipy.linalg as la
@@ -557,7 +558,7 @@ class Shell(Model):
         if not self._varies and self.section.heat is None:
             raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
         if not self._varies and not np.any(self.section.heat):
-            raise ValueError("the thermal expansion of the section is zero, so a temperature does nothing: give alpha to isotropic, or alpha1 and alpha2 to Ply")
+            warnings.warn("the thermal expansion of the section is zero, so a temperature does nothing: give alpha to isotropic, or alpha1 and alpha2 to Ply", stacklevel=4)
         if not np.isfinite([change, slope]).all():
             raise ValueError(f"temperature {change} with the slope {slope} is not finite")
         add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})

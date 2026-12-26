@@ -161,6 +161,11 @@ def test_temperature_of_faces():
     assert s.displacement(s.static().d, (1, .5, 0))[0, 0] == pytest.approx(2e-5 * 50, rel=1e-5)
 
 
+def test_temperature_without_expansion():
+    with pytest.warns(UserWarning, match="alpha"):
+        plate().add_temperature(10.)
+
+
 def clamped():
     s = plate()
     s.clamp("u0"), s.add_pressure(1.)
@@ -181,7 +186,6 @@ def clamped():
     (ValueError, lambda s: s.clamp("u0", "u1"), "one list"),
     (ValueError, lambda s: s.add_pressure(lambda X: X[:, 0]), "PressurePoints"),
     (ValueError, lambda s: s.add_edge_force("u1", lambda X: X), "ForcePoints"),
-    (ValueError, lambda s: s.add_temperature(10.), "alpha"),
     (ValueError, lambda s: s.nonlinear(steps=10), "initialInc"),
     (ValueError, lambda s: s.add_edge_force("u1", (0, si.Value(1., {"a": 1.}), 1.), follower=True), "direction"),
     (ValueError, lambda s: panel().add_pressure(5.), "faces come first"),
