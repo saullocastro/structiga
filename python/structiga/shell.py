@@ -538,6 +538,10 @@ class Shell(Model):
         add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})
         self._temperature = [add(a, b) for a, b in zip(self._temperature, (change, slope))]
 
+    def _stiffness_at(self, uv):
+        """[A B; B D] in the axes of the material at one point."""
+        return self.section.at(self.patch, np.reshape(uv, (1, 2)), False).C[0] if self._varies else self.section.C.reshape(6, 6)
+
     @property
     def _hot(self):
         return any(self._temperature)

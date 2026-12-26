@@ -62,13 +62,13 @@ void joint_fint(const Model &m, const double *d, double *f, bool prescribed) {
     joint_gradient<double>(G, g, u, opt<double>(thick(m, j), y), p, k, nullptr, c, cj, cy, nullptr); add(m, j, x, c, cj, cy, f); }, [](auto &, auto &) {}); if (!prescribed) flux_fint(m, d, f); }
 
 // ---- matrices ---- both sides as one element with nen_a + nen_b functions and six derivatives: value, _1, _2 of a, then of b; shear variables: the values of both sides
-struct Both { int n; double R[6][2 * MAXN]; const double *r[6], *y[2];
-  void set(const double *const *a, const double *const *b, int na, int nb) { n = na + nb; for (int k = 0; k < 6; k++) { r[k] = R[k]; std::fill(R[k], R[k] + n, 0.0); } for (int k = 0; k < 3; k++) { std::copy(a[k], a[k] + na, R[k]); std::copy(b[k], b[k] + nb, R[3 + k] + na); } y[0] = R[0]; y[1] = R[3]; } };
-struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false;      // full: not symmetric, t is the block of the shear variables with the displacements
-  void start(int n) { if (on) return; e.assign(9 * n * n, 0.0); s.assign(6 * n * n, 0.0); if (full) t.assign(6 * n * n, 0.0); y.assign(4 * n * n, 0.0); on = true; }
-  void add(const double *H, const Both &a, const Both &b, bool thick) { add_btHb(a.n, 6, 3, 6, 3, H, 22, a.r, b.r, false, e.data()); if (thick) { add_btHb(a.n, 6, 3, 2, 2, H + 18, 22, a.r, b.y, false, s.data()); if (full) add_btHb(a.n, 2, 2, 6, 3, H + 18 * 22, 22, a.y, b.r, false, t.data()); add_btHb(a.n, 2, 2, 2, 2, H + 18 * 23, 22, a.y, b.y, false, y.data()); } } };
+struct Both { int n; double R[6][3 * MAXN]; const double *r[6], *y[2];
+  void set(const double *const *a, const double *const *b, int na, int nb, int more = 0) { n = na + nb + more; for (int k = 0; k < 6; k++) { r[k] = R[k]; std::fill(R[k], R[k] + n, 0.0); } for (int k = 0; k < 3; k++) { std::copy(a[k], a[k] + na, R[k]); std::copy(b[k], b[k] + nb, R[3 + k] + na); } y[0] = R[0]; y[1] = R[3]; } };
+void Mats::start(int n) { if (on) return; e.assign(9 * n * n, 0.0); s.assign(6 * n * n, 0.0); if (full) t.assign(6 * n * n, 0.0); y.assign(4 * n * n, 0.0); on = true; }
+void Mats::add(const double *H, const Both &a, const Both &b, bool thick) { add_btHb(a.n, 6, 3, 6, 3, H, 22, a.r, b.r, false, e.data()); if (thick) { add_btHb(a.n, 6, 3, 2, 2, H + 18, 22, a.r, b.y, false, s.data()); if (full) add_btHb(a.n, 2, 2, 6, 3, H + 18 * 22, 22, a.y, b.r, false, t.data()); add_btHb(a.n, 2, 2, 2, 2, H + 18 * 23, 22, a.y, b.y, false, y.data()); } }
 static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const Mats &K, double *dat) {
   std::vector<int> id; std::vector<char> th; for (int s = 0; s < 2; s++) for (int i : g.id[s]) { id.push_back(m.sh[j.patch[s]].off + i); th.push_back(m.sh[j.patch[s]].thick); }
+  if (j.flux >= 0) for (int i : g.ext) { id.push_back(m.sh[j.patch[j.flux]].off + i); th.push_back(m.sh[j.patch[j.flux]].thick); }
   const int n = (int)id.size(); const Layout &L = m.lay;
   for (int i = 0; i < n; i++) { double *d = dat + L.base[id[i]], *e = dat + L.sbase[id[i]]; const int row = L.row(id[i]), c = 3 * L.count(id[i]);
     for (int k = 0; k < n; k++) { const int q = L.find(id[i], id[k]), pos = 3 * q, py = c + 2 * L.before(id[i], q); const double *E = &K.e[9 * n * k + i], *A = &K.s[6 * n * k + i], *B = K.full ? nullptr : &K.s[6 * n * i + k], *Y = &K.y[4 * n * k + i];      // the matrix is symmetric, so B is the transpose of A
@@ -76,7 +76,7 @@ static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const
       if (th[k]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) d[a * row + py + b] += A[(2 * a + b) * n];
       if (th[i]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) e[b * row + pos + a] += B ? B[(2 * a + b) * n] : K.t[6 * n * k + i + (3 * b + a) * n];
       if (th[i] && th[k]) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + py + b] += Y[(2 * a + b) * n]; } } }
-template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill, bool full = false, const FluxTask *task = nullptr) {      // fill(..., H, dH) as in Model::assemble
+template <class F> static void matrix(const Model &m, double *dat, const double *dw, F fill, bool full = false, const FluxTask *task = nullptr, bool alone = false) {      // fill(..., H, dH) as in Model::assemble
   if (m.joint.empty()) return;
   // the threads make the matrices of some pieces, which are then added in the order of the joints: the result does not depend on the threads
   struct Work { std::unique_ptr<Both> B = std::make_unique<Both>(), dB = std::make_unique<Both>(); Point x[2]; Work() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } };
@@ -84,19 +84,20 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
   std::vector<JointK> laws; for (auto &j : m.joint) laws.push_back(m.factors(j));
   constexpr int PIECES = 256; std::vector<Mats> all(std::min<size_t>(PIECES, todo.size())); for (auto &K : all) K.full = full;
   auto one = [&](const Joint &J, const Joint::Group &g, Work &W, Mats &K) { static thread_local double dR[2][6][MAXN]; auto &B = W.B; auto &dB = W.dB; JointK law = laws[&J - m.joint.data()];
-  m.joint_group(J, law, g, W.x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
+  if (!alone) m.joint_group(J, law, g, W.x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { double H[484], dH[484]; const bool th = thick(m, j); B->set(x[0].r, x[1].r, x[0].nen, x[1].nen, (int)g.ext.size()); K.start(B->n); if (j.ground) for (auto &R : B->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     fill(j, k, p, x, H, dH); for (double &h : H) h *= x[0].w;
     if (!dw) { K.add(H, *B, *B, th); return; }
     for (double &h : dH) h *= x[0].w;
-    const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen); if (j.ground) for (auto &R : dB->R) std::fill(R + x[0].nen, R + B->n, 0.0);
+    const double *r[2][3]; for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; S.dbasis(x[s], S.loc(dw, 1), dR[s]); for (int i = 0; i < 3; i++) r[s][i] = dR[s][i]; } dB->set(r[0], r[1], x[0].nen, x[1].nen, (int)g.ext.size()); if (j.ground) for (auto &R : dB->R) std::fill(R + x[0].nen, R + B->n, 0.0);
     K.add(dH, *B, *B, th); K.add(H, *dB, *B, th); K.add(H, *B, *dB, th);
-  }); if (task && J.flux >= 0) flux_matrix(m, *task, J, g, K.e.data()); };
+  }); if (task && J.flux >= 0) flux_matrix(m, *task, J, g, K); };
   for (size_t at = 0; at < todo.size(); at += PIECES) { const int n = (int)std::min<size_t>(PIECES, todo.size() - at); std::atomic<int> next(0); std::vector<std::exception_ptr> err(n);
     auto work = [&] { Work W; for (int i; (i = next++) < n;) try { one(*todo[at + i].first, *todo[at + i].second, W, all[i]); } catch (...) { err[i] = std::current_exception(); } };
     { py::gil_scoped_release nogil; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), (n + 7) / 8); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
     for (auto &e : err) if (e) std::rethrow_exception(e);
     for (int i = 0; i < n; i++) if (all[i].on) { scatter(m, *todo[at + i].first, *todo[at + i].second, all[i], dat); all[i].on = false; } } }
 
+void flux_only(const Model &m, const FluxTask &t, double *dat) { matrix(m, dat, nullptr, [](auto &, auto &, auto &, auto, double *, double *) {}, t.mean != nullptr, &t, true); }
 void joint_tangent(const Model &m, const double *d, const double *prev, double *dat) {
   const FluxTask task{0, d, nullptr, nullptr, nullptr, false};
   matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); const V3 u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y); const bool th = thick(m, j);

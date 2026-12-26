@@ -179,7 +179,8 @@ struct Shell {
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
 // ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
 // arm: lengths of the rigid arms along the directors; soft: 1 if the side may give way along its normal, 0 if shells behind it carry forces of that direction in their planes (joints.py, _soft); v: displacement prescribed at a support
-struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0, a[2], b[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; int leaf[2] = {-1, -1}; }; std::vector<Group> group; double a[2]; In law[2]; double more = 1; int flux = -1; In side; };      // flux: side whose forces and moments act on the opening (flux.hpp), or -1: penalty alone; side: outer normal of its edge at every point, +-1 times (r1, -r0). law: mean stiffnesses A, D, H of a side at every point, if its section varies
+struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0, a[2], b[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; int leaf[2] = {-1, -1}, ea = 0, eb = 0; std::vector<int> ext; }; std::vector<Group> group; double a[2]; In law[2]; double more = 1; int flux = -1; In side, back, per, table[2]; double smooth = 0, kz = 0; int other = 0; bool ext = false; };      // flux: side whose forces and moments act on the opening (flux.hpp), or -1: penalty alone; side: outer normal of its edge at every point, +-1 times (r1, -r0). back: the same of the other side. ext: the forces come from the polynomials of the element (ea, eb) with the functions ext. per: factors of the penalty at the points. smooth, kz, other: see FluxLaw
+// law: mean stiffnesses A, D, H of a side at every point, if its section varies; table: then its rows (see LAW) and their derivatives along u and v
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -201,8 +202,10 @@ struct Model {
   // the same model with other control points: joints, supports and curves keep their places (u, v)
   Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
   void table(int i, const In &t) { Shell &s = sh.at(i); if ((int)t.size() != LAW * s.points()) throw std::invalid_argument("table of the section with " + std::to_string(t.size()) + " numbers for " + std::to_string(s.points()) + " points"); s.table = t; }
+  double warm = 0;                                                     // factor of the temperature in the forces of the joints that are given back
   bool penalty_only = false;                                           // matrices without the joints that use the forces of a side
-  void joint_flux(int j, int side, const In &n) { Joint &J = joint.at(j); size_t c = 0; for (auto &g : J.group) c += g.pt.size(); if (side >= 0 && (n.size() != c || side > 1 || J.ground || J.single)) throw std::invalid_argument("joint: a flux needs a side and " + std::to_string(c) + " normals"); J.flux = side; J.side = n; }
+  void joint_flux(int j, int side, const In &n, const In &back, double smooth, double kz, int other, const In &per, const IArr &ext);                                   // flux.cpp
+  void joint_table(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * LAW * n) throw std::invalid_argument("joint: table of a section of the wrong size"); J.table[side] = t; }
   void joint_law(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * n) throw std::invalid_argument("joint: stiffnesses for " + std::to_string(t.size() / 3) + " of " + std::to_string(n) + " points"); J.law[side] = t; }
   void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }
   void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
@@ -214,15 +217,15 @@ struct Model {
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]);
     if (j.flux >= 0) { const int s = j.flux, o = 1 - s; const Shell &S = sh[j.patch[s]]; const double p = std::max(S.p, S.q), t = (p + 1) * (p + 1); double c = 0; for (int n = 1; n <= p; n++) c += (2 * n + 1.0) * n * n * (n + 1) * (n + 1);
       // the penalty that makes the sum positive, four times the largest quotient of the squares of a polynomial, or of its slope, at the end of an element and of its mean over the element
-      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = 2 * t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
+      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = 2 * t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
     for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
-    for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
+    const double a[2] = {k.a[0], k.a[1]}; for (auto &p : g.pt) { if (!j.per.empty()) for (int i = 0; i < 2; i++) k.a[i] = a[i] * j.per[p.k]; for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
         if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
-      point(j, k, p.g, x); } }
+      point(j, k, p.g, x); } k.a[0] = a[0]; k.a[1] = a[1]; }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
     for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { joint_group(j, k, g, x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { point(j, k, p, x); }); end(j, g); } } }
@@ -230,7 +233,7 @@ struct Model {
   const Layout &layout() const {
     if (ready) return lay;
     Layout L; std::vector<std::vector<int>> extra(joint.empty() ? 0 : nn);
-    for (auto &j : joint) for (auto &g : j.group) for (int a = 0; a < 2; a++) for (int i : g.id[a]) { auto &e = extra[sh[j.patch[a]].off + i]; for (int k : g.id[1 - a]) e.push_back(sh[j.patch[1 - a]].off + k); }
+    for (auto &j : joint) for (auto &g : j.group) for (int a = 0; a < 2; a++) for (int i : g.id[a]) { auto &e = extra[sh[j.patch[a]].off + i]; for (int k : g.id[1 - a]) e.push_back(sh[j.patch[1 - a]].off + k); if (j.flux >= 0) for (int k : g.ext) { const int f = sh[j.patch[j.flux]].off + k; e.push_back(f); extra[f].push_back(sh[j.patch[a]].off + i); } }
     L.ptr.assign(1, 0); L.table.resize(extra.size()); std::vector<char> has(nn, 0); for (auto &s : sh) std::fill(has.begin() + s.off, has.begin() + s.off + s.nn, s.thick);
     for (auto &s : sh) { std::vector<std::vector<int>> of; if (s.local) { of.resize(s.nn); for (int l = 0; l < (int)s.local->leaf.size(); l++) for (int i : s.local->leaf[l].id) of[i].push_back(l); }
      for (int K = 0; K < s.nn; K++) { const int I = s.off + K, i = K / s.nv, k = K % s.nv; const size_t first = L.col.size();
@@ -297,13 +300,13 @@ inline void reg(const V3 *G, const Point &x) {
 // value and derivatives with respect to P, w, d, and for every patch to C (6 x 6), the moments of the mass (3) and the shear stiffness (2 x 2)
 struct Adj {
   struct Part { double v = 0, C[36] = {}, I[3] = {}, S[4] = {}; }; std::vector<Part> part; std::vector<int> patch; int np; In P, w, d, C, I, S; double v = 0;
-  std::vector<In> law; In links;        // derivatives with respect to the tables of varying sections; at every point of a joint those to A, D and H of both sides (A_a, A_b, D_a, D_b, H_a, H_b)
+  std::vector<In> law; In links, flux;        // derivatives with respect to the tables of varying sections; at every point of a joint those to A, D and H of both sides (A_a, A_b, D_a, D_b, H_a, H_b)
   std::vector<In> dens; In points;      // on request (Model::keep) the integrand at every point given for the surfaces; at the points of joints and curves the derivatives with respect to their place
   Adj(const Model &m, const std::vector<Job> &J, bool sections = false) : part(J.size()), np((int)m.sh.size()), P(3 * m.nn, 0.0), w(m.nn, 0.0), d(m.nd, 0.0), C(36 * np, 0.0), I(3 * np, 0.0), S(4 * np, 0.0) { for (auto &j : J) patch.push_back(j.patch); if (sections) for (auto &s : m.sh) law.emplace_back(s.table.empty() ? 0 : DLAW * s.points(), 0.0); if (m.keep) for (auto &s : m.sh) dens.emplace_back(s.list.u.size(), 0.0); }
   double *section(int patch, const Point &x) { return law.empty() || law[patch].empty() ? nullptr : &law[patch][DLAW * x.k]; }
   void at(int patch, const Point &x, double f) { if (!dens.empty() && x.k < (int)dens[patch].size()) dens[patch][x.k] += f; }
   py::tuple get() { for (size_t k = 0; k < part.size(); k++) { v += part[k].v; for (int i = 0; i < 36; i++) C[36 * patch[k] + i] += part[k].C[i]; for (int i = 0; i < 3; i++) I[3 * patch[k] + i] += part[k].I[i]; for (int i = 0; i < 4; i++) S[4 * patch[k] + i] += part[k].S[i]; }
-    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S), out(points), [&] { py::list l; for (auto &x : dens) l.append(out(x)); return l; }(), [&] { py::list l; for (auto &x : law) l.append(out(x)); return l; }(), out(links)); } };
+    return py::make_tuple(v, out(P), out(w), out(d), out(C), out(I), out(S), out(points), [&] { py::list l; for (auto &x : dens) l.append(out(x)); return l; }(), [&] { py::list l; for (auto &x : law) l.append(out(x)); return l; }(), out(links), out(flux)); } };
 // change of sum_k c[k] . f_k, k = 0, 1, 2 for the value, _1 and _2 of a field with nc components, when the point moves along u and along v; f: value, _1, _2, _11, _22, _12
 inline void moved(int nc, const double *c, int n0, int n, const double *f, double *r) {
   static const int to[2][3] = {{1, 3, 5}, {2, 5, 4}};
@@ -321,12 +324,18 @@ py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c
 // joint.cpp: the same for the joints, added to the results of the patches
 void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 // flux.cpp: the part of the forces of a side. kind: 0 tangent at d; 1 its derivative; 2 geometric stiffness along d, of the stresses only (stress) or complete; 3 its derivative
-struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; };
-void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, double *Ke);
-void flux_fint(const Model &m, const double *d, double *f);
-void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
+struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; bool heat = false; const double *mean = nullptr, *d1 = nullptr; };      // mean: begin of the step to d1 whose mean state is d (energy-momentum scheme)
+struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
+int flux_size(const Joint &j, const Joint::Group &g);      // number of functions of both sides and of the element of the forces
+void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K);
+void flux_only(const Model &m, const FluxTask &t, double *dat);      // these alone, into the matrix of the model
+void flux_fint(const Model &m, const double *d, double *f, bool heat = false);
+void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat = false);
 std::vector<double> flux_state(const Model &m, int joint, const double *d);      // at every point of a joint: force on the jump u_a - u_b, moment on the opening, energy, per dt
-void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, size_t start);
+void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, size_t start, bool heat = false);
+// a force along the step from d0 to d1 that keeps momentum, angular momentum and energy (energy-momentum scheme)
+void flux_mean_fint(const Model &m, const double *d0, const double *d1, double *f, bool heat = false);
+void flux_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a, Adj &A, double *first, size_t start, bool heat = false);
 void joint_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
 void joint_tangent(const Model &m, const double *d, const double *previous, double *dat);
 void joint_geometric(const Model &m, const double *d, bool stress, double *dat);

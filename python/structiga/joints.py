@@ -583,53 +583,172 @@ def _hangs(t, o):
     return False
 
 
+def _ending(shell, uv, r):
+    """Side of the outer normal, +-1 times (r1, -r0), at the points of a curve on a trimmed shell, or None if the shell lies on both sides of it. The points of the surface beside the curve tell."""
+    known = _outer(shell.patch, uv, r)
+    if known is not None or getattr(shell, "_spline", None) is None or len(uv) < 2:
+        return known
+    P, (q, w) = shell.patch, shell.points[:2]
+    box = P.boxes
+    size = box[:, 2:] - box[:, :2]
+    at = P.element_at(uv)
+    near = np.isin(P.element_at(q), at)
+    unit = size[at].mean(0)
+    d, k = cKDTree(uv / unit).query(q[near] / unit)
+    y = (q[near] - uv[k]) / unit
+    t = r[k] / unit
+    t = t / np.linalg.norm(t, axis=1)[:, None]
+    ok = np.abs(np.sum(y * t, 1)) < 0.6 * np.linalg.norm(np.diff(uv / unit, axis=0), axis=1).max()      # beside the curve, not beyond its ends
+    side, w = np.sign(y[ok, 0] * t[ok, 1] - y[ok, 1] * t[ok, 0]), w[near][ok]
+    if not len(w) or abs(np.sum(side * w)) < 0.98 * np.sum(w):
+        return None
+    return np.full(len(uv), -np.sign(np.sum(side * w)))
+
+
 def _whole(shell, uv):
-    """Whether the elements of a shell at places near its edges are whole: in cut ones the largest quotient of edge and area is not known."""
+    """Whether the elements of a shell at places near its edges are whole."""
     if getattr(shell, "_spline", None) is None:
         return True
-    P = shell.patch
-    if type(P).__name__ == "LocalPatch":
-        return False
-    lines = [np.unique(k) for k in (P.U, P.V)]
-    n = [len(k) - 1 for k in lines]
-    at = lambda x: np.ravel_multi_index([np.clip(np.searchsorted(k, x[:, c], "right") - 1, 0, m - 1) for c, (k, m) in enumerate(zip(lines, n))], n)
-    q, w = shell.points[:2]
-    area, full = np.bincount(at(q), w, n[0] * n[1]), np.outer(*map(np.diff, lines)).ravel()
-    e = np.unique(at(uv))
+    P, (q, w) = shell.patch, shell.points[:2]
+    box = P.boxes
+    e = np.unique(P.element_at(uv))
+    area, full = np.bincount(P.element_at(q), w, len(box)), (box[:, 2] - box[:, 0]) * (box[:, 3] - box[:, 1])
     return bool(np.all(np.abs(area[e] - full[e]) < 1e-9 * full[e]))
 
 
-def _flux(model):
-    """For every link the side whose forces act on the opening (Nitsche), or -1 for the penalty alone.
+def _legendre(x, p):
+    """Legendre polynomials to the degree p at x, and their derivatives, shape (len(x), p + 1)."""
+    V = np.polynomial.legendre
+    return V.legvander(x, p), np.stack([V.legval(x, V.legder(np.eye(p + 1)[k])) if k else np.zeros(len(x)) for k in range(p + 1)], 1)
 
-    The forces of a side are those of the joint only if nothing else takes or brings forces there: the shell ends at the line, is in no other joint on it, has no support that the other side lacks, no load along the line and no
-    temperature. Of two such sides the one that is softer in bending is taken: its penalty is the smaller one."""
+
+def _support(shell, uv, r, w):
+    """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need.
+
+    In an element of which little is left, the forces at the edge are not bounded by the energy. They are then taken from the polynomials of an element beside it, continued to the edge: exact for polynomials, and the bound depends on
+    the distance and not on the cut. Of the element itself and its eight neighbours the one with the smallest quotient of edge and area is taken; the quotient is the largest eigenvalue for the polynomials of the degree of the patch."""
+    P, (q, a) = shell.patch, shell.points[:2]
+    K = [np.unique(k) for k in (P.U, P.V)]
+    n, deg = [len(k) - 1 for k in K], (P.p, P.q)
+    find = lambda x: np.stack([np.clip(np.searchsorted(k, x[:, c], "right") - 1, 0, m - 1) for c, (k, m) in enumerate(zip(K, n))], 1)
+    mult = [np.searchsorted(U, k[:-1], "right") - 1 - p for U, k, p in zip((P.U, P.V), K, deg)]        # first function of every element
+
+    def base(x, e):                                             # polynomials of the elements e, with their slopes
+        B = [_legendre((2 * x[:, c] - K[c][e[:, c]] - K[c][e[:, c] + 1]) / (K[c][e[:, c] + 1] - K[c][e[:, c]]), deg[c]) for c in (0, 1)]
+        f = [2 / (K[c][e[:, c] + 1] - K[c][e[:, c]]) for c in (0, 1)]
+        out = lambda x, y: (x[:, :, None] * y[:, None, :]).reshape(len(x), -1)
+        return out(B[0][0], B[1][0]), out(B[0][1], B[1][0]) * f[0][:, None], out(B[0][0], B[1][1]) * f[1][:, None]
+
+    def total(key, m, B, w):                                    # sums of B' w B over the points with the same key
+        o = np.argsort(key, kind="stable")
+        G = np.zeros((m, B.shape[1], B.shape[1]))
+        first = np.flatnonzero(np.diff(key[o], prepend=-1))
+        G[key[o][first]] = np.add.reduceat(np.einsum("mi,mj,m->mij", B[o], B[o], w[o]), first)
+        return G
+    F = P.functions(uv)
+    A = np.stack([F[1] @ P.P.reshape(-1, 3), F[2] @ P.P.reshape(-1, 3)], 1)
+    g = A @ A.transpose(0, 2, 1)
+    J, L = np.sqrt(np.linalg.det(g)), np.sqrt(np.einsum("mi,mij,mj->m", r, g, r))
+    here = find(uv)
+    size = np.stack([K[c][here[:, c] + 1] - K[c][here[:, c]] for c in (0, 1)], 1)
+    h = J / L * np.hypot(r[:, 1] * size[:, 0], r[:, 0] * size[:, 1])
+    p = max(deg)
+    t, c = (p + 1)**2, sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1))
+    flat, own = lambda e: e[:, 0] * n[1] + e[:, 1], find(q)
+    joint, k = np.unique(flat(here), return_inverse=True)       # elements at the joint; k: the number of that of every point
+    k = k.ravel()
+    place = np.stack([joint // n[1], joint % n[1]], 1)
+    mean = lambda x: np.bincount(k, x) / np.bincount(k)
+    best, which = np.full(len(joint), np.inf), place.copy()
+    inside = np.isin(flat(own), np.unique(np.concatenate([(np.clip(place[:, 0] + i, 0, n[0] - 1)) * n[1] + np.clip(place[:, 1] + j, 0, n[1] - 1) for i in (-1, 0, 1) for j in (-1, 0, 1)])))
+    q, a, own = q[inside], a[inside], own[inside]
+    cells, num = np.unique(flat(own), return_inverse=True)
+    M = total(num.ravel(), len(cells), base(q, own)[0], a)
+    G = np.linalg.inv(g)
+    for i, j in sorted(((i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)), key=lambda x: abs(x[0]) + abs(x[1])):
+        e = place + (i, j)
+        ok = (e[:, 0] >= 0) & (e[:, 0] < n[0]) & (e[:, 1] >= 0) & (e[:, 1] < n[1]) & np.isin(flat(e), cells)
+        if not ok.any():
+            continue
+        B, Bu, Bv = base(uv, np.clip(e, 0, np.array(n) - 1)[k])
+        E = total(k, len(joint), B, w * L)
+        S = sum(total(k, len(joint), b1 + b2, w * L * G[:, x, y] / 2) - total(k, len(joint), b1 - b2, w * L * G[:, x, y] / 2) for x, y, b1, b2 in ((0, 0, Bu, Bu), (1, 1, Bv, Bv), (0, 1, Bu, Bv), (1, 0, Bv, Bu))) / 2
+        N = M[np.searchsorted(cells, flat(e)[ok])] * mean(J)[ok][:, None, None]
+        s = 1 / np.sqrt(np.einsum("mii->mi", N) + 1e-300)
+        N = N * s[:, :, None] * s[:, None, :]
+        val, vec = np.linalg.eigh(N)
+        T = vec / np.sqrt(np.maximum(val, 1e-14))[:, None, :] * s[:, :, None]
+        top = lambda E: np.linalg.eigvalsh(T.transpose(0, 2, 1) @ E[ok] @ T)[:, -1]
+        f = np.full(len(joint), np.inf)
+        f[ok] = np.maximum(top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c)
+        new = f < (best if i == j == 0 else 0.25 * best)        # a neighbour only for a clear gain
+        best[new], which[new] = f[new], e[new]
+    if not np.all(np.isfinite(best)):
+        return None
+    factor = np.maximum(1.0, 2.0**np.ceil(np.log2(best) - 1e-9))       # powers of two, so without a derivative
+    return np.stack([mult[0][which[k, 0]], mult[1][which[k, 1]]], 1).astype(np.int32), factor[k]
+
+
+def _free(model, S, F, by, j, side):
+    """Whether nothing else takes or brings forces at the line of the link j on this side: the shell ends there, is in no other joint on it, has no support that the other side lacks and no load along the line. Returns how it is cut: 0 whole, 1 cut, or None."""
+    l, t = model._links[j], S[j][side]
+    s = model.shells[t.p]
+    if l["outer"][side] is None or np.any(t.held > S[j][1 - side].held):
+        return None
+    whole = _whole(s, t.uv)
+    if not whole and type(s.patch).__name__ == "LocalPatch":
+        return None
+    if any(i != j and t.meets(o) for i, o in by[t.p]) or any(o.p == t.p and t.meets(o) for o, _ in F):
+        return None
+    if any(k == "moment" and t.meets(_Seat(model.shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
+        return None
+    on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
+    rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
+    if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
+        return None
+    return int(not whole)
+
+
+def _flux(model):
+    """For every link None for the penalty alone, or how the forces of a side act on the opening (Nitsche): a dictionary with the side, `smooth`, `other` (see FluxLaw in the kernel), and for cut elements `ext` and `per` of _support.
+
+    Of two sides whose forces are those of the joint, one with whole elements is taken, else the one that is softer in bending: its penalty is the smaller one."""
     links, shells = model._links, model.shells
     if not any(l.get("outer") for l in links):
-        return [-1] * len(links)
+        return [None] * len(links)
     S, F = _seats(model)
     by = {}
     for j, s in enumerate(S):
         for t in s:
             by.setdefault(t.p, []).append((j, t))
-    r = []
+    r, done = [], []
     for j, l in enumerate(links):
-        best = (np.inf, -1)
-        if l.get("outer") and all(shells[t.p].theory == "thin" and not shells[t.p]._varies for t in S[j]):
-            for side, t in enumerate(S[j]):
-                s = shells[t.p]
-                if l["outer"][side] is None or s._hot or np.any(t.held > S[j][1 - side].held) or not _whole(s, t.uv):
-                    continue
-                if any(i != j and t.meets(o) for i, o in by[t.p]) or any(o.p == t.p and t.meets(o) for o, _ in F):
-                    continue
-                if any(k == "moment" and t.meets(_Seat(shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
-                    continue
-                on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
-                rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
-                if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
-                    continue
-                best = min(best, (np.trace(s.section.C.reshape(6, 6)[3:, 3:]), -side))
-        r.append(-best[1] if best[0] < np.inf else -1)
+        best = None
+        for side, t in enumerate(S[j]) if l.get("outer") else ():
+            cut = _free(model, S, F, by, j, side)
+            if cut is None:
+                continue
+            C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
+            key = (cut, np.trace(C[3:, 3:]), -side)
+            if best is None or key < best[0]:
+                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"]) if cut else (None, None)
+                if more is not None:
+                    best = key, more
+        if best is None:
+            r.append(None)
+            continue
+        side, (ext, per) = -best[0][2], best[1]
+        thick = [shells[t.p].theory != "thin" for t in S[j]]
+        smooth, other = 0.0, 0
+        if any(thick):
+            near = [s for s in S if len(s) == 2 and any(a.p == b.p and a.meets(b) for a in s for b in S[j])]
+            if all(thick) and all(np.all(np.abs(np.sum(s[0].n * s[1].n, 1)) > 1 - 1e-8) for s in near):
+                smooth = float(np.sign(np.sum(S[j][0].n * S[j][1].n)))
+            w = S[j][1 - side]
+            if smooth == 0 and thick[1 - side] and not any(w.p == o.p and w.meets(o) for o in done):
+                other = 2 if l["outer"][1 - side] is not None and _whole(shells[w.p], w.uv) and not np.any(w.held > S[j][side].held) else 1
+                done.append(w)
+        r.append({"side": side, "smooth": smooth, "other": other, "ext": ext, "per": per})
     return r
 
 
@@ -669,11 +788,16 @@ def _needed(C, p, q, size, along):
 
 
 def _more(model, j, side):
-    """Factor of the penalty of a joint with the forces of one side. The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 4. Others can need more, a laminate far from
-    its reference surface a hundred times as much. Then the factor comes from the eigenvalues of one element, as large as the smallest at the joint, with the same reserve. It is a power of two, so that it has no derivative."""
+    """Factor of the penalty of a joint with the forces of one side, the largest of those for the laminates along it."""
     l = model._links[j]
     s, uv = model.shells[(l["a"], l["b"])[side]], l["uv"][side]
-    C = s.section.C.reshape(6, 6)
+    at = np.unique(np.linspace(0, len(uv) - 1, 9).astype(int)) if s._varies else [0]
+    return max(_factor(s, uv, s._stiffness_at(uv[k])) for k in at)
+
+
+def _factor(s, uv, C):
+    """The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 4. Others can need more, a laminate far from
+    its reference surface a hundred times as much. Then the factor comes from the eigenvalues of one element, as large as the smallest at the joint, with the same reserve. It is a power of two, so that it has no derivative."""
     A, B, D = C[:3, :3], C[:3, 3:], C[3:, 3:]
     spread = max(max(x[0, 0], x[1, 1], 2 * x[2, 2]) / (x[0, 0] + x[1, 1]) + np.abs(x[:2, 2]).max() / (x[0, 0] + x[1, 1]) for x in (A, D))
     if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.75:
