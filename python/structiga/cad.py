@@ -349,6 +349,8 @@ class CadStructure(Structure):
         Factor of the joints and supports, see :class:`structiga.Structure`.
     hinges : optional
         Edges at which the faces are joined without holding the angle, given as in :meth:`edges_at`.
+    coupling : str, optional
+        ``"penalty"`` or ``"nitsche"``, as for :class:`structiga.Structure`.
 
     Attributes
     ----------

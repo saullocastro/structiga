@@ -93,6 +93,7 @@ def _tilts(model, pairs):
     return total
 
 
+MANY = 20000                                                    # free unknowns from which a path with contact uses them: before, both ways need as many iterations
 STAGES, PER = (1e-4, 1e-2, 1e-1, 1.0), 2                       # shares of the stiffness of a contact one after the other, and iterations with each but the last; measured with verification/speed.py
 
 
@@ -1496,7 +1497,7 @@ class Nonlinear:
         opt = options or {}
         with fast_solver():
             steps = opt.get("maxInc", 0) if opt.get("initialInc", 1) == opt.get("maxInc", 0) and set(opt) <= {"initialInc", "maxInc", "line_search"} else 0
-            if not (steps and method == "NR" and start is None and shell._contacts and not slides and not self._bodies and not shell.follower and not np.any(d0) and self._by_stiffness(an, calc_fint, calc_kC, Z.T @ ref, steps)):
+            if not (steps and Z.shape[1] > MANY and method == "NR" and start is None and shell._contacts and not slides and not self._bodies and not shell.follower and not np.any(d0) and self._by_stiffness(an, calc_fint, calc_kC, Z.T @ ref, steps)):
                 an.static(NLgeom=True, silent=True)
         for x in slides:
             x.release()

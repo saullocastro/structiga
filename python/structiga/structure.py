@@ -38,12 +38,12 @@ class Structure(Model):
         ``"none"``: joints are added by :meth:`join` or :meth:`add_joint`.
     penalty : float, optional
         Factor :math:`\alpha` of the coupling, 1000 by default.
+    tol : float, optional
+        Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
     coupling : str, optional
         ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where both shells are thin with constant sections, and one of them ends at the line in whole elements, with no other joint, load or support of its own there and without a temperature.
         Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
-    tol : float, optional
-        Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
 
     Attributes
     ----------
