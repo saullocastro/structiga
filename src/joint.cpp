@@ -247,12 +247,13 @@ py::tuple prescribed_adjoint(const Model &m, const In &a) { Adj A(m, {}); joint_
 
 py::tuple joint_state(const Model &m, int jn, const In &d_, double factor) {
   if (jn < 0 || jn >= (int)m.joint.size()) throw std::invalid_argument("joint " + std::to_string(jn) + " of " + std::to_string(m.joint.size()));
-  const double *d = ptr(d_, m.nd, "d"); std::vector<In> r(7);
+  const double *d = ptr(d_, m.nd, "d"); std::vector<In> r(7); const std::vector<double> own = flux_state(m, jn, d); size_t at = 0;
   m.joints([&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { if (&j != &m.joint[jn]) return; V3 G[4], g[4]; double y[2][2], z[2]; base(m, j, x, G); const V3 X = x[0].at(0, m.sh[j.patch[0]].P.data()); V3 u = field(m, j, x, d, g) - j.v * factor; for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y);
     const auto F = angle<double>(G, nullptr, p), f = angle(g, opt<double>(thick(m, j), y), p); u = project(k, u + (f.m[0] - F.m[0]) * k.arm[0] - (f.m[1] - F.m[1]) * k.arm[1]); double kr = 0, L = 1; V3 l;
     if (k.single) l = u * (2 * k.a[0] / (1 / k.ad[0] + 1 / k.ad[1])); else { const auto M = metric(G, p, k); const V3 n[2] = {(k.fixed ? F : f).n[0], (k.fixed ? F : f).n[k.ground ? 0 : 1]}; if (k.a[0] != 0) l = bond(M, k, n, u).l; kr = 2 * k.a[1] / M.xr; L = M.L; }
     const double dc = k.plane ? 0 : f.c - F.c, ds = f.s - F.s, sn = f.s * F.c - f.c * F.s; for (int s = 0; s < 2; s++) z[s] = (y[s][0] * p.r[s][0] + y[s][1] * p.r[s][1]) / L;
     if (k.plane) z[0] = z[1] = 0;
-    for (int a = 0; a < 3; a++) { r[0].push_back(X[a]); r[1].push_back(u[a]); r[3].push_back(l[a]); } r[2].push_back(std::atan2(sn, f.c * F.c + f.s * F.s)); r[4].push_back(kr * sn);
-    r[5].push_back(0.5 * (dot(l, u) + kr * (dc * dc + ds * ds + z[0] * z[0] + z[1] * z[1] - 2 * F.c * z[0] * z[1]))); r[6].push_back(x[0].w * L); }, [](auto &, auto &) {});
+    const V3 plain = l; double more = 0, add = 0; if (!own.empty()) { const double *o = &own[5 * at++]; for (int a = 0; a < 3; a++) l[a] += o[a] / L; more = o[3] / L; add = o[4] / L; }      // with the forces of one side
+    for (int a = 0; a < 3; a++) { r[0].push_back(X[a]); r[1].push_back(u[a]); r[3].push_back(l[a]); } r[2].push_back(std::atan2(sn, f.c * F.c + f.s * F.s)); r[4].push_back(kr * sn + more);
+    r[5].push_back(add + 0.5 * (dot(plain, u) + kr * (dc * dc + ds * ds + z[0] * z[0] + z[1] * z[1] - 2 * F.c * z[0] * z[1]))); r[6].push_back(x[0].w * L); }, [](auto &, auto &) {});
   py::list l; for (auto &v : r) l.append(out(v)); return py::tuple(l); }

@@ -606,7 +606,7 @@ def _flux(model):
                     continue
                 if any(k == "moment" and t.meets(_Seat(shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
                     continue
-                on = np.repeat(abs(s.patch.functions(t.uv)[0]).max(0) > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
+                on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
                 rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
                 if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
                     continue

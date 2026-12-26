@@ -324,6 +324,7 @@ struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; };
 void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, double *Ke);
 void flux_fint(const Model &m, const double *d, double *f);
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
+std::vector<double> flux_state(const Model &m, int joint, const double *d);      // at every point of a joint: force on the jump u_a - u_b, moment on the opening, energy, per dt
 void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, size_t start);
 void joint_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f);
 void joint_tangent(const Model &m, const double *d, const double *previous, double *dat);

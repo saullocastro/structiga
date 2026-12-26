@@ -9,7 +9,7 @@
 // q: force, j: jump with the rigid arms, theta: opening of the angle, z: tilt of the normal of side s against the curve of the other side at the end of its arm, per length of the tangent; e: arm of side s.
 // One side only: with several shells on one line the forces of any two are not equal, but each shell that ends there gives its own force to the one that all others are joined to.
 //
-// The stresses of the buckling (stress): strains and openings linear in u are added to those of a small motion x about the reference, as in shell.hpp.
+// The stresses of the buckling (stress): see held().
 //
 // The derivatives come from a tape: the function is written once, for numbers that note their operations.
 #pragma once
@@ -51,12 +51,12 @@ template <class S> struct FluxIn { V<S> X[2][10], x[2][10], u[2][10]; S r[2][2],
 template <class S> struct FluxOut { S f[5], o[5]; };                    // forces and openings that belong together
 
 template <class S> struct Bent { S s[6]; V<S> P[2], R[3], a3; };         // strains; derivatives of the energy with respect to x_1, x_2 and x_11, x_22, x_12
-template <class S> inline void bent(const V<S> *G, const V<S> *g, const S C[6][6], const Material &M, const S *more, Bent<S> &B) {
-  const Forms<S> F = forms(G), f = forms(g); const Frame<S> A = frame(G, F, M); S t[3][3], l[6], n[6], N[6]; turn(A.c, t); for (int i = 0; i < 6; i++) { B.s[i] = f.q[i] - F.q[i]; if (more) B.s[i] += more[i]; }
+template <class S> inline void bent(const V<S> *G, const V<S> *g, const S C[6][6], const Material &M, const S *given, const V<S> *h, Bent<S> &B) {      // strains of g, or those given; forces on the base vectors h
+  const Forms<S> F = forms(G), f = forms(h); const Frame<S> A = frame(G, F, M); S t[3][3], l[6], n[6], N[6]; turn(A.c, t); { const Forms<S> x = forms(g); for (int i = 0; i < 6; i++) B.s[i] = given ? given[i] : x.q[i] - F.q[i]; }
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) l[3 * a + i] = t[i][0] * B.s[3 * a] + t[i][1] * B.s[3 * a + 1] + t[i][2] * B.s[3 * a + 2];
   for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) n[i] += l[k] * C[i][k];
   for (int a = 0; a < 2; a++) for (int i = 0; i < 3; i++) N[3 * a + i] = (t[0][i] * n[3 * a] + t[1][i] * n[3 * a + 1] + t[2][i] * n[3 * a + 2]) * F.j;
-  V<S> out[5]; forms_t(g, f, N, out); B.P[0] = out[0]; B.P[1] = out[1]; for (int i = 0; i < 3; i++) B.R[i] = out[2 + i]; B.a3 = f.a3; }
+  V<S> out[5]; forms_t(h, f, N, out); B.P[0] = out[0]; B.P[1] = out[1]; for (int i = 0; i < 3; i++) B.R[i] = out[2 + i]; B.a3 = f.a3; }
 
 template <class S> inline V<S> unit(const V<S> &a) { return a * inv(sqrt(dot(a, a))); }
 // jump, sine of the opening and tilt between the reference and the motion x
@@ -71,24 +71,36 @@ template <class S> inline void openings(const FluxIn<S> &I, const V<S> (*x)[10],
   if (arms) { const V<S> m = cross(g[w][0], g[w][1]), xt[2] = {g[w][2] * I.r[w][0] + g[w][4] * I.r[w][1], g[w][4] * I.r[w][0] + g[w][3] * I.r[w][1]}, d = (cross(xt[0], g[w][1]) + cross(g[w][0], xt[1])) * inv(sqrt(dot(m, m))); y += (d - n[w] * dot(n[w], d)) * I.e[w]; }
   o[4] = dot(n[s], y) * inv(sqrt(dot(y, y))); }
 
-template <class S> inline FluxOut<S> flux(const FluxIn<S> &I, const Material &M, int s, double side) {
-  using Q = D<S>; FluxOut<S> O; S more[3][6], oo[5]; const S o0(0.0); static const int at[3][5] = {{1, 2, 3, 4, 5}, {3, 5, 6, 9, 8}, {5, 4, 8, 7, 9}};      // derivatives _1 .. _12 of the field, and their derivatives along u and v
-  if (I.stress) {                                                      // parts of the strains, their derivatives and the openings that are linear in u
-    using W = D<Q>; for (int b = 0; b < 2; b++) { V<W> G[5], g[5]; for (int i = 0; i < 5; i++) for (int a = 0; a < 3; a++) { const Q X(I.X[s][at[0][i]][a], I.X[s][at[1 + b][i]][a]); G[i][a] = W(X, Q(0.0)); g[i][a] = W(X, Q(I.u[s][at[0][i]][a], I.u[s][at[1 + b][i]][a])); }
-      const Forms<W> f = forms(g); for (int i = 0; i < 6; i++) { more[0][i] = f.q[i].e.v; more[1 + b][i] = f.q[i].e.e; } }
-    FluxIn<Q> J; J.arms = I.arms; for (int k = 0; k < 2; k++) { J.r[k][0] = Q(I.r[k][0], o0); J.r[k][1] = Q(I.r[k][1], o0); J.e[k] = Q(I.e[k], o0); for (int i = 0; i < 10; i++) for (int a = 0; a < 3; a++) { J.X[k][i][a] = Q(I.X[k][i][a], o0); J.x[k][i][a] = Q(o0, I.u[k][i][a]); } }
-    Q q[5]; openings(J, J.x, s, q); for (int i = 0; i < 5; i++) oo[i] = q[i].e; }
-  openings(I, I.x, s, O.o); if (I.stress) for (int i = 0; i < 5; i++) O.o[i] += oo[i];
+constexpr int NEAR[3][5] = {{1, 2, 3, 4, 5}, {3, 5, 6, 9, 8}, {5, 4, 8, 7, 9}};      // derivatives _1 .. _12 of the field, and their derivatives along u and v
+// force and moment of side s; given: strains and their derivatives that take the place of those of x; still: forces on the base vectors of the reference
+template <class S> inline void own(const FluxIn<S> &I, const Material &M, int s, double side, const S (*given)[6], bool still, S *f) {
+  using Q = D<S>; const auto &at = NEAR; const S o0(0.0);
   Bent<Q> B[2]; Q C[6][6]; for (int i = 0; i < 36; i++) C[i / 6][i % 6] = Q(I.C[i / 6][i % 6], o0);
   for (int b = 0; b < 2; b++) { V<Q> G[5], g[5]; Q m[6]; for (int i = 0; i < 5; i++) for (int a = 0; a < 3; a++) { const S X = I.X[s][at[0][i]][a], Y = I.X[s][at[1 + b][i]][a]; G[i][a] = Q(X, Y); g[i][a] = Q(X + I.x[s][at[0][i]][a], Y + I.x[s][at[1 + b][i]][a]); }
-    if (I.stress) for (int i = 0; i < 6; i++) m[i] = Q(more[0][i], more[1 + b][i]);
-    bent(G, g, C, M, I.stress ? m : nullptr, B[b]); }
+    if (given) for (int i = 0; i < 6; i++) m[i] = Q(given[0][i], given[1 + b][i]);
+    bent(G, g, C, M, given ? m : nullptr, still ? G : g, B[b]); }
   const S nu[2] = {I.r[s][1] * side, I.r[s][0] * -side}; V<S> q, m, g[2]; S mb[2];
   auto v = [](const V<Q> &a) { return V<S>(a[0].v, a[1].v, a[2].v); }; auto e = [](const V<Q> &a) { return V<S>(a[0].e, a[1].e, a[2].e); };
   q = (v(B[0].P[0]) - e(B[0].R[0]) - e(B[1].R[2]) * 0.5) * nu[0] + (v(B[0].P[1]) - e(B[0].R[2]) * 0.5 - e(B[1].R[1])) * nu[1];
   const V<S> a3 = v(B[0].a3); mb[0] = -(dot(a3, v(B[0].R[0])) * nu[0] + dot(a3, v(B[0].R[2])) * 0.5 * nu[1]); mb[1] = -(dot(a3, v(B[0].R[2])) * 0.5 * nu[0] + dot(a3, v(B[0].R[1])) * nu[1]);
-  for (int a = 0; a < 2; a++) g[a] = I.X[s][1 + a] + I.x[s][1 + a];
+  for (int a = 0; a < 2; a++) { g[a] = I.X[s][1 + a]; if (!still) g[a] += I.x[s][1 + a]; }
   const V<S> t = unit(g[0] * I.r[s][0] + g[1] * I.r[s][1]), b = cross(t, a3); m = g[0] * mb[0] + g[1] * mb[1];
   if (I.arms) m = m - q * I.e[s];
-  for (int i = 0; i < 3; i++) O.f[i] = q[i]; O.f[3] = dot(m, b); O.f[4] = dot(m, t); return O; }
+  for (int i = 0; i < 3; i++) f[i] = q[i]; f[3] = dot(m, b); f[4] = dot(m, t); }
+
+template <class S> inline FluxOut<S> flux(const FluxIn<S> &I, const Material &M, int s, double side) {
+  FluxOut<S> O; own<S>(I, M, s, side, nullptr, false, O.f); openings(I, I.x, s, O.o); return O; }
+
+template <class S> inline S work(const S *f, const S *o) { S w = f[0] * o[0]; for (int i = 1; i < 5; i++) w += f[i] * o[i]; return -w; }
+// The part of the energy linear in u from which the stiffness of the stresses comes: forces of u on the openings of x, and the opening of u with the forces of x on the base vectors of the reference. With the turned ones the
+// product of strain, turn and opening would count twice in the third derivatives of the energy
+template <class S> inline S held(const FluxIn<S> &I, const Material &M, int s, double side) {
+  using Q = D<S>; S more[3][6], oo[5], o[5], f[5]; const S o0(0.0); const auto &at = NEAR;
+  {                                                      // parts of the strains, their derivatives and the openings that are linear in u
+    using W = D<Q>; for (int b = 0; b < 2; b++) { V<W> G[5], g[5]; for (int i = 0; i < 5; i++) for (int a = 0; a < 3; a++) { const Q X(I.X[s][at[0][i]][a], I.X[s][at[1 + b][i]][a]); G[i][a] = W(X, Q(0.0)); g[i][a] = W(X, Q(I.u[s][at[0][i]][a], I.u[s][at[1 + b][i]][a])); }
+      const Forms<W> f = forms(g); for (int i = 0; i < 6; i++) { more[0][i] = f.q[i].e.v; more[1 + b][i] = f.q[i].e.e; } }
+    FluxIn<Q> J; J.arms = I.arms; for (int k = 0; k < 2; k++) { J.r[k][0] = Q(I.r[k][0], o0); J.r[k][1] = Q(I.r[k][1], o0); J.e[k] = Q(I.e[k], o0); for (int i = 0; i < 10; i++) for (int a = 0; a < 3; a++) { J.X[k][i][a] = Q(I.X[k][i][a], o0); J.x[k][i][a] = Q(o0, I.u[k][i][a]); } }
+    Q q[5]; openings(J, J.x, s, q); for (int i = 0; i < 5; i++) oo[i] = q[i].e; }
+  own<S>(I, M, s, side, more, false, f); openings(I, I.x, s, o); S w = work(f, o); own<S>(I, M, s, side, nullptr, true, f); w += work(f, oo); return w; }
+template <class S> inline S energy(const FluxIn<S> &I, const Material &M, int s, double side) { if (I.stress) return held(I, M, s, side); const FluxOut<S> O = flux(I, M, s, side); return work(O.f, O.o); }
 }  // namespace iga
