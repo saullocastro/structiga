@@ -178,7 +178,8 @@ static std::shared_ptr<const Program> block_program(const Set &Z, const Active &
     else if (kind == 2) run(D1S(), [&](int w, int z, int k, int a) { return w == 0 ? D1S(val(0, z, k, a)) : (w > 2) == stress ? D1S(o, val(w > 2 ? w - 2 : w, z, k, a)) : D1S(); }, [&](int i, const D1S &h) { out[i] = h.e.i; });
     else run(D2S(), [&](int w, int z, int k, int a) { return w == 0 ? D2S(D1S(val(0, z, k, a), der(0, z, k, a)), D1S(0.0)) : (w > 2) == stress ? D2S(D1S(0.0), D1S(val(w > 2 ? w - 2 : w, z, k, a), der(w > 2 ? w - 2 : w, z, k, a))) : D2S(); }, [&](int i, const D2S &h) { out[i] = h.e.v.i; out[n * n + i] = h.e.e.i; });
     return out; }); }
-void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K) {      // part: see Names kept(m);
+void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K) {      // part: see Names
+  kept(m);
   const Set Z(m, j, g); const bool flux = part & 2; const Active A(Z, flux); const int N = flux_size(j, g), n = A.n, W4 = Pack::W; const bool change = t.kind & 1; K.start(N, Z.thick); JointK k = law; std::shared_ptr<const Program> P;
   struct Room { Wide W[4][3]; Spot S[4]; double dR[4][3][10][MAXN]; const double *row[4][3][10]; Room() { for (int l = 0; l < 4; l++) for (int z = 0; z < 3; z++) for (int k = 0; k < 10; k++) row[l][z][k] = dR[l][z][k]; } }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room;
   for (size_t at = 0; at < g.pt.size(); at += W4) { const int np = (int)std::min<size_t>(W4, g.pt.size() - at); const Spot *spot[4];
