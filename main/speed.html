@@ -587,201 +587,20 @@
 <ul class="simple">
 <li><p><strong>Factorisation</strong> (<a class="reference internal" href="api.html#structiga.sparse.Factor" title="structiga.sparse.Factor"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.sparse.Factor</span></code></a>): multifrontal, in the order of a nested dissection, with dense blocks that fit the caches. The order is kept for matrices with the same pattern, so Newton’s method pays for it once.</p></li>
 <li><p><strong>Eigenvalues</strong> (<a class="reference internal" href="api.html#module-structiga.eigen" title="structiga.eigen"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.eigen</span></code></a>): Lanczos iterations near a shift just below the lowest value. The number of negative pivots of a last factorisation proves that no eigenvalue was missed; without this proof structsolve takes over.</p></li>
-<li><p><strong>Matrices</strong>: the points of an element are collected and multiplied as dense blocks. Joints and small meshes use all threads too.</p></li>
-<li><p><strong>Gradients</strong>: one evaluation gives the derivatives for all variables, so 1000 variables cost as much as 10. The terms of a gradient are added before they are led back through the laminate.</p></li>
+<li><p><strong>Matrices, forces and gradients</strong>: the operations at a point are recorded once and then followed for four points at a time; the points of an element are multiplied as one dense block. Surfaces and joints use all threads.</p></li>
+<li><p><strong>Number of variables</strong>: one evaluation gives the derivatives for all variables, so 1000 variables cost as much as 10. The terms of a gradient are added before they are led back through the laminate.</p></li>
 <li><p><strong>Contacts</strong> with automatic density: when points are added, each state of a path under load control is corrected where it is. The path is followed again only if that fails.</p></li>
 </ul>
 <p><a class="reference internal" href="api.html#structiga.threads" title="structiga.threads"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.threads()</span></code></a> sets the number of threads. At the start it is that of <code class="docutils literal notranslate"><span class="pre">STRUCTIGA_THREADS</span></code>, else of <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code>, else the number of processors, at most 4. On one computer the matrices, factors, solutions and gradients are equal to
 the last bit for any number of threads (<code class="docutils literal notranslate"><span class="pre">tests/test_sparse.py</span></code>). Another processor may have other instructions and then other last digits.</p>
 <p>SuperLU of SciPy remains for complex matrices (harmonic vibration) and where the pivots on the diagonal are too small; every solution is checked by its backward error.</p>
+<p>On the stiffened panel with 32 634 unknowns and one thread the factorisations take half of a nonlinear path, the tangents more than a quarter and the internal forces a tenth. In a buckling analysis the factorisations take 40 %, two fifths of this for the order, and the solutions for the eigenvalues 25 %.</p>
+<p>With 8 threads the matrices, forces and gradients of this panel are 4 to 6 times as fast as with one, the factorisation and the eigenvalues only twice. The last dense blocks of a factorisation depend on each other, and the many solutions of the eigenvalues go through the factors one after the other. More than 4 threads help little.</p>
 </section>
 <section id="times">
 <h2>Times<a class="headerlink" href="#times" title="Link to this heading">#</a></h2>
-<p><strong>One thread, joints of the default and penalties</strong>, the shortest of three runs (small models) or two (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">verification/speed.py</span> <span class="pre">run</span> <span class="pre">stiffened-s</span> <span class="pre">--threads</span> <span class="pre">1</span> <span class="pre">--repeat</span> <span class="pre">3</span> <span class="pre">--coupling</span> <span class="pre">penalty</span></code>), on a shared computer. The tasks are explained below.</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>model, free unknowns</p></th>
-<th class="head"><p>task</p></th>
-<th class="head text-right"><p>default, s</p></th>
-<th class="head text-right"><p>penalties, s</p></th>
-<th class="head text-right"><p>ratio</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>stiffened panel, 7 680</p></td>
-<td><p>assembly</p></td>
-<td class="text-right"><p>2.0</p></td>
-<td class="text-right"><p>1.1</p></td>
-<td class="text-right"><p>1.86</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>static</p></td>
-<td class="text-right"><p>0.8</p></td>
-<td class="text-right"><p>0.5</p></td>
-<td class="text-right"><p>1.45</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>frequencies</p></td>
-<td class="text-right"><p>1.0</p></td>
-<td class="text-right"><p>0.7</p></td>
-<td class="text-right"><p>1.44</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>buckling</p></td>
-<td class="text-right"><p>2.0</p></td>
-<td class="text-right"><p>1.5</p></td>
-<td class="text-right"><p>1.36</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>4.7</p></td>
-<td class="text-right"><p>2.5</p></td>
-<td class="text-right"><p>1.85</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>21.2</p></td>
-<td class="text-right"><p>14.3</p></td>
-<td class="text-right"><p>1.48</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>gradient10</p></td>
-<td class="text-right"><p>4.7</p></td>
-<td class="text-right"><p>2.4</p></td>
-<td class="text-right"><p>2.01</p></td>
-</tr>
-<tr class="row-odd"><td><p>trimmed panel, 10 065</p></td>
-<td><p>assembly</p></td>
-<td class="text-right"><p>1.5</p></td>
-<td class="text-right"><p>0.9</p></td>
-<td class="text-right"><p>1.61</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>static</p></td>
-<td class="text-right"><p>0.5</p></td>
-<td class="text-right"><p>0.5</p></td>
-<td class="text-right"><p>1.00</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>frequencies</p></td>
-<td class="text-right"><p>0.8</p></td>
-<td class="text-right"><p>0.8</p></td>
-<td class="text-right"><p>0.97</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>buckling</p></td>
-<td class="text-right"><p>1.9</p></td>
-<td class="text-right"><p>1.8</p></td>
-<td class="text-right"><p>1.09</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>7.2</p></td>
-<td class="text-right"><p>4.4</p></td>
-<td class="text-right"><p>1.63</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>10.0</p></td>
-<td class="text-right"><p>7.1</p></td>
-<td class="text-right"><p>1.41</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>gradient10</p></td>
-<td class="text-right"><p>5.0</p></td>
-<td class="text-right"><p>3.2</p></td>
-<td class="text-right"><p>1.55</p></td>
-</tr>
-<tr class="row-even"><td><p>stiffened panel, 32 634</p></td>
-<td><p>assembly</p></td>
-<td class="text-right"><p>6.0</p></td>
-<td class="text-right"><p>3.8</p></td>
-<td class="text-right"><p>1.60</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>static</p></td>
-<td class="text-right"><p>3.0</p></td>
-<td class="text-right"><p>2.3</p></td>
-<td class="text-right"><p>1.35</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>frequencies</p></td>
-<td class="text-right"><p>4.7</p></td>
-<td class="text-right"><p>3.5</p></td>
-<td class="text-right"><p>1.33</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>buckling</p></td>
-<td class="text-right"><p>9.9</p></td>
-<td class="text-right"><p>8.2</p></td>
-<td class="text-right"><p>1.20</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>19.8</p></td>
-<td class="text-right"><p>13.6</p></td>
-<td class="text-right"><p>1.46</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>61.0</p></td>
-<td class="text-right"><p>39.9</p></td>
-<td class="text-right"><p>1.53</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>gradient10</p></td>
-<td class="text-right"><p>18.2</p></td>
-<td class="text-right"><p>12.6</p></td>
-<td class="text-right"><p>1.45</p></td>
-</tr>
-<tr class="row-odd"><td><p>trimmed panel, 53 997</p></td>
-<td><p>assembly</p></td>
-<td class="text-right"><p>5.8</p></td>
-<td class="text-right"><p>4.4</p></td>
-<td class="text-right"><p>1.30</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>static</p></td>
-<td class="text-right"><p>3.3</p></td>
-<td class="text-right"><p>3.3</p></td>
-<td class="text-right"><p>1.00</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>frequencies</p></td>
-<td class="text-right"><p>5.9</p></td>
-<td class="text-right"><p>5.8</p></td>
-<td class="text-right"><p>1.02</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>buckling</p></td>
-<td class="text-right"><p>12.1</p></td>
-<td class="text-right"><p>12.4</p></td>
-<td class="text-right"><p>0.98</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>43.1</p></td>
-<td class="text-right"><p>31.5</p></td>
-<td class="text-right"><p>1.37</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>40.1</p></td>
-<td class="text-right"><p>32.9</p></td>
-<td class="text-right"><p>1.22</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>gradient10</p></td>
-<td class="text-right"><p>27.6</p></td>
-<td class="text-right"><p>22.6</p></td>
-<td class="text-right"><p>1.22</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>What the default costs depends on the share of the points at joints: in the smaller stiffened panel, with four joint lines in few elements, a tangent takes 1.7 times as long and the internal force 4.6 times, in larger models less. Static solutions, frequencies and buckling loads of the trimmed panel take the same time.</p>
-<p><strong>Four threads, penalties.</strong> The table below is older. It belongs to joints that are penalties (<code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code>) and was not measured again; it shows the largest models and the memory.</p>
-<p>Seconds for the whole task without making the model, and the largest memory of the process in GB. The tasks: <code class="docutils literal notranslate"><span class="pre">assembly</span></code>: internal force, <span class="math notranslate nohighlight">\(K_0\)</span>, <span class="math notranslate nohighlight">\(K_T\)</span>, <span class="math notranslate nohighlight">\(K_G\)</span> and <span class="math notranslate nohighlight">\(M\)</span>, twice each; <code class="docutils literal notranslate"><span class="pre">static</span></code>; five <code class="docutils literal notranslate"><span class="pre">frequencies</span></code>; <code class="docutils literal notranslate"><span class="pre">buckling</span></code>: static solution and five load factors; <code class="docutils literal notranslate"><span class="pre">nonlinear</span></code>: a path of four steps; <code class="docutils literal notranslate"><span class="pre">contact</span></code>: the same onto a round support, with automatic density; <code class="docutils literal notranslate"><span class="pre">gradient</span></code>: a buckling analysis, a static one, and the derivatives of the load factor and of the compliance by 10 or 1000 control values of a thickness field.</p>
+<p>Seconds for the whole task without making the model, and the largest memory of the process in GB, with the default joints (Nitsche’s method) and 4 threads. The tasks: <code class="docutils literal notranslate"><span class="pre">assembly</span></code>: internal force, <span class="math notranslate nohighlight">\(K_0\)</span>, <span class="math notranslate nohighlight">\(K_T\)</span>, <span class="math notranslate nohighlight">\(K_G\)</span> and <span class="math notranslate nohighlight">\(M\)</span>, twice each; <code class="docutils literal notranslate"><span class="pre">static</span></code>; five <code class="docutils literal notranslate"><span class="pre">frequencies</span></code>; <code class="docutils literal notranslate"><span class="pre">buckling</span></code>: static solution and five load factors;
+<code class="docutils literal notranslate"><span class="pre">nonlinear</span></code>: a path of four steps; <code class="docutils literal notranslate"><span class="pre">contact</span></code>: the same onto a round support, with automatic density; <code class="docutils literal notranslate"><span class="pre">gradient</span></code>: a buckling analysis, a static one, and the derivatives of the load factor and of the compliance by 10 or 1000 control values of a thickness field.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>model, free unknowns</p></th>
@@ -793,13 +612,13 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tbody>
 <tr class="row-even"><td><p>stiffened panel, 7 680</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.5</p></td>
 <td class="text-right"><p>0.2</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>0.4</p></td>
-<td class="text-right"><p>0.2</p></td>
+<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>0.3</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
@@ -808,108 +627,108 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>1.2</p></td>
 <td class="text-right"><p>0.3</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>1.8</p></td>
+<td class="text-right"><p>1.4</p></td>
 <td class="text-right"><p>0.3</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
-<td class="text-right"><p>13.2</p></td>
+<td class="text-right"><p>11.6</p></td>
 <td class="text-right"><p>1.9</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>1.6</p></td>
+<td class="text-right"><p>1.9</p></td>
 <td class="text-right"><p>0.4</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>1.5</p></td>
-<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>0.5</p></td>
 </tr>
 <tr class="row-even"><td><p>stiffened panel, 32 634</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>1.5</p></td>
 <td class="text-right"><p>0.4</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>1.4</p></td>
-<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>1.7</p></td>
+<td class="text-right"><p>0.8</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
 <td class="text-right"><p>2.4</p></td>
-<td class="text-right"><p>0.9</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>buckling</p></td>
-<td class="text-right"><p>5.3</p></td>
-<td class="text-right"><p>1.2</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>9.3</p></td>
-<td class="text-right"><p>1.1</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>27.4</p></td>
-<td class="text-right"><p>1.8</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>gradient10</p></td>
-<td class="text-right"><p>7.5</p></td>
-<td class="text-right"><p>1.4</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>gradient1000</p></td>
-<td class="text-right"><p>7.2</p></td>
-<td class="text-right"><p>1.4</p></td>
-</tr>
-<tr class="row-even"><td><p>stiffened panel, 220 275</p></td>
-<td><p>assembly</p></td>
-<td class="text-right"><p>7.7</p></td>
 <td class="text-right"><p>1.0</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
-<td><p>static</p></td>
-<td class="text-right"><p>13.8</p></td>
-<td class="text-right"><p>4.4</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>frequencies</p></td>
-<td class="text-right"><p>25.2</p></td>
-<td class="text-right"><p>6.1</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>51.7</p></td>
-<td class="text-right"><p>8.7</p></td>
+<td class="text-right"><p>5.6</p></td>
+<td class="text-right"><p>1.4</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>87.0</p></td>
-<td class="text-right"><p>8.2</p></td>
+<td class="text-right"><p>6.8</p></td>
+<td class="text-right"><p>1.2</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
-<td class="text-right"><p>190.9</p></td>
-<td class="text-right"><p>5.3</p></td>
+<td class="text-right"><p>19.8</p></td>
+<td class="text-right"><p>1.9</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>66.4</p></td>
-<td class="text-right"><p>10.1</p></td>
+<td class="text-right"><p>6.9</p></td>
+<td class="text-right"><p>1.6</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>63.2</p></td>
-<td class="text-right"><p>10.0</p></td>
+<td class="text-right"><p>7.1</p></td>
+<td class="text-right"><p>1.6</p></td>
+</tr>
+<tr class="row-even"><td><p>stiffened panel, 220 275</p></td>
+<td><p>assembly</p></td>
+<td class="text-right"><p>5.9</p></td>
+<td class="text-right"><p>1.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>static</p></td>
+<td class="text-right"><p>13.6</p></td>
+<td class="text-right"><p>4.8</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>frequencies</p></td>
+<td class="text-right"><p>24.1</p></td>
+<td class="text-right"><p>6.7</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>buckling</p></td>
+<td class="text-right"><p>48.0</p></td>
+<td class="text-right"><p>9.4</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>82.4</p></td>
+<td class="text-right"><p>8.8</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>164.1</p></td>
+<td class="text-right"><p>5.4</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p>gradient10</p></td>
+<td class="text-right"><p>63.0</p></td>
+<td class="text-right"><p>11.2</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gradient1000</p></td>
+<td class="text-right"><p>63.4</p></td>
+<td class="text-right"><p>11.6</p></td>
 </tr>
 <tr class="row-even"><td><p>trimmed panel, 10 065</p></td>
 <td><p>assembly</p></td>
@@ -918,223 +737,223 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.3</p></td>
 <td class="text-right"><p>0.3</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.5</p></td>
 <td class="text-right"><p>0.3</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>1.1</p></td>
-<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>1.3</p></td>
+<td class="text-right"><p>0.4</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>3.1</p></td>
+<td class="text-right"><p>2.5</p></td>
 <td class="text-right"><p>0.4</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
-<td class="text-right"><p>6.1</p></td>
+<td class="text-right"><p>5.7</p></td>
 <td class="text-right"><p>1.2</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>2.0</p></td>
-<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>1.9</p></td>
+<td class="text-right"><p>0.6</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>2.1</p></td>
-<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>0.6</p></td>
 </tr>
 <tr class="row-even"><td><p>trimmed panel, 53 997</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>1.6</p></td>
-<td class="text-right"><p>0.5</p></td>
+<td class="text-right"><p>1.3</p></td>
+<td class="text-right"><p>0.6</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>2.4</p></td>
+<td class="text-right"><p>2.1</p></td>
 <td class="text-right"><p>1.2</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>3.7</p></td>
-<td class="text-right"><p>1.4</p></td>
+<td class="text-right"><p>3.4</p></td>
+<td class="text-right"><p>1.5</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>8.0</p></td>
+<td class="text-right"><p>7.0</p></td>
 <td class="text-right"><p>2.0</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>19.9</p></td>
-<td class="text-right"><p>2.0</p></td>
+<td class="text-right"><p>19.0</p></td>
+<td class="text-right"><p>2.1</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
-<td class="text-right"><p>24.8</p></td>
+<td class="text-right"><p>18.4</p></td>
 <td class="text-right"><p>2.1</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>13.0</p></td>
-<td class="text-right"><p>2.5</p></td>
+<td class="text-right"><p>11.4</p></td>
+<td class="text-right"><p>2.8</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>13.4</p></td>
-<td class="text-right"><p>2.5</p></td>
+<td class="text-right"><p>11.7</p></td>
+<td class="text-right"><p>2.8</p></td>
 </tr>
 <tr class="row-even"><td><p>trimmed panel, 207 195</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>5.6</p></td>
+<td class="text-right"><p>4.1</p></td>
 <td class="text-right"><p>1.7</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>10.9</p></td>
-<td class="text-right"><p>4.3</p></td>
+<td class="text-right"><p>11.0</p></td>
+<td class="text-right"><p>4.7</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>19.2</p></td>
-<td class="text-right"><p>5.6</p></td>
+<td class="text-right"><p>20.8</p></td>
+<td class="text-right"><p>6.3</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>41.7</p></td>
-<td class="text-right"><p>8.5</p></td>
-</tr>
-<tr class="row-even"><td><p></p></td>
-<td><p>nonlinear</p></td>
-<td class="text-right"><p>97.7</p></td>
-<td class="text-right"><p>8.3</p></td>
-</tr>
-<tr class="row-odd"><td><p></p></td>
-<td><p>contact</p></td>
-<td class="text-right"><p>159.6</p></td>
+<td class="text-right"><p>37.6</p></td>
 <td class="text-right"><p>8.7</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
+<td><p>nonlinear</p></td>
+<td class="text-right"><p>110.3</p></td>
+<td class="text-right"><p>8.4</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p>contact</p></td>
+<td class="text-right"><p>144.5</p></td>
+<td class="text-right"><p>8.8</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>63.3</p></td>
-<td class="text-right"><p>10.2</p></td>
+<td class="text-right"><p>53.4</p></td>
+<td class="text-right"><p>10.4</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>60.6</p></td>
-<td class="text-right"><p>9.9</p></td>
+<td class="text-right"><p>54.6</p></td>
+<td class="text-right"><p>10.4</p></td>
 </tr>
 <tr class="row-even"><td><p>wing box, 10 911</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>0.8</p></td>
-<td class="text-right"><p>0.4</p></td>
+<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.5</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
 <td class="text-right"><p>0.7</p></td>
-<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>0.8</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>1.1</p></td>
-<td class="text-right"><p>0.7</p></td>
+<td class="text-right"><p>1.0</p></td>
+<td class="text-right"><p>0.8</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
 <td class="text-right"><p>2.6</p></td>
-<td class="text-right"><p>0.8</p></td>
+<td class="text-right"><p>0.9</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>4.8</p></td>
-<td class="text-right"><p>0.8</p></td>
+<td class="text-right"><p>4.5</p></td>
+<td class="text-right"><p>0.9</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>5.1</p></td>
-<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>5.9</p></td>
+<td class="text-right"><p>1.2</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>4.9</p></td>
-<td class="text-right"><p>1.1</p></td>
+<td class="text-right"><p>5.5</p></td>
+<td class="text-right"><p>1.3</p></td>
 </tr>
 <tr class="row-odd"><td><p>wing box, 47 346</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>3.1</p></td>
-<td class="text-right"><p>1.5</p></td>
+<td class="text-right"><p>2.3</p></td>
+<td class="text-right"><p>1.7</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>4.5</p></td>
-<td class="text-right"><p>2.6</p></td>
+<td class="text-right"><p>4.4</p></td>
+<td class="text-right"><p>2.7</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>6.2</p></td>
+<td class="text-right"><p>5.5</p></td>
 <td class="text-right"><p>2.9</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>13.1</p></td>
+<td class="text-right"><p>12.4</p></td>
 <td class="text-right"><p>3.3</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>34.0</p></td>
-<td class="text-right"><p>3.2</p></td>
+<td class="text-right"><p>32.0</p></td>
+<td class="text-right"><p>3.4</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>21.3</p></td>
-<td class="text-right"><p>4.3</p></td>
+<td class="text-right"><p>21.0</p></td>
+<td class="text-right"><p>4.5</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>21.6</p></td>
-<td class="text-right"><p>4.2</p></td>
+<td class="text-right"><p>20.9</p></td>
+<td class="text-right"><p>4.6</p></td>
 </tr>
 <tr class="row-even"><td><p>wing box, 167 055</p></td>
 <td><p>assembly</p></td>
-<td class="text-right"><p>9.6</p></td>
-<td class="text-right"><p>4.9</p></td>
+<td class="text-right"><p>7.0</p></td>
+<td class="text-right"><p>5.3</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>static</p></td>
-<td class="text-right"><p>19.1</p></td>
-<td class="text-right"><p>9.1</p></td>
+<td class="text-right"><p>19.3</p></td>
+<td class="text-right"><p>9.5</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>frequencies</p></td>
-<td class="text-right"><p>26.8</p></td>
-<td class="text-right"><p>10.3</p></td>
+<td class="text-right"><p>30.6</p></td>
+<td class="text-right"><p>11.0</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>buckling</p></td>
-<td class="text-right"><p>57.3</p></td>
-<td class="text-right"><p>12.0</p></td>
+<td class="text-right"><p>57.6</p></td>
+<td class="text-right"><p>12.6</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>nonlinear</p></td>
-<td class="text-right"><p>157.4</p></td>
-<td class="text-right"><p>10.9</p></td>
+<td class="text-right"><p>161.1</p></td>
+<td class="text-right"><p>11.5</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>gradient10</p></td>
-<td class="text-right"><p>86.2</p></td>
-<td class="text-right"><p>14.9</p></td>
+<td class="text-right"><p>87.9</p></td>
+<td class="text-right"><p>16.0</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient1000</p></td>
-<td class="text-right"><p>85.0</p></td>
-<td class="text-right"><p>15.2</p></td>
+<td class="text-right"><p>85.6</p></td>
+<td class="text-right"><p>15.9</p></td>
 </tr>
 </tbody>
 </table>
@@ -1150,30 +969,31 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <td><p>AMD EPYC 9354P 32-Core Processor, 4 threads for each process</p></td>
 </tr>
 <tr class="row-odd"><td><p>system</p></td>
-<td><p>Linux-3.10.0-1160.119.1.el7.x86_64-x86_64-with-glibc2.17, shared computer, three such processes side by side, load average 12 to 30 of 64</p></td>
+<td><p>Linux-3.10.0-1160.119.1.el7.x86_64-x86_64-with-glibc2.17, shared computer, three such processes side by side, load average 11 to 19 of 64</p></td>
 </tr>
 <tr class="row-even"><td><p>versions</p></td>
-<td><p>structiga <code class="docutils literal notranslate"><span class="pre">e2701a2</span></code>; GCC 11.2.1 <code class="docutils literal notranslate"><span class="pre">-O3</span></code>; Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, structsolve 0.15.1</p></td>
+<td><p>structiga <code class="docutils literal notranslate"><span class="pre">8e36288</span></code>; GCC 11.2.1 <code class="docutils literal notranslate"><span class="pre">-O3</span></code>; Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, structsolve 0.15.1</p></td>
 </tr>
 <tr class="row-odd"><td><p>date</p></td>
-<td><p>25 and 26 December 2026</p></td>
+<td><p>26 December 2026</p></td>
 </tr>
 <tr class="row-even"><td><p>measured</p></td>
-<td><p>wall clock, one run of each case in a process of its own</p></td>
+<td><p>wall clock, a process of its own for each run; the shortest of three runs, one run for the largest models</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">verification/speed.py</span></code> makes these numbers:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>python verification/speed.py run --threads 4 --out after.json
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>python verification/speed.py run --threads 4 --repeat 3 --out after.json
 </pre></div>
 </div>
-<p>The wing box has no contact case. The three longest notebooks, <code class="docutils literal notranslate"><span class="pre">knockdown_cylinder</span></code>, <code class="docutils literal notranslate"><span class="pre">steered_panel</span></code> and <code class="docutils literal notranslate"><span class="pre">sized_panel</span></code>, take 86, 71 and 94 to 109 s with 4 threads on the same loaded computer.</p>
+<p>The wing box has no contact case.</p>
+<p><strong>What the default joints cost</strong> against penalties (<code class="docutils literal notranslate"><span class="pre">coupling=&quot;penalty&quot;</span></code>) depends on the share of the points at joints. In the smallest stiffened panel, with four joint lines in few elements, one thread takes 1.26 times as long for the internal force, 1.4 times for a tangent and 1.3 to 1.5 times for whole analyses. In larger models this is less: 1.15 and 1.25 times for the force and the tangent of the panel with 32 634 unknowns.</p>
 </section>
 <section id="against-flat-shell-elements-at-equal-accuracy">
 <h2>Against flat shell elements at equal accuracy<a class="headerlink" href="#against-flat-shell-elements-at-equal-accuracy" title="Link to this heading">#</a></h2>
 <p>The panel with three blades of <code class="docutils literal notranslate"><span class="pre">tests/test_structure_linear.py</span></code> (0.5 x 0.45 m, skin 2 mm, blades 30 x 3 mm), shortened until it buckles. The other tool is the four-node element Quad4 of structfea, version 0.12.4. Made by
-<code class="docutils literal notranslate"><span class="pre">verification/speed_structfea.py</span></code>, 4 threads. The error is that against the limit of the same tool, from its three finest meshes. The limits differ, 72 036 N here and 71 356 N for Quad4, because of the
+<code class="docutils literal notranslate"><span class="pre">verification/speed_structfea.py</span></code>, 4 threads. The error is that against the limit of the same tool, from its three finest meshes. The limits differ, 72 035 N here and 71 356 N for Quad4, because of the
 theories, see <a class="reference internal" href="verification.html"><span class="std std-doc">Verification</span></a>: with transverse shear structiga gives 71 521 N.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -1189,34 +1009,34 @@ theories, see <a class="reference internal" href="verification.html"><span class
 <tbody>
 <tr class="row-even"><td><p>structiga, degree 4</p></td>
 <td class="text-right"><p>1 402</p></td>
-<td class="text-right"><p>72 296</p></td>
-<td class="text-right"><p>3.6e-3</p></td>
+<td class="text-right"><p>72 275</p></td>
+<td class="text-right"><p>3.3e-3</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p>0.19 in all</p></td>
+<td class="text-right"><p>0.20 in all</p></td>
 <td class="text-right"><p></p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td class="text-right"><p>3 018</p></td>
-<td class="text-right"><p>72 136</p></td>
+<td class="text-right"><p>72 139</p></td>
 <td class="text-right"><p>1.4e-3</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p>0.48 in all</p></td>
+<td class="text-right"><p>0.41 in all</p></td>
 <td class="text-right"><p></p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td class="text-right"><p>8 650</p></td>
-<td class="text-right"><p>72 084</p></td>
-<td class="text-right"><p>6.6e-4</p></td>
+<td class="text-right"><p>72 087</p></td>
+<td class="text-right"><p>7.1e-4</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p>1.5 in all</p></td>
+<td class="text-right"><p>1.3 in all</p></td>
 <td class="text-right"><p></p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td class="text-right"><p>28 554</p></td>
-<td class="text-right"><p>72 058</p></td>
-<td class="text-right"><p>3.1e-4</p></td>
+<td class="text-right"><p>72 060</p></td>
+<td class="text-right"><p>3.4e-4</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p>5.8 in all</p></td>
+<td class="text-right"><p>4.5 in all</p></td>
 <td class="text-right"><p></p></td>
 </tr>
 <tr class="row-even"><td><p>Quad4</p></td>
@@ -1232,29 +1052,29 @@ theories, see <a class="reference internal" href="verification.html"><span class
 <td class="text-right"><p>72 894</p></td>
 <td class="text-right"><p>2.2e-2</p></td>
 <td class="text-right"><p>0.24</p></td>
-<td class="text-right"><p>0.27</p></td>
-<td class="text-right"><p>1.9</p></td>
+<td class="text-right"><p>0.29</p></td>
+<td class="text-right"><p>1.8</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td class="text-right"><p>43 738</p></td>
 <td class="text-right"><p>71 923</p></td>
 <td class="text-right"><p>7.9e-3</p></td>
 <td class="text-right"><p>0.98</p></td>
-<td class="text-right"><p>1.2</p></td>
+<td class="text-right"><p>1.3</p></td>
 <td class="text-right"><p>14</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td class="text-right"><p>173 874</p></td>
 <td class="text-right"><p>71 565</p></td>
 <td class="text-right"><p>2.9e-3</p></td>
-<td class="text-right"><p>4.0</p></td>
-<td class="text-right"><p>6.5</p></td>
+<td class="text-right"><p>4.1</p></td>
+<td class="text-right"><p>6.2</p></td>
 <td class="text-right"><p>not run</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>For an error of 0.3 to 0.4 % structiga needs 1 402 unknowns and 0.19 s, Quad4 173 874 unknowns and 10.5 s, although Quad4 got the faster solver of structiga here. At equal numbers of unknowns Quad4 is the faster one: its matrices have fewer
+<p>For an error of 0.3 to 0.4 % structiga needs 1 402 unknowns and 0.20 s, Quad4 173 874 unknowns and 10.3 s, of which 6.2 s are solutions, although Quad4 got the faster solver of structiga here. At equal numbers of unknowns Quad4 is the faster one: its matrices have fewer
 entries in a row. The loop over the elements of Quad4 is written in Python in this comparison. The error of structiga only halves with the size of the elements here, because of the singular corners at the free ends of the blades. Meshes graded towards them remove this, see <a class="reference internal" href="refinement.html"><span class="std std-doc">Local refinement and error estimates</span></a>.</p>
 </section>
 </section>
