@@ -10,6 +10,39 @@ EDGES = ("u0", "u1", "v0", "v1")
 _KERNELS = weakref.WeakKeyDictionary()                         # the kernel of a patch for single evaluations, with the arrays from which it was made
 
 
+def _vector(x, what):
+    """Three numbers, or a message that names the argument."""
+    try:
+        v = np.asarray(x, float)
+    except (TypeError, ValueError):
+        v = None
+    if v is None or v.size != 3:
+        raise ValueError(f"{what} {x!r}: three numbers (x, y, z) are needed")
+    return v.reshape(3)
+
+
+def _number(x, what):
+    """One number, or a message that names the argument."""
+    if np.ndim(x) or isinstance(x, str):
+        raise ValueError(f"{what} {x!r}: one number is needed")
+    return float(x)
+
+
+def _pair(what, x):
+    """Whole numbers for u and v; one stands for both."""
+    x = (x, x) if np.ndim(x) == 0 else tuple(x)
+    if len(x) != 2 or any(isinstance(k, str) or int(k) != k for k in x):
+        raise ValueError(f"{what} {x!r}: a whole number is needed, or one for u and one for v")
+    return int(x[0]), int(x[1])
+
+
+def _open(name, p, n):
+    """Clamped knots with equal divisions from 0 to 1."""
+    if n < p + 1:
+        raise ValueError(f"{n} control points along {name}: degree {p} needs at least {p + 1}")
+    return np.r_[np.zeros(p), np.linspace(0.0, 1.0, n - p + 1), np.ones(p)]
+
+
 def _knots(name, U, p, n):
     U = np.asarray(U, float)
     if not (1 <= p <= 15):
@@ -31,22 +64,28 @@ class Patch:
 
     Parameters
     ----------
-    p, q : int
+    control : array_like
+        Control points, shape (nu, nv, 3) (length). The first index runs along u.
+    degree : int or (int, int)
         Degrees along u and v, 1 to 15. The shell element needs at least 2 (:meth:`refine`).
-    U, V : array_like
-        Clamped knots, ``nu + p + 1`` and ``nv + q + 1`` values.
-    P : array_like
-        Control points, shape (nu, nv, 3) (length).
-    w : array_like, optional
+    knots : (array_like, array_like), optional
+        Clamped knots along u and v, ``nu + p + 1`` and ``nv + q + 1`` values. By default, or for None in the place of one of them, equal divisions from 0 to 1.
+    weights : array_like, optional
         Positive weights, shape (nu, nv). All 1 by default.
     dP, dw : array_like, optional
-        Derivatives of `P` and `w` with respect to the design parameters, shapes (n_params, nu, nv, 3) and (n_params, nu, nv).
+        Derivatives of the control points and the weights with respect to the design parameters, shapes (n_params, nu, nv, 3) and (n_params, nu, nv).
         No parameters by default.
     names : sequence of str, optional
         Names of the parameters.
 
     Attributes
     ----------
+    P, w : numpy.ndarray
+        Control points, shape (nu, nv, 3), and weights, shape (nu, nv).
+    p, q : int
+        Degrees along u and v.
+    U, V : numpy.ndarray
+        Knots along u and v.
     T : scipy.sparse.csr_matrix
         Refinement matrix from the control points of `base` to those of this patch, in homogeneous coordinates.
     base : Patch
@@ -79,20 +118,26 @@ class Patch:
     Examples
     --------
     >>> import structiga as si
-    >>> s = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[2, 0, 0], [2, 1, 0]]])
+    >>> s = si.Patch([[[0, 0, 0], [0, 1, 0]], [[2, 0, 0], [2, 1, 0]]], 1)
     >>> s = s.refine(degree=(3, 3), elements=(4, 2))
     >>> s.shape, round(s.area(), 12)
     ((7, 5), 2.0)
     """
 
-    def __init__(self, p, q, U, V, P, w=None, dP=None, dw=None, names=()):
-        self.P = np.array(P, float)
+    def __init__(self, control, degree, knots=(None, None), weights=None, *, dP=None, dw=None, names=()):
+        self.P = np.array(control, float)
         if self.P.ndim != 3 or self.P.shape[2] != 3:
             raise ValueError(f"control points of shape {self.P.shape}: (nu, nv, 3) is needed")
         nu, nv = self.shape = self.P.shape[:2]
-        self.p, self.q = int(p), int(q)
-        self.U, self.V = _knots("u", U, self.p, nu), _knots("v", V, self.q, nv)
-        self.w = np.ones((nu, nv)) if w is None else np.array(w, float).reshape(nu, nv)
+        self.p, self.q = _pair("degree", degree)
+        if knots is None or len(knots) != 2:
+            raise ValueError("knots: two lists are needed, along u and along v, or None in the place of one")
+        self.U, self.V = (_knots(d, _open(d, k, n) if x is None else x, k, n) for d, x, k, n in zip("uv", knots, (self.p, self.q), (nu, nv)))
+        self.w = np.ones((nu, nv)) if weights is None else np.array(weights, float)
+        if self.w.shape == (nu * nv,):                          # in the order of the control points
+            self.w = self.w.reshape(nu, nv)
+        if self.w.shape != (nu, nv):
+            raise ValueError(f"weights of shape {self.w.shape}: {(nu, nv)} is needed, one for each control point")
         if not np.all(np.isfinite(self.P)):
             raise ValueError("control points that are not finite")
         if not np.all(self.w > 0) or not np.all(np.isfinite(self.w)):
@@ -138,7 +183,7 @@ class Patch:
 
     def _with(self, P, w=None, dP=None, dw=None, names=()):
         """The same mesh with another geometry."""
-        return Patch(self.p, self.q, self.U, self.V, np.reshape(P, self.P.shape), self.w if w is None else w, dP, dw, names)
+        return Patch(np.reshape(P, self.P.shape), (self.p, self.q), (self.U, self.V), self.w if w is None else w, dP=dP, dw=dw, names=names)
 
     # -- elements
     @property
@@ -170,7 +215,7 @@ class Patch:
         i, j = (np.clip(np.searchsorted(np.unique(U), x, "right") - 1, 0, len(np.unique(U)) - 2) for U, x in zip((self.U, self.V), self._places(uv).T))
         return i * (len(np.unique(self.V)) - 1) + j
 
-    def centres(self):
+    def centers(self):
         """One natural point for every control point: the means of the inner knots of its function (Greville).
 
         Returns
@@ -246,7 +291,7 @@ class Patch:
         uv = np.where((uv < lo) & (uv >= lo - tiny), lo, np.where((uv > hi) & (uv <= hi + tiny), hi, uv))
         bad = np.any(~((uv >= lo) & (uv <= hi)), axis=1)
         if bad.any():
-            raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")
+            raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()].tolist())} outside the patch, which goes from {tuple(np.asarray(lo).tolist())} to {tuple(np.asarray(hi).tolist())}")
         return uv
 
     def functions(self, uv):
@@ -349,15 +394,15 @@ class Patch:
         return g[row if name[1] == "0" else len(g) - 1 - row].copy()
 
     # -- refinement
-    def refine(self, degree=None, elements=(1, 1), knots=((), ())):
+    def refine(self, degree=None, elements=1, knots=((), ())):
         r"""Raise the degrees and insert knots without changing the surface.
 
         Parameters
         ----------
-        degree : tuple of int, optional
-            New degrees, not smaller than the present ones. Unchanged by default.
-        elements : tuple of int, optional
-            Number of equal parts into which every element is divided along u and v.
+        degree : int or (int, int), optional
+            New degrees along u and v, not smaller than the present ones. Unchanged by default.
+        elements : int or (int, int), optional
+            Number of equal parts into which every element is divided along u and v. 1 by default.
         knots : tuple of array_like, optional
             Further knots to insert along u and v; a value given twice is inserted twice.
 
@@ -386,7 +431,7 @@ class Patch:
         ----------
         .. [1] L. Ramshaw, "Blossoms are polar forms", *Computer Aided Geometric Design* 6 (1989) 323-358. doi:10.1016/0167-8396(89)90032-0
         """
-        degree = degree or (self.p, self.q)
+        degree, elements = (self.p, self.q) if degree is None else _pair("degree", degree), _pair("elements", elements)
         Ts, new = [], []
         for name, U, p, r, m, extra in zip("uv", (self.U, self.V), (self.p, self.q), degree, elements, knots):
             if r < p:
@@ -407,7 +452,7 @@ class Patch:
         w, dw = T @ self.w.ravel(), [T @ d.ravel() for d in self.dw]
         P = (T @ (self.w[..., None] * self.P).reshape(-1, 3)) / w[:, None]
         dP = [(T @ (self.w[..., None] * d + e[..., None] * self.P).reshape(-1, 3) - P * f[:, None]) / w[:, None] for d, e, f in zip(self.dP, self.dw, dw)]
-        r = Patch(*degree, *new, P.reshape(shape + (3,)), w, np.array(dP).reshape((-1,) + shape + (3,)), np.array(dw).reshape((-1,) + shape), self.names)
+        r = Patch(P.reshape(shape + (3,)), degree, new, w, dP=np.array(dP).reshape((-1,) + shape + (3,)), dw=np.array(dw).reshape((-1,) + shape), names=self.names)
         r.base, r.T = self.base, sp.csr_matrix(T @ self.T)
         return r
 
@@ -503,7 +548,7 @@ class Patch:
             Patch with the same knots; `dP` and `dw` belong to the parameters of the model.
         """
         s = spline
-        return cls(*s.degrees, *s.knots, s.points, s.weights, np.moveaxis(s.d_points, 3, 0), np.moveaxis(s.d_weights, 2, 0), s.names)
+        return cls(s.points, s.degrees, s.knots, s.weights, dP=np.moveaxis(s.d_points, 3, 0), dw=np.moveaxis(s.d_weights, 2, 0), names=s.names)
 
     @classmethod
     def from_face(cls, face, shape=None):

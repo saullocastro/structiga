@@ -1,9 +1,17 @@
 """Cross sections of shells: stiffness A, B, D and that of transverse shear, mass, the material direction, and laminates with their stresses."""
+import copy
+
 import numpy as np
 
 
+def _few(x):
+    """The first numbers of a list, for a text of one line."""
+    x = list(x)
+    return "[" + ", ".join(v if isinstance(v, str) else f"{v:.6g}" if isinstance(v, (float, int, np.number)) else repr(v) for v in x[:6]) + (f", .. {len(x)} in all]" if len(x) > 6 else "]")
+
+
 class Value(float):
-    """Number with its derivatives with respect to named design parameters, for thicknesses, angles and offsets.
+    """Number with its derivatives with respect to named design parameters, for thicknesses, angles, offsets and the constants of materials.
 
     Parameters
     ----------
@@ -87,6 +95,9 @@ class Section:
     the plies are counted along the same normal.
     """
 
+    def __repr__(self):
+        return f"Section(A11 = {self.A[0, 0]:.6g}, D11 = {self.D[0, 0]:.6g}, mass {np.ravel(self.mass)[0]:.6g})"
+
     def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None, heat=None):
         A, D = np.array(A, float), np.array(D, float)
         B = np.zeros((3, 3)) if B is None else np.array(B, float)
@@ -121,6 +132,39 @@ class Section:
         self.turn_shear = np.array([[c, s], [-s, c]])
         self.names, self.dC, self.dmass, self.dshear = (), np.zeros((0, 6, 6)), np.zeros((0, 3)), np.zeros((0, 2, 2))
         self.dheat = np.zeros((0, 6, 2))
+
+    @property
+    def A(self):
+        """Membrane stiffness.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (3, 3) (force per length), in the material axes of the section.
+        """
+        return self.C[:3, :3]
+
+    @property
+    def B(self):
+        """Coupling of membrane forces and curvatures.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (3, 3) (force), in the material axes of the section.
+        """
+        return self.C[:3, 3:]
+
+    @property
+    def D(self):
+        """Bending stiffness.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (3, 3) (force times length), in the material axes of the section.
+        """
+        return self.C[3:, 3:]
 
     @property
     def _heavy(self):
@@ -175,19 +219,19 @@ class Ply:
     ----------
     h : float, Value or Field
         Thickness (length). A :class:`structiga.fields.Field` changes over the shell.
-    E1, E2 : float
-        Young's moduli along and across the fibres (force per area).
-    nu12 : float
+    E1, E2 : float or Value
+        Young's moduli along and across the fibres (force per area). These and the other constants of the material can be a :class:`Value`: gradients then contain the derivatives with respect to its parameters.
+    nu12 : float or Value
         Poisson's ratio, the contraction along 2 for a stress along 1.
-    G12, G13, G23 : float
+    G12, G13, G23 : float or Value
         Shear moduli in the plane and across the thickness.
     angle : float, Value or Field, optional
         Angle from the material direction of the section to the fibres (degrees), counterclockwise about the normal. 0 by default.
-    rho : float, optional
+    rho : float or Value, optional
         Density (mass per volume), 0 by default.
     h_name, angle_name : str, optional
         Names of the thickness and of the angle as design parameters. Plies with the same name change together. Derivatives with respect to angles are per degree.
-    alpha1, alpha2 : float, optional
+    alpha1, alpha2 : float or Value, optional
         Thermal expansion along and across the fibres (per degree), 0 by default.
     strengths : dict, optional
         Strengths of the material, which the criteria of :mod:`structiga.strength` use if they are not given others: ``Xt, Xc, Yt, Yc, S12, S13, S23``; or ``limit`` for the allowed equivalent stress of an isotropic material.
@@ -202,11 +246,15 @@ class Ply:
     Laminate
     """
 
+    def __repr__(self):
+        return f"Ply(h = {self.h}, angle = {self.angle}, E1 = {self.E1:.6g}, E2 = {self.E2:.6g})"
+
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
         self.strengths = None if strengths is None else dict(strengths)
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
         self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (E1, E2, nu12, G12, G13, G23))
         self.h, self.angle = (x if _varies(x) else float(x) for x in (h, angle))
+        self._material = {n: x.d for n, x in dict(E1=E1, E2=E2, nu12=nu12, G12=G12, G13=G13, G23=G23, rho=rho, alpha1=alpha1, alpha2=alpha2).items() if getattr(x, "d", None)}
         self.rho, self.h_name, self.angle_name = float(rho), h_name, angle_name
         for what, x, name in ("thickness", h, h_name), ("angle", angle, angle_name):
             if _varies(x) and name:
@@ -216,6 +264,15 @@ class Ply:
             raise ValueError(f"ply with h = {h}, E1 = {E1}, E2 = {E2}, G12 = {G12}, G13 = {G13}, G23 = {G23}, rho = {rho}: the thickness and the moduli must be positive")
         if not self.nu12**2 < self.E1 / self.E2:
             raise ValueError(f"ply with nu12 = {nu12}, E1 = {E1}, E2 = {E2}: nu12^2 must be below E1 / E2")
+
+    def _toward(self, name, step):
+        """The ply with the constants of its material moved by a complex step of the parameter `name`; itself if they do not depend on it."""
+        if not any(name in d for d in self._material.values()):
+            return self
+        p = copy.copy(self)
+        for n, d in self._material.items():
+            setattr(p, n, getattr(self, n) + step * d.get(name, 0.0))
+        return p
 
     def _Q(self):
         m = 1 - self.nu12**2 * self.E2 / self.E1
@@ -291,6 +348,9 @@ class Laminate(Section):
     1.1
     """
 
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.plies)} {'ply' if len(self.plies) == 1 else 'plies'}, thicknesses {_few(p.h for p in self.plies)}, angles {_few(p.angle for p in self.plies)})"
+
     def __new__(cls, plies=(), direction=None, angle=0.0, offset=0.0):
         plies = list(plies) if isinstance(plies, (list, tuple)) else []
         if cls is Laminate and any(_varies(x) for p in plies if isinstance(p, Ply) for x in (p.h, p.angle)) or _varies(offset):
@@ -309,16 +369,16 @@ class Laminate(Section):
         r = self._r = self._compute(*self._base, self.offset)
         super().__init__(r["C"][:3, :3], r["C"][:3, 3:], r["C"][3:, 3:], r["I"], direction, angle, r["H"], r["E"])
         self.z, self._d = r["z"], []
-        for n in dict.fromkeys(n for p in self.plies + [None] for x in ((p._dh, p._dangle) if p else (_rates(offset),)) for n in x):
+        for n in dict.fromkeys(n for p in self.plies + [None] for x in ((p._dh, p._dangle, *p._material.values()) if p else (_rates(offset),)) for n in x):
             step = [np.array([1e-30j * x.get(n, 0.0) for x in y]) for y in ([p._dh for p in self.plies], [p._dangle for p in self.plies])]
-            d = self._compute(self._base[0] + step[0], self._base[1] + step[1], self.offset + 1e-30j * _rates(offset).get(n, 0.0))
+            d = self._compute(self._base[0] + step[0], self._base[1] + step[1], self.offset + 1e-30j * _rates(offset).get(n, 0.0), [p._toward(n, 1e-30j) for p in self.plies])
             d = {k: np.imag(v) / 1e-30 for k, v in d.items()}
             self._d.append(d)
             self.vary(n, d["C"][:3, :3], d["C"][:3, 3:], d["C"][3:, 3:], d["I"], d["H"], d["E"])
 
-    def _compute(self, h, angle, offset):
-        """Everything that depends on thicknesses and angles, in arrays that may be complex."""
-        return {k: v[0] for k, v in _laminate(self.plies, h[None], angle[None], np.array([offset])).items()}
+    def _compute(self, h, angle, offset, plies=None):
+        """Everything that depends on thicknesses, angles and the material, in arrays that may be complex."""
+        return {k: v[0] for k, v in _laminate(plies or self.plies, h[None], angle[None], np.array([offset])).items()}
 
     def stresses(self, strains, temperature=(0.0, 0.0)):
         """Stresses in the axes of the plies.
@@ -409,27 +469,29 @@ def _laminate(plies, h, angle, offset, shear=True, stresses=True):
     return r
 
 
-def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
+def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None, direction=None):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
     ----------
-    E : float
-        Young's modulus (force per area).
-    nu : float
+    E : float or Value
+        Young's modulus (force per area). It, `nu`, `rho` and `alpha` can be a :class:`Value`: gradients then contain the derivatives with respect to its parameters.
+    nu : float or Value
         Poisson's ratio.
     h : float, Value or Field
         Thickness (length).
-    rho : float, optional
+    rho : float or Value, optional
         Density (mass per volume), 0 by default.
-    name : str, optional
+    h_name : str, optional
         Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.
     offset : float or Value, optional
         Distance from the reference surface to the middle of the thickness, as in :class:`Laminate`; 0 by default.
-    alpha : float, optional
+    alpha : float or Value, optional
         Thermal expansion (per degree), 0 by default.
     limit : float, optional
         Allowed equivalent stress of von Mises, for the criteria of :mod:`structiga.strength`.
+    direction : array_like, optional
+        Direction 1 of the strains, resultants and stresses, as in :class:`Section`. By default that of increasing u, which in shapes from CAD can be any.
 
     Returns
     -------
@@ -446,5 +508,6 @@ def isotropic(E, nu, h, rho=0.0, name=None, offset=0.0, alpha=0.0, limit=None):
         raise ValueError(f"limit {limit} of the equivalent stress: it must be positive")
     if not (E > 0 and (_varies(h) or h > 0) and -1 < nu <= 0.5):
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
-    G = E / 2 / (1 + nu)
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], offset=offset)
+    dE, dnu = _rates(E), _rates(nu)
+    G = Value(E / 2 / (1 + nu), {n: dE.get(n, 0.0) / 2 / (1 + nu) - dnu.get(n, 0.0) * E / 2 / (1 + nu)**2 for n in {**dE, **dnu}})
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=h_name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], direction, offset=offset)

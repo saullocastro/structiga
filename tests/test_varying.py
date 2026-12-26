@@ -263,10 +263,10 @@ def test_curvature_of_known_paths():
     s = si.Shell(p.moved(p.P + (1., .2, 0)), si.Laminate([si.Ply(.1, angle=a, **PLY) for a in (circle, circle - 90.)], (1, 0, 0)))
     r = np.linalg.norm(s.patch.evaluate(uv), axis=1)
     for (ply, kind), v in {(0, "curvature"): 1, (0, "divergence"): 0, (1, "curvature"): 0, (1, "divergence"): 1}.items():
-        assert np.allclose(s.fibre_curvature(ply, uv, kind) * r, v, atol=1e-13)
+        assert np.allclose(s.fiber_curvature(ply, uv, kind) * r, v, atol=1e-13)
     s = si.Shell(hemisphere(2., 1.2, 3, 3, 3), si.Laminate([si.Ply(.1, angle=a, **PLY) for a in (0., 90., 30.)], (0, 0, 1.)))
     t = np.tan(np.arcsin(s.patch.evaluate(uv)[:, 2] / 2)) / 2
-    assert np.allclose([s.fibre_curvature(k, uv) for k in range(3)], [0 * t, -t, -t / 2], atol=1e-12) and np.allclose(s.fibre_curvature(0, uv, "divergence"), -t, atol=1e-12)
+    assert np.allclose([s.fiber_curvature(k, uv) for k in range(3)], [0 * t, -t, -t / 2], atol=1e-12) and np.allclose(s.fiber_curvature(0, uv, "divergence"), -t, atol=1e-12)
 
 
 @pytest.mark.parametrize("kind", ["curvature", "divergence"])
@@ -274,7 +274,7 @@ def test_curvature_gradient(kind):
     """For geometry, control values and numbers, for fields on the patch, in charts and by functions, as a smooth maximum, a mean and at a point."""
     warnings.simplefilter("ignore", RuntimeWarning)             # ply 2 has the thickness of steered tows, which does not matter here
     for ply, how in ((0, dict()), (1, dict(how="integral", parameter=4)), (2, dict(uv=(.3, .4)))):
-        f = lambda s: s.fibre_curvature_gradient(ply, kind=kind, **how)
+        f = lambda s: s.fiber_curvature_gradient(ply, kind=kind, **how)
         dP, dw = MOVES[1]
         g = f(curved())
         exact = [np.sum(g.P * dP) + np.sum(g.w * dw), sum(np.sum(g.fields.get(k, 0.) * a) for k, a in ALONG.items()), sum(g.parameters.get(k, 0.) * a for k, a in STEPS.items())]
@@ -282,7 +282,7 @@ def test_curvature_gradient(kind):
             if x:
                 check(x, lambda h: f(curved(h * np.eye(3)[i])).value, (1e-3, 1e-4), 1e-6)
     s = curved()
-    assert np.abs(s.fibre_curvature(0, kind=kind)).max() < s.fibre_curvature_gradient(0, kind=kind).value
+    assert np.abs(s.fiber_curvature(0, kind=kind)).max() < s.fiber_curvature_gradient(0, kind=kind).value
 
 
 def test_thickness_of_steered_tows():
@@ -295,8 +295,8 @@ def test_thickness_of_steered_tows():
     at = lambda d: s.section_at(uv + (d, 0))
     x = at(0)
     assert np.allclose(x.h[:, 0] * np.cos(np.radians(x.angle[:, 0])), .1, rtol=1e-14)
-    flow = (at(h).h - at(-h).h)[:, 0] / (2 * h) * np.cos(np.radians(x.angle[:, 0])) + x.h[:, 0] * s.fibre_curvature(0, uv, "divergence")
-    assert np.abs(flow).max() < 1e-8 and np.abs(s.fibre_curvature(0, uv, "divergence")).max() > .3
+    flow = (at(h).h - at(-h).h)[:, 0] / (2 * h) * np.cos(np.radians(x.angle[:, 0])) + x.h[:, 0] * s.fiber_curvature(0, uv, "divergence")
+    assert np.abs(flow).max() < 1e-8 and np.abs(s.fiber_curvature(0, uv, "divergence")).max() > .3
     with pytest.warns(RuntimeWarning, match="changes by up to .* across it"):
         shell([[10., 60.], [20., 30.]])
     with pytest.warns(RuntimeWarning, match="axis at 90 degrees"):
@@ -314,7 +314,7 @@ def test_refusals():
                     (lambda: s.with_fields(b=[1.]), r"no field has the name \['b'\]"), (lambda: s.with_fields(a=[1., 2., 3.]), "3 new values, 2"), (lambda: loaded(s.with_fields()).interlaminar(np.zeros(s.n), (.5, .5)), "not available with a temperature"),
                     (lambda: si.Laminate([ply(angle=si.SplineField("a", [0., 1.])), ply(angle=si.SplineField("a", [0., 1.]))]), "two different fields have the name 'a'"),
                     (lambda: si.SplineField("a", [1., np.nan]), "finite control values"), (lambda: si.SplineField("a", np.ones(5), knots=([0, 0, 1, 1], None)), "need 8"),
-                    (lambda: si.steered_thickness(.1, 30.), "needs a field"), (lambda: s.fibre_curvature(2), "ply 2 does not exist"), (lambda: me.fibre_curvature(0, "radius"), "'curvature' or 'divergence'"),
+                    (lambda: si.steered_thickness(.1, 30.), "needs a field"), (lambda: s.fiber_curvature(2), "ply 2 does not exist"), (lambda: me.fiber_curvature(0, "radius"), "'curvature' or 'divergence'"),
                     (lambda: s.section.fields["a"] / s.section.fields["a"], "not defined")):
         with pytest.raises((ValueError, TypeError), match=text):
             f()

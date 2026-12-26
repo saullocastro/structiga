@@ -24,6 +24,7 @@ numpydoc_class_members_toctree = False
 numpydoc_show_class_members = False
 
 html_theme = 'pydata_sphinx_theme'
+html_extra_path = ['llms.txt']
 
 # Every release and the branch master have their own pages, see doc/deploy.py. The workflow says which ones are built.
 doc_version = os.environ.get('DOC_VERSION', 'main')

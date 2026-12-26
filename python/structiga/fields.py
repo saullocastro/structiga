@@ -365,7 +365,7 @@ class SplineField(Field):
     >>> theta = si.SplineField("theta", [45.0, 0.0, 45.0], degree=1)
     >>> ply = dict(E1=181e9, E2=10.27e9, nu12=.28, G12=7.17e9, G13=7.17e9, G23=7.17e9, rho=1600)
     >>> s = si.Laminate([si.Ply(1e-3, angle=a, **ply) for a in (theta, -theta, -theta, theta)])
-    >>> plate = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (6, 6))
+    >>> plate = si.Patch([[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]], 1).refine((3, 3), (6, 6))
     >>> shell = si.Shell(plate, s)
     >>> shell.section_at([(0, .5), (.25, .5), (.5, .5)]).angle[:, 0].round(6).tolist()
     [45.0, 22.5, 0.0]

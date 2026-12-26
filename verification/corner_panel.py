@@ -73,6 +73,8 @@ def quad4(n=2):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     si.threads(2)
     a = sys.argv[1]
     quad4(int(sys.argv[2])) if a == "quad4" else structiga("shear" if a == "shear" else "thin")

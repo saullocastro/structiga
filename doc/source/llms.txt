@@ -1,0 +1,124 @@
+# structiga
+
+> Python library for isogeometric analysis of shells. The spline surfaces of the CAD model are the finite elements, the control points are the unknowns, and every result has exact derivatives with respect to geometry, thicknesses, ply angles and materials.
+
+- Documentation: https://saullocastro.github.io/structiga/
+- Geometry comes from arrays or from structCAD (`import structcad as sc`), another package with its own llms.txt.
+
+## Rules that prevent most errors
+
+- `import structiga as si`. A model is `si.Shell(patch, section)` for one surface or `si.Structure.from_shape(shape, sections, size=)` for a CAD shape with any number of faces.
+- Units are free but must fit together: N, m, kg, s, Pa or N, mm, t, s, MPa. Ply angles are in degrees. Frequencies are in radians per time; divide by 2 pi for Hz.
+- A patch needs degree 2 or more for a shell: `patch.refine(degree=3, elements=8)`. Take degree 3 or 4. `refine`, `refined`, `divided` return new objects.
+- `static().d` is the vector of all displacements. Functions of a place take it first: `shell.displacement(d, (u, v))`. Never give them the result itself.
+- Places on a patch are parameters (u, v), from 0 to 1 unless the knots say otherwise. Results have one row for each point, also for a single one: `shell.displacement(d, (1, 0.5))[0, 2]` is z.
+- Edges of a `Shell` are `"u0"`, `"u1"`, `"v0"`, `"v1"`, corners `"u0v0"`, ... In a structure from CAD, edges and faces are chosen by tags, by a rule such as `lambda e: abs(e.midpoint[0]) < 1e-9`, or as objects; vertices by their position (x, y, z).
+- `fix(edge, "xyz")` holds displacements only (a hinge), `clamp(edge)` the rotation as well, `symmetry(edge)` is a plane of symmetry; from CAD `symmetry(edges, normal)`.
+- Forces at edges are per length, on surfaces per area. `add_pressure(p)` takes one number, positive along the normal X,u x X,v. In CAD shapes look at the normals first; `add_surface_force((x, y, z))` has a fixed direction.
+- Loads and supports are methods of the model, analyses too: there is no `solve`. A load case is `model.without_loads()` with loads added.
+- Direction 1 of stresses and fibres is that of growing u. On CAD faces it can be any: give `direction=(1, 0, 0)` to `Laminate` or `isotropic`.
+- `buckling(k).values` are load factors; a negative one means that the reversed load buckles the shell.
+- Shared edges of CAD faces are joined by themselves if the faces come from one `m.fragment([...])`. Parts that only touch are not joined.
+- `theory="shear"` for sandwiches and thick laminates.
+- Transverse stresses 13, 23 of thin shells are `nan` in `stresses`; use `interlaminar` or `theory="shear"`.
+- `measures.von_mises()` uses the `limit` of the sections; `von_mises(1.0)` is the stress itself.
+- Errors name the argument and the value. Read them, do not guess other names.
+
+## One plate from arrays
+
+```python
+import numpy as np
+import structiga as si
+
+plate = si.Patch([[(0, 0, 0), (0, 0.5, 0)], [(1, 0, 0), (1, 0.5, 0)]], degree=1).refine(degree=3, elements=(12, 6))   # control[i][j]: i along u
+shell = si.Shell(plate, si.isotropic(E=70e9, nu=0.3, h=0.01, rho=2700, limit=250e6, h_name="h"))
+for edge in ("u0", "u1", "v0", "v1"):
+    shell.fix(edge)
+shell.add_pressure(5e3)
+static = shell.static()
+w = shell.displacement(static.d, (0.5, 0.5))[0, 2]
+N, M = shell.resultants(static.d, (0.5, 0.5))                 # N11 N22 N12 and M11 M22 M12, per length
+stress = shell.stresses(static.d, (0.5, 0.5))                 # [point, ply, bottom middle top, 11 22 12 13 23]
+hertz = shell.frequencies(3).values / (2 * np.pi)
+dw = static.displacement_gradient((0.5, 0.5), (0, 0, 1)).parameters["h"]
+from structiga import measures
+reserve = static.strength(measures.von_mises()).reserve_factor
+```
+
+A curved patch is rational: `si.Patch(control, degree=(2, 1), weights=w)`; knots that are left out are equal divisions from 0 to 1.
+
+## Laminates and buckling
+
+```python
+ply = dict(h=0.2e-3, E1=140e9, E2=10e9, nu12=0.3, G12=5e9, G13=5e9, G23=3e9, rho=1600,
+           strengths=dict(Xt=1500e6, Xc=1200e6, Yt=50e6, Yc=200e6, S12=80e6))
+laminate = si.Laminate([si.Ply(angle=a, angle_name="a", **ply) for a in (45, -45, 0, 90, 90, 0, -45, 45)], direction=(1, 0, 0))
+D = laminate.D
+panel = si.Shell(plate, laminate)
+for edge in ("u0", "u1", "v0", "v1"):
+    panel.fix(edge, "z")
+panel.fix("u0", "x"), panel.fix("v0", "y")
+panel.add_edge_force("u1", (-1, 0, 0))                        # unit compression per length
+b = panel.buckling(3)
+b.values[0], b.gradient(0).parameters["a"]                    # per degree
+```
+
+`angle_name` counts +a and -a alike; for a design with both signs use `angle=si.Value(-45, {"a": -1})`. A modulus, density or thickness can be a `si.Value` too: `si.Value(70e9, {"E": 1})`.
+
+## Structures from CAD
+
+```python
+import structcad as sc
+
+m = sc.Model(r=0.05, b=0.03, t=0.002)
+skin = (m.rect(1, 0.5) - m.disk(m["r"], (0.5, 0.25, 0))).tag("skin")
+blades = [m.line((0, y, 0), (1, y, 0)).extrude((0, 0, m["b"])).tag("blade") for y in (0.1, 0.4)]
+alu = lambda h: si.isotropic(70e9, 0.3, h, 2700, direction=(1, 0, 0), limit=300e6)
+panel = si.Structure.from_shape(m.fragment([skin, *blades]), {"skin": alu(si.cad.value(m, m["t"])), "blade": alu(0.003)}, size=0.05)
+x_is = lambda x: lambda e: abs(e.midpoint[0] - x) < 1e-9
+panel.clamp(x_is(0))
+panel.fix(x_is(1), "yz")
+panel.add_edge_force(x_is(1), (-1e4, 0, 0))
+static = panel.static()
+panel.buckling(2).gradient(0).parameters                      # {'r': ..., 'b': ..., 't': ...}
+panel.displacement(static.d, (0.5, 0.5), shell=0)             # also strains, resultants, stresses with shell=
+```
+
+`panel.shells[i]` are the shells, in the order of the faces; `panel.shells_at("skin")` gives their numbers.
+
+## Large displacements, contact, time
+
+```python
+strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(4, (12, 1)), si.isotropic(200e9, 0.0, 0.002, 7800))
+strip.clamp("u0")
+strip.add_edge_force("u1", (0, 0, 300))
+path = strip.nonlinear(initialInc=0.2)                        # load control; path.d[i] belongs to path.load_factors[i]
+end = strip.displacement(path.d[-1], (1, 0.5))[0]
+touch = strip.without_loads()
+touch.add_edge_force("u1", (0, 0, -300))
+touch.add_contact(si.contact.Cylinder(0.2, origin=(0.5, 0, -0.202), axis=(0, 1, 0)))        # radius, a point of the axis, the axis; also Sphere(radius, center), Plane(origin, normal)
+bent = touch.nonlinear(initialInc=0.2)
+force = bent.contact_results()[0]["force"]
+from structiga.dynamics import Point
+run = strip.transient([0, 0.02], loads=[(touch.without_loads(), lambda t: 0.0)], velocity=None, step=1e-3)
+run.history(Point((1, 0.5), (0, 0, 1)))
+```
+
+Limits of the load: `path = shell.nonlinear("arc_length_crisfield", initialInc=0.05, maxInc=0.2, maxArcLength=20)`, then `path.critical_points()` or `path.limit_point(0)`. If load control stops without a limit, add `too_slow_TOL=-1e9, maxNumIter=80`.
+
+## Is the mesh fine enough?
+
+```python
+from structiga import refinement as rf
+
+e = rf.estimate(shell, rf.Displacement((0.5, 0.5), (0, 0, 1)))
+e.value, e.error, e.margin                                    # error with its sign; margin: the cautious figure, not a bound
+fine = rf.adapt(panel, rf.BucklingLoad(), tolerance=1e-2).model        # also Compliance, Frequency, PointResult, StrengthBound
+local = panel.refined("holes", distance=0.03, levels=2)
+```
+
+Stresses at re-entrant corners, ends of joints and point forces have no limit: `strength.tsai_wu().away_from("joints", "supports", distance=0.01)`.
+
+## More
+
+`shell.imperfect(mode, amplitude)`, `structiga.postbuckling.knockdown`, `shell.harmonic`, `shell.random`, `shell.panel_flutter`, `shell.flutter`, `shell.add_temperature`, `shell.static(inertia_relief=True)`, `structiga.transfer.PressurePoints(points)` with `shell.add_transfer(...)` for pressures that change over the surface, as of a liquid.

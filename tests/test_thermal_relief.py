@@ -46,7 +46,7 @@ def test_two_metals():
 def test_thermal_buckling():
     """Held square plate on hinges: alpha T = pi^2 h^2 / (6 (1 + nu) a^2), so h dT / dh = 2 T."""
     h = .01
-    s = si.Shell(rect(1, 1, 4, 8, 8), si.isotropic(E, NU, h, alpha=ALPHA, name="h"))
+    s = si.Shell(rect(1, 1, 4, 8, 8), si.isotropic(E, NU, h, alpha=ALPHA, h_name="h"))
     for e in ("u0", "u1", "v0", "v1"):
         s.fix(e)
     s.add_temperature(1.)
@@ -110,7 +110,7 @@ def test_pushed_strip():
 def test_relief_gradient(theory):
     def build(P=None):
         p = curved().refine((3, 3), (2, 2))
-        s = si.Shell(p if P is None else p.moved(P), si.isotropic(1e3, .3, .05, 2., name="h"), theory=theory)
+        s = si.Shell(p if P is None else p.moved(P), si.isotropic(1e3, .3, .05, 2., h_name="h"), theory=theory)
         s.add_edge_force("u1", (1, 2, 3)), s.add_surface_force((.3, .1, -1)), s.add_point_force((.2, .7), (0, 1, 0))
         return s
     s = build()

@@ -7,7 +7,7 @@ import numpy as np
 
 from .section import Laminate
 
-__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fibre_curvature"]
+__all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fiber_curvature"]
 
 NAMES = ("11", "22", "12", "k11", "k22", "k12", "13", "23")
 RESULTANTS = ("N11", "N22", "N12", "M11", "M22", "M12", "Q13", "Q23")
@@ -386,7 +386,6 @@ class _FibreCurvature(Measure):
     def _at(self, shell, d, uv, linear=False, load=1.0):
         from .fields import _constant, _Place, _Sink
         from .gradients import ShapeGradient
-        from .interlaminar import _slopes
         from .section import Laminate
         from .varying import _named
         s = shell.section
@@ -488,6 +487,9 @@ class FailureIndex(Measure):
 
     kind, modes = "index", ("",)
 
+    def __repr__(self):
+        return f"{type(self).__name__}({self.kind})"
+
     def __init__(self, strengths=None, interaction=-0.5):
         self.strengths, self.interaction = strengths, float(interaction)
         if not abs(self.interaction) < 1:
@@ -569,9 +571,17 @@ class FailureIndex(Measure):
 
 class _VonMises(FailureIndex):
     def __init__(self, limit):
-        self.strengths = {"limit": float(limit)}
+        self.strengths = None if limit is None else {"limit": float(limit)}
 
     interaction = -0.5
+
+    def _of(self, shell):
+        s = super()._of(shell)
+        if self.strengths is None and not any(e and "limit" in e for e in s):
+            raise ValueError("von_mises: no ply has a limit. Give it to the section, isotropic(..., limit=), or to the criterion, von_mises(limit); von_mises(1.0) is the stress itself")
+        if any(e and "limit" not in e for e in s):
+            raise ValueError("von_mises: a ply has the strengths of a fibre composite, use a criterion of structiga.strength, which takes limits of metals as well")
+        return s
 
     def _form(self, s):
         F = np.diag([1.0, 1, 3, 3, 3]) / s["limit"]**2
@@ -579,13 +589,13 @@ class _VonMises(FailureIndex):
         return F, np.zeros(5)
 
 
-def von_mises(limit=1.0):
+def von_mises(limit=None):
     r"""Equivalent stress of von Mises in all plies, divided by a limit.
 
     Parameters
     ----------
     limit : float, optional
-        Allowed stress, 1 by default: then the measure is the stress itself.
+        Allowed stress. By default the limits of the plies, as in ``isotropic(..., limit=)``. With 1 the measure is the stress itself.
 
     Returns
     -------
@@ -595,9 +605,9 @@ def von_mises(limit=1.0):
     Raises
     ------
     ValueError
-        If the limit is not positive.
+        If the limit is not positive, or, when the measure is evaluated, no ply of a shell has one.
     """
-    if not limit > 0:
+    if limit is not None and not limit > 0:
         raise ValueError(f"limit {limit}: it must be positive")
     return _VonMises(limit)
 
@@ -731,7 +741,7 @@ def delamination(S13, S23):
     return _Interlaminar(strengths=np.array([S13, S23], float))
 
 
-def fibre_curvature(ply=0, kind="curvature"):
+def fiber_curvature(ply=0, kind="curvature"):
     r"""Curvature of the fibre paths of a ply, or how fast they run apart. It belongs to the laminate, not to a load.
 
     Parameters
@@ -744,7 +754,7 @@ def fibre_curvature(ply=0, kind="curvature"):
     Returns
     -------
     Measure
-        Signed values, one over a length. ``Shell.fibre_curvature`` and ``fibre_curvature_gradient`` use it; it can also take the place of a stress.
+        Signed values, one over a length. ``Shell.fiber_curvature`` and ``fiber_curvature_gradient`` use it; it can also take the place of a stress.
 
     Raises
     ------

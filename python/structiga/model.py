@@ -1,4 +1,5 @@
 """What a single shell and a structure of several have in common: matrices, constraints and analyses."""
+import difflib
 import contextlib
 import functools
 import inspect
@@ -11,9 +12,14 @@ from .supports import Extension, condition, reduce
 
 
 def _flat(d):
+    if hasattr(d, "d"):
+        raise TypeError(f"displacements: give the attribute d of the result, not the {type(d).__name__} itself")
     return [] if d is None else np.asarray(d, float).ravel()
 
 
+_WORDS = {"solve": "static, buckling, frequencies, nonlinear", "run": "static, buckling, frequencies, nonlinear", "modal": "frequencies", "eigenfrequencies": "frequencies", "vibration": "frequencies, harmonic, random, transient",
+          "add_load": "add_point_force, add_edge_force, add_surface_force, add_pressure, add_gravity", "add_force": "add_point_force, add_edge_force, add_surface_force", "simply_supported": "fix(where, 'xyz')", "pin": "fix(where, 'xyz')", "hinge": "fix(where, 'xyz')",
+          "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "patch.evaluate(uv) and displacement(d, uv) give the points to draw"}
 TURNING = "moment", "turned", "turned edge"                     # loads that turn with the shell
 FOLLOWING = "follower", "field follower", "piston", *TURNING                                # loads that depend on the displacements
 
@@ -78,6 +84,13 @@ class Model:
     Derived classes set `shells` (the shells, one or more), `_first` (the number of the first control point of each), `n` and the kernel `_k`.
     """
 
+    def __getattr__(self, name):                                # only for names that do not exist
+        if not name.startswith("_"):
+            names = [n for n in dir(type(self)) if not n.startswith("_")]
+            near = _WORDS.get(name.lower()) or ", ".join(difflib.get_close_matches(name, names, 3, 0.7))
+            raise AttributeError(f"{type(self).__name__} has no {name!r}" + (f": see {near}" if near else ""))
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
     def _start(self, shells):
         self.shells, self._log = shells, []
         self._first = np.cumsum([0] + [s.patch.n for s in shells])
@@ -128,7 +141,7 @@ class Model:
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
-        rows, values, first = list(self._rows), list(self._values), []
+        rows, values = list(self._rows), list(self._values)
         for i, s in enumerate(self.shells):
             if s is not self:
                 a = self._places(i)
@@ -300,7 +313,7 @@ class Model:
         """
         return float(np.sum(self._k.load([(i, "weight", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) if s._varies else (i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
 
-    def fibre_curvature_gradient(self, ply=0, uv=None, shell=None, how="pnorm", parameter=None, kind="curvature"):
+    def fiber_curvature_gradient(self, ply=0, uv=None, shell=None, how="pnorm", parameter=None, kind="curvature"):
         """Largest curvature of the fibre paths of a ply, as a smooth maximum, and its derivatives.
 
         Parameters
@@ -314,7 +327,7 @@ class Model:
         how, parameter : optional
             As in :meth:`structiga.analyses.Static.measure_gradient`.
         kind : str, optional
-            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fibre_curvature`.
+            ``"curvature"`` or ``"divergence"``, see :func:`structiga.measures.fiber_curvature`.
 
         Returns
         -------
@@ -328,11 +341,11 @@ class Model:
 
         See Also
         --------
-        structiga.measures.fibre_curvature : The formulas.
+        structiga.measures.fiber_curvature : The formulas.
         """
         from .analyses import _measure
-        from .measures import fibre_curvature
-        g = _measure(self, fibre_curvature(ply, kind), np.zeros(self.n), uv, shell, how, parameter, True)
+        from .measures import fiber_curvature
+        g = _measure(self, fiber_curvature(ply, kind), np.zeros(self.n), uv, shell, how, parameter, True)
         g.d = None
         return g
 
@@ -673,7 +686,7 @@ class Model:
         Examples
         --------
         >>> import structiga as si
-        >>> P = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (6, 6))
+        >>> P = si.Patch([[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]], 1).refine((3, 3), (6, 6))
         >>> s = si.Shell(P, si.isotropic(70e9, 0.3, 0.01))
         >>> s.clamp("u0")
         >>> s.add_point_force((1, 1), (0, 0, 1))

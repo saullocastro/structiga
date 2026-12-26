@@ -27,7 +27,7 @@ def finish(s, clamped):
 
 
 def untrimmed(n, p, clamped):
-    s = si.Shell(si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]]).refine((p, p), (n, n)), SEC)
+    s = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1).refine((p, p), (n, n)), SEC)
     for e in ("u0", "u1", "v0", "v1"):
         s.clamp(e) if clamped else s.fix(e, "z")
     return finish(s, clamped)
@@ -193,7 +193,7 @@ def test_coarse_wing():
 def test_sides_that_give_way():
     """Two plates and a web: the plates are joined directly, each may bend at its side unless the web hangs behind it."""
     from structiga.joints import _soft, _tree
-    flat = lambda a, b, c: si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[a, np.add(a, b)], [np.add(a, c), np.add(np.add(a, b), c)]]).refine((2, 2), (4, 3))
+    flat = lambda a, b, c: si.Patch([[a, np.add(a, b)], [np.add(a, c), np.add(np.add(a, b), c)]], 1).refine((2, 2), (4, 3))
     left, right, web = flat((0, 0, 0), (0, -.3, 0), (1, 0, 0)), flat((0, 0, 0), (0, .3, 0), (1, 0, 0)), flat((0, 0, 0), (0, 0, -.2), (1, 0, 0))
     make = lambda *P: si.Structure([si.Shell(x, SEC) for x in P])
     n = np.array([[[0, 0, 1.]], [[0, 1., 0]], [[0, 1., 0]], [[0, 0, -1.]]])

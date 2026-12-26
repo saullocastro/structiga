@@ -9,6 +9,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from .section import _few
 from . import gradients as gr
 from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _tilts
 from .eigen import buckling
@@ -210,6 +211,9 @@ class BranchPoint:
 
     kind = "branch"
 
+    def __repr__(self):
+        return f"BranchPoint(load factor {self.load_factor:.6g})"
+
     def __init__(self, shell, d, load_factor, mode=None):
         _expandable(shell, "branch points")
         self.shell = s = shell
@@ -325,7 +329,7 @@ class BranchPoint:
         .. [1] W. T. Koiter, *Over de stabiliteit van het elastisch evenwicht*, thesis, Delft, 1945; English translation NASA TT F-10833, 1967.
         .. [2] B. Budiansky, "Theory of buckling and post-buckling behavior of elastic structures", *Advances in Applied Mechanics* 14 (1974) 1-65. doi:10.1016/S0065-2156(08)70030-9
         """
-        s, (Z, d0), lam = self.shell, self.shell.reduction, self.load_factor
+        s, (Z, _), lam = self.shell, self.shell.reduction, self.load_factor
         w, phi, K = self.left, float(unit) * self.mode, s.calc_K0()
         t, m = (self.tangent, 1.0), (phi, 0.0)
         A, B, C = w @ self._second(m, m), w @ self._second(m, t), w @ self._second(t, t)
@@ -464,7 +468,6 @@ class BranchPoint:
         """Gradient of the load factor (0) or of the number beta (1) by the transposed extended system."""
         s, (Z, d0), lam, d = self.shell, self.shell.reduction, self.load_factor, self.d
         zh, zk, gl, kl, Rl, v, w, z = self._adjoint
-        n = self._n
         # unknowns (dq, dl, dbeta), rows (R, g, w . R_l): M = [[J, Rl, b], [zh, gl, 0], [zk, kl, 0]]; M' y = unit vector
         # J' yR + zh yg + zk y3 = 0,  Rl . yR + gl yg + kl y3 = e0,  b . yR = e1
         e = np.eye(2)[which]
@@ -508,6 +511,9 @@ class MultiplePoint:
     """
 
     kind = "multiple"
+
+    def __repr__(self):
+        return f"MultiplePoint(load factor {self.load_factor:.6g}, {self.count} modes)"
 
     def __init__(self, shell, d, load_factor, count):
         self.shell, self.d, self.load_factor, self.count = shell, np.asarray(d, float), float(load_factor), int(count)
@@ -1180,6 +1186,9 @@ class StateBuckling(Eigenvalues):
     estimate is always below twice the distance. The derivative is that at a fixed load factor of the state, and contains the change of the state and of its tangent by adjoint solutions.
     """
 
+    def __repr__(self):
+        return f"StateBuckling(load factors {_few(self.values)})"
+
     def __init__(self, shell, k, path, step=-1):
         if not isinstance(path, Nonlinear) or path.shell is not shell:
             raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself")
@@ -1231,8 +1240,6 @@ class Knockdown:
     ----------
     amplitudes, reference, points, models : object
         The attributes below.
-    name : str
-        Name of the amplitude as a design parameter.
 
     Attributes
     ----------
@@ -1254,8 +1261,8 @@ class Knockdown:
     knockdown : Makes it.
     """
 
-    def __init__(self, amplitudes, reference, points, models, name):
-        self.amplitudes, self.reference, self.points, self.models, self._name = np.asarray(amplitudes, float), float(reference), points, models, name
+    def __init__(self, amplitudes, reference, points, models):
+        self.amplitudes, self.reference, self.points, self.models = np.asarray(amplitudes, float), float(reference), points, models
         self.load_factors = np.array([np.nan if p is None else p.load_factor for p in points])
         self.factors = self.load_factors / self.reference
 
@@ -1357,7 +1364,7 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
         if isinstance(p, MultiplePoint):
             raise ValueError(f"amplitude {a:.6g}: {p.count} modes buckle together at the load factor {p.load_factor:.6g} on the path of the imperfect shell. Use a model of one symmetric part, or an imperfection that chooses a mode")
         points.append(p), models.append(m)
-    return Knockdown(amplitudes, reference, points, models, name)
+    return Knockdown(amplitudes, reference, points, models)
 
 
 def _until_unstable(model, most, own):

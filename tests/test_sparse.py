@@ -92,7 +92,7 @@ def test_contact_corrected_on_the_path(monkeypatch):
 
     def path():
         s = si.Shell(flat((0, 0, 0), (1, 0, 0), (0, .2, 0), 3, 12, 1), si.isotropic(70e9, 0, .01))
-        s.clamp("u0"), s.add_edge_force("u1", (0, 0, -300.)), s.add_contact(si.contact.Cylinder((.503, 0, -.1052), (0, 1, 0), .1))
+        s.clamp("u0"), s.add_edge_force("u1", (0, 0, -300.)), s.add_contact(si.contact.Cylinder(.1, (.503, 0, -.1052), (0, 1, 0)))
         return s.nonlinear(initialInc=.5, maxInc=.5)
     done, correct = [], Nonlinear._correct
     monkeypatch.setattr(Nonlinear, "_correct", lambda self, m: done.append(correct(self, m)) or done[-1])

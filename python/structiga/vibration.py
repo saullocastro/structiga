@@ -14,7 +14,6 @@ the last term belongs to a flow.
 import numpy as np
 import scipy.sparse as sp
 
-from . import gradients as gr
 from .analyses import Frequencies, Static, _lu, _measure
 from .dynamics import Bound, Point
 from .linearized import CaseSum, Linear, cases_of, constraints_gradient, Pairs, plus

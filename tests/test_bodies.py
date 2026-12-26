@@ -23,7 +23,7 @@ def pinned(body, mu, **values):
     return s
 
 
-BAR = ct.Cylinder((.17, 0, -.0312), (0, 1, 0), .03)
+BAR = ct.Cylinder(.03, (.17, 0, -.0312), (0, 1, 0))
 
 
 @pytest.mark.filterwarnings("ignore:the contact between")
@@ -63,8 +63,8 @@ def test_moving_body_in_nonlinear():
         b.shell.nonlinear(method="arc_length_crisfield")
     with pytest.raises(ValueError, match="moves with the load factor"):
         b.critical_points()
-    bar = lambda R: ct.Cylinder((.17, 0, -.0012 - R), (0, 1, 0), R).moving(lambda t: (0, 0, .02 * t))
-    g = run(ct.Cylinder((.17, 0, V(-.0312, R=-1)), (0, 1, 0), V(.03, R=1)).moving(lambda t: (0, 0, .02 * t))).displacement_gradient((.5 * b.shell.patch.U[-1], 0), (0, 0, 1)).parameters["R"]
+    bar = lambda R: ct.Cylinder(R, (.17, 0, -.0012 - R), (0, 1, 0)).moving(lambda t: (0, 0, .02 * t))
+    g = run(ct.Cylinder(V(.03, R=1), (.17, 0, V(-.0312, R=-1)), (0, 1, 0)).moving(lambda t: (0, 0, .02 * t))).displacement_gradient((.5 * b.shell.patch.U[-1], 0), (0, 0, 1)).parameters["R"]
     e, f = 1e-5, lambda R: (lambda r: r.shell.displacement(r.d[-1], [(.5 * r.shell.patch.U[-1], 0)])[0, 2])(run(bar(R)))
     assert np.isclose(g, (f(.03 + e) - f(.03 - e)) / (2 * e), rtol=1e-4)
 
@@ -74,7 +74,7 @@ def flight(m=.02, R=.02, z=-8., w=30., g=-9.81, J=None, free=True, mu=.3, h=.003
     s = si.Shell(rect(.2, .15, 2, 3, 3), si.isotropic(E, NU, V(h, h=1), rho=2700.))
     if not free:
         s.clamp("u0"), s.clamp("u1")
-    b = ct.Sphere((.12, .08, V(.0016 + R, R=1)), V(R, R=1))
+    b = ct.Sphere(V(R, R=1), (.12, .08, V(.0016 + R, R=1)))
     s.add_contact(b.free(V(m, m=1), None if J is None else [V(J, J=1), 5e-6, 2e-6], (3., 1., V(z, z=1)), (0, V(w, w=1), 10. if J is None else 900.), (0, 0, V(g, g=1)), about=None if J is None else (.121, .083, .025)), friction=V(mu, mu=1), density=density)
     return s.transient(times, step=step, start=np.tile((0, 0, up), s.n // 3), **k)
 
@@ -102,7 +102,7 @@ def test_heavy_body_is_a_prescribed_motion(monkeypatch):
     monkeypatch.setattr(si.dynamics.Transient, "_judge", lambda self: None)
     a = flight(m=1e9, g=0., w=0.)
     s = si.Shell(rect(.2, .15, 2, 3, 3), si.isotropic(E, NU, .003, rho=2700.))
-    s.add_contact(ct.Sphere((.12, .08, .0216), .02).moving(lambda t: np.array((3., 1., -8.)) * t, lambda t: (0, 0, 10. * t)), friction=.3, density=(4, 4))
+    s.add_contact(ct.Sphere(.02, (.12, .08, .0216)).moving(lambda t: np.array((3., 1., -8.)) * t, lambda t: (0, 0, 10. * t)), friction=.3, density=(4, 4))
     r = s.transient(a.times, step=a.steps)
     assert np.abs(r.d - a.d).max() < 1e-7 * np.abs(r.d).max() and np.abs(r.d).max() > 1e-3
 
@@ -151,7 +151,7 @@ def test_ball_on_a_large_plate():
     s = si.Shell(P.refine(knots=(k * P.U[-1], k * P.V[-1])), si.isotropic(E, nu, h, rho=2700.))
     for e in ("u0", "u1", "v0", "v1"):
         s.fix(e, "xyz")
-    s.add_contact(ct.Sphere((L / 2, L / 2, h / 2 + R), R).free(m, velocity=(0, 0, -v0)), density=8)
+    s.add_contact(ct.Sphere(R, (L / 2, L / 2, h / 2 + R)).free(m, velocity=(0, 0, -v0)), density=8)
     r, c = s.transient(t, step=1e-5), s._contacts[0].k.max()
     force = lambda y: np.pi * R * c * max(y[1], 0)**2
     zener = solve_ivp(lambda _, y: (-force(y) / m, y[0] - force(y) / Z), (0, t[-1]), (v0, 0), t_eval=t, rtol=1e-10, atol=1e-14, method="LSODA").y[0]
@@ -165,7 +165,7 @@ def test_ball_between_two_shells(monkeypatch):
     a = rect(.1, .1, 2, 2, 2)
     law = si.isotropic(E, NU, .002, rho=2700.)
     s = si.Structure([si.Shell(a.moved(a.P - (.101, 0, 0), a.w), law), si.Shell(a.moved(a.P + (.001, 0, 0), a.w), law)], joints="none")
-    s.add_contact([0, 1], ct.Sphere((.0004, .05, .0212), .02).free(V(.02, m=1), velocity=(0, 0, -5.)), friction=.2, density=(8, 4))
+    s.add_contact([0, 1], ct.Sphere(.02, (.0004, .05, .0212)).free(V(.02, m=1), velocity=(0, 0, -5.)), friction=.2, density=(8, 4))
     t = 0, 1e-4, 2e-4
     r = s.transient(t, step=5e-6)
     p, F = r.momentum()[0], RigidMotion((1., 0, 1.))
@@ -179,4 +179,4 @@ def test_ball_between_two_shells(monkeypatch):
         with pytest.raises(ValueError, match="needs its inertia"):
             f()
     with pytest.raises(ValueError, match="mass"):
-        ct.Sphere((0, 0, 0), 1.).free(-1.)
+        ct.Sphere(1.).free(-1.)

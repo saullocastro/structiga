@@ -69,6 +69,8 @@ def fe(r, size):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     r = float(sys.argv[2]) if len(sys.argv) > 2 else 0.
     if sys.argv[1] == "fourier":
         for x in (True, False):

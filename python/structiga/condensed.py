@@ -107,7 +107,7 @@ class Condensed:
         """
         g = self._force(d)
         a = r + g                                               # what the linear shell and the forces of the contact at the end of the step balance
-        x, y, b = np.zeros(len(r)), np.zeros(len(r)), None      # y = K x
+        x, y = np.zeros(len(r)), np.zeros(len(r))               # y = K x
         scale, last = np.linalg.norm(a) + np.linalg.norm(g), np.inf
         R = a - y - g
         for k in range(MOST):
@@ -136,7 +136,7 @@ class Condensed:
 
     def _search(self, d, x, p, y, Kp, a, slope):
         """The step along p at which the energy no longer falls, by its slope; the whole step if the slope is less than half as large there."""
-        lo, hi, s0, s1, s, bend = 0.0, None, slope, 0.0, 1.0, p @ Kp
+        lo, hi, s0, s1, s = 0.0, None, slope, 0.0, 1.0
         for _ in range(25):
             g = self._force(d + self.Z @ (x + s * p))
             R = a - (y + s * Kp) - g

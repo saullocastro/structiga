@@ -17,7 +17,7 @@ def stiffened(p=3, **change):
     y = lambda s: [[(0, s[0], 0), (0, s[1], 0)]] * 2                               # velocity of the four corners along y
     S = [flat((0, 0, 0), (A_, 0, 0), (0, c, 0), p, 4, 3, dP=[y((0, 1))], **k), flat((0, c, 0), (A_, 0, 0), (0, B_ - c, 0), p, 5, 4, dP=[y((1, 0))], **k),
          flat((0, c, 0), (A_, 0, 0), (0, 0, v["height"]), p, 6, 2, dP=[y((1, 1)), [[(0, 0, 0), (0, 0, 1)]] * 2], names=["position", "height"])]
-    t = si.Structure([si.Shell(q, si.isotropic(E, NU, v["blade" if i == 2 else "skin"], RHO, name="blade" if i == 2 else "skin")) for i, q in enumerate(S)])
+    t = si.Structure([si.Shell(q, si.isotropic(E, NU, v["blade" if i == 2 else "skin"], RHO, h_name="blade" if i == 2 else "skin")) for i, q in enumerate(S)])
     for i, q in enumerate(t.shells):
         q.clamp("u0")
         q.fix("u1", "yz")
@@ -107,7 +107,7 @@ def test_buckling_with_follower_loads(conservative):
 def test_thickness_laws():
     """Frequencies of a plate go with the thickness and the buckling load with its third power; for a laminate the derivatives with respect to A, B, D satisfy Euler's theorem."""
     h = .01
-    s = si.Shell(rect(1, .7, 3, 6, 5), si.isotropic(E, NU, h, RHO, name="h"))
+    s = si.Shell(rect(1, .7, 3, 6, 5), si.isotropic(E, NU, h, RHO, h_name="h"))
     s.clamp("u0")
     s.fix("u1", "yz")
     s.add_edge_force("u1", (-1.0, 0, 0))

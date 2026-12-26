@@ -14,8 +14,8 @@ from structiga.analyses import _measure
 E, NU, H, L = 70e9, .3, .005, 1.
 D = E * H**3 / 12 / (1 - NU**2)
 STEPS = dict(initialInc=.25, maxInc=.25)
-BODIES = {"plane": lambda z, n: ct.Plane((0., 0., z), (n, .2, 1.)), "sphere": lambda z, n: ct.Sphere((.1, .2, si.Value(z - 2, z.d)), si.Value(n + 1.7, n.d)),
-          "cylinder": lambda z, n: ct.Cylinder((.1, .2, si.Value(z - 1, z.d)), (1., n, .1), .8), "bore": lambda z, n: ct.Cylinder((.1, 0., z), (1., n, .1), 1.6, True)}
+BODIES = {"plane": lambda z, n: ct.Plane((0., 0., z), (n, .2, 1.)), "sphere": lambda z, n: ct.Sphere(si.Value(n + 1.7, n.d), (.1, .2, si.Value(z - 2, z.d))),
+          "cylinder": lambda z, n: ct.Cylinder(.8, (.1, .2, si.Value(z - 1, z.d)), (1., n, .1)), "bore": lambda z, n: ct.Cylinder(1.6, (.1, 0., z), (1., n, .1), True)}
 
 VALUES = dict(thick=np.array([[.03, .034, .028], [.033, .03, .036], [.029, .031, .03]]), turn=np.array([[20., 50.], [-10., 35.]]))
 ALONG = dict(thick=.01 * np.array([[1., -2, .5], [.7, 1, -1], [.2, .8, 1.5]]), turn=np.array([[10., -5.], [20., 8.]]))
@@ -120,7 +120,7 @@ def test_strip_around_a_cylinder():
         return solve_ivp(f, (0, L - a), [t, 1 / R, -R * (1 - np.cos(t))], rtol=1e-12, atol=1e-14).y[:, -1]
     a = brentq(lambda a: end(a)[1], .3, .9)
     s = strip(3, 40)
-    s.clamp("u0"), s.add_edge_force("u1", (0, 0, -F)), s.add_contact(ct.Cylinder((0, 0, -R), (0, 1, 0), R - H / 2))
+    s.clamp("u0"), s.add_edge_force("u1", (0, 0, -F)), s.add_contact(ct.Cylinder(R - H / 2, (0, 0, -R), (0, 1, 0)))
     r = s.nonlinear(**STEPS)
     c = s.contact_results(r.d[-1])[0]
     assert np.isclose(s.displacement(r.d[-1], [(s.patch.U[-1], 0)])[0, 2], end(a)[2], rtol=1e-6)
@@ -177,7 +177,7 @@ def tongue(elements=((6, 3), (5, 5)), theory="thin", **p):
     s = si.Structure.from_shape(m.collect([up, low]), {"up": si.isotropic(E, NU, v(m["t"])), "low": si.isotropic(E, NU, .006)}, elements=dict(up=elements[0], low=elements[1]), theory=theory)
     s.clamp(lambda e: abs(e.midpoint[0] - .1) < 1e-9 and abs(e.midpoint[1] - .3) < 1e-9 and e.midpoint[2] > .001)
     s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), s.add_surface_force("up", (0, 0, -3000.))
-    s.add_contact("up", "low", density=1), s.add_contact("low", ct.Sphere((.5, .3, v(m["ball"])), .294), density=1)
+    s.add_contact("up", "low", density=1), s.add_contact("low", ct.Sphere(.294, (.5, .3, v(m["ball"]))), density=1)
     return s
 
 
@@ -219,7 +219,7 @@ def test_refused():
         with pytest.raises(ValueError, match="contact is only possible in the nonlinear static analysis"):
             f()
     with pytest.raises(ValueError, match="positive radius"):
-        ct.Cylinder((0, 0, 0), (0, 0, 1), -1.)
+        ct.Cylinder(-1., (0, 0, 0), (0, 0, 1))
     with pytest.raises(ValueError, match="normal not zero"):
         ct.Plane((0, 0, 0), (0, 0, 0))
     a, b = strip(3, 4), strip(3, 4, z=-.01)

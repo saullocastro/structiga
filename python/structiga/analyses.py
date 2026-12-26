@@ -6,6 +6,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from .section import _few
 from . import gradients as gr
 from . import condensed
 from .condensed import Lost, balance
@@ -15,6 +16,9 @@ from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
 from .sparse import Factor
+
+
+METHODS = "NR", "stabilized_NR", "arc_length_riks", "arc_length_crisfield", "displacement_control", "generalized_displacement_control"
 
 
 def _structsolve():
@@ -63,10 +67,27 @@ def _supported(model):
             for k in range(3):
                 c[k::4, 6 * p:6 * p + 6] += sign * q[:, k]
         G += c.T @ c
-    e = np.linalg.eigvalsh(G)
+    e, V = np.linalg.eigh(G)
     free = int(np.sum(e < 1e-13 * max(e[-1], 1e-300)))
     if free:
-        raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motions free")
+        raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motion{'s' * (free > 1)} free: {_motions(V[:, :free], X0, L)}")
+
+
+def _motions(free, X0, L):
+    """Names of the rigid motions of the whole model in the space of the free ones; X0, L: origin and length of the coordinates of each shell."""
+    m, I = len(X0), np.eye(3)
+    out = lambda v: v - free @ (free.T @ v)
+    move = np.array([np.r_[I[k], 0, 0, 0] for k in range(3)])
+    T = np.tile(move, (1, m)).T
+    turn = np.array([np.concatenate([np.r_[np.cross(I[k], X0[p]), L[p] * I[k]] for p in range(m)]) for k in range(3)]).T
+    names = [f"translation along {c}" for k, c in enumerate("xyz") if np.linalg.norm(out(T[:, k])) < 1e-5 * m**0.5]
+    for k, c in enumerate("xyz"):                               # about an axis at any place
+        a = np.linalg.lstsq(out(T), out(turn[:, k]), rcond=1e-8)[0]
+        if np.linalg.norm(out(turn[:, k] - T @ a)) < 1e-5 * np.linalg.norm(turn[:, k]):
+            names.append(f"rotation about {c}")
+    if len(names) < free.shape[1]:
+        names.append("combined motions of the whole" if m == 1 else "motions of parts against each other, or combined ones")
+    return ", ".join(names)
 
 
 def _tilts(model, pairs):
@@ -106,6 +127,11 @@ def _lu(A, bordered=False):
             raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
         return splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
     return Factor(A, last=int(bordered))
+
+
+def _count(k):
+    if isinstance(k, (str, float)) or np.ndim(k) or k < 1:
+        raise ValueError(f"k = {k!r}: a number of eigenvalues, at least 1, is needed")
 
 
 class _Factor:
@@ -157,7 +183,14 @@ class _Factor:
 
 
 def _modes(shell, V):
-    return shell.reduction[0] @ V
+    """Modes for all unknowns. Their sign is free, but an imperfection in the shape of a mode is not the same with the other sign, so it is chosen: the first
+    component that is larger than half of the largest one is positive. Equal components of a symmetric mode, whose order is a matter of rounding, do not change this."""
+    X = np.asarray(shell.reduction[0] @ V)
+    if np.iscomplexobj(X) or not X.size:
+        return X
+    size = np.abs(X)
+    first = np.argmax(size > 0.5 * size.max(0), 0)
+    return X * np.where(X[first, np.arange(X.shape[1])] < 0, -1.0, 1.0)
 
 
 class Static:
@@ -213,6 +246,10 @@ class Static:
     .. [1] M. Arioli, J. W. Demmel and I. S. Duff, "Solving sparse linear systems with sparse backward error", *SIAM Journal on Matrix Analysis and Applications* 10 (1989) 165-190.
        doi:10.1137/0610013
     """
+
+    def __repr__(self):
+        d = np.linalg.norm(self.d[:3 * int(self.shell._first[-1])].reshape(-1, 3), axis=1)
+        return f"{type(self).__name__}(largest displacement of a control point {d.max():.6g}, accuracy {self.accuracy:.1g})"
 
     def __init__(self, shell):
         gr._no_contact(shell, "linear static analysis")
@@ -1024,7 +1061,7 @@ class Frequencies(Eigenvalues):
     values : numpy.ndarray
         Angular frequencies (radians per time), in increasing order.
     modes : numpy.ndarray
-        Modes in the columns, shape (n, k), with ``phi' M phi = 1``.
+        Modes in the columns, shape (n, k), with ``phi' M phi = 1``. The first component larger than half of the largest one is positive.
 
     Raises
     ------
@@ -1041,7 +1078,11 @@ class Frequencies(Eigenvalues):
     for a step of a nonlinear path. The frequency vanishes at a buckling or limit load. The derivative contains the change of the state by its adjoint solution.
     """
 
+    def __repr__(self):
+        return f"Frequencies({_few(self.values)} rad per time)"
+
     def __init__(self, shell, k=5, rotary=None, state=None):
+        _count(k)
         gr._no_contact(shell, "frequencies")
         if not all(s.section._heavy for s in shell.shells):
             raise ValueError("a section has no mass per area")
@@ -1125,7 +1166,7 @@ class Buckling(Eigenvalues):
     values : numpy.ndarray
         Factors of the loads: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.
     modes : numpy.ndarray
-        Modes in the columns, shape (n, k), with ``phi' K phi = 1``.
+        Modes in the columns, shape (n, k), with ``phi' K phi = 1``. The first component larger than half of the largest one is positive; an imperfection with the other sign can be the worse one.
     prebuckling : Static
         Linear solution for the loads.
 
@@ -1153,7 +1194,11 @@ class Buckling(Eigenvalues):
     left mode :math:`y`, with :math:`y^T K \phi = 1`.
     """
 
+    def __repr__(self):
+        return f"Buckling(load factors {_few(self.values)})"
+
     def __init__(self, shell, k=5, displacements=False):
+        _count(k)
         self.shell, self.prebuckling, self._with = shell, shell.static(), bool(displacements)
         Z = shell.reduction[0]
         d = self.prebuckling.d
@@ -1282,6 +1327,9 @@ class Nonlinear:
        discretized via displacement-based finite elements", *Computer Methods in Applied Mechanics and Engineering* 313 (2017) 986-1005.
        doi:10.1016/j.cma.2016.10.023
     """
+
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.load_factors)} states, load factors {_few(self.load_factors)})"
 
     def __init__(self, shell, method="NR", options=None, mixed=True, start=None):
         _supported(shell)
@@ -1481,6 +1529,8 @@ class Nonlinear:
                 return inc * (Z.T @ ref)
 
         an = _structsolve().Analysis(calc_fext, calc_fint, calc_kC, calc_kG)
+        if method not in METHODS:
+            raise ValueError(f"method {method!r}: use one of {METHODS}")
         an.NL_method = method
         # below 1e-8 lies the rounding of the membrane forces of thin shells; a prescribed displacement enlarges the reference
         # force of the criterion by the ratio of membrane and bending stiffness, so it needs a smaller number
@@ -1521,7 +1571,7 @@ class Nonlinear:
             warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
             raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
-                               "use method='arc_length_crisfield'" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
+                               f"use method='arc_length_crisfield'; if the load has no limit, let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
         if method in ("NR", "stabilized_NR"):
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
@@ -1927,6 +1977,9 @@ class LimitPoint:
     """
 
     kind = "limit"
+
+    def __repr__(self):
+        return f"LimitPoint(load factor {self.load_factor:.6g})"
 
     def __init__(self, shell, d, load_factor, reach=np.inf):
         self.shell = s = shell

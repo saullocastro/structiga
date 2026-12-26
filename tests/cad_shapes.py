@@ -1,8 +1,13 @@
 """Shapes of structCAD with cutouts, for the tests and for verification/trimmed_reference.py: each function returns the shape and the thicknesses by tag."""
 import numpy as np
 import shapes  # noqa: F401  sets the paths
-import structcad as sc
-from structcad.structural import rib_spar_grid
+
+try:
+    import structcad as sc
+except ImportError:                                             # the files of tests that use it are skipped
+    import pytest
+    pytest.importorskip("structcad")
+from structcad.structural import rib_spar_grid  # noqa: E402
 
 E, NU, RHO = 70e9, .3, 2700.
 

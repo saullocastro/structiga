@@ -276,7 +276,7 @@ def _sources(P, uv, w, reach, share):
     if len(small) and len(source):
         far = np.zeros((len(small), len(source)))
         for k, (e, U, r) in enumerate(((a, P.U, p), (b, P.V, q))):
-            s, i, B = e[source[:, k]], small[:, k:k + 1], base[k]
+            i, B = small[:, k:k + 1], base[k]
             lo, hi = np.searchsorted(e, i), np.minimum(np.searchsorted(e, i + r, "right") - 1, len(e) - 1)      # the elements of the function
             t = source[:, k]
             far += np.maximum(np.maximum(lo - t, t - hi), 0)

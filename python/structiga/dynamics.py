@@ -39,6 +39,9 @@ class Point:
         If `of` is something else.
     """
 
+    def __repr__(self):
+        return f"Point({self.uv}, direction {self.direction.tolist()}, shell {self.shell}, {list(_STATE)[self.of]})"
+
     def __init__(self, uv, direction, shell=0, of="displacement"):
         if of not in _STATE:
             raise ValueError(f"of={of!r}: {', '.join(_STATE)} are possible")
@@ -285,9 +288,9 @@ class Transient:
     tolerance : float, optional
         Estimated error of the displacements in one step, relative to the largest displacement so far.
     scheme : str, optional
-        ``"generalised-alpha"`` or ``"energy-momentum"``.
+        ``"generalized-alpha"`` or ``"energy-momentum"``.
     dissipation : float, optional
-        Ratio :math:`\rho` between 0 and 1 by which a step of the generalised-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.
+        Ratio :math:`\rho` between 0 and 1 by which a step of the generalized-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.
     damping : tuple of float, optional
         Factors (a, b) of the damping forces: a times the mass, and b times the stiffness of the material. For large rotations the second acts on the rates of the strains, so that a rigid motion is not damped.
     start : Static, Nonlinear, tuple or array_like, optional
@@ -386,12 +389,15 @@ class Transient:
     ``run = panel.transient([0, 0.01, 0.02], loads=[(blast, lambda t: np.exp(-t / 0.002))])``, then ``run.gradient(Point((0.5, 0.5), (0, 0, 1)), how="pnorm")``.
     """
 
-    def __init__(self, model, times, loads=None, step=None, tolerance=1e-3, scheme="generalised-alpha", dissipation=0.8, damping=(0.0, 0.0), start=None, velocity=None, impulse=(), lumped=False, linear=False, rotary=None, memory=256.0):
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.steps)} steps from {self.times[0]:.6g} to {self.times[-1]:.6g})"
+
+    def __init__(self, model, times, loads=None, step=None, tolerance=1e-3, scheme="generalized-alpha", dissipation=0.8, damping=(0.0, 0.0), start=None, velocity=None, impulse=(), lumped=False, linear=False, rotary=None, memory=256.0):
         t = self.times = np.array(times, float).ravel()
         if len(t) < 2 or not np.all(np.diff(t) > 0) or not np.all(np.isfinite(t)):
             raise ValueError("times: at least two increasing numbers are needed, the first is the start")
-        if scheme not in ("generalised-alpha", "energy-momentum"):
-            raise ValueError(f"scheme {scheme!r}: 'generalised-alpha' or 'energy-momentum' are possible")
+        if scheme not in ("generalized-alpha", "energy-momentum"):
+            raise ValueError(f"scheme {scheme!r}: 'generalized-alpha' or 'energy-momentum' are possible")
         if not 0 <= dissipation <= 1:
             raise ValueError(f"dissipation {dissipation}: a ratio between 0 and 1 is needed")
         damping = tuple(float(x) for x in damping)
@@ -409,9 +415,9 @@ class Transient:
         self._keeps = scheme == "energy-momentum"
         self.linear = not (linear is False)
         if self.linear and self._keeps:
-            raise ValueError("small displacements: the generalised-alpha scheme with dissipation=1 keeps the energy")
+            raise ValueError("small displacements: the generalized-alpha scheme with dissipation=1 keeps the energy")
         if model._contacts and self._keeps:
-            raise ValueError("contact is only possible with the generalised-alpha scheme: the contact forces of the other one would not keep the energy")
+            raise ValueError("contact is only possible with the generalized-alpha scheme: the contact forces of the other one would not keep the energy")
         if model._contacts and damping[1]:
             raise ValueError("a damping by the stiffness together with contact is not possible: use the factor of the mass")
         if rotary and not self.linear:
@@ -550,7 +556,7 @@ class Transient:
             c.bar = c.back = None
 
     def _end(self, y, h, d):
-        """Rates at the end of a step of the generalised-alpha scheme that leads to the displacements d."""
+        """Rates at the end of a step of the generalized-alpha scheme that leads to the displacements d."""
         (d0, v, c, a), (am, af, beta, gamma) = y[:4], self._scheme
         c1 = (d - d0 - h * v) / (beta * h * h) - (0.5 - beta) / beta * c
         return v + h * ((1 - gamma) * c + gamma * c1), c1, ((1 - am) * c1 + am * c - af * a) / (1 - af)
@@ -1169,7 +1175,7 @@ class Transient:
         eq, (am, af, beta, gamma) = self._eq, self._scheme
         if k is not None:                                       # else the trial step at the start
             h, f = self.steps[k + 1] - self.steps[k], self._f[k]
-        (d, v, c, a), (D, V, C, A) = z[:4], bar
+        (d, v, _, a), (D, V, C, A) = z[:4], bar
         rate, mass = gamma / (beta * h), (1 - am) / ((1 - af) * beta * h * h)
         J, G = eq.stiffness(f, d, v, rate) + mass * eq.M, D + rate * V + C / (beta * h * h) + mass * A
         x = self._solve_back(J, G)
@@ -1183,7 +1189,7 @@ class Transient:
 
     def _back_mean(self, k, y, z, bar):
         eq, h, f = self._eq, self.steps[k + 1] - self.steps[k], self._f[k]
-        (d0, v0, _), (d, v, a), (D, V, _) = y, z, bar
+        d0, (d, _, a), (D, V, _) = y[0], z, bar
         J, G = eq.mean_stiffness(f, d0, d, h) + 2 / h**2 * eq.M, D + 2 / h * V
         x = self._solve_back(J, G)
         r = eq.M @ a + eq.mean_resist(d0, d, h) - eq.mean_loads(f, d0, d, h)

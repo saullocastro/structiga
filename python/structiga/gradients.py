@@ -95,6 +95,9 @@ class ShapeGradient:
     directional derivatives as for the geometry.
     """
 
+    def __repr__(self):
+        return f"ShapeGradient(value {self.value:.6g}, parameters {list(self.shell.patch.names)})"
+
     def __init__(self, shell, value, P, w, d=None, C=None, I=None, S=None, own=None, moved=None, fields=None):
         self._late = None                                       # (laws, g): derivatives by the numbers of a table that are not led back to the fields yet; sums are made before that, which is expensive
         self.moved, self._fields = dict(moved or {}), dict(fields or {})
@@ -218,6 +221,9 @@ class StructureGradient:
     at these points, for example if a skin is divided at the stiffener, or if its control points move with the stiffener. If the points slide, a joint needs their derivatives, as those made by
     ``Structure.from_shape`` have them. A design parameter that would tear a joint apart is refused by :attr:`parameters`.
     """
+
+    def __repr__(self):
+        return f"StructureGradient(value {self.value:.6g}, {len(self.shells)} shells)"
 
     def __init__(self, structure, value, shells, d=None, moved=None):
         self.structure, self._value, self.shells, self.d, self.moved = structure, float(value), shells, d, dict(moved or {})

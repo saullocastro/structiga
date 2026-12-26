@@ -36,7 +36,7 @@ class VaryingLaminate(Laminate):
     See Also
     --------
     Shell.section_at : The laminate at given points.
-    Shell.fibre_curvature : Curvature of the steered paths.
+    Shell.fiber_curvature : Curvature of the steered paths.
     structiga.model.Model.with_fields : The same model with other control values.
 
     Notes
@@ -65,6 +65,8 @@ class VaryingLaminate(Laminate):
         self.plies = list(plies)
         if not self.plies or not all(isinstance(p, Ply) for p in self.plies):
             raise ValueError("a laminate needs a list of Ply")
+        if any(p._material for p in self.plies):
+            raise ValueError("a laminate with fields: constants of the material as design parameters are possible only in laminates that do not vary")
         self.offset, self.names, self._d = offset, (), []
         self._parts = [_constant(_named(x, r)) for p in self.plies for x, r in ((p.h, p._dh), (p.angle, p._dangle))] + [_constant(offset)]
         self.fields = {}
@@ -329,7 +331,7 @@ class Laminates:
     def _pull_shear(self, S, K, q):
         """The calculation of the transverse shear in section._laminate backwards, for all plies at once: derivatives of sum(S H) + sum(K R tau H q), where K, shape (m, n, 3, 2), multiplies the stresses at the three
         levels of the plies for the shear strains q. Returns those with respect to C, the stiffnesses Q of the plies, the angles and the heights of the interfaces."""
-        r, n, lo, hi = self._r, self._n, self._z[:, :-1], self._z[:, 1:]
+        r, lo, hi = self._r, self._z[:, :-1], self._z[:, 1:]
         R, Gi, f0, f1, f2, H = r["R"], r["Gi"], r["f0"], r["f1"], r["f2"], self.shear
         dR = np.stack([np.stack([R[..., 1, 0], R[..., 0, 0]], -1), np.stack([-R[..., 0, 0], R[..., 1, 0]], -1)], -2) * (np.pi / 180)
         a, blo, bhi, b0, b1, b2 = np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(lo.shape), np.zeros(f0.shape), np.zeros(f0.shape), np.zeros(f0.shape)

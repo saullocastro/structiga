@@ -95,6 +95,8 @@ def locking(theory="thin"):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     if sys.argv[1] == "locking":
         sys.exit(locking(*sys.argv[2:]))
     dict(penalty=penalty, newton=newton)[sys.argv[1]]()

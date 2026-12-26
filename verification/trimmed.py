@@ -82,4 +82,6 @@ def times():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     dict(kirsch=kirsch, disk=disk, square=square, cut=cut, times=times)[sys.argv[1]]()

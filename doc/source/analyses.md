@@ -1,6 +1,6 @@
 # Analyses
 
-One shell and a structure of several shells have the same analyses. All solvers come from structsolve. structiga gives them the matrices on the free displacements and turns the results back.
+One shell and a structure of several shells have the same analyses. The linear equations and most eigenvalues are solved by solvers of structiga, see [](speed.md). The nonlinear paths follow [structsolve](https://github.com/saullocastro/structsolve), which also takes over eigenvalue problems that are small or that the fast solver cannot confirm. Frequencies are angular, in radians per time.
 
 | Method | Problem | Result |
 |---|---|---|
@@ -76,7 +76,7 @@ the results. Tangent matrices until the final load (`verification/convergence.py
 | | 1 | 393 | 144 |
 
 The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try `mixed=False`.
-structsolve also takes a residual that goes up and down for a failure; `too_slow_TOL=-1e9` together with `maxNumIter=80` lets the iterations go on, as in this table.
+The residual of a thin shell may go up and down before it falls. By default load control takes this for a failure and cuts the step, since near a limit point it is one; with `too_slow_TOL=-1e9, maxNumIter=80` the iterations go on, as in this table. The slit ring needs it.
 
 ## Vibration of a loaded shell
 

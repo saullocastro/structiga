@@ -17,7 +17,10 @@ the second one is the bending strain, both are exact and vanish for every rigid 
 
 - The normal is {math}`X_{,u} \times X_{,v}`. It fixes the sign of a pressure, the order of the plies and the sign of the moments: a positive moment stretches the
   side to which the normal points.
-- The material direction 1 is the direction of increasing {math}`u`, or the projection of a given vector, turned by a given angle about the normal.
+- The material direction 1 is the direction of increasing {math}`u`, or the projection of a given vector, turned by a given angle about the normal. Stresses, strains and resultants are counted along it too. In faces from CAD {math}`u` can run anywhere,
+  so give `direction=` to `Laminate` and `isotropic` there.
+- Units are those of the user, if they fit together: N, m, kg, s, Pa, or N, mm, t, s, MPa. Frequencies are angular (radians per time), ply angles are in degrees and derivatives with respect to them per degree.
+- Results at points have one row for each point, also for a single one: `shell.displacement(d, (1, 0.5))` has the shape (1, 3).
 - Edges are called `u0`, `u1`, `v0`, `v1`, after the parameter that is constant on them and its first or last value.
 - Unknowns are ordered x, y, z of the control point `i * nv + j`. Matrices are returned for all unknowns; the supports enter through
   {attr}`~structiga.Shell.reduction`.
@@ -100,7 +103,7 @@ Every quadrature point then has its own stiffness, mass and thermal forces. All 
 
 A steered tow has a constant width. Where neighbouring paths are shifted copies along an axis, they come closer by the cosine of the angle, and the overlaps, taken as smeared, make the ply thicker: {func}`~structiga.steered_thickness` gives
 {math}`t = t_0 / \lvert \cos(\theta - \varphi) \rvert` as a field. It warns if the angle changes across that axis, where the formula does not hold.
-{meth}`~structiga.Shell.fibre_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
+{meth}`~structiga.Shell.fiber_curvature` gives the curvature of the paths, which a machine limits, and their divergence, which tells how fast gaps and overlaps grow. Both have gradients.
 
 ### Stresses between the plies
 

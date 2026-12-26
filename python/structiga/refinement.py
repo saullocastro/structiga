@@ -10,7 +10,7 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from . import _core
-from .hierarchy import LocalPatch, blossoms
+from .hierarchy import LocalPatch
 from .model import unrecorded
 
 __all__ = ["Adapted", "BucklingLoad", "Compliance", "Displacement", "Estimate", "Frequency", "StrengthBound", "adapt", "estimate", "transfer"]
@@ -418,7 +418,7 @@ class PointResult(StrengthBound):
     Parameters
     ----------
     measure : structiga.measures.Measure
-        What is measured, for example ``measures.von_mises()`` or ``measures.moment(1)``.
+        What is measured, for example ``measures.von_mises(1.0)`` or ``measures.moment(1)``.
     uv : tuple of float
         Parameters of the point.
     shell : int, optional
@@ -837,7 +837,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     Examples
     --------
     >>> import structiga as si
-    >>> P = si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]]).refine((3, 3), (4, 4))
+    >>> P = si.Patch([[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]], 1).refine((3, 3), (4, 4))
     >>> s = si.Shell(P, si.isotropic(70e9, 0.3, 0.01))
     >>> s.clamp("u0")
     >>> s.add_edge_force("u1", (0, 0, 1))

@@ -650,7 +650,7 @@ def _needed(C, p, q, size, along):
     from .structure import Structure
     C, worst = np.frombuffer(C).reshape(6, 6), 2**-2.5
     line = lambda n: [0.0] * (n + 1) + [1.0] * (n + 1)
-    plate = lambda x: Patch(1, 1, line(1), line(1), [[[x, 0, 0], [x, along, 0]], [[x + size, 0, 0], [x + size, along, 0]]]).refine((p, q), (1, 1))
+    plate = lambda x: Patch([[[x, 0, 0], [x, along, 0]], [[x + size, 0, 0], [x + size, along, 0]]], 1, (line(1), line(1))).refine((p, q), (1, 1))
     for a in np.arange(8) * np.pi / 8:
         D = _turned(C, a)
         law = Section(D[:3, :3], D[:3, 3:], D[3:, 3:], 1.0)

@@ -1,11 +1,12 @@
 """Structures from shapes of structCAD: every face is a patch, trimmed or not, and every common edge is a joint."""
+import warnings
+
 import numpy as np
-import scipy.sparse as sp
 
 from .hierarchy import LocalPatch
 from .joints import Curve, Joint, _normals, _Surface
 from .model import recorded, unrecorded
-from .patch import EDGES, Patch
+from .patch import EDGES, Patch, _vector
 from .section import Section, Value, isotropic
 from .shell import Shell
 from .structure import Structure
@@ -66,6 +67,17 @@ class _Part(Shell):
         whole = ~cut[e[0], e[1]]
         middle = np.stack([(a[:-1] + a[1:])[m] / 2 for a, m in zip((r.u, r.v), (i, j))], 1)
         return np.concatenate([uv[whole], middle]), np.r_[w[whole], area[n]], np.concatenate([np.zeros((whole.sum(), len(P.names))), rates[n]]), np.r_[w[whole], np.outer(np.diff(r.u), np.diff(r.v))[i, j]]
+
+
+def _directed(section):
+    """Whether the stiffness of a section changes when it is turned about the normal."""
+    if section.fields:
+        return True
+    c, s = np.cos(0.5), np.sin(0.5)
+    t = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])
+    t = np.block([[t, 0 * t], [0 * t, t]])
+    d = np.sqrt(np.diag(section.C))
+    return bool(np.abs((t.T @ section.C @ t - section.C) / d / d[:, None]).max() > 1e-6)
 
 
 def value(model, expr):
@@ -334,7 +346,7 @@ class CadStructure(Structure):
     shape : structcad.Shape
         Sheets that share their edges, see ``Shape.fragment``, or the faces of a solid.
     sections : Section or dict or callable
-        One section for all faces; or ``{tag: section}``, where the first tag of the dict that a face has counts; or a function ``rule(face)`` that returns the section. The values of the dict may be such
+        One section for all faces. Laminates need a `direction` in space, since the parameters u of the faces run as the CAD model has them; or ``{tag: section}``, where the first tag of the dict that a face has counts; or a function ``rule(face)`` that returns the section. The values of the dict may be such
         functions as well.
     elements : int or tuple or dict or list, optional
         Number of elements in every span between the knots of a face: one number, or one for u and one for v; or a dict of these by tag; or the knot lines of all faces, as in the attribute
@@ -411,6 +423,12 @@ class CadStructure(Structure):
             patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             chosen.append(section if isinstance(section, Section) else section(f))
+        for f, p, s in zip(self.faces, patches, chosen):
+            if s.direction is None and _directed(s):
+                a = p.functions([np.mean(p.U[[0, -1]]), np.mean(p.V[[0, -1]])])[1] @ p.P.reshape(-1, 3)
+                warnings.warn(f"the section of face {f.index} depends on the direction, but has none: its angle 0 follows the parameter u of the face, here ({', '.join(f'{x:.2g}' for x in np.ravel(a) / np.linalg.norm(a) + 0.0)}). "
+                              "Give the section a direction in space, as in Laminate(plies, direction=(1, 0, 0))", stacklevel=3)
+                break
         with unrecorded():
             self._build(patches, chosen, [theory] * len(patches), penalty, hinges)
 
@@ -669,44 +687,44 @@ class CadStructure(Structure):
 
     # -- loads
     @recorded
-    def add_edge_force(self, where, f, follower=False):
+    def add_edge_force(self, where, force, follower=False):
         """Force along edges, of constant direction or turning with the shell.
 
         Parameters
         ----------
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
-        f : array_like
+        force : array_like
             Force per reference length, shape (3,).
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
         """
-        for c in self._curves_at(where, False, np.reshape(np.array(f, float), 3)):
-            self.add_curve_force(c, f, follower)
+        for c in self._curves_at(where, False, _vector(force, "force")):
+            self.add_curve_force(c, force, follower)
 
     @recorded
-    def add_edge_moment(self, where, m):
+    def add_edge_moment(self, where, moment):
         """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
 
         Parameters
         ----------
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
-        m : float
+        moment : float
             Moment per reference length, right-handed about the direction of the edge in structCAD.
         """
         for c in self._curves_at(where, False):
-            self.add_curve_moment(c, m)
+            self.add_curve_moment(c, moment)
 
     @recorded
-    def add_point_force(self, where, F):
+    def add_point_force(self, where, force):
         """Force of constant direction at a vertex.
 
         Parameters
         ----------
         where : structcad.api.Vertex or tuple
             Vertex, or its position (x, y, z).
-        F : array_like
+        force : array_like
             Force, shape (3,).
 
         Raises
@@ -714,39 +732,39 @@ class CadStructure(Structure):
         ValueError
             If there is no vertex.
         """
-        self.add_curve_force(self._vertex(where), F)
+        self.add_curve_force(self._vertex(where), force)
 
     @recorded
-    def add_surface_force(self, where, f, follower=False):
+    def add_surface_force(self, where, force, follower=False):
         """Force on faces, of constant direction or turning with the shell.
 
         Parameters
         ----------
         where : str, callable, structcad.api.Face or list
             Faces as in :meth:`shells_at`.
-        f : array_like
+        force : array_like
             Force per reference area, shape (3,).
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
         """
         for i in self.shells_at(where):
-            self.shells[i].add_surface_force(f, follower)
+            self.shells[i].add_surface_force(force, follower)
 
     @recorded
-    def add_pressure(self, where, p, follower=False):
+    def add_pressure(self, where, pressure, follower=False):
         """Pressure on faces, positive along the normal of the face.
 
         Parameters
         ----------
         where : str, callable, structcad.api.Face or list
             Faces as in :meth:`shells_at`.
-        p : float
+        pressure : float
             Pressure.
         follower : bool, optional
             Whether it acts on the deformed surface. False by default.
         """
         for i in self.shells_at(where):
-            self.shells[i].add_pressure(p, follower)
+            self.shells[i].add_pressure(pressure, follower)
 
     @recorded
     def add_flow(self, where, direction, slope, damping=0.0, static=False):
@@ -769,16 +787,16 @@ class CadStructure(Structure):
             self.shells[i].add_flow(direction, slope, damping, static)
 
     @recorded
-    def add_gravity(self, g):
+    def add_gravity(self, acceleration):
         """Weight of all faces.
 
         Parameters
         ----------
-        g : array_like
+        acceleration : array_like
             Acceleration, shape (3,).
         """
         for s in self.shells:
-            s.add_gravity(g)
+            s.add_gravity(acceleration)
 
     # -- joints at a distance
     @recorded

@@ -8,6 +8,8 @@ A model has three parts: a {class}`~structiga.Patch` (geometry), a {class}`~stru
 {class}`~structiga.Shell` (supports, loads, analyses, results). Several shells form a {class}`~structiga.Structure`, which can be made
 from a CAD shape in one call.
 
+Start with [the installation and a first check](installation.md), then the [worked examples](examples.md). The source is on [GitHub](https://github.com/saullocastro/structiga); [llms.txt](https://saullocastro.github.io/structiga/llms.txt) is a short guide for language models.
+
 ```{toctree}
 :maxdepth: 2
 

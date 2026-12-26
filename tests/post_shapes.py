@@ -24,7 +24,7 @@ def net(s):
 
 def strip(n=20, p=4, L=1., h=.002):
     """Hinged at both ends, pushed by the Euler load; no Poisson effect."""
-    s = si.Shell(rect(L, .05, p, n, 1), si.isotropic(E, 0., h, name="h", rho=2700.))
+    s = si.Shell(rect(L, .05, p, n, 1), si.isotropic(E, 0., h, h_name="h", rho=2700.))
     s.fix("u0"), s.fix("u1", "yz"), s.fix(np.arange(s.patch.n), "y")
     s.add_edge_force("u1", (-np.pi**2 * E * h**3 / 12 / L**2, 0, 0))
     return s
@@ -32,7 +32,7 @@ def strip(n=20, p=4, L=1., h=.002):
 
 def plate(n=8, p=3, h=.002):
     """Quarter of a hinged square plate 1 x 1 under the classical load; its edges stay straight and can move."""
-    s = si.Shell(rect(.5, .5, p, n, n), si.isotropic(E, NU, h, name="h", rho=2700.))
+    s = si.Shell(rect(.5, .5, p, n, n), si.isotropic(E, NU, h, h_name="h", rho=2700.))
     s.symmetry("u0"), s.symmetry("v0"), s.fix("u1", "z"), s.fix("v1", "z")
     equal(s, net(s)[-1], 0), equal(s, net(s)[:, -1], 1)
     s.add_edge_force("u1", (-4 * np.pi**2 * E * h**3 / 12 / (1 - NU**2), 0, 0))
@@ -41,7 +41,7 @@ def plate(n=8, p=3, h=.002):
 
 def ring(n=16, p=4, h=.005, follower=True):
     """Quarter of a ring of the radius 1 under the critical external pressure 3 E I / R^3."""
-    s = si.Shell(cylinder(1., 0, np.pi / 2, 0, .05, p, n, 1), si.isotropic(E, 0., h, name="h", rho=1.))
+    s = si.Shell(cylinder(1., 0, np.pi / 2, 0, .05, p, n, 1), si.isotropic(E, 0., h, h_name="h", rho=1.))
     s.symmetry("u0"), s.symmetry("u1"), s.fix(np.arange(s.patch.n), "y")
     s.add_pressure(-3 * E * h**3 / 12, follower=follower)
     return s
@@ -60,8 +60,8 @@ def sector(R=500., h=1., L=None, R0=500., n=6, p=3, pressure=0.):
     P = np.array(A.P)
     dR, dL = P / R0, 0 * P
     dR[..., 1], dL[..., 1] = 0, P[..., 1] / L0
-    A = si.Patch(A.p, A.q, A.U, A.V, P + (R - R0) * dR + ((L or L0) - L0) * dL, A.w, np.array([dR, dL]), np.zeros((2,) + A.w.shape), ("R", "L"))
-    s = si.Shell(A, si.isotropic(E, NU, h, name="h"))
+    A = si.Patch(P + (R - R0) * dR + ((L or L0) - L0) * dL, (A.p, A.q), (A.U, A.V), A.w, dP=np.array([dR, dL]), dw=np.zeros((2,) + A.w.shape), names=("R", "L"))
+    s = si.Shell(A, si.isotropic(E, NU, h, h_name="h"))
     for e in ("u0", "u1", "v0"):
         s.symmetry(e)
     k = net(s)

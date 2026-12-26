@@ -166,7 +166,7 @@ def test_scordelis_lo(p, n, tol):
 
 
 def test_pinched_cylinder():
-    """Cylinder between rigid diaphragms: 1.8248e-5 under the load."""
+    """Cylinder between rigid diaphragms: 1.8248e-5 under the load, the usual value; the limit of thin shells is 1.82820e-5 (verification/problems/cylinder.py)."""
     s = si.Shell(quarter_roof(300, np.pi / 2, 300, 4, 24, 24), si.isotropic(3e6, .3, 3))
     s.fix("v1", "xz")
     for e in ("u0", "u1", "v0"):
@@ -238,9 +238,9 @@ def test_refusals():
     with pytest.raises(ValueError, match="kink at u = 0.5"):
         si.Shell(rect(1, 1, 3, 2, 2).refine(knots=([.5, .5], [])), si.isotropic(E, NU, H))
     with pytest.raises(ValueError, match="degree 1"):
-        si.Shell(si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], np.zeros((2, 2, 3))), si.isotropic(E, NU, H))
+        si.Shell(si.Patch(np.zeros((2, 2, 3)), 1), si.isotropic(E, NU, H))
     with pytest.raises(ValueError, match="no normal"):
-        si.Shell(si.Patch(2, 2, [0, 0, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], np.zeros((3, 3, 3))), si.isotropic(E, NU, H)).calc_K0()
+        si.Shell(si.Patch(np.zeros((3, 3, 3)), 2), si.isotropic(E, NU, H)).calc_K0()
     with pytest.raises(ValueError, match="normal to the surface"):
         si.Shell(rect(1, 1, 2, 1, 1), lam_section(direction=(0, 0, 1)))
     with pytest.raises(ValueError, match="right angle"):

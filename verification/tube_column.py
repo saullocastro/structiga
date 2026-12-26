@@ -69,6 +69,8 @@ def fe(nc, nl):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     if sys.argv[1] == "iga":
         for theory in ("thin", "shear"):
             print(theory, *(f"{iga(e, theory):.4f}" for e in ((8, 20), (12, 30))), flush=True)

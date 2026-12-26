@@ -142,8 +142,8 @@ def panel(a=.1, R=100., h=1., theory="thin", warm=0.):
     P = np.array(A.P)
     dP = P / 100
     dP[..., 1] = 0
-    A = si.Patch(A.p, A.q, A.U, A.V, P + (R - 100) * dP, A.w, dP[None], np.zeros((1,) + A.w.shape), ("R",))
-    s = si.Shell(A, si.isotropic(1000., .3, h, name="h", rho=1e-3, alpha=1e-4), theory=theory)
+    A = si.Patch(P + (R - 100) * dP, (A.p, A.q), (A.U, A.V), A.w, dP=dP[None], dw=np.zeros((1,) + A.w.shape), names=("R",))
+    s = si.Shell(A, si.isotropic(1000., .3, h, h_name="h", rho=1e-3, alpha=1e-4), theory=theory)
     s.fix("u0"), s.fix("u1"), s.fix("v0", "xz"), s.fix("v1", "xz")
     s.add_surface_force((0, 0, -.02))
     if warm:

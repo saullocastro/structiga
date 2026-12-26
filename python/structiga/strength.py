@@ -78,6 +78,8 @@ class Criterion(FailureIndex):
             S = []
             for k in use:
                 p, c = plies[k], np.zeros((5, 5))
+                if p._material:
+                    raise ValueError("max_strain: the strains of a ply whose constants are design parameters have no gradients here, use max_stress")
                 c[:3, :3] = np.linalg.inv(p._Q())
                 c[3, 3], c[4, 4] = 1 / p.G13, 1 / p.G23
                 S.append(c)

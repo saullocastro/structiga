@@ -18,7 +18,7 @@ def beam(radius, density, n=20):
     """A strip clamped at one end lies on a cylinder at a = 0.537, and its other end is pressed down by w. Beam theory: the support carries 3 w / (L^3/3 (2a/(3L - a)) - a^2 (3L - a)/6) E I."""
     a, w, h, b = .537, 3e-3, .004, .1
     s = si.Shell(rect(1., b, 3, n, 1, 2), si.isotropic(E, 0., h))
-    s.clamp("u0"), s.fix("u1", "z", -w), s.add_contact(ct.Cylinder((a, 0, -radius - h / 2), (0, 1, 0), radius), density=density)
+    s.clamp("u0"), s.fix("u1", "z", -w), s.add_contact(ct.Cylinder(radius, (a, 0, -radius - h / 2), (0, 1, 0)), density=density)
     return s, w * E * b * h**3 / 12 / (2 * a / (3 - a) / 3 - a * a * (3 - a) / 6)
 
 
@@ -28,7 +28,7 @@ def plate(radius, density, n=8, q=-600.):
     s = si.Shell(rect(1., 1., 3, n, n, 2), si.isotropic(E, .3, h))
     for e in ("u0", "u1", "v0", "v1"):
         s.fix(e, "xyz")
-    s.add_pressure(q), s.add_contact(ct.Sphere((x, y, -radius - h / 2), radius), density=density)
+    s.add_pressure(q), s.add_contact(ct.Sphere(radius, (x, y, -radius - h / 2)), density=density)
     m = np.arange(1, 400)
     f, g, k = np.sin(np.pi * m * x), np.sin(np.pi * m * y), (m[:, None]**2 + m**2)**2.
     odd = np.where(m % 2, 1 / m, 0)

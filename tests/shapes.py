@@ -19,12 +19,12 @@ BEZ = {n: [0.0] * (n + 1) + [1.0] * (n + 1) for n in range(1, 8)}
 def net(p, q, H):
     """Patch of one element from its homogeneous control points."""
     H = np.asarray(H, float)
-    return si.Patch(p, q, BEZ[p], BEZ[q], H[..., :3] / H[..., 3:], H[..., 3])
+    return si.Patch(H[..., :3] / H[..., 3:], (p, q), (BEZ[p], BEZ[q]), H[..., 3])
 
 
 def rect(a, b, p, n, m, q=None):
     """Rectangle a x b in the plane z = 0."""
-    s = si.Patch(1, 1, BEZ[1], BEZ[1], [[[0, 0, 0], [0, b, 0]], [[a, 0, 0], [a, b, 0]]])
+    s = si.Patch([[[0, 0, 0], [0, b, 0]], [[a, 0, 0], [a, b, 0]]], 1, (BEZ[1], BEZ[1]))
     return s.refine((p, q or p), (n, m))
 
 
@@ -68,7 +68,7 @@ def annulus(a, b, p, n, m):
 def flat(O, a, b, p=3, n=3, m=3, **k):
     """Plane patch from the corner O with the sides a (along u) and b (along v)."""
     O, a, b = (np.array(x, float) for x in (O, a, b))
-    return si.Patch(1, 1, BEZ[1], BEZ[1], [[O, O + b], [O + a, O + a + b]], **k).refine((p, p), (n, m))
+    return si.Patch([[O, O + b], [O + a, O + a + b]], 1, (BEZ[1], BEZ[1]), **k).refine((p, p), (n, m))
 
 
 def cylinder(R, a, b, y0, y1, p, n, m):
@@ -80,4 +80,4 @@ def disc(p, n, a=1.):
     """Quarter of a disc in polar parameters: u leads from the centre, the pole u0, to the edge u1."""
     P, w = np.zeros((2, 3, 3)), np.ones((2, 3))
     P[1], w[:, 1] = [[a, 0, 0], [a, a, 0], [0, a, 0]], np.sqrt(.5)
-    return si.Patch(1, 2, [0, 0, 1, 1], [0, 0, 0, 1, 1, 1], P, w).refine((p, p), elements=(n, n))
+    return si.Patch(P, (1, 2), weights=w).refine((p, p), elements=(n, n))

@@ -7,7 +7,7 @@ import scipy.sparse as sp
 from . import _core
 from .joints import Curve, Joint, _Line, _normals, _outer, _flux, _more, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
-from .patch import EDGES
+from .patch import EDGES, _number, _vector
 from .shell import Shell
 
 _FUNCTIONS = weakref.WeakKeyDictionary()                       # the functions at the points of the joints of a model, see Structure._joint_functions
@@ -106,11 +106,9 @@ class Structure(Model):
     An angle section of two strips, clamped at one end:
 
     >>> import structiga as si
-    >>> flat = lambda a, b, c: si.Patch(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[a, (a[0] + b[0], a[1] + b[1], a[2] + b[2])], [(a[0] + c[0], a[1] + c[1], a[2] + c[2]),
-    ...     (a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])]])
     >>> section = si.isotropic(E=70e9, nu=0.3, h=0.002, rho=2700)
-    >>> flange = si.Shell(flat((0, 0, 0), (0, 0.1, 0), (1, 0, 0)).refine((3, 3), (10, 2)), section)
-    >>> web = si.Shell(flat((0, 0, 0), (0, 0, 0.1), (1, 0, 0)).refine((3, 3), (7, 3)), section)      # another mesh
+    >>> flange = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, (10, 2)), section)
+    >>> web = si.Shell(si.Patch([[(0, 0, 0), (0, 0, 0.1)], [(1, 0, 0), (1, 0, 0.1)]], degree=1).refine(3, (7, 3)), section)      # another mesh
     >>> angle = si.Structure([flange, web])
     >>> angle.joints
     [Joint(patches (0, 1), 64 points)]
@@ -124,8 +122,11 @@ class Structure(Model):
 
     _factors = True                                             # penalties of joints by Nitsche's method that depend on the laminate, see joints._more
 
+    def __repr__(self):
+        return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
+
     def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
-        shells = list(shells)
+        shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")
         if len({id(s) for s in shells}) < len(shells):
@@ -491,14 +492,14 @@ class Structure(Model):
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 
     @recorded
-    def add_curve_force(self, curve, f, follower=False):
+    def add_curve_force(self, curve, force, follower=False):
         """Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.
 
         Parameters
         ----------
         curve : structiga.joints.Curve
             Points on the patch of a shell.
-        f : array_like
+        force : array_like
             Force per reference length, or at every single point the force, shape (3,).
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
@@ -511,19 +512,19 @@ class Structure(Model):
         if isinstance(curve, Curve) and curve.single and not np.all(curve.weights == 1):
             raise ValueError("single points have the weight 1")
         if follower:
-            self._load_curve(curve, "turned edge", _force(f))
+            self._load_curve(curve, "turned edge", _force(_vector(force, "force")))
         else:
-            self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", np.reshape(f, 3))
+            self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", _vector(force, "force"))
 
     @recorded
-    def add_curve_moment(self, curve, m):
+    def add_curve_moment(self, curve, moment):
         """Moment about a curve that turns with the shell, see ``Shell.add_edge_moment``.
 
         Parameters
         ----------
         curve : structiga.joints.Curve
             Points on the patch of a shell.
-        m : float
+        moment : float
             Moment per reference length, right-handed about the direction of the tangents.
 
         Raises
@@ -531,7 +532,7 @@ class Structure(Model):
         ValueError
             If the shell does not exist.
         """
-        self._load_curve(curve, "moment", float(m))
+        self._load_curve(curve, "moment", _number(moment, "moment"))
 
     def _share(self, a, b, joint):
         """Constraints that make the control points of two equal edges move together."""
@@ -637,6 +638,93 @@ class Structure(Model):
             Shape (m, 3).
         """
         return self.shells[shell].displacement(self.split(d)[shell], uv)
+
+    def _one(self, shell):
+        if not 0 <= shell < len(self.shells):
+            raise ValueError(f"shell {shell}: the structure has the shells 0 to {len(self.shells) - 1}")
+        return self.shells[shell]
+
+    def strains(self, d, uv, shell=0, linear=False):
+        """Strains and axes of one shell, see ``Shell.strains``.
+
+        Parameters
+        ----------
+        d : array_like
+            Displacements of the structure, shape (n,).
+        uv : array_like
+            Points of the shell, shape (m, 2) or (2,).
+        shell : int, optional
+            Number of the shell. 0 by default.
+        linear : bool, optional
+            Leave out the terms of second order. False by default.
+
+        Returns
+        -------
+        tuple or numpy.ndarray
+            As from ``Shell.strains``.
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist.
+        """
+        return self._one(shell).strains(self.split(d)[shell], uv, linear)
+
+    def resultants(self, d, uv, shell=0, linear=False, load_factor=1.0):
+        """Forces and moments per length of one shell, see ``Shell.resultants``.
+
+        Parameters
+        ----------
+        d : array_like
+            Displacements of the structure, shape (n,).
+        uv : array_like
+            Points of the shell, shape (m, 2) or (2,).
+        shell : int, optional
+            Number of the shell. 0 by default.
+        linear : bool, optional
+            Leave out the terms of second order. False by default.
+        load_factor : float, optional
+            Factor of the temperature that belongs to `d`, 1 by default.
+
+        Returns
+        -------
+        tuple or numpy.ndarray
+            As from ``Shell.resultants``.
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist.
+        """
+        return self._one(shell).resultants(self.split(d)[shell], uv, linear, load_factor)
+
+    def stresses(self, d, uv, shell=0, linear=False, load_factor=1.0):
+        """Stresses in the plies of one shell, see ``Shell.stresses``.
+
+        Parameters
+        ----------
+        d : array_like
+            Displacements of the structure, shape (n,).
+        uv : array_like
+            Points of the shell, shape (m, 2) or (2,).
+        shell : int, optional
+            Number of the shell. 0 by default.
+        linear : bool, optional
+            Leave out the terms of second order. False by default.
+        load_factor : float, optional
+            Factor of the temperature that belongs to `d`, 1 by default.
+
+        Returns
+        -------
+        tuple or numpy.ndarray
+            As from ``Shell.stresses``.
+
+        Raises
+        ------
+        ValueError
+            If the shell does not exist.
+        """
+        return self._one(shell).stresses(self.split(d)[shell], uv, linear, load_factor)
 
     def joint_results(self, d, joint=None):
         r"""Opening of the joints, and the forces that they transmit.

@@ -344,7 +344,7 @@ class _Group:
 
     def _project(self, j, x, Y, seed):
         i = self.shells[j]
-        P, B, (uv, kind, f) = self.model.shells[i].patch, Y[self.part[j]], self.uv[j]
+        P, B, uv = self.model.shells[i].patch, Y[self.part[j]], self.uv[j][0]
         feet = _Feet(len(x))
         feet.shell[:] = i
         start = uv[seed]
@@ -965,7 +965,7 @@ class Sliding(Levels):
             return out
         out[2][on] = D[:, SLIP:NUMBERS]
         # area, spring and faces of the shell a
-        s, X = self.side, self.X[first[self.a]:first[self.a + 1]]
+        s = self.side
         by_spring = -2 * self.k[on]**2 * D[:, K]
         by_shear = -2 * self.kt[on]**2 * D[:, KT]
         n, (a1, a2) = s.normal[on] * _v(w * work + by_spring * s.by_J[on] + by_shear * self.soft_J[on]), [x[on] for x in s.A]

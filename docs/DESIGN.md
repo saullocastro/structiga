@@ -8,6 +8,16 @@
   respect to the geometry come from the same code as the matrices. Matrices are returned in SciPy sparse form.
 - **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages with one folder for each release and one for the development version (`doc/deploy.py`, the same in structfea and structCAD).
 
+## Rules of the public interface
+The rules of structCAD (its `docs/DESIGN.md`) hold here too, so that both read as one tool. In addition:
+- *Order of arguments.* Sizes, place, directions, options: `Sphere(radius, center)`, `Cylinder(radius, origin, axis)`, `Plane(origin, normal)`, `Patch(control, degree, knots, weights)`. What has an obvious default may be left out; rare options are for keywords only.
+- *One word for one thing.* Loads are `force`, `moment`, `pressure`, `acceleration`; materials `E`, `nu`, `rho`, `alpha`; the name of a design parameter ends with `_name` (`h_name`). American spelling in names (`centers`, `fiber_curvature`, `generalized-alpha`).
+- *Numbers with a derivative.* What defines the design (thickness, angle, material constant) takes a number, a `Value` or a field. A derivative that cannot be given is refused and never left out in silence.
+- *Places on a patch* are pairs `uv` of its parameters; edges are `"u0"`, `"u1"`, `"v0"`, `"v1"`, corners `"u0v0"`. A result for one point keeps the shape of a list with one point.
+- *Units.* Any consistent set; angles of plies in degrees, as in the notation of laminates, all other angles in radians.
+- *No wrong result without a message.* An argument that would have no effect, or a load that is zero because of its shape, is an error that names the function, the argument and the call that works.
+- *Results do not depend on rounding.* The first component of a mode larger than half of the largest one is positive.
+
 ## First element: Kirchhoff-Love shell, total Lagrangian, three displacements per control point
 No rotations as unknowns, so finite rotations need no parametrisation and no update formula: they are contained in the deformed base vectors.
 - mid-surface X(u, v) = sum R_i P_i, deformed x = X + sum R_i d_i; base vectors a_1, a_2, unit normal a_3

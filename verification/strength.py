@@ -97,4 +97,6 @@ def joint():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
     dict(structfea=structfea, corner=corner, joint=joint)[sys.argv[1]]()
