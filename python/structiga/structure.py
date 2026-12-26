@@ -38,13 +38,14 @@ class Structure(Model):
         ``"auto"``, the default: find all joints at common edges and at edges that lie on another patch (:func:`structiga.joints.find_joints`).
         ``"none"``: joints are added by :meth:`join` or :meth:`add_joint`.
     penalty : float, optional
-        Factor :math:`\alpha` of the coupling, 1000 by default.
+        Factor :math:`\alpha` of the coupling, 1000 by default. If it is given and `coupling` is not, all joints are penalties.
     tol : float, optional
         Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
     coupling : str, optional
-        ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
+        ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
+        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        buckling loads on coarse meshes too high. See Notes.
 
     Attributes
     ----------
@@ -126,7 +127,7 @@ class Structure(Model):
     def __repr__(self):
         return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
 
-    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
+    def __init__(self, shells, joints="auto", penalty=None, tol=None, coupling=None):
         shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")
@@ -140,7 +141,9 @@ class Structure(Model):
             s._fill(self._core, i)
         self._start(shells)
         self._start_outline()
-        self.joints, self.penalty, self.tol = [], float(penalty), tol
+        self.joints, self.penalty, self.tol = [], 1e3 if penalty is None else float(penalty), tol
+        if coupling is None:                                    # whoever sets the factor wants joints that it governs
+            coupling = "nitsche" if penalty is None else "penalty"
         if coupling not in ("penalty", "nitsche"):
             raise ValueError(f"coupling {coupling!r}: use 'penalty' or 'nitsche'")
         self._auto, self.coupling = joints, coupling
@@ -179,7 +182,7 @@ class Structure(Model):
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
-    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
+    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=None, hinges=(), coupling=None):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
         Parameters

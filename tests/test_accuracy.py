@@ -19,7 +19,7 @@ def test_order_at_joints(case):
     x.pop("waves")
     f = [strips.stiffness(case, 2, lam=x["buckling"] * s) for s in (1 - 1e-6, 1 + 1e-6)]
     assert f[0] * f[1] < 0 and strips.stiffness(case, 1, w2=x["frequency"]**2 * (1 - 1e-6)) * strips.stiffness(case, 1, w2=x["frequency"]**2 * (1 + 1e-6)) < 0
-    e, raw = ([strips.results(case, strips.model(case, 3, n), 2, c) for n in (4, 8, 16)] for c in (True, False))
+    e, raw = ([strips.results(case, strips.model(case, 3, n, coupling="penalty"), 2, c) for n in (4, 8, 16)] for c in (True, False))
     for k in x:
         r = np.array([y[k] / x[k] - 1 for y in e])
         assert np.all(np.log2(np.abs(r[:-1] / r[1:])) > 3.7) and abs(r[2]) < 1e-6

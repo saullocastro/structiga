@@ -156,7 +156,7 @@ def test_choice_and_refusals():
     """The side of the flux with supports, loads, several shells and shear theory; what cannot be done is refused; the correction of the penalty is zero where there is none."""
     side = lambda t: [s for *_, s in t.nitsche_joints()]
     t = strips.model("blade", 3, 2, coupling="nitsche")
-    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [1, 2]
+    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [1, 2] and side(strips.model("blade", 3, 2, penalty=1e3)) == side(strips.model("blade", 3, 2, coupling="penalty")) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [1, 2]
     a = strips.model("blade", 3, 2, coupling="nitsche")
     a.shells[2].fix("v0", "z")                                  # its reaction would be missing in the forces of the blade
     assert side(a) == [1, None]

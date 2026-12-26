@@ -362,7 +362,7 @@ class CadStructure(Structure):
     hinges : optional
         Edges at which the faces are joined without holding the angle, given as in :meth:`edges_at`.
     coupling : str, optional
-        ``"penalty"`` or ``"nitsche"``, as for :class:`structiga.Structure`.
+        ``"nitsche"``, the default, or ``"penalty"``, as for :class:`structiga.Structure`.
 
     Attributes
     ----------
@@ -398,7 +398,7 @@ class CadStructure(Structure):
     A pole, where a side of the patch is one point, has one displacement and, with transverse shear, one director, see :meth:`structiga.Shell.pole`.
     """
 
-    def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
+    def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=None, hinges=(), coupling=None):
         from structcad.splines import splines
         self.coupling = coupling
         self.shape, self.faces, self.splines = shape, list(shape.faces), splines(shape)

@@ -93,13 +93,13 @@ divided into 2 x 2 patches with four different meshes (`verification/convergence
 | 4, 3540 | 3.8e-3 | 3.8e-4 | 3.8e-5 | 3.6e-6 | -1.3e-6 |
 
 The error falls like {math}`1/\alpha`. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
-follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. Joints with `coupling="nitsche"`, described below, do not have this error.
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. This table holds for joints that are penalties (`coupling="penalty"`, or whenever `penalty` is given), and for all supports; the default, described below, does not have this error.
 
 Whatever the factor, the error of the penalty is of the first order in the size of the elements. {func}`structiga.refinement.joint_error` gives it, see [](refinement.md).
 
-## Joints by the forces of one side
+## Joints by the forces of one side: the default
 
-A penalty lets a joint open, with an error of about h / alpha of the first order. `coupling="nitsche"` of `Structure` and `Structure.from_shape` lets the forces {math}`q` and the moments {math}`m_b, m_t` of one shell, s, at its edge act on the opening:
+A penalty lets a joint open, with an error of about h / alpha of the first order. By default (`coupling="nitsche"` of `Structure` and `Structure.from_shape`) the forces {math}`q` and the moments {math}`m_b, m_t` of one shell, s, act at its edge on the opening:
 
 ```{math}
 \Pi_J = \Pi_{penalty} - \int [\, q \cdot j + (m_b - e\, q \cdot b)\, \sin\theta + (m_t - e\, q \cdot t)\, z \,]\, dt
@@ -124,10 +124,25 @@ energy differs from the series of Navier by
 | 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -4.3e-4, -2.4e-5, -1.1e-6 | -2.9e-4, -2.0e-5, -9.9e-7 |
 | 4 | 1.3e-4, 6.9e-5, 3.4e-5 | -3.0e-6, -6.2e-8, 8.7e-9 | -2.8e-6, -6.1e-8, 2.3e-8 |
 
-(`verification/joint_orders.py`.) On coarse meshes the penalty can be the more accurate one.
+(`verification/joint_orders.py`.) If the plate is five times as thick as the disc, the first meshes give no better results with either method: the edge of the disc is then nearly clamped, and a plate with a clamped hole and no joint has the same errors. From 24 elements on the order is back
+(degree 3, 36 elements: -1.1e-5 against 9.1e-5 with the penalty).
 
-The penalty stays, and `Structure.nitsche_joints()` says where: a support or load of the shell's own along the line, two shells that both go on there, cut elements of locally refined patches, and all supports. `edge_force` needs at least 2 p + 2 control points across a shell at such a joint.
-The penalty is the default: with trimmed joints the results by Nitsche's method can scatter by about 1e-8 when the shape changes a little, so that differences do not confirm the derivatives better than 1e-4 to 5e-4 on the wing of the tests, and a tangent costs up to 1.6 times as much on small models.
+### Which one to use
+
+| errors of structiga, buckling / frequency / compliance | penalty | `"nitsche"` |
+|---|---|---|
+| blade, degree 2, 6 elements | 1.6e-1 / 1.1e-3 / -5.1e-3 | 7.0e-2 / 2.0e-3 / -6.9e-3 |
+| blade, degree 3, 8 elements | 8.5e-3 / -7.0e-6 / -3.8e-6 | 1.9e-3 / 2.0e-6 / -1.0e-5 |
+| hat, degree 2, 6 elements | 2.6e-1 / 2.5e-3 / -5.0e-3 | 1.2e-1 / 2.2e-3 / -4.5e-3 |
+| hat, degree 3, 8 elements | 6.5e-2 / -2.3e-5 / 2.8e-5 | 1.5e-2 / 1.2e-6 / -4.3e-6 |
+| hat, degree 4, 4 elements | 1.9e-1 / -5.0e-5 / 6.6e-5 | 1.5e-1 / 9.8e-8 / -1.7e-7 |
+
+- **The default** for buckling at any mesh, for errors below about 1e-4, and for the forces in joints. In post-buckling, in contact across a joint and for coupled laminates with transverse shear the mesh of the shells sets the error, and the default is as good as the penalty or up to 20 % better.
+- **`coupling="penalty"`** when time counts more than the error of the joints: a tangent takes 1.13 to 1.30 times as long by default, the internal forces alone (explicit steps) 1.3 to 1.9 times. Also for frequency and compliance on the coarsest quadratic meshes, where the default can be the
+  stiffer one (blade above), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.
+
+A joint stays a penalty, and `Structure.nitsche_joints()` says which, at a support or load of the shell's own along the line, where two shells both go on, beside a pole, for cut elements of locally refined patches, and for elements about a thousand times narrower than the shell is thick; so do all supports.
+`edge_force` needs some more control points across a shell at such a joint, and says so if they are missing.
 
 At a line where shells meet at an angle, each holds the director of the other. `verification/director_3d.py` compares this with the exact three-dimensional solution of a skin with a blade: the frequencies differ by 4e-6 to 2.4e-3 for 4 and 8 half waves,
 against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treatments agree.
