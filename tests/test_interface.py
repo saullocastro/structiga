@@ -79,7 +79,7 @@ def test_results_of_a_structure():
 
 def test_direction_from_cad():
     """The parameters of a CAD face run as the CAD model has them: fibres need a direction in space, isotropic sections do not."""
-    import structcad as sc
+    sc = pytest.importorskip("structcad")
     f = sc.Model().rect(1, 1)
     ply = dict(h=1e-3, E1=1e11, E2=1e10, nu12=.3, G12=5e9, G13=5e9, G23=3e9)
     with pytest.warns(UserWarning, match="Give the section a direction"):

@@ -5,6 +5,7 @@ known sections in the order of numpydoc, and references that are cited and liste
 import ast
 import doctest
 import importlib
+import importlib.util
 import inspect
 import os
 import re
@@ -111,12 +112,13 @@ class Numbers(doctest.OutputChecker):
 
 def check():
     """(number of objects, faults, number of examples, number of failed examples)."""
+    cad = importlib.util.find_spec("structcad") is not None     # examples with structCAD run where it is installed
     n, bad, runner = 0, [], doctest.DocTestRunner(checker=Numbers())
     for name, o in public():
         n += 1
         bad += [f"{name}: {b}" for b in faults(name, o)]
         t = doctest.DocTestParser().get_doctest(inspect.cleandoc(o.__doc__ or ""), {}, name, None, 0)
-        if t.examples:
+        if t.examples and (cad or not any("structcad" in e.source for e in t.examples)):
             runner.run(t)
     r = runner.summarize(verbose=False)
     return n, bad, r.attempted, r.failed

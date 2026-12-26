@@ -5,6 +5,7 @@ import sys
 import pytest
 import shapes  # noqa: F401  sets the paths
 
+pytest.importorskip("structcad")
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "verification", *x) for x in ((), ("problems",))]
 import common  # noqa: E402
 import run  # noqa: E402,F401

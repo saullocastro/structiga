@@ -14,7 +14,6 @@ def test_docstrings():
     assert n > 60 and not bad and ran > 5 and failed == 0
 
 
-
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="older versions refuse such a file themselves")
 def test_syntax_of_older_versions():
     """Quotes inside a text f"..{x["a"]}.." are an error before Python 3.12."""
@@ -43,6 +42,8 @@ def examples(name):
 @pytest.mark.parametrize("name", ["doc/source/llms.txt", "README.md", "doc/source/installation.md"])
 def test_first_pages(name):
     """What a new user copies first runs as it is written."""
+    if "structcad" in examples(name):
+        pytest.importorskip("structcad")
     space = {}
     exec(examples(name), space)
     if name.endswith("installation.md"):
