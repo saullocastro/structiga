@@ -739,7 +739,7 @@ def _flux(model):
         best = None
         for side, t in enumerate(S[j]) if l.get("outer") else ():
             cut = _free(model, S, F, by, j, side)
-            if cut is None:
+            if cut is None or _stiff(model, j, side) is None:
                 continue
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
             key = (cut, np.trace(C[3:, 3:]), -side)
@@ -828,7 +828,7 @@ def _stiff(model, j, side):
     C, p = s._stiffness_at(uv[len(uv) // 2]), max(s.patch.p, s.patch.q)
     x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / _sizes(s, uv, l["tangents_of"][side])[0].min()**2
     x = 2.0**np.ceil(np.log2(x)) if x > 0.25 else 0.0
-    return x / (1 + x)
+    return x / (1 + x) if x < 1e6 else None                        # 1 - x is lost in rounding: elements a thousand times narrower than the thickness keep the penalty
 
 
 def _more(model, j, side):

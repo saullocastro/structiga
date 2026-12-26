@@ -22,7 +22,7 @@ namespace iga {
 template <class T> inline void more(T &r, const T &a, const T &b) { r += a * b; }
 // The operations of a point: a node holds the numbers of its operands and the first derivatives; for the second ones, b = -1 is a linear function of a, BOTH = 1 a product, and one of a alone (b = -2) has its second derivative in db.
 // Every number knows its record: finding that of the thread at each operation took three quarters of the time
-template <class T> struct Tape { struct Node { int a, b, both; T da, db; }; Node *at = nullptr; int n = 0, room = 0; std::unique_ptr<Node[]> own; std::vector<T> bar, t, s;
+template <class T> struct Tape { struct Node { int a, b, both; T da, db; }; Node *at = nullptr; int n = 0, room = 0; std::unique_ptr<Node[]> own; std::vector<T> bar;
   static Tape &get() { static thread_local Tape t; return t; }
   void clear() { n = 0; if (!room) more_room(); }
   void more_room() { std::unique_ptr<Node[]> q(new Node[room ? 2 * room : 8192]); std::copy(at, at + n, q.get()); own.swap(q); at = own.get(); room = room ? 2 * room : 8192; }
@@ -33,20 +33,46 @@ template <class T> struct Tape { struct Node { int a, b, both; T da, db; }; Node
   Node &next() { if (n == room) more_room(); return at[n]; }
   // derivatives of the number i with respect to all numbers before it
   const std::vector<T> &back(int i) { bar.assign(n, T(0.0)); if (i < 0) return bar; bar[i] = T(1.0); for (; i >= 0; i--) { const Node &x = at[i]; if (x.a >= 0) more(bar[x.a], bar[i], x.da); if (x.b >= 0) more(bar[x.b], bar[i], x.db); } return bar; }
-  // Second derivatives of the number i with respect to the first `rows` inputs and N of them, col: G[k][l]; after back(i) and use(i, rows), which leaves out the half of the record on which the number does not depend
-  // Which operations these are is the same for most points of a joint, so it is found again only when the record has changed (its branches cannot be predicted and cost more than the numbers)
-  struct Op { int a, b, both; }; std::vector<Op> known; std::vector<int> list, place; std::vector<Node> live; std::vector<T> weight; std::vector<char> on; int top = -1, kept = 0;
-  void use(int i, int rows) { bool same = i == top && rows == kept && (int)known.size() == i + 1; if (same) { int d = 0; for (int k = 0; k <= i; k++) d |= (known[k].a ^ at[k].a) | (known[k].b ^ at[k].b) | (known[k].both ^ at[k].both); same = d == 0; }
-    if (!same) { top = i; kept = rows; known.resize(i + 1); for (int k = 0; k <= i; k++) known[k] = {at[k].a, at[k].b, at[k].both}; place.assign(i + 1, -1); list.clear(); on.assign(i + 1, 0); on[i] = 1; for (int k = i; k >= 0; k--) if (on[k]) { if (at[k].a >= 0) on[at[k].a] = 1; if (at[k].b >= 0) on[at[k].b] = 1; }
-      for (int k = 0; k <= i; k++) if (on[k] || k < rows) { place[k] = (int)list.size(); list.push_back(k); }
-      const size_t m = list.size(); live.resize(m); weight.resize(m); t.resize(m * 16); s.resize(m * 16); for (size_t k = 0; k < m; k++) { const Op &x = known[list[k]]; live[k].a = x.a >= 0 ? place[x.a] : -1; live[k].b = x.b >= 0 ? place[x.b] : x.b; live[k].both = x.both; } }
-    for (size_t k = 0; k < list.size(); k++) { const Node &x = at[list[k]]; live[k].da = x.da; live[k].db = x.db; weight[k] = bar[list[k]]; } }
-  template <int N> INLINE void second(const int *col, int nc, int rows, T *G) { static_assert(N <= 16, "room"); const int m = (int)live.size(); std::fill(s.begin(), s.begin() + size_t(m) * N, T(0.0)); T *t = this->t.data(), *s = this->s.data(); std::fill(t, t + size_t(rows) * N, T(0.0)); for (int l = 0; l < nc; l++) t[size_t(col[l]) * N + l] = T(1.0);
-    for (int k = 0; k < m; k++) { const Node &x = live[k]; T *o = t + size_t(k) * N; if (x.a < 0) { if (k >= rows) std::fill(o, o + N, T(0.0)); continue; } const T *a = t + size_t(x.a) * N; if (x.b < 0) for (int l = 0; l < N; l++) o[l] = a[l] * x.da; else { const T *b = t + size_t(x.b) * N; for (int l = 0; l < N; l++) o[l] = a[l] * x.da + b[l] * x.db; } }
-    for (int k = m - 1; k >= 0; k--) { const Node &x = live[k]; if (x.a < 0) continue; const T *o = s + size_t(k) * N, *ta = t + size_t(x.a) * N; T *a = s + size_t(x.a) * N; const T &w = weight[k];
-      if (x.b == -1) for (int l = 0; l < N; l++) a[l] += o[l] * x.da; else if (x.b == -2) { const T c = w * x.db; for (int l = 0; l < N; l++) a[l] += o[l] * x.da + ta[l] * c; }
-      else { T *b = s + size_t(x.b) * N; const T *tb = t + size_t(x.b) * N; if (x.both) for (int l = 0; l < N; l++) { const T u = o[l], y = ta[l]; a[l] += u * x.da + tb[l] * w; b[l] += u * x.db + y * w; } else for (int l = 0; l < N; l++) { const T u = o[l]; a[l] += u * x.da; b[l] += u * x.db; } } }
-    std::copy(s, s + size_t(rows) * N, G); } };
+  // Second derivatives of the number i with respect to some inputs, N columns at a time. The forward sweep, the terms of second order and the backward sweep are one list of sums, value = sum of coefficient times earlier value, which plan() makes
+  // from the record: numbers that are a multiple of another one or are used once in a sum are left out, as is all that no wanted row needs. The operations are the same for most points of a joint, so the list is made again only
+  // when the record has changed, and the coefficients alone follow from the numbers: first those of the record (take), then their products and sums (make). Coefficients that happen to be zero stay: the list, and with it the rounding,
+  // must not depend on the points that a thread has seen before
+  static constexpr int N = 4; struct Op { int a, b, both; }; struct Take { int k, what; }; struct Make { int a, b; bool sum; }; struct Sum { int to, from, end; }; struct Edge { int at, c; }; struct Pass { std::vector<Sum> sum; std::vector<Edge> edge; std::vector<int> rows; };
+  std::vector<Op> known; std::vector<Take> take; std::vector<Make> make; std::vector<int> want; std::vector<Pass> pass; std::vector<T> c, value; int top = -1;
+  T given(const Take &q) const { const Node &x = at[q.k]; return q.what == 0 ? x.da : q.what == 1 ? x.db : q.what == 2 ? bar[q.k] : bar[q.k] * x.db; }
+  void plan(int i, const std::vector<int> &cols, const std::vector<int> &rows) {      // rows: place of each wanted row, and in `first` below the first pass that needs it: those of columns done before follow from the symmetry
+    top = i; const int n = i + 1; known.resize(n); for (int k = 0; k < n; k++) known[k] = {at[k].a, at[k].b, at[k].both}; take.clear(); make.clear(); int count = 0; std::vector<char> on(n, 0); on[i] = 1;
+    std::vector<int> id; auto base = [&](int k, int what) { take.push_back({k, what}); return -(int)take.size(); };      // coefficients of the record have negative numbers until their count is known
+    auto times = [&](int a, int b) { if (a == 0) return b; if (b == 0) return a; make.push_back({a, b, false}); return ++count; }; auto plus = [&](int a, int b) { make.push_back({a, b, true}); return ++count; };      // 0: one
+    using List = std::vector<Edge>; std::vector<List> in(n), out(n), term(n); std::vector<Edge> root(n); std::vector<int> uses(n, 0); std::vector<char> bent(n, 0), kind(n, 0);      // kind 1: a multiple of root, 2: put into the sum that uses it
+    for (int k = i; k >= 0; k--) if (on[k]) { if (at[k].a >= 0) on[at[k].a] = 1; if (at[k].b >= 0) on[at[k].b] = 1; }
+    auto add = [&](List &l, int at, int c) { for (Edge &e : l) if (e.at == at) { e.c = plus(e.c, c); return; } l.push_back({at, c}); };
+    std::vector<List> raw(n);
+    for (int k = 0; k < n; k++) { root[k] = {k, 0}; if (!on[k]) continue; const Node &x = at[k]; auto edge = [&](int a, int what) { if (a < 0) return; const Edge r = root[a]; add(raw[k], r.at, times(base(k, what), r.c)); };
+      if (x.a >= 0) { edge(x.a, 0); if (x.b >= 0) edge(x.b, 1); if (raw[k].size() == 1) { root[k] = raw[k][0]; kind[k] = 1; } } }
+    for (int k = 0; k < n; k++) if (on[k] && at[k].a >= 0) { const Node &x = at[k]; if (x.b == -2) { const Edge r = root[x.a]; add(term[r.at], r.at, times(times(base(k, 3), r.c), r.c)); bent[r.at] = 1; }
+      if (x.b >= 0 && x.both) { const Edge r = root[x.a], q = root[x.b]; const int w = times(times(base(k, 2), r.c), q.c); bent[r.at] = bent[q.at] = 1; add(term[r.at], q.at, w); if (r.at == q.at) add(term[r.at], q.at, w); else add(term[q.at], r.at, w); } }
+    std::vector<char> need = bent; for (int k = i; k >= 0; k--) if (need[k]) for (const Edge &e : raw[k]) { need[e.at] = 1; uses[e.at]++; }      // what leads to a term of second order; the rest of the record is linear
+    for (int k = 0; k < n; k++) if (need[k]) { for (const Edge &e : raw[k]) if (kind[e.at] == 2) for (const Edge &f : in[e.at]) add(in[k], f.at, times(e.c, f.c)); else add(in[k], e.at, e.c); if (!bent[k] && uses[k] == 1 && at[k].a >= 0) kind[k] = 2; }
+    for (int k = 0; k < n; k++) if (need[k] && kind[k] != 2) for (const Edge &e : in[k]) out[e.at].push_back({k, e.c});
+    // the passes: value k is the derivative of number k, n + k that of the gradient by it
+    const int np = ((int)cols.size() + N - 1) / N; pass.assign(np, Pass()); want = rows; std::vector<int> compact(2 * n, -1); int room = 1; std::vector<int> done(n, np); for (size_t l = 0; l < cols.size(); l++) done[cols[l]] = (int)l / N;
+    for (int q = 0; q < np; q++) { Pass &P = pass[q]; std::vector<char> live(2 * n, 0), used(2 * n, 0); std::fill(compact.begin(), compact.end(), -1); int m = 1; std::vector<std::pair<int, List>> todo;
+      for (int l = q * N; l < std::min((q + 1) * N, (int)cols.size()); l++) live[cols[l]] = 1;
+      for (int k = 0; k < n; k++) if (need[k] && kind[k] != 2 && !live[k]) { List l; for (const Edge &e : in[k]) if (live[e.at]) l.push_back(e); if (l.size()) { live[k] = 1; todo.push_back({k, l}); } }
+      for (int k = n - 1; k >= 0; k--) if (need[k] && kind[k] != 2) { List l; for (const Edge &e : out[k]) if (live[n + e.at]) l.push_back({n + e.at, e.c}); for (const Edge &e : term[k]) if (live[e.at]) l.push_back(e); if (l.size()) { live[n + k] = 1; todo.push_back({n + k, l}); } }
+      for (int r : rows) if (done[r] >= q) used[n + r] = 1; for (size_t k = todo.size(); k-- > 0;) if (used[todo[k].first]) for (const Edge &e : todo[k].second) used[e.at] = 1;
+      for (int l = q * N; l < std::min((q + 1) * N, (int)cols.size()); l++) compact[cols[l]] = m++;
+      for (auto &t : todo) if (used[t.first]) { const int from = (int)P.edge.size(); for (const Edge &e : t.second) P.edge.push_back({compact[e.at], e.c}); compact[t.first] = m; P.sum.push_back({m++, from, (int)P.edge.size()}); }
+      P.rows.clear(); for (int r : rows) P.rows.push_back(done[r] < q ? -1 : live[n + r] ? compact[n + r] : 0); room = std::max(room, m); }
+    const int nt = (int)take.size(); auto fix = [&](int c) { return c < 0 ? -c : c ? nt + c : 0; }; for (Make &m : make) { m.a = fix(m.a); m.b = fix(m.b); } for (Pass &P : pass) for (Edge &e : P.edge) e.c = fix(e.c);
+    c.resize(1 + nt + make.size()); value.assign(size_t(room) * N, T(0.0)); c[0] = T(1.0); }
+  // after back(i)
+  void use(int i, const std::vector<int> &cols, const std::vector<int> &rows) { bool same = i == top && rows == want; if (same) { int d = 0; for (int k = 0; k <= i; k++) d |= (known[k].a ^ at[k].a) | (known[k].b ^ at[k].b) | (known[k].both ^ at[k].both); same = d == 0; }
+    if (!same) plan(i, cols, rows); size_t k = 1; for (const Take &q : take) c[k++] = given(q); for (const Make &m : make) { c[k] = m.sum ? c[m.a] + c[m.b] : c[m.a] * c[m.b]; k++; } }
+  INLINE void second(int q, int nc) { T *v = value.data(); const T *w = c.data(); const Pass &P = pass[q]; const Edge *E = P.edge.data(); for (int l = 0; l < nc; l++) for (int k = 0; k < N; k++) v[N * (1 + l) + k] = T(k == l ? 1.0 : 0.0);
+    for (const Sum &s : P.sum) sum(v, w, E + s.from, E + s.end, v + size_t(s.to) * N); }
+  template <class E> static INLINE void sum(const T *v, const T *w, const E *e, const E *end, T *o) { T r[N]; for (int l = 0; l < N; l++) r[l] = v[size_t(e->at) * N + l] * w[e->c]; for (e++; e < end; e++) for (int l = 0; l < N; l++) more(r[l], v[size_t(e->at) * N + l], w[e->c]); for (int l = 0; l < N; l++) o[l] = r[l]; } };
 template <class T> struct Rev { T v; int i; Tape<T> *rec; Rev() : v(0.0), i(-1), rec(nullptr) {} Rev(double a) : v(a), i(-1), rec(nullptr) {} Rev(const T &a, int i, Tape<T> *rec = nullptr) : v(a), i(i), rec(rec) {}
   static Rev input(const T &a) { auto &t = Tape<T>::get(); return {a, t.input(), &t}; }
   Rev &operator+=(const Rev &b) { return *this = *this + b; } Rev &operator-=(const Rev &b) { return *this = *this - b; } };

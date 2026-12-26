@@ -78,7 +78,7 @@ def main(options):
             print(f"{(text.strip().splitlines() or ['no output'])[-1]}: {' '.join(part)}"[:200], flush=True)
             if status:
                 bad = True
-                print("\n".join(re.findall(r"^(?:E  |FAILED|ERROR).*", text, re.M)[:40]) or f"ended with the status {status}: more than {LIMIT} s, or a crash", flush=True)
+                print("\n".join(re.findall(r"^E  .*", text, re.M)[:40] + re.findall(r"^(?:FAILED|ERROR).*", text, re.M)) or f"ended with the status {status}: more than {LIMIT} s, or a crash", flush=True)
             if options:
                 print("\n".join(re.findall(r"^[0-9.]+s .*", text, re.M)), flush=True)
     print(f"{time.time() - t:.0f} s, " + ("FAILED" if bad else "all passed"))

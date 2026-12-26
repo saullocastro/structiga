@@ -70,33 +70,37 @@ struct Active { Block b[64]; int nb = 0, n = 0, place[NIN], col[NIN], nc = 0; bo
     if (Z.L.thick[s]) { put(f, 0, 5, 2, true); if (f != s) put(s, 0, 0, 0, true); } if (Z.L.thick[1 - s]) put(1 - s, 0, far ? 2 : 0, 2, true); }
   int nc_() { return nc++; } };
 
-constexpr int WIDE = 4;
-FAST static void second(const int *col, int nc, int rows, Pack *G) { Tape<Pack>::get().second<WIDE>(col, nc, rows, G); }
-template <class T> static void second(const int *col, int nc, int rows, T *G) { Tape<T>::get().template second<WIDE>(col, nc, rows, G); }
-// second derivatives by the active displacements, H[A.n][A.n]. At rest forces and openings are zero, and products of their gradients are enough. first: also the first derivatives
-template <class T> static void curvature(const Set &Z, const Active &A, const FluxIn<Rev<T>> &I, bool rest, T *H, T *first = nullptr) {
+FAST static void second(Tape<Pack> &t, int q, int nc) { t.second(q, nc); }
+template <class T> static void second(Tape<T> &t, int q, int nc) { t.second(q, nc); }
+// second derivatives by the active displacements, H[A.n][A.n].  first: also the first derivatives
+template <class T> static void curvature(const Set &Z, const Active &A, const FluxIn<Rev<T>> &I, T *H, T *first = nullptr) {
   using S = Rev<T>; auto &tape = Tape<T>::get(); const int n = A.n; std::fill(H, H + n * n, T(0.0));
-  if (rest) { const FluxOut<S> O = flux(I, Z.L); static thread_local std::vector<T> a, b; a.resize(n); b.resize(n);
-    for (int i = 0; i < (Z.L.other ? 6 : 5); i++) { const auto &o = tape.back(O.o[i].i); for (int k = 0; k < n; k++) b[k] = o[A.place[k]]; const auto &f = tape.back(O.f[i].i); for (int k = 0; k < n; k++) a[k] = f[A.place[k]]; if (i == 5) for (int k = 0; k < n; k++) a[k] -= b[k] * O.k.v * 0.5;
-      for (int k = 0; k < n; k++) for (int l = 0; l < n; l++) H[n * k + l] -= a[k] * b[l] + b[k] * a[l]; }
-    return; }
   // the energy is linear in the third derivatives of the displacements, and the displacement of the other side acts as that of side s with the other sign: those columns follow from the symmetry
   // The operations are recorded once, with plain numbers; the second derivatives follow from some columns at a time along the record
-  const int rows = Z.sets > 2 || Z.thick ? NIN : 60; const S w = energy(I, Z.L); if (w.i < 0) return; const auto &g1 = tape.back(w.i); if (first) for (int k = 0; k < n; k++) first[k] = g1[A.place[k]]; tape.use(w.i, rows); static thread_local std::vector<T> g; g.resize(rows * WIDE);
-  for (int c = 0; c < A.nc; c += WIDE) { const int nc = std::min(WIDE, A.nc - c); int col[WIDE]; for (int l = 0; l < nc; l++) col[l] = A.place[A.col[c + l]]; second(col, nc, rows, g.data());
-    for (int l = 0; l < nc; l++) { const int q = A.col[c + l]; for (int k = 0; k < n; k++) { const T &v = g[WIDE * A.place[k] + l]; H[n * k + q] = v; if (!A.sweep[k]) H[n * q + k] = v; } } }
+  const S w = energy(I, Z.L); if (w.i < 0) return; const auto &g1 = tape.back(w.i); if (first) for (int k = 0; k < n; k++) first[k] = g1[A.place[k]];
+  static thread_local std::vector<int> cols, rows; cols.resize(A.nc); for (int l = 0; l < A.nc; l++) cols[l] = A.place[A.col[l]]; rows.assign(A.place, A.place + n); tape.use(w.i, cols, rows); constexpr int W = Tape<T>::N;
+  for (int c = 0, q = 0; c < A.nc; c += W, q++) { const int nc = std::min(W, A.nc - c); second(tape, q, nc); const auto &row = tape.pass[q].rows; const T *g = tape.value.data();
+    for (int k = 0; k < n; k++) if (row[k] >= 0) for (int l = 0; l < nc; l++) { const T &v = g[W * row[k] + l]; H[n * k + A.col[c + l]] = v; H[n * A.col[c + l] + k] = v; } }
   for (int a = 0; a < 3; a++) { const int s = A.value[0][a], o = A.value[1][a]; for (int k = 0; k < n; k++) H[n * k + o] = H[n * k + s] * -1.0; } for (int a = 0; a < 3; a++) { const int s = A.value[0][a], o = A.value[1][a]; for (int k = 0; k < n; k++) H[n * o + k] = H[n * s + k] * -1.0; } }
 
-// K += w R' H Q; R, Q: functions of the three sets, or their changes. The rows of a function that are zero at an edge are left out
-struct Rows { const double (*R[3])[MAXN]; const int *lo[3], *hi[3], *nen; };
-FAST static void product(const Set &Z, const Active &A, const double *H, const Rows &R, const Rows &Q, double w, int N, Mats &K) {
-  const int n = A.n; for (int z = 0; z < Z.sets; z++) for (int shear = 0; shear < (Z.S[z]->thick ? 2 : 1); shear++) for (int j = 0; j < Q.nen[z]; j++) { double h[NIN][3] = {}; bool any = false; const int cc = shear ? 2 : 3;
-    for (int l = 0; l < A.nb; l++) { const Block &B = A.b[l]; if (B.set != z || B.shear != (shear > 0)) continue; const double b = w * Q.R[z][B.k][j]; if (b == 0) continue; any = true; for (int r = 0; r < n; r++) for (int c = 0; c < cc; c++) h[r][c] += H[n * r + B.at + c] * b; }
+// K += w R' H Q at four points; R, Q: functions of the three sets, or their changes; w = 0 for a lane without a point. The rows of a function that are zero at an edge are left out. half: K is symmetric, and only one half is made, see mirror()
+struct Rows { const double (*R[4][3])[MAXN]; const int *lo[4][3], *hi[4][3]; int nen[3]; };
+struct Line { const double *r; int at, lane; };                           // functions that multiply row `at` of h at one of the points
+template <int M> static INLINE void lines(const Line *b, const Line *e, const double (*h)[3][Pack::W], int a, int c, int i, double *q) { double s[M] = {}; for (; b < e; b++) { const double g = h[b->at + a][c][b->lane], *r = b->r + i; for (int k = 0; k < M; k++) s[k] += r[k] * g; } for (int k = 0; k < M; k++) q[k] += s[k]; }
+FAST static void product(const Set &Z, const Active &A, const Pack *H, const Rows &R, const Rows &Q, const double *w, int N, bool half, Mats &K) {
+  constexpr int M = 8, W = Pack::W; const int n = A.n; static thread_local std::vector<Line> line; static thread_local std::vector<int> start[3][2]; line.clear();
+  // for each set and each eight functions, what is not zero there
+  for (int z = 0; z < Z.sets; z++) for (int shear = 0; shear < 2; shear++) { start[z][shear].assign(1, (int)line.size()); for (int i = 0; i < R.nen[z]; i += M) { for (int t = 0; t < A.nb; t++) { const Block &B = A.b[t]; if (B.set == z && B.shear == (shear > 0)) for (int l = 0; l < W; l++) if (w[l] != 0 && R.lo[l][z][B.k] < i + M && R.hi[l][z][B.k] > i) line.push_back({R.R[l][z][B.k], B.at, l}); } start[z][shear].push_back((int)line.size()); } }
+  double h[NIN][3][W];
+  for (int z = 0; z < Z.sets; z++) for (int shear = 0; shear < (Z.S[z]->thick ? 2 : 1); shear++) for (int j = 0; j < Q.nen[z]; j++) { bool any = false; const int cc = shear ? 2 : 3, col = Z.off[z] + j; auto left = [&](const Block &B) { return half && B.shear == (shear > 0) && B.set < z; };
+    for (int l = 0; l < A.nb; l++) { const Block &B = A.b[l]; if (B.set != z || B.shear != (shear > 0)) continue; double b[W], big = 0; for (int k = 0; k < W; k++) { b[k] = w[k] != 0 ? w[k] * Q.R[k][z][B.k][j] : 0.0; big += b[k] * b[k]; } if (big == 0) continue; if (!any) std::fill(&h[0][0][0], &h[0][0][0] + n * 3 * W, 0.0); any = true;
+      for (int t = 0; t < A.nb; t++) { const Block &C = A.b[t]; if (left(C)) continue; for (int r = C.at; r < C.at + C.nc; r++) for (int c = 0; c < cc; c++) { const double *v = H[n * r + B.at + c].v; double *o = h[r][c]; for (int k = 0; k < W; k++) o[k] += v[k] * b[k]; } } }
     if (!any) continue;
-    for (int t = 0; t < A.nb; t++) { const Block &B = A.b[t]; const double *r = R.R[B.set][B.k]; const int lo = R.lo[B.set][B.k], hi = R.hi[B.set][B.k], at = Z.off[B.set], col = Z.off[z] + j; double *D = B.shear ? (shear ? &K.y[4 * size_t(N) * col] : K.full ? &K.t[6 * size_t(N) * col] : nullptr) : shear ? &K.s[6 * size_t(N) * col] : &K.e[9 * size_t(N) * col]; if (!D) continue;
-      for (int a = 0; a < B.nc; a++) for (int c = 0; c < cc; c++) { const double g = h[B.at + a][c]; double *q = D + (cc * a + c) * N + at; for (int i = lo; i < hi; i++) q[i] += r[i] * g; } } } }
+    for (int y = 0; y < Z.sets; y++) for (int other = 0; other < (Z.S[y]->thick ? 2 : 1); other++) { const bool same = half && other == shear; if (same && y < z) continue; double *D = other ? (shear ? &K.y[4 * size_t(N) * col] : K.full ? &K.t[6 * size_t(N) * col] : nullptr) : shear ? &K.s[6 * size_t(N) * col] : &K.e[9 * size_t(N) * col]; if (!D) continue;
+      const int nen = R.nen[y], *at = start[y][other].data(); for (int g = same && y == z ? j / M : 0; g * M < nen; g++) { const Line *b = line.data() + at[g], *e = line.data() + at[g + 1]; if (b == e) continue; const int i = g * M, left = nen - i;
+        for (int a = 0; a < (other ? 2 : 3); a++) for (int c = 0; c < cc; c++) { double *q = D + (cc * a + c) * N + Z.off[y] + i; if (left >= M) lines<M>(b, e, h, a, c, i, q); else if (left == 4) lines<4>(b, e, h, a, c, i, q); else for (int k = 0; k < left; k++) lines<1>(b, e, h, a, c, i + k, q + k); } } } } }
+static void mirror(int N, Mats &K, bool shear) { for (int j = 0; j < N; j++) for (int i = j + 1; i < N; i++) { for (int a = 0; a < 3; a++) for (int c = 0; c < 3; c++) K.e[(9 * size_t(i) + 3 * c + a) * N + j] = K.e[(9 * size_t(j) + 3 * a + c) * N + i]; if (shear) for (int a = 0; a < 2; a++) for (int c = 0; c < 2; c++) K.y[(4 * size_t(i) + 2 * c + a) * N + j] = K.y[(4 * size_t(j) + 2 * a + c) * N + i]; } }
 
-static bool still(const Fields *F, const Set &Z, int from, int to) { for (int l = 0; l < Pack::W; l++) for (int w = from; w <= to; w++) for (int z = 0; z < Z.sets; z++) for (int k = 0; k < 10; k++) if (dot(F[l].f[w][z][k], F[l].f[w][z][k]) != 0) return false; return true; }
 static void load(const Model &m, const Joint &j, const Set &Z, const Wide *W, const double *P, const double *d, Fields &F, int n) { for (int z = 0; z < Z.sets; z++) { const Shell &S = *Z.S[z]; if (P) W[z].field(S.P.data(), F.f[0][z], n); W[z].field(S.loc(d), F.f[1][z], n); W[z].field(S.shear(d), F.f[2][z], n, 2); } }
 
 static void mean_matrix(const Model &m, const Joint &j, const Set &Z, const Active &A, const Wide *W, const Joint::Pt &p, const double *d0, const double *d1, bool heat, double *H);
@@ -108,36 +112,42 @@ using D1P = D<Pack>; using D2P = D<D1P>;
 static void flux_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K) {
   const bool heat = t.heat; const double *mean = t.mean;
   const Set Z(m, j, g); const Active A(Z); const int N = flux_size(j, g), n = A.n, W4 = Pack::W; const bool change = t.kind & 1; K.start(N);
-  struct Room { Wide W[4][3]; Fields F[4], F1[4]; double dR[4][3][10][MAXN], C[4][2][3][36]; }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room; static thread_local std::vector<double> H, H1; H.resize(n * n); H1.resize(n * n);
+  struct Room { Wide W[4][3]; Fields F[4], F1[4]; double dR[4][3][10][MAXN], C[4][2][3][36]; }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room; static thread_local std::vector<Pack> H, H1; H.resize(n * n); H1.resize(n * n);
   for (size_t at = 0; at < g.pt.size(); at += W4) { const Joint::Pt *p[4]; for (int l = 0; l < W4; l++) { p[l] = &g.pt[std::min(at + l, g.pt.size() - 1)]; if (at + l >= g.pt.size()) { for (int z = 0; z < 3; z++) Q.W[l][z] = Q.W[l - 1][z]; Q.F[l] = Q.F[l - 1]; if (change) { Q.F1[l] = Q.F1[l - 1]; } std::copy(&Q.C[l - 1][0][0][0], &Q.C[l - 1][0][0][0] + 216, &Q.C[l][0][0][0]); continue; }
       for (int z = 0; z < Z.sets; z++) Q.W[l][z].set(*Z.S[z], g, z, Z.side[z], *p[l], 10); load(m, j, Z, Q.W[l], m.sh[0].P.data(), t.d, Q.F[l], 10); laws(m, j, *p[l], heat, Q.C[l]);
       if (change) for (int z = 0; z < Z.sets; z++) { const Shell &S = *Z.S[z]; auto &dR = Q.dR[l][z]; Q.W[l][z].turn(S.loc(t.dw, 1), dR); Q.W[l][z].change(S.P.data(), S.loc(t.dP), dR, Q.F1[l].f[0][z]); Q.W[l][z].change(S.loc(t.d), S.loc(t.dd), dR, Q.F1[l].f[1][z]); Q.W[l][z].change(S.shear(t.d), S.shear(t.dd), dR, Q.F1[l].f[2][z], 2); } }
     auto lanes = [&](auto f) { Pack r; for (int l = 0; l < W4; l++) r.v[l] = f(l); return r; };
     auto val = [&](int w, int z, int k, int a) { return lanes([&](int l) { return Q.F[l].f[w][z][k][a]; }); }; auto der = [&](int w, int z, int k, int a) { return lanes([&](int l) { return Q.F1[l].f[w][z][k][a]; }); }; auto law = [&](int s, int k, int i) { return lanes([&](int l) { return Q.C[l][s][k][i]; }); };
     Rev<Pack> mix[12]; const Rev<Pack> *use = nullptr;
-    auto run = [&](auto zero, auto get, bool rest, auto H) { using T = decltype(zero); Tape<T>::get().clear(); static thread_local FluxIn<Rev<T>> I; I = FluxIn<Rev<T>>(); if constexpr (std::is_same<T, Pack>::value) I.mix = use; inputs<Rev<T>, T>(Z, j, t.stress, heat, false, get, [&](int s, int k, int i) { return Lift<T>::of(law(s, k, i)); }, [&](auto f) { return Lift<T>::of(lanes([&](int l) { return f(*p[l]); })); }, I); curvature<T>(Z, A, I, rest, H); };
-    static thread_local std::vector<Pack> h0; static thread_local std::vector<D1P> h1; static thread_local std::vector<D2P> h2; const bool rest = !heat && still(Q.F, Z, 1, 2); const Pack o(0.0);
+    auto run = [&](auto zero, auto get, auto H) { using T = decltype(zero); Tape<T>::get().clear(); static thread_local FluxIn<Rev<T>> I; I = FluxIn<Rev<T>>(); if constexpr (std::is_same<T, Pack>::value) I.mix = use; inputs<Rev<T>, T>(Z, j, t.stress, heat, false, get, [&](int s, int k, int i) { return Lift<T>::of(law(s, k, i)); }, [&](auto f) { return Lift<T>::of(lanes([&](int l) { return f(*p[l]); })); }, I); curvature<T>(Z, A, I, H); };
+    static thread_local std::vector<Pack> h0; static thread_local std::vector<D1P> h1; static thread_local std::vector<D2P> h2; const Pack o(0.0);
     if (t.previous) {                                       // forces and openings, linear from the last iteration to this one
       for (int l = 0; l < W4; l++) load(m, j, Z, Q.W[l], nullptr, t.previous, Q.F1[l], 10);
       static thread_local FluxIn<Rev<D1P>> I; I = FluxIn<Rev<D1P>>(); inputs<Rev<D1P>, D1P>(Z, j, false, heat, false, [&](int w, int z, int k, int a) { if (w == 0) return D1P(val(0, z, k, a)); const Pack v = der(w, z, k, a); return D1P(v, val(w, z, k, a) - v); }, [&](int s, int k, int i) { return D1P(law(s, k, i)); }, [&](auto f) { return D1P(lanes([&](int l) { return f(*p[l]); })); }, I, true);
       const auto O = flux(I, Z.L); for (int i = 0; i < 6; i++) { mix[i].v = O.f[i].v.v + O.f[i].v.e; mix[6 + i].v = O.o[i].v.v + O.o[i].v.e; } use = mix; }
-    if (t.kind == 0) { h0.resize(n * n); run(Pack(), val, rest && !use, h0.data()); }
-    else if (t.kind == 1) { h1.resize(n * n); run(D1P(), [&](int w, int z, int k, int a) { return D1P(val(w, z, k, a), der(w, z, k, a)); }, rest && still(Q.F1, Z, 1, 2), h1.data()); }
-    else if (t.kind == 2) { h1.resize(n * n); run(D1P(), [&](int w, int z, int k, int a) { return w == 0 ? D1P(val(0, z, k, a)) : (w > 2) == t.stress ? D1P(o, val(w > 2 ? w - 2 : w, z, k, a)) : D1P(); }, false, h1.data()); }
-    else { h2.resize(n * n); run(D2P(), [&](int w, int z, int k, int a) { return w == 0 ? D2P(D1P(val(0, z, k, a), der(0, z, k, a)), D1P(0.0)) : (w > 2) == t.stress ? D2P(D1P(0.0), D1P(val(w > 2 ? w - 2 : w, z, k, a), der(w > 2 ? w - 2 : w, z, k, a))) : D2P(); }, false, h2.data()); }
-    for (int l = 0; l < W4 && at + l < g.pt.size(); l++) { for (int i = 0; i < n * n; i++) { H[i] = t.kind == 0 ? h0[i].v[l] : t.kind == 1 ? h1[i].v.v[l] : t.kind == 2 ? h1[i].e.v[l] : h2[i].e.v.v[l]; if (change) H1[i] = t.kind == 1 ? h1[i].e.v[l] : h2[i].e.e.v[l]; }
-      int nen[3], none[10] = {}, all[3][10]; Rows R, T; for (int z = 0; z < Z.sets; z++) { nen[z] = Q.W[l][z].nen; std::fill(all[z], all[z] + 10, nen[z]); R.R[z] = Q.W[l][z].R; R.lo[z] = Q.W[l][z].lo; R.hi[z] = Q.W[l][z].hi; T.R[z] = Q.dR[l][z]; T.lo[z] = none; T.hi[z] = all[z]; } R.nen = T.nen = nen; const double w = p[l]->w;
-      if (mean) mean_matrix(m, j, Z, A, Q.W[l], *p[l], mean, t.d1, heat, H.data());
-      if (change) { product(Z, A, H1.data(), R, R, w, N, K); product(Z, A, H.data(), T, R, w, N, K); product(Z, A, H.data(), R, T, w, N, K); } else product(Z, A, H.data(), R, R, w, N, K); } } }
+    if (t.kind == 0) { h0.resize(n * n); run(Pack(), val, h0.data()); }
+    else if (t.kind == 1) { h1.resize(n * n); run(D1P(), [&](int w, int z, int k, int a) { return D1P(val(w, z, k, a), der(w, z, k, a)); }, h1.data()); }
+    else if (t.kind == 2) { h1.resize(n * n); run(D1P(), [&](int w, int z, int k, int a) { return w == 0 ? D1P(val(0, z, k, a)) : (w > 2) == t.stress ? D1P(o, val(w > 2 ? w - 2 : w, z, k, a)) : D1P(); }, h1.data()); }
+    else { h2.resize(n * n); run(D2P(), [&](int w, int z, int k, int a) { return w == 0 ? D2P(D1P(val(0, z, k, a), der(0, z, k, a)), D1P(0.0)) : (w > 2) == t.stress ? D2P(D1P(0.0), D1P(val(w > 2 ? w - 2 : w, z, k, a), der(w > 2 ? w - 2 : w, z, k, a))) : D2P(); }, h2.data()); }
+    for (int i = 0; i < n * n && t.kind; i++) { H[i] = t.kind == 1 ? h1[i].v : t.kind == 2 ? h1[i].e : h2[i].e.v; if (change) H1[i] = t.kind == 1 ? h1[i].e : h2[i].e.e; } const Pack *now = t.kind ? H.data() : h0.data();
+    static const int none[10] = {}; int all[3][10]; double w[4]; Rows R, T; for (int z = 0; z < Z.sets; z++) { R.nen[z] = T.nen[z] = Q.W[0][z].nen; std::fill(all[z], all[z] + 10, R.nen[z]); }
+    for (int l = 0; l < W4; l++) { w[l] = at + l < g.pt.size() ? p[l]->w : 0.0; for (int z = 0; z < Z.sets; z++) { R.R[l][z] = Q.W[l][z].R; R.lo[l][z] = Q.W[l][z].lo; R.hi[l][z] = Q.W[l][z].hi; T.R[l][z] = Q.dR[l][z]; T.lo[l][z] = none; T.hi[l][z] = all[z]; } }
+    if (mean) { static thread_local std::vector<double> one; one.resize(n * n); H.assign(now, now + n * n); for (int l = 0; l < W4; l++) if (w[l] != 0) { for (int i = 0; i < n * n; i++) one[i] = H[i].v[l]; mean_matrix(m, j, Z, A, Q.W[l], *p[l], mean, t.d1, heat, one.data()); for (int i = 0; i < n * n; i++) H[i].v[l] = one[i]; } now = H.data(); }
+    if (change) { product(Z, A, H1.data(), R, R, w, N, !mean, K); product(Z, A, now, T, R, w, N, !mean, K); product(Z, A, now, R, T, w, N, !mean, K); } else product(Z, A, now, R, R, w, N, !mean, K); }
+  if (!mean) mirror(N, K, Z.thick); }
 
 // energy (or for grad = false only its value), its gradient by all displacements at a point
 static double slope(const Set &Z, const Joint &j, const Joint::Pt &p, const Fields &F, const double (*C)[3][36], bool heat, V3 (*gx)[3][10]) {
   using S = Rev<double>; auto &tape = Tape<double>::get(); tape.clear(); static thread_local FluxIn<S> I; I = FluxIn<S>(); inputs<S, double>(Z, j, false, heat, false, [&](int w, int z, int k, int a) { return F.f[w][z][k][a]; }, [&](int s, int k, int i) { return C[s][k][i]; }, [&](auto f) { return f(p); }, I);
   const S w = energy(I, Z.L); const auto &b = tape.back(w.i); for (int z = 0; z < Z.sets; z++) for (int k = 0; k < 10; k++) { for (int a = 0; a < 3; a++) gx[0][z][k][a] = b[I.x[z][k][a].i]; gx[1][z][k] = V3(); if (Z.thick && k < 6) for (int a = 0; a < 2; a++) gx[1][z][k][a] = b[I.y[z][k][a].i]; } return w.v; }
 static void spread(const Set &Z, const Wide *W, const V3 (*g)[3][10], double w, double *f) { for (int z = 0; z < Z.sets; z++) { W[z].add(g[0][z], w, Z.S[z]->loc(f)); W[z].add(g[1][z], w, Z.S[z]->shear(f), 2); } }
-void flux_fint(const Model &m, const double *d, double *f, bool heat) {
-  visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[3]; static thread_local Fields F; const Set Z(m, j, g); double C[2][3][36]; V3 gx[2][3][10]; for (int z = 0; z < Z.sets; z++) W[z].set(*Z.S[z], g, z, Z.side[z], p, 10); load(m, j, Z, W, m.sh[0].P.data(), d, F, 10); laws(m, j, p, heat, C);
-    slope(Z, j, p, F, C, heat, gx); spread(Z, W, gx, p.w, f); }); }
+void flux_fint(const Model &m, const double *d, double *f, bool heat) {      // four points at a time
+  constexpr int L = Pack::W; struct Room { Wide W[L][3]; Fields F[L]; double C[L][2][3][36]; }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room; using S = Rev<Pack>; auto &tape = Tape<Pack>::get();
+  for (auto &j : m.joint) if (j.flux >= 0) for (auto &g : j.group) { const Set Z(m, j, g); for (size_t at = 0; at < g.pt.size(); at += L) { const int np = (int)std::min<size_t>(L, g.pt.size() - at); const Joint::Pt *p = &g.pt[at];
+    for (int l = 0; l < np; l++) { for (int z = 0; z < Z.sets; z++) Q.W[l][z].set(*Z.S[z], g, z, Z.side[z], p[l], 10); load(m, j, Z, Q.W[l], m.sh[0].P.data(), d, Q.F[l], 10); laws(m, j, p[l], heat, Q.C[l]); }
+    auto lanes = [&](auto q) { Pack r; for (int l = 0; l < L; l++) r.v[l] = q(std::min(l, np - 1)); return r; }; tape.clear(); static thread_local FluxIn<S> I; I = FluxIn<S>();
+    inputs<S, Pack>(Z, j, false, heat, false, [&](int w, int z, int k, int a) { return lanes([&](int l) { return Q.F[l].f[w][z][k][a]; }); }, [&](int s, int k, int i) { return lanes([&](int l) { return Q.C[l][s][k][i]; }); }, [&](auto q) { return lanes([&](int l) { return q(p[l]); }); }, I);
+    const auto &b = tape.back(energy(I, Z.L).i); for (int l = 0; l < np; l++) { V3 gx[2][3][10]; for (int z = 0; z < Z.sets; z++) for (int k = 0; k < 10; k++) { for (int a = 0; a < 3; a++) gx[0][z][k][a] = b[I.x[z][k][a].i].v[l]; if (Z.thick && k < 6) for (int a = 0; a < 2; a++) gx[1][z][k][a] = b[I.y[z][k][a].i].v[l]; } spread(Z, Q.W[l], gx, p[l].w, f); } } } }
 
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat) {
   using S = Rev<D1>; visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[3]; static thread_local double dR[3][10][MAXN]; static thread_local Fields F, G; const Set Z(m, j, g); double C[2][3][36]; laws(m, j, p, heat, C);
