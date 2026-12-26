@@ -37,20 +37,22 @@ template <class S, class T, class FX, class Fx, class Fu> static void inputs(con
   for (int s = 0; s < 2; s++) { for (int k = 0; k < 10; k++) for (int a = 0; a < 3; a++) { I.X[s][k][a] = in(all, X(s, k, a)); if (stress) I.u[s][k][a] = in(all, u(s, k, a)); } for (int a = 0; a < 2; a++) I.r[s][a] = in(all, T(p.g.r[s][a])); I.e[s] = in(all, T(j.arm[s])); }
   for (int i = 0; i < 36; i++) I.C[i / 6][i % 6] = in(all, T(C[i / 6][i % 6])); }
 
+FAST static void second(const int *col, int nc, double *G) { Tape<double>::get().second<12>(col, nc, 60, G); }
+template <class T> static void second(const int *col, int nc, T *G) { Tape<T>::get().template second<12>(col, nc, 60, G); }
 // second derivatives with respect to x. At rest forces and openings are zero, and products of their gradients are enough
 template <class T, class FX, class Fx, class Fu> static void curvature(const Model &m, const Joint &j, const Joint::Pt &p, int at, bool stress, bool rest, FX X, Fx x, Fu u, T *H) {
   const Material &M = m.sh[j.patch[j.flux]].mat; const double side = j.side[at];
-  if (rest) { using S = Rev<T>; auto &tape = Tape<T>::get(); tape.node.clear(); FluxIn<S> I; inputs<S, T>(m, j, p, false, false, X, x, u, I); const FluxOut<S> O = flux(I, M, j.flux, side); std::fill(H, H + 3600, T(0.0));
+  if (rest) { using S = Rev<T>; auto &tape = Tape<T>::get(); tape.clear(); FluxIn<S> I; inputs<S, T>(m, j, p, false, false, X, x, u, I); const FluxOut<S> O = flux(I, M, j.flux, side); std::fill(H, H + 3600, T(0.0));
     for (int i = 0; i < 5; i++) { T a[60], b[60]; const auto &f = tape.back(O.f[i].i); std::copy(f.begin(), f.begin() + 60, a); const auto &o = tape.back(O.o[i].i); std::copy(o.begin(), o.begin() + 60, b);
       for (int k = 0; k < 60; k++) for (int l = 0; l < 60; l++) H[60 * k + l] += (a[k] * b[l] + b[k] * a[l]) * -1.0; }
     return; }
   // the energy is linear in the third derivatives of side s, side 1 - s has only what the openings use, and its displacement acts as that of side s with the other sign: those columns follow from the symmetry
-  constexpr int N = 12; using B = Bundle<T, N>; using S = Rev<B>; auto &tape = Tape<B>::get(); const int o = j.flux, n = j.arm[0] != 0 || j.arm[1] != 0 ? 33 : 24; int col[33], place[60]; std::fill(place, place + 60, -1);
+  // The operations are recorded once, with plain numbers; the second derivatives follow from N columns at a time along the record
+  constexpr int N = 12; using S = Rev<T>; auto &tape = Tape<T>::get(); const int o = j.flux, n = j.arm[0] != 0 || j.arm[1] != 0 ? 33 : 24; int col[33], place[60]; std::fill(place, place + 60, -1);
   for (int i = 0; i < n; i++) { col[i] = i < 18 ? 30 * o + i : 30 * (1 - o) + 3 + i - 18; place[col[i]] = i; }
-  std::fill(H, H + 3600, T(0.0));
-  for (int c = 0; c < n; c += N) { tape.node.clear(); FluxIn<S> I; auto up = [](const T &a) { return B(a, 0); };
-    inputs<S, B>(m, j, p, stress, false, [&](int s, int k, int a) { return up(X(s, k, a)); }, [&](int s, int k, int a) { B b = up(x(s, k, a)); const int i = place[30 * s + 3 * k + a]; if (i >= c && i < c + N) b.e[i - c] = T(1.0); return b; }, [&](int s, int k, int a) { return up(u(s, k, a)); }, I);
-    const auto &g = tape.back(energy(I, M, j.flux, side).i); for (int l = 0; l < N && c + l < n; l++) { const int q = col[c + l]; for (int k = 0; k < 60; k++) { H[60 * k + q] = g[k].e[l]; if (place[k] < 0) H[60 * q + k] = g[k].e[l]; } } }
+  std::fill(H, H + 3600, T(0.0)); tape.clear(); FluxIn<S> I; inputs<S, T>(m, j, p, stress, false, X, x, u, I); const S w = energy(I, M, j.flux, side); if (w.i < 0) return; tape.back(w.i); tape.use(w.i, 60); T g[60 * N];
+  for (int c = 0; c < n; c += N) { const int nc = std::min(N, n - c); second(col + c, nc, g);
+    for (int l = 0; l < nc; l++) { const int q = col[c + l]; for (int k = 0; k < 60; k++) { H[60 * k + q] = g[N * k + l]; if (place[k] < 0) H[60 * q + k] = g[N * k + l]; } } }
   for (int k = 18; k < 30; k++) for (int a = 0; a < 3; a++) { const int r = 30 * o + k, c = 30 * (1 - o) + a; H[60 * r + c] = H[60 * c + r] = H[60 * r + 30 * o + a] * -1.0; } }
 
 // Ke[j][3 a + b][i] += w A' H B, rows of the functions of both sides
@@ -73,13 +75,13 @@ void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint:
 
 void flux_fint(const Model &m, const double *d, double *f) {
   using S = Rev<double>; visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[2]; V3 X[2][10], u[2][10]; for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; W[s].set(Q, g, s, p, 10); W[s].field(Q.P.data(), X[s], 10); W[s].field(Q.loc(d), u[s], 10); }
-    auto &tape = Tape<double>::get(); tape.node.clear(); FluxIn<S> I; inputs<S, double>(m, j, p, false, false, [&](int s, int k, int a) { return X[s][k][a]; }, [&](int s, int k, int a) { return u[s][k][a]; }, [](int, int, int) { return 0.0; }, I);
+    auto &tape = Tape<double>::get(); tape.clear(); FluxIn<S> I; inputs<S, double>(m, j, p, false, false, [&](int s, int k, int a) { return X[s][k][a]; }, [&](int s, int k, int a) { return u[s][k][a]; }, [](int, int, int) { return 0.0; }, I);
     const auto &b = tape.back(energy(I, m.sh[j.patch[j.flux]].mat, j.flux, j.side[p.k]).i); for (int s = 0; s < 2; s++) { V3 c[10]; for (int i = 0; i < 30; i++) c[i / 3][i % 3] = b[30 * s + i]; W[s].add(c, p.w, m.sh[j.patch[s]].loc(f)); } }); }
 
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f) {
   using S = Rev<D1>; visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[2]; static thread_local double dR[2][10][MAXN]; V3 X[2][10], u[2][10], X1[2][10], u1[2][10];
     for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; W[s].set(Q, g, s, p, 10); W[s].field(Q.P.data(), X[s], 10); W[s].field(Q.loc(d), u[s], 10); W[s].turn(Q.loc(dw, 1), dR[s]); W[s].change(Q.P.data(), Q.loc(dP), dR[s], X1[s]); W[s].change(Q.loc(d), nullptr, dR[s], u1[s]); }
-    auto &tape = Tape<D1>::get(); tape.node.clear(); FluxIn<S> I; inputs<S, D1>(m, j, p, false, false, [&](int s, int k, int a) { return D1(X[s][k][a], X1[s][k][a]); }, [&](int s, int k, int a) { return D1(u[s][k][a], u1[s][k][a]); }, [](int, int, int) { return D1(); }, I);
+    auto &tape = Tape<D1>::get(); tape.clear(); FluxIn<S> I; inputs<S, D1>(m, j, p, false, false, [&](int s, int k, int a) { return D1(X[s][k][a], X1[s][k][a]); }, [&](int s, int k, int a) { return D1(u[s][k][a], u1[s][k][a]); }, [](int, int, int) { return D1(); }, I);
     const auto &b = tape.back(energy(I, m.sh[j.patch[j.flux]].mat, j.flux, j.side[p.k]).i);
     for (int s = 0; s < 2; s++) { V3 c[10]; double *q = m.sh[j.patch[s]].loc(f); for (int i = 0; i < 30; i++) c[i / 3][i % 3] = b[30 * s + i].e; W[s].add(c, p.w, q); for (int k = 0; k < 10; k++) for (int i = 0; i < W[s].nen; i++) for (int a = 0; a < 3; a++) q[3 * W[s].id[i] + a] += p.w * dR[s][k][i] * b[30 * s + 3 * k + a].v; } }); }
 
@@ -87,7 +89,7 @@ void flux_adjoint(const Model &m, int kind, const double *d_, const double *a_, 
   visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t n) { static thread_local Wide W[2]; V3 X[2][15], F[4][2][15]; const double *fs[4] = {d_, a_, b_, c_};
     for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; W[s].set(Q, g, s, p, 15); W[s].field(Q.P.data(), X[s], 15); for (int f = 0; f < 4; f++) W[s].field(Q.loc(fs[f]), F[f][s], 15); }
     // seed: the number of a displacement from its parts along d, a, b, c; read(f, bar): derivative of the highest coefficient with respect to the part f
-    auto go = [&](auto seed, auto top, auto read) { using T = decltype(seed(0., 0., 0., 0.)); using S = Rev<T>; auto &tape = Tape<T>::get(); tape.node.clear(); FluxIn<S> I; const bool stress = kind == 3;
+    auto go = [&](auto seed, auto top, auto read) { using T = decltype(seed(0., 0., 0., 0.)); using S = Rev<T>; auto &tape = Tape<T>::get(); tape.clear(); FluxIn<S> I; const bool stress = kind == 3;
       auto x = [&](int s, int k, int a) { return seed(stress ? 0.0 : F[0][s][k][a], F[1][s][k][a], F[2][s][k][a], F[3][s][k][a]); }; auto u = [&](int s, int k, int a) { return seed(F[0][s][k][a], 0., 0., 0.); };
       inputs<S, T>(m, j, p, stress, true, [&](int s, int k, int a) { return T(X[s][k][a]); }, x, u, I); const S w = energy(I, m.sh[j.patch[j.flux]].mat, j.flux, j.side[p.k]); const auto &b = tape.back(w.i);
       double *at = &A.points[start + 11 * n]; at[8] += top(w.v); A.v += p.w * top(w.v); auto bar = [&](const S &q) { return b[q.i]; };
@@ -107,5 +109,5 @@ void flux_adjoint(const Model &m, int kind, const double *d_, const double *a_, 
 std::vector<double> flux_state(const Model &m, int joint, const double *d) {
   using S = Rev<double>; std::vector<double> r; const Joint *J = &m.joint.at(joint); if (J->flux < 0) return r; r.resize(5 * J->side.size()); size_t n = 0;
   visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { if (&j != J) return; static thread_local Wide W[2]; V3 X[2][10], u[2][10]; for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; W[s].set(Q, g, s, p, 10); W[s].field(Q.P.data(), X[s], 10); W[s].field(Q.loc(d), u[s], 10); }
-    Tape<double>::get().node.clear(); FluxIn<S> I; inputs<S, double>(m, j, p, false, false, [&](int s, int k, int a) { return X[s][k][a]; }, [&](int s, int k, int a) { return u[s][k][a]; }, [](int, int, int) { return 0.0; }, I);
+    Tape<double>::get().clear(); FluxIn<S> I; inputs<S, double>(m, j, p, false, false, [&](int s, int k, int a) { return X[s][k][a]; }, [&](int s, int k, int a) { return u[s][k][a]; }, [](int, int, int) { return 0.0; }, I);
     const FluxOut<S> O = flux(I, m.sh[j.patch[j.flux]].mat, j.flux, j.side[p.k]); const double sg = j.flux ? 1 : -1; double *o = &r[5 * n++]; for (int a = 0; a < 3; a++) o[a] = sg * O.f[a].v; o[3] = -sg * O.f[3].v; o[4] = work(O.f, O.o).v; }); return r; }
