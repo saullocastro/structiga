@@ -196,7 +196,7 @@ def test_smooth_maximum():
         m, g = me.smooth_maximum(v, how, p)
         assert v.max() <= m <= over
         dv = R.standard_normal(v.shape)
-        check(np.sum(g * dv), lambda h: me.smooth_maximum(v + h * dv, how, p)[0], (1e-3, 1e-4))
+        check(np.sum(g * dv), lambda h: me.smooth_maximum(v + h * dv, how, p)[0], (1e-4, 1e-5))
     f = me.FailureIndex(STRENGTHS)
     f._F, f._f = (a[None] for a in f._form(STRENGTHS))
     s = np.array([[1500.0, 0, 0, 0, 0], [-1000, 0, 0, 0, 0], [0, 50, 0, 0, 0], [0, -150, 0, 0, 0], [0, 0, 70, 0, 0]])[:, None]
