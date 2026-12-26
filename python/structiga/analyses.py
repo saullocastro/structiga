@@ -18,7 +18,7 @@ from .joints import _held
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
-from .sparse import Factor
+from .sparse import Factor, reduced
 
 
 METHODS = "NR", "stabilized_NR", "arc_length_riks", "arc_length_crisfield", "displacement_control", "generalized_displacement_control"
@@ -281,7 +281,7 @@ class Static:
         self.shell = shell
         self.K, self.f = shell.calc_K0(), shell.calc_fext()
         Z, d0 = shell.reduction
-        self._Kr = sp.csr_matrix(Z.T @ self.K @ Z)
+        self._Kr = reduced(Z, self.K)
         b = Z.T @ (self.f - self.K @ d0)
         self._factor = _Factor(self._Kr)
         q, self.backward_error = self._factor.solve(b)
@@ -912,7 +912,7 @@ class InertiaRelief(Static):
         self.f = load - MR @ a
         # hold as many unknowns as there are motions, where they are largest
         Y = _lu(Z.T @ Z).solve(Z.T @ self._R)
-        Kr = sp.csr_matrix(Z.T @ self.K @ Z)
+        Kr = reduced(Z, self.K)
         k = np.sqrt(np.maximum(Kr.diagonal(), 0))               # the unknowns of trimmed shells are scaled
         held = la.qr((k[:, None] * Y).T, pivoting=True, mode="economic")[2][:Y.shape[1]]
         keep = np.setdiff1d(np.arange(Y.shape[0]), held)
@@ -1145,7 +1145,7 @@ class Frequencies(Eigenvalues):
         if state is not None and shell.follower and abs(self._K - self._K.T).max() > 1e-9 * abs(self._K).max():
             raise ValueError("the loads that follow the shell are not conservative: the stiffness of the loaded state is not symmetric")
         self._M = shell.calc_M(rotary, self._at)
-        K, M = sp.csr_matrix(Z.T @ self._K @ Z), sp.csr_matrix(Z.T @ self._M @ Z)
+        K, M = reduced(Z, self._K), reduced(Z, self._M)
         m = min(k + 3, K.shape[0] - 2)                          # some more, to see the neighbours of the last one
         _structsolve()
         lam, V = frequencies(K, M, m)
@@ -1248,7 +1248,7 @@ class Buckling(Eigenvalues):
         K, KG = self.prebuckling._Kr, shell.calc_KG(d, self._with)
         if shell.follower:
             KG = KG - shell.calc_KL()
-        KG = sp.csr_matrix(Z.T @ KG @ Z)
+        KG = reduced(Z, KG)
         # the load stiffness is not symmetric if the load is not conservative: then the derivatives need the left modes as well
         self._left = KG if shell.follower and abs(KG - KG.T).max() > 1e-9 * abs(KG).max() else None
         m = min(k + 3, K.shape[0] - 2)
@@ -1540,7 +1540,7 @@ class Nonlinear:
 
         def calc_kC(c=None, NLgeom=False, silent=False, inc=1.0):
             if not NLgeom or c is None:
-                return sp.csr_matrix(Z.T @ shell.calc_K0() @ Z)
+                return reduced(Z, shell.calc_K0())
             d = full(c, inc)
             # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
             known = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1])) or (start is not None and np.array_equal(c, start[0]))
@@ -1551,7 +1551,7 @@ class Nonlinear:
             if shell.follower:
                 K = K - inc * shell.calc_KL(d)
             last.update(c=np.array(c), inc=inc, K=K)
-            return sp.csr_matrix(Z.T @ K @ Z)
+            return reduced(Z, K)
 
         def calc_kG(c=None, NLgeom=False, silent=False):
             return zero
