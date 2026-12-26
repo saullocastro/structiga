@@ -680,9 +680,9 @@ derivative of the weights with respect to length  [0. 0. 0. 0. 0. 0.]
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>compliance         0.011962594900054326
-frequencies (Hz)   [35.69421043 40.68256487 74.51855291 76.51157958]
-buckling factors   [ 90.81957811  90.89604242 113.16237219 115.49080512]
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>compliance         0.012246374966829402
+frequencies (Hz)   [35.33634286 40.35683229 73.97549254 75.90421729]
+buckling factors   [ 97.98435389  98.49502599 106.25269172 106.92971075]
 </pre></div>
 </div>
 </div>
@@ -711,28 +711,28 @@ central difference of the complete chain: new CAD model, new patch, new analysis
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d compliance / d radius                           0.01224083       0.01224083   relative difference 3.0e-09
-d compliance / d angle                          3.684299e-05     3.684299e-05   relative difference 4.6e-08
-d compliance / d length                           0.01996848       0.01996848   relative difference 2.0e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d compliance / d radius                           0.01260969       0.01260969   relative difference 4.2e-09
+d compliance / d angle                          3.861273e-05     3.861273e-05   relative difference 2.4e-08
+d compliance / d length                           0.02056576       0.02056576   relative difference 1.9e-09
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d radius                      -53.38947        -53.38947   relative difference 1.9e-08
-d lowest frequency / d angle                        1.086593         1.086593   relative difference 1.8e-08
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d radius                      -54.38364        -54.38364   relative difference 2.0e-08
+d lowest frequency / d angle                        1.030906         1.030906   relative difference 1.3e-08
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d length                      -184.1292        -184.1292   relative difference 4.1e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d length                      -182.0265        -182.0265   relative difference 4.2e-09
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d radius                -95.05678        -95.05678   relative difference 3.3e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d radius                -94.92471        -94.92471   relative difference 4.0e-09
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d angle                -0.1888036       -0.1888036   relative difference 3.9e-08
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d angle                 -0.174818        -0.174818   relative difference 2.8e-08
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d length                -77.96631        -77.96631   relative difference 4.4e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d length                -92.73493        -92.73493   relative difference 3.5e-09
 d mass / d radius                                    16.9646          16.9646   relative difference 2.2e-13
-d mass / d angle                                   0.2827433        0.2827433   relative difference 1.7e-13
-d mass / d length                                   11.30973         11.30973   relative difference 1.2e-13
+d mass / d angle                                   0.2827433        0.2827433   relative difference 4.5e-13
+d mass / d length                                   11.30973         11.30973   relative difference 3.3e-13
 </pre></div>
 </div>
 </div>
@@ -814,7 +814,7 @@ a free-form design model: the same surface with 5 x 5 control points. <code clas
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/141a4cb8a37d2e08e323267238d95a4c454278a85f42f37f7d872268e97fda19.png" src="../_images/141a4cb8a37d2e08e323267238d95a4c454278a85f42f37f7d872268e97fda19.png" />
+<img alt="../_images/d0145a7926642a6bae4ffc9d2cf39a130a3173de549ac8724dc1b932f57f72a9.png" src="../_images/d0145a7926642a6bae4ffc9d2cf39a130a3173de549ac8724dc1b932f57f72a9.png" />
 </div>
 </div>
 <p>A small step along the gradient, with the two ends kept, must raise the buckling factor by the predicted amount. The new surface goes back to structCAD as a face.</p>
@@ -835,9 +835,9 @@ a free-form design model: the same surface with 5 x 5 control points. <code clas
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling factor 100.76883934332572 -&gt; 100.79541264442025
-gain                                               0.0265733       0.02656564   relative difference 2.9e-04
-area of the new face in structCAD                   1.570797         1.570797   relative difference 1.4e-16
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling factor 100.43397991023586 -&gt; 100.46071456028176
+gain                                              0.02673465       0.02672679   relative difference 2.9e-04
+area of the new face in structCAD                   1.570797         1.570797   relative difference 1.7e-15
 </pre></div>
 </div>
 </div>

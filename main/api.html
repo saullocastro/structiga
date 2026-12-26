@@ -2039,8 +2039,8 @@ makes the <em>hard</em> support of Navier’s solutions and of the thin theory; 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
 </dd>
-<dt><strong>method</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;row&quot;</span></code>, the default of thin shells: fix the edge and the next row of control points. <code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code>, the default and only one with transverse shear: fix the edge
-and only the motion of the next row that turns the tangent plane or, with transverse shear, the director.</p>
+<dt><strong>method</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code>, the default: fix the edge and only the motion of the next row of control points that turns the tangent plane or, with transverse shear, the director. <code class="docutils literal notranslate"><span class="pre">&quot;row&quot;</span></code>, for thin shells
+only: fix the edge and the whole next row.</p>
 </dd>
 </dl>
 </dd>
@@ -2053,7 +2053,8 @@ and only the motion of the next row that turns the tangent plane or, with transv
 </dl>
 <p class="rubric">Notes</p>
 <p>On a fixed edge, the derivative across the edge depends only on the second row of control points. Fixing that row also suppresses the strain
-across the edge on the edge itself, an error that vanishes with the size of the elements. The exact condition is <span class="math notranslate nohighlight">\(a_1 \cdot A_3 = 0\)</span> along
+across the edge on the edge itself, an error of the first order in the size of the elements: a strip pulled along its axis is 1.9 % too stiff with 8 cubic elements, a section with an offset of half its thickness
+6 % in bending. Only flat plates in bending with a section without coupling do not notice it. The exact condition is <span class="math notranslate nohighlight">\(a_1 \cdot A_3 = 0\)</span> along
 the edge, with <span class="math notranslate nohighlight">\(a_1\)</span> across the edge, imposed at the Greville points; it is linear also for large displacements of the rest.</p>
 <p>With transverse shear the director is held and not the normal: <span class="math notranslate nohighlight">\(a_1 \cdot A_3 = \gamma_1\)</span> and <span class="math notranslate nohighlight">\(\gamma_2 = 0\)</span>. The surface meets a clamp at the angle of the
 shear strain, as a beam of Timoshenko does. The coefficients of the exact conditions depend on the geometry, which all gradients contain.</p>
@@ -6417,6 +6418,7 @@ secant method, and the ends of a common part by bisection. The number of points 
 </dl>
 </div>
 <p class="rubric">Notes</p>
+<p>An edge that is farther away than <span class="math notranslate nohighlight">\(tol\)</span> but closer than 1e-4 of the size of the two patches gives a warning, because it is not joined and was probably meant to be.</p>
 <p>Patches that cross each other away from their edges are not found, nor are two edges of the same patch: these need <a class="reference internal" href="#structiga.joints.find_joint" title="structiga.joints.find_joint"><code class="xref py py-func docutils literal notranslate"><span class="pre">find_joint()</span></code></a> with
 named curves. Patches that only touch in single points are not joined.</p>
 </dd></dl>

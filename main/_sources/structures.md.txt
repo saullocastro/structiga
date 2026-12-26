@@ -168,6 +168,14 @@ against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treat
 it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, with `coupling="penalty"` against the closed solution: force 9e-3 and 1.2e-4 (3.7e-5 on the finer mesh by default), moment from the joint 2e-2 and 2.7e-3, moment from
 `resultants` 3.3e-3 and 8.5e-4 (`tests/test_edge_force.py`).
 
+## Before the first analysis
+
+- Edges that miss each other by more than the tolerance, 1e-6 of the size of the two patches, are not joined. If they are closer than 1e-4 of that size, a warning says so.
+- The order of the shells decides which of several shells at one line gives its forces, so another order is another discretisation. In 30 random structures of up to six shells the difference was always far below the error of the mesh,
+  and it vanishes with it. Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.
+- Contacts and transferred loads belong to the structure: a shell that is a member refuses them. Loads, supports and temperatures are given to the shells.
+- The kernel works with copies of the control points and sections. They are read-only: a changed design is a new model, or one made by `with_fields` or `imperfect`.
+
 ## Contact
 
 In the nonlinear analysis shells may touch rigid bodies or each other. Without friction:
