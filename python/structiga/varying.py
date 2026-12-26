@@ -139,7 +139,7 @@ class VaryingLaminate(Laminate):
         new, plies = copy.copy(self), []
         new._parts = [f._replaced(values, done) for f in self._parts]
         for k, p in enumerate(self.plies):
-            p = copy.copy(p)
+            p = p._loose()
             p.h, p.angle = (new._parts[2 * k + i] if hasattr(x, "_slope") else x for i, x in enumerate((p.h, p.angle)))
             plies.append(p)
         new.plies, new.offset = plies, new._parts[-1] if hasattr(self.offset, "_slope") else self.offset

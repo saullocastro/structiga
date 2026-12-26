@@ -127,6 +127,8 @@ class Structure(Model):
     def __repr__(self):
         return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
 
+    _FIXED = dict.fromkeys(("shells", "penalty", "tol", "coupling"), "Make a new Structure.")
+
     def __init__(self, shells, joints="auto", penalty=None, tol=None, coupling=None):
         shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
@@ -151,6 +153,7 @@ class Structure(Model):
             with unrecorded():
                 for j in find_joints([s.patch for s in shells], tol):
                     self.add_joint(j)
+        self._fix()
 
     @property
     def _k(self):

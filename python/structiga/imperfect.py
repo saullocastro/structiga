@@ -94,13 +94,13 @@ def _moved(model, D, rates, sections=None):
     """The same model with the control points P + D; rates: {name: derivative of D}; or with other varying sections. Loads, supports, joints and curves keep their places (u, v)."""
     if model._contacts:
         raise ValueError("the model has contacts: make the imperfect model first, and add the contacts to it")
-    new = copy.copy(model)
+    new = model._loose()
     a, single = model._first, model.shells[0] is model
     D = np.zeros((a[-1], 3)) if D is None else D
     core = model._k.moved(D.ravel())                            # brings the joints up to date first
     shells = []
     for i, s in enumerate(model.shells):
-        t = new if single else copy.copy(s)
+        t = new if single else s._loose()
         P, part = s.patch, slice(a[i], a[i + 1])
         names = P.names + tuple(n for n in rates if n not in P.names)
         dP = np.zeros((len(names),) + P.P.shape)
@@ -130,6 +130,7 @@ def _moved(model, D, rates, sections=None):
             c = type(c)(t, c.edge)
             t._tilts[j], t._rows[row] = (row, c), c.matrix
         t._red = t._K0 = t._ext = None
+        t._fix()
         shells.append(t)
     if single:
         new._names = new.patch.names
@@ -151,8 +152,9 @@ def _moved(model, D, rates, sections=None):
     for j, l in enumerate(new._links):
         if any(l["laws"]):
             new._stiffen(j)
-    new._red = new._K0 = new._ext = None
+    new._red = new._K0 = new._ext = new._soft = None            # _soft: the factors, forces and laminates of the joints belong to the old shells
     new._names = tuple(dict.fromkeys(model._names + tuple(rates)))
+    new._fix()
     new._amplitudes = getattr(model, "_amplitudes", frozenset()) | set(rates)
     return new
 

@@ -5,6 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
+from ._fixed import Fixed
 
 EDGES = ("u0", "u1", "v0", "v1")
 _KERNELS = weakref.WeakKeyDictionary()                         # the kernel of a patch for single evaluations, with the arrays from which it was made
@@ -59,7 +60,7 @@ def _knots(name, U, p, n):
     return U
 
 
-class Patch:
+class Patch(Fixed):
     r"""Untrimmed NURBS surface, with derivatives of its control points with respect to design parameters.
 
     Parameters
@@ -124,6 +125,8 @@ class Patch:
     ((7, 5), 2.0)
     """
 
+    _FIXED = dict.fromkeys(("P", "w", "U", "V", "p", "q", "dP", "dw"), "Make a new Patch(control, degree, knots, weights).")
+
     def __init__(self, control, degree, knots=(None, None), weights=None, *, dP=None, dw=None, names=()):
         self.P = np.array(control, float)
         if self.P.ndim != 3 or self.P.shape[2] != 3:
@@ -151,6 +154,7 @@ class Patch:
         if len(self.names) != n:
             raise ValueError(f"{len(self.names)} names for {n} parameters")
         self.base, self.T, self._shift = self, sp.identity(nu * nv, format="csr"), 0.0      # _shift: imperfection added after the refinement
+        self._fix()
 
     def __repr__(self):
         return f"Patch(degrees {self.p}, {self.q}; {self.shape[0]} x {self.shape[1]} control points; {len(self.names)} parameters)"

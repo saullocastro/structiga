@@ -282,18 +282,20 @@ class LocalPatch(Patch):
         self.base, self.T = c.base, sp.csr_matrix(T @ c.T)
         shift = np.broadcast_to(c._shift, (c.n, 3))
         self._shift = (T @ (c.w.reshape(-1, 1) * shift)) / w[:, None] if np.any(shift) else 0.0
+        self._fix()
 
     def __repr__(self):
         return f"LocalPatch(degrees {self.p}, {self.q}; {len(self.leaves)} elements of {len(self.levels)} levels, {self.n} control points; {len(self.names)} parameters)"
 
     def _with(self, P, w=None, dP=None, dw=None, names=()):
-        r = copy.copy(self)
+        r = self._loose()
         n, m = self.n, len(names)
         r.P, r.w, r.names = np.array(P, float).reshape(n, 1, 3), self.w if w is None else np.array(w, float).reshape(n, 1), tuple(names)
         if not np.all(np.isfinite(r.P)) or not np.all(r.w > 0) or not np.all(np.isfinite(r.w)):
             raise ValueError("control points or weights that are not finite, or weights that are not positive")
         r.dP, r.dw = np.zeros((m, n, 1, 3)) if dP is None else np.array(dP, float).reshape(m, n, 1, 3), np.zeros((m, n, 1)) if dw is None else np.array(dw, float).reshape(m, n, 1)
         r.base, r.T, r._shift, r._free = r, sp.identity(n, format="csr"), 0.0, True        # _free: the geometry is not that of `coarse`
+        r._fix()
         return r
 
     def _from(self, other):
@@ -347,7 +349,7 @@ class LocalPatch(Patch):
     @property
     def _plain(self):
         """The same functions without weights."""
-        r = copy.copy(self)
+        r = self._loose()
         r.w = np.ones_like(self.w)
         return r
 

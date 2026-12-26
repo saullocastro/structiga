@@ -3,6 +3,8 @@ import copy
 
 import numpy as np
 
+from ._fixed import Fixed
+
 
 def _few(x):
     """The first numbers of a list, for a text of one line."""
@@ -49,7 +51,7 @@ def _rates(x, name=None):
     return r
 
 
-class Section:
+class Section(Fixed):
     r"""Stiffness and mass of a shell per unit of area.
 
     Parameters
@@ -98,6 +100,8 @@ class Section:
     def __repr__(self):
         return f"Section(A11 = {self.A[0, 0]:.6g}, D11 = {self.D[0, 0]:.6g}, mass {np.ravel(self.mass)[0]:.6g})"
 
+    _FIXED = dict.fromkeys(("C", "mass", "shear", "heat", "direction", "angle"), "Make a new section, and the shell with it.")
+
     def __init__(self, A, B, D, mass=0.0, direction=None, angle=0.0, shear=None, heat=None):
         A, D = np.array(A, float), np.array(D, float)
         B = np.zeros((3, 3)) if B is None else np.array(B, float)
@@ -132,6 +136,7 @@ class Section:
         self.turn_shear = np.array([[c, s], [-s, c]])
         self.names, self.dC, self.dmass, self.dshear = (), np.zeros((0, 6, 6)), np.zeros((0, 3)), np.zeros((0, 2, 2))
         self.dheat = np.zeros((0, 6, 2))
+        self._fix()
 
     @property
     def A(self):
@@ -212,7 +217,7 @@ class Section:
         return self
 
 
-class Ply:
+class Ply(Fixed):
     """Layer of a laminate: an orthotropic material with a thickness and a direction.
 
     Parameters
@@ -249,6 +254,8 @@ class Ply:
     def __repr__(self):
         return f"Ply(h = {self.h}, angle = {self.angle}, E1 = {self.E1:.6g}, E2 = {self.E2:.6g})"
 
+    _FIXED = dict.fromkeys(("h", "angle", "E1", "E2", "nu12", "G12", "G13", "G23", "rho", "alpha1", "alpha2"), "Make a new Ply, and the laminate with it.")
+
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
         self.strengths = None if strengths is None else dict(strengths)
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
@@ -264,12 +271,13 @@ class Ply:
             raise ValueError(f"ply with h = {h}, E1 = {E1}, E2 = {E2}, G12 = {G12}, G13 = {G13}, G23 = {G23}, rho = {rho}: the thickness and the moduli must be positive")
         if not self.nu12**2 < self.E1 / self.E2:
             raise ValueError(f"ply with nu12 = {nu12}, E1 = {E1}, E2 = {E2}: nu12^2 must be below E1 / E2")
+        self._fix()
 
     def _toward(self, name, step):
         """The ply with the constants of its material moved by a complex step of the parameter `name`; itself if they do not depend on it."""
         if not any(name in d for d in self._material.values()):
             return self
-        p = copy.copy(self)
+        p = self._loose()
         for n, d in self._material.items():
             setattr(p, n, getattr(self, n) + step * d.get(name, 0.0))
         return p

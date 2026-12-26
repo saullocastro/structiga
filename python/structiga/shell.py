@@ -157,6 +157,8 @@ class Shell(Model):
         kind = " trimmed," if self.trimmed else ""
         return f"Shell({self.theory},{kind} degrees {self.patch.p}, {self.patch.q}, {len(self.patch.boxes)} elements, {self.n} unknowns, {len(self._supports)} supports, {len(self._loads)} loads)"
 
+    _FIXED = dict.fromkeys(("patch", "section", "theory", "quadrature", "outline"), "Make a new Shell.")
+
     def __init__(self, patch, section, quadrature=None, theory="thin", outline=None):
         if not isinstance(patch, Patch) or not isinstance(section, Section):
             raise TypeError(f"Shell(patch, section): a Patch and a Section, as from isotropic or Laminate, are needed, not {type(patch).__name__} and {type(section).__name__}")
@@ -190,6 +192,7 @@ class Shell(Model):
         self._fill(self._k, 0)
         self._start([self])
         self._start_outline()
+        self._fix()
 
     def _make_rules(self):
         """Points and weights along u and along v, also used on the edges, and, if they are given, the arrays u, v, weight of the points of the surface."""
