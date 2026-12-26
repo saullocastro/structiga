@@ -14,6 +14,25 @@ def test_docstrings():
     assert n > 60 and not bad and ran > 5 and failed == 0
 
 
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="older versions refuse such a file themselves")
+def test_syntax_of_older_versions():
+    """Quotes inside a text f"..{x["a"]}.." are an error before Python 3.12."""
+    import glob
+    import tokenize
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    for name in (n for d in ("python", "tests", "verification", "doc") for n in glob.glob(os.path.join(root, d, "**", "*.py"), recursive=True)):
+        around = []
+        with open(name, "rb") as f:
+            for t in tokenize.tokenize(f.readline):
+                if t.type == tokenize.FSTRING_START:
+                    around.append(t.string.lstrip("rRfF"))
+                elif t.type == tokenize.FSTRING_END:
+                    around.pop()
+                elif t.type == tokenize.STRING and around:
+                    assert t.string.lstrip("rRbBuU")[0] != around[-1], (name, t.start)
+
+
 def examples(name):
     """The Python blocks of a page, one after the other in one name space."""
     import re

@@ -1,6 +1,7 @@
 #!/bin/bash
-# quick development build on this machine: the extension in place, one object per source, only what changed; DEFS: more options of the compiler
-G=${CXX:-/opt/rh/devtoolset-11/root/usr/bin/g++}; P=${PYTHON:-~/miniconda3/envs/structcad/bin/python}; R=$(cd "$(dirname "$0")/.." && pwd)
+# Quick development build with GCC or Clang: the extension in place, one object per source, only what changed. CXX: compiler, PYTHON: interpreter with pybind11, DEFS: more options of the compiler
+G=${CXX:-/opt/rh/devtoolset-11/root/usr/bin/g++}; P=${PYTHON:-$HOME/miniconda3/envs/structcad/bin/python}; [ -n "$CXX" ] || [ -x "$G" ] || G=g++; [ -n "$PYTHON" ] || [ -x "$P" ] || P=python3
+R=$(cd "$(dirname "$0")/.." && pwd)
 O=$R/build/obj; mkdir -p "$O"; cd "$R/src" || exit 1
 INC="$($P -m pybind11 --includes)"
 for f in *.cpp; do

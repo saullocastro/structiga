@@ -128,7 +128,7 @@ def main():
             if both:
                 p_, q_ = (r["value"] if isinstance(r["value"], list) else [r["value"]] for r in (u, v))
                 e = f"{max(abs(i / j - 1) for i, j in zip(p_, q_)):.1e}"
-            print(f"{k:28s}{(v if "unknowns" in v else u).get("unknowns", 0):9d}{f(u, 'seconds', 10)}{f(v, 'seconds', 9)}{u['seconds'] / v['seconds'] if both else float('nan'):7.1f}{f(u, 'memory', 11)}{f(v, 'memory', 10)}   {e}")
+            print(f"{k:28s}{(v if 'unknowns' in v else u).get('unknowns', 0):9d}{f(u, 'seconds', 10)}{f(v, 'seconds', 9)}{u['seconds'] / v['seconds'] if both else float('nan'):7.1f}{f(u, 'memory', 11)}{f(v, 'memory', 10)}   {e}")
         return None
     cases = [c for n in SIZES for z in "sml" for t in TASKS for c in [f"{n}-{z}-{t}"] if not (n == "wing" and t == "contact") and all(w in c.split("-") + [c] for w in a.words)]
     old = json.load(open(a.out)) if a.out and os.path.exists(a.out) else {}

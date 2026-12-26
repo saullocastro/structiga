@@ -349,7 +349,7 @@ class Laminate(Section):
     """
 
     def __repr__(self):
-        return f"{type(self).__name__}({len(self.plies)} pl{"y" if len(self.plies) == 1 else "ies"}, thicknesses {_few(p.h for p in self.plies)}, angles {_few(p.angle for p in self.plies)})"
+        return f"{type(self).__name__}({len(self.plies)} {'ply' if len(self.plies) == 1 else 'plies'}, thicknesses {_few(p.h for p in self.plies)}, angles {_few(p.angle for p in self.plies)})"
 
     def __new__(cls, plies=(), direction=None, angle=0.0, offset=0.0):
         plies = list(plies) if isinstance(plies, (list, tuple)) else []
