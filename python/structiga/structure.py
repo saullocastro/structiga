@@ -1,4 +1,6 @@
 """Structures of several shells that are joined along curves."""
+import weakref
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -7,6 +9,8 @@ from .joints import Curve, Joint, _Line, _normals, _size, _soft, _tree, find_joi
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES
 from .shell import Shell
+
+_FUNCTIONS = weakref.WeakKeyDictionary()                       # the functions at the points of the joints of a model, see Structure._joint_functions
 
 
 def _projector(directions):
@@ -529,6 +533,14 @@ class Structure(Model):
         p, q = ((3 * (self._first[s] + e)[:, None] + np.arange(3)).ravel() for s, e in ((i, k), (j, m)))
         self.constrain(sp.csr_matrix((np.r_[np.ones(len(r)), -np.ones(len(r))], (np.r_[r, r], np.r_[p, q])), shape=(len(r), self.n)))
 
+    def _joint_functions(self, l, P):
+        """The functions of the two patches at the points of a joint, kept while the patches and the points stay as they are."""
+        kept = _FUNCTIONS.setdefault(self, {})
+        old, k = kept.get(id(l)), [p._kernel() for p in P]      # a patch that changes gets another kernel
+        if old is None or old[0] is not l or any(a is not b for a, b in zip(k, old[1])) or not all(np.array_equal(a, b) for a, b in zip(l["uv"], old[2])):
+            old = kept[id(l)] = l, k, [np.array(uv) for uv in l["uv"]], [p.functions(uv) for p, uv in zip(P, l["uv"])]
+        return old[3]
+
     def _check_parameters(self, names=None):
         """Refuse design parameters that move the two sides of a joint apart: the points on the patches are held in the gradients."""
         fast = {}                                               # largest velocity of all control points: the measure for rounding
@@ -545,7 +557,7 @@ class Structure(Model):
             for n in use:
                 if names is not None and n not in names:
                     continue
-                F = F or [p.functions(uv) for p, uv in zip(P, l["uv"])]
+                F = F or self._joint_functions(l, P)
                 v = []
                 for s, (p, R) in enumerate(zip(P, F)):
                     X, x = p.P.reshape(-1, 3), np.zeros((len(l["X"]), 3))

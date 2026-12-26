@@ -56,7 +56,8 @@ inline void make_jobs(std::vector<Job> &J, int patch, const Rule &A, const Rule 
 // Strips leave most threads without work on a small mesh. There a job is a block of few elements, all of one colour, for loops that keep the results of the jobs apart
 inline void make_blocks(std::vector<Job> &J, int patch, const Rule &A, const Rule &B, const List *L) {
   const int na = (int)A.span.size(), nb = (int)B.span.size(); if (na * nb < 8 || na * nb > 1600) return make_jobs(J, patch, A, B, L);
-  const int ka = std::min(8, (na + 1) / 2), kb = std::min(8, (nb + 1) / 2);
+  // single elements in the smallest meshes: at a hole one element can have as many points as all others, cut or divided as it is
+  const bool one = na * nb <= 256; const int ka = one ? na : std::min(8, (na + 1) / 2), kb = one ? nb : std::min(8, (nb + 1) / 2);
   for (int i = 0; i < ka; i++) for (int j = 0; j < kb; j++) J.push_back(Job{patch, 0, (int)J.size(), &A, &B, na * i / ka, na * (i + 1) / ka, nb * j / kb, nb * (j + 1) / kb, L, nullptr, true}); }
 template <class F> void run(const std::vector<Job> &J, F f) {
   py::gil_scoped_release nogil; std::vector<std::exception_ptr> err(J.size());

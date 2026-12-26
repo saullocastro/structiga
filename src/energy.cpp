@@ -15,8 +15,10 @@ template <class T, class F> static void hess(const Shell &s, const Point &x, con
 // heat: the force of the temperature, the gradient of the integral of heat . strains, in the place of the internal force; likewise in all functions below. Joints have none
 In fint(const Model &m, const In &d_, bool heat) {
   const double *D = ptr(d_, m.nd, "d"); In f(m.nd, 0.0);
-  run(m.surface(), [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data());
+  const auto jobs = m.surface(true); std::vector<In> own(jobs.size()), ownY(jobs.size());
+  run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data()); if (J.own) { own[J.index].assign(3 * s.nn, 0.0); fl = own[J.index].data(); if (fy) { ownY[J.index].assign(2 * s.nn, 0.0); fy = ownY[J.index].data(); } }
     s.loop(J, [&](const Point &x) { Fields q; fields(s, x, D, q); V3 c[5]; double cy[3][2] = {}; const Material &M = s.law(x); gradient<double>(q.G, q.g, q.py, M, nullptr, c, cy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); x.add(c, fl, 1, 5); if (fy) x.add_shear(cy, fy); }, [](auto &) {}); });
+  for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; double *a = s.loc(f.data()), *b = s.shear(f.data()); const In &x = own[J.index], &y = ownY[J.index]; for (size_t i = 0; i < x.size(); i++) a[i] += x[i]; for (size_t i = 0; i < y.size(); i++) b[i] += y[i]; }
   if (!heat) joint_fint(m, D, f.data());
   return f; }
 
