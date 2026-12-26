@@ -7,6 +7,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from . import _core
 from .sparse import Factor, times
 
 DENSE = 400                                                     # smaller matrices are left to structsolve
@@ -98,14 +99,14 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
     A vector is accepted if its residual in the norm of K is below `tol` of its eigenvalue, or below the rounding of the largest one. At the last step 1e-7 is enough: the callers check the residuals."""
     n = K.shape[0]
     W = solve(times(B, np.random.default_rng(0).standard_normal((n, BLOCK)))) if start is None else np.array(start, float)
-    Q, KQ, T, k, C = np.empty((n, most), order="F"), np.empty((n, most), order="F"), np.zeros((most, most)), 0, None
+    Q, KQ, T, k, C = np.empty((n, most)), np.empty((n, most)), np.zeros((most, most)), 0, None
     while True:
         first = W
-        W = W - Q[:, :k] @ (KQ[:, :k].T @ W)
+        W = _core.project(Q, k, W, _core.project(KQ, k, W))
         KW = times(K, W)                                        # B Q less its part along Q would do without rounding; with it the iteration comes to a halt before it is accurate
         for _ in range(3):
-            c = Q[:, :k].T @ KW
-            W, KW = W - Q[:, :k] @ c, KW - KQ[:, :k] @ c
+            c = _core.project(Q, k, KW)
+            W, KW = _core.project(Q, k, W, c), _core.project(KQ, k, KW, c)
             e, V = la.eigh(W.T @ KW)
             keep = e > 1e-13 * e[-1]                            # vectors that are combinations of the others bring nothing
             if not e[-1] > 0:
@@ -120,13 +121,20 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
             o = np.argsort(-t)[:m]
             rest = np.linalg.norm(C @ S[k - C.shape[1]:k][:, o], axis=0)
             if k >= m and np.all(rest <= np.maximum((tol if k + W.shape[1] <= most else 1e-7) * np.abs(t[o]), 1e-14 * np.abs(t).max())):
-                return t[o], solve(times(B, Q[:, :k] @ S[:, o])) / t[o]      # one more step takes away what rounding left of the high modes, which K makes large in the residual
+                # One more step takes away what rounding left of the high modes, which K makes large in the residual. Its error is refined with a residual in twice the precision, because the small membrane displacements meet the
+                # largest entries of K. What each vector has of the lower modes has grown by the ratio of the eigenvalues: the small problem in the space of the vectors separates them again, with K X = Y
+                Y = times(B, Q[:, :k] @ S[:, o])
+                X = solve(Y)
+                X = X + solve(np.stack([_core.residual(K.indptr, K.indices, K.data, x, y) for x, y in zip(X.T, Y.T)], 1))
+                G, H = X.T @ Y, X.T @ times(B, X)
+                t, S = la.eigh((H + H.T) / 2, (G + G.T) / 2)
+                return t[::-1], X @ S[:, ::-1]
         p = W.shape[1]
         if k + p > most:
             return None, Q[:, :k] @ S[:, o]
         Q[:, k:k + p], KQ[:, k:k + p] = W, KW
         BQ, k = times(B, W), k + p
-        T[:k, k - p:k] = Q[:, :k].T @ BQ
+        T[:k, k - p:k] = _core.project(Q, k, BQ)
         T[k - p:k, :k] = T[:k, k - p:k].T
         W = solve(BQ)
 
