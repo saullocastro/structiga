@@ -126,6 +126,14 @@ class Factor:
             return self._other().solve(b, trans)
         return self._f.solve(b[None], trans != "N")[0] if b.ndim == 1 else self._f.solve(np.ascontiguousarray(b.T), trans != "N").T
 
+    def flexibility(self, at):
+        """Rows and columns of the inverse matrix, for the unknowns with the numbers `at`: the displacements there by unit forces there. Needs factors without pivoting."""
+        if self.fallback:
+            E = np.zeros((self.shape[0], len(at)))
+            E[at, np.arange(len(at))] = 1.0
+            return self._other().solve(E)[at]
+        return self._f.flexibility(at)
+
     def solve(self, b, trans="N"):
         """Solution of A x = b, or of A' x = b with trans = "T", with the smallest backward error that refinement gives."""
         b = np.asarray(b, float)

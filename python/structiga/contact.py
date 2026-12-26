@@ -504,6 +504,7 @@ class _Points:
         self.M = M[(3 * m * k[None, :, None] + 3 * np.arange(m)[:, None, None] + np.arange(3)).reshape(-1)]
         self.X = np.concatenate([s.patch.P.reshape(-1, 3) for s in model.shells]).ravel()
         self.nz = 3 * len(rows)
+        self._mine = slice(first[contact.a], first[contact.a + 1])
 
     def at(self, d):
         return (self.M @ (self.X + d[:len(self.X)])).reshape(-1, self.nz)
@@ -526,10 +527,35 @@ class _Points:
         p = np.maximum(self.depth(z), 0)
         return z, p, -(self.w * self.sides[0].J * self.k * p)[:, None] * self.body.slope(z, self.body.par)
 
+    def _close(self, d):
+        """Numbers of the points that may touch, and the rows of M for them; all points of a pair. The gap to a rigid body changes by no more than a point moves, and a point by no more than the control points, since the functions are positive with
+        the sum one. So the points that were further away than that at an earlier state need not be looked at."""
+        if len(self.sides) == 2 or len(self.w) < 2000:
+            return None, self.M
+        y = d[:len(self.X)].reshape(-1, 3)[self._mine]
+        par = self.body.par
+        kept = self.__dict__.get("_kept")
+        way = np.inf if kept is None or not np.array_equal(kept[4], par) else np.sqrt(((y - kept[0])**2).sum(1).max())
+        if not way <= kept[1] if kept is not None else True:
+            deep = self.depth(self.at(d))
+            reach = 2 * way if np.isfinite(way) else 0.0        # the next states often are as far away as this one from the last
+            i = np.flatnonzero(deep > -1.0001 * reach - 1e-9 * np.abs(self.offset))
+            kept = self._kept = y.copy(), reach, i, self.M[(self.nz * i[:, None] + np.arange(self.nz)).ravel()], par.copy()
+        return kept[2], kept[3]
+
     def add_force(self, d, f):
-        f[:len(self.X)] += self.M.T @ self.force(d)[2].ravel()
+        i, M = self._close(d)
+        if i is None:
+            f[:len(self.X)] += M.T @ self.force(d)[2].ravel()
+        elif len(i):
+            z, b = (M @ (self.X + d[:len(self.X)])).reshape(-1, self.nz), self.body
+            p = np.maximum(self.offset[i] - b.gap(z, b.par), 0)
+            f[:len(self.X)] += M.T @ (-(self.w[i] * self.sides[0].J[i] * self.k[i] * p)[:, None] * b.slope(z, b.par)).ravel()
 
     def stiffness(self, d, n):
+        i = self._close(d)[0]
+        if i is not None and not len(i):
+            return sp.csr_matrix((n, n))
         z = self.at(d)
         on = self.depth(z) > 0
         if not on.any():

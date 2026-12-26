@@ -7,6 +7,7 @@ The equations of motion :math:`M a + D(d, v) + f(d) = F(t, d, v)` are solved ste
 import numpy as np
 import scipy.sparse as sp
 
+from . import condensed
 from . import gradients as gr
 from . import resolution
 from .analyses import Nonlinear, Static, _Factor, _lu, _measure
@@ -584,6 +585,7 @@ class Transient:
         Z, floor = self._eq.Z, (1e-12 if self._slides else 1e-13) * self._length
         size = self._size
         lu, previous, last = None, (), np.inf
+        zone = bool(self.model._contacts) and key is None and not self._loose and not self._keeps and Z.shape[1] > condensed.MANY
         first = equations(d, previous)
         if key is None:                                         # the predicted state can stretch a thin shell so much that the last one is the better start
             other = equations(d0, previous)
@@ -598,9 +600,24 @@ class Transient:
                     self._eq.kept = {**dict(list(self._eq.kept.items())[-3:]), key: _lu(Z.T @ matrix() @ Z)}
                 lu = self._eq.kept[key]
             elif lu is None or last > 1e-3:                     # close to the solution the last factors are good enough
-                lu = _lu(Z.T @ matrix() @ Z)
-            previous = d
-            x = -(Z @ lu.solve(Z.T @ r))
+                lu = None
+                if zone:
+                    with self.model._without_contacts():
+                        K = matrix()
+                    try:
+                        lu = condensed.Condensed(sp.csr_matrix(Z.T @ K @ Z), Z, self.model._contacts)
+                    except condensed.Lost:
+                        zone = False
+                if lu is None:
+                    lu = _lu(Z.T @ matrix() @ Z)
+            previous, x = d, None
+            if zone:
+                try:
+                    x = Z @ lu.step(d, -(Z.T @ r))
+                except (condensed.Lost, ValueError):            # the common way goes on from here
+                    zone, lu = False, _lu(Z.T @ matrix() @ Z)
+            if x is None:
+                x = -(Z @ lu.solve(Z.T @ r))
             d = d + x
             self.iterations += 1
             change = size(x) / max(size(d - d0), 1e-300)

@@ -380,8 +380,9 @@ def state_errors(model, d, load=1.0):
     from .quasistatic import Quasistatic
     for c in model._slides():
         c.accept(d, 0 * c.slip0)
+    keep = {}
     try:
-        return estimate(model, d, lambda x: Quasistatic._equilibrium(model, x, load), STATIC)
+        return estimate(model, d, lambda x: Quasistatic._equilibrium(model, x, load, keep), STATIC)
     finally:
         for c in model._slides():
             c.release()
