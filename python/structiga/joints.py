@@ -248,6 +248,17 @@ def _normals(patch, uv):
     return n / np.linalg.norm(n, axis=1)[:, None]
 
 
+def _outer(patch, uv, r):
+    """Side of the outer normal, +-1 times (r1, -r0), at points of a curve along one edge of an untrimmed patch; None if the curve is not such an edge."""
+    if getattr(patch, "outline", None) is not None or not hasattr(patch, "U"):
+        return None
+    for c, K in enumerate((patch.U, patch.V)):
+        for end, sign in ((K[0], -1), (K[-1], 1)):
+            if np.all(np.abs(uv[:, c] - end) <= 1e-12 * (K[-1] - K[0])) and np.all(r[:, 1 - c] != 0):
+                return sign * (1 - 2 * c) * np.sign(r[:, 1 - c])
+    return None
+
+
 def _project(other, X, arm):
     """Closest points of a surface or a curve that is moved by an arm along the normals: parameters and distances."""
     uv, d = other.project(X)
