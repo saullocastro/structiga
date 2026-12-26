@@ -6,7 +6,13 @@ The control points of a NURBS surface are the unknowns. A model is made of a :cl
 """
 import os
 
-from . import _core, cad, contact, fields, gradients, joints, measures, transfer, varying
+try:
+    from . import _core
+except ImportError as _e:
+    if "_core." in (_e.path or ""):             # it exists, but does not load: the reason of the system
+        raise
+    raise ImportError("the kernel structiga._core is not built in this folder: install structiga with 'python -m pip install .', or build it in place with jobs/dev_build.sh") from None
+from . import cad, contact, fields, gradients, joints, measures, transfer, varying
 from .gradients import RepeatedEigenvalueError
 from .fields import CylinderChart, FunctionField, PlaneChart, SplineField, steered_thickness
 from .patch import Patch
