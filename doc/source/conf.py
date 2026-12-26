@@ -9,8 +9,8 @@ except ImportError:                             # not installed: the extension b
     import structiga
 
 project = 'structiga'
-author = 'Saullo G. P. Castro'
-copyright = '2026, ' + author
+author = 'Claude, Saullo G. P. Castro'
+copyright = '2026, Saullo G. P. Castro'
 version = release = structiga.__version__
 
 extensions = ['sphinx.ext.autodoc', 'numpydoc', 'sphinx.ext.mathjax', 'myst_nb']

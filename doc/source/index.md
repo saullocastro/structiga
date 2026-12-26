@@ -10,6 +10,8 @@ from a CAD shape in one call.
 
 Start with [the installation and a first check](installation.md), then the [worked examples](examples.md). The source is on [GitHub](https://github.com/saullocastro/structiga); [llms.txt](https://saullocastro.github.io/structiga/llms.txt) is a short guide for language models.
 
+**Authors.** Claude (Anthropic): methodology, implementation. Saullo G. P. Castro (Delft University of Technology): conceptualisation, requirements definition.
+
 ```{toctree}
 :maxdepth: 2
 

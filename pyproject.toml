@@ -11,6 +11,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
+    { name = "Claude" },
     { name = "Saullo G. P. Castro", email = "S.G.P.Castro@tudelft.nl" },
 ]
 keywords = [

@@ -62,4 +62,13 @@ Working: Kirchhoff-Love and shear deformable shells with laminates, joints of an
 
 `pip install .` builds the C++17 kernel with CMake. For development: `jobs/dev_build.sh` (in place), `jobs/run_tests.sh`, `make -C doc html`.
 
+## Authors
+
+| Author | Contribution |
+|---|---|
+| Claude (Anthropic) | methodology, implementation |
+| Saullo G. P. Castro (Delft University of Technology) | conceptualisation, requirements definition |
+
+To cite structiga, use `CITATION.cff`.
+
 Licence: BSD-3-Clause.
