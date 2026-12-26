@@ -1,0 +1,152 @@
+"""Joints with the forces of one side (Nitsche): order of convergence, patch tests, motions of any size, and all derivatives against central differences of the assembled numbers."""
+import functools
+import os
+import sys
+
+import numpy as np
+import pytest
+from shapes import flat, roof, si  # noqa: I001
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "verification"))
+import strips  # noqa: E402
+
+RNG = np.random.default_rng(3)
+E, NU, H = 70e9, .3, .004
+C0 = si.isotropic(E, NU, H, 2700.).C * (1 + .1 * np.add.outer(np.arange(6), np.arange(6)) / 10)      # all 36 numbers, coupled and not isotropic
+C0[:3, 3:] = C0[3:, :3] = 2e-4 * C0[:3, :3]
+
+
+def build(shift=np.zeros(11), C=C0, coupling="nitsche"):
+    """A curved skin and an oblique blade that ends at the distance of an arm from it, with meshes that do not fit. shift: change of (u, v) and of the tangents of both sides, the weights and the arms."""
+    skin = roof(.5, .6, .8, 3, 3, 4)
+    e, v = .02, .37
+    a, b = skin.evaluate(np.array([[v, 0.], [v, 1.]]))
+    n = np.cross(*(skin.functions(np.array([[v, .5]]))[k] @ skin.P.reshape(-1, 3) for k in (1, 2)))[0]
+    n /= np.linalg.norm(n)
+    blade = flat(a + e * n, b - a, .1 * n + .03 * np.array([0, 1., 0]), 3, 5, 2)
+    x, w = np.polynomial.legendre.leggauss(4)
+    grid = np.unique(np.r_[skin.V, blade.U])
+    t = np.concatenate([(p + q) / 2 + (q - p) / 2 * x for p, q in zip(grid, grid[1:])])
+    w = np.concatenate([(q - p) / 2 * w for p, q in zip(grid, grid[1:])])
+    assert np.allclose(skin.evaluate(np.c_[v + 0 * t, t]), a + t[:, None] * (b - a))
+    o, z = np.ones(len(t)), np.zeros(len(t))
+    uv, r = [np.c_[v * o, t], np.c_[t, z]], [np.c_[z, o], np.c_[o, z]]
+    for s in range(2):
+        uv[s] = uv[s] + shift[2 * s:2 * s + 2]
+        r[s] = r[s] + shift[4 + 2 * s:6 + 2 * s]
+    q = si.Structure([si.Shell(p, si.Section(C[:3, :3], C[:3, 3:], C[3:, 3:], 10.)) for p in (skin, blade)], joints="none", coupling=coupling, tol=10.)
+    q.add_joint(si.Joint([0, 1], uv, r, w * (1 + shift[8]), arms=(e + shift[9], shift[10])))
+    return q
+
+
+@functools.lru_cache
+def start():
+    q = build()
+    n = q.n
+    s = np.repeat([1., 1.], [q.shells[0].n, q.shells[1].n])
+    return q, q._k, [k * s * RNG.standard_normal(n) for k in (2e-3, 1, 1, 1)]
+
+
+def turned(q, d, w=(.7, -1.9, .4), b=(.3, .1, -.2)):
+    from scipy.spatial.transform import Rotation
+    R = Rotation.from_rotvec(w).as_matrix()
+    P = np.concatenate([s.patch.P.reshape(-1, 3) for s in q.shells])
+    return ((P + d.reshape(-1, 3)) @ R.T + b - P).ravel(), R
+
+
+def close(a, b, tol):
+    a, b = np.asarray(a), np.asarray(b)
+    assert np.abs(a - b).max() < tol * np.abs(b).max(), np.abs(a - b).max() / np.abs(b).max()
+
+
+def fd(f, h):
+    """Central differences of the orders 4 with two steps: returned is the finer one, and the two must agree better than the tolerance of the test."""
+    return (8 * (f(h) - f(-h)) - (f(2 * h) - f(-2 * h))) / (12 * h)
+
+
+def test_flux_is_used():
+    q, k, _ = start()
+    p = build(coupling="penalty")
+    d = 1e-3 * RNG.standard_normal(q.n)
+    assert np.linalg.norm(q._k.fint(d) - p._k.fint(d)) > 1e-3 * np.linalg.norm(p._k.fint(d))
+
+
+def test_rigid_motion_and_turned_forces():
+    """No force in a finite rigid motion, and forces that turn with the structure."""
+    q, k, (d, *_) = start()
+    r, R = turned(q, 0 * d)
+    f = k.fint(d)
+    assert np.abs(k.fint(r)).max() < 1e-9 * np.abs(f).max()
+    close(k.fint(turned(q, d)[0]), (f.reshape(-1, 3) @ R.T).ravel(), 1e-9)
+
+
+def test_tangent():
+    q, k, (d, a, *_) = start()
+    for x in (0 * d, d):
+        K = q._csr(k.tangent(x, []))
+        assert abs(K - K.T).max() < 1e-11 * abs(K).max()
+        for h in (1e-6, 3e-7):
+            close(fd(lambda e: k.fint(x + e * a), h), K @ a, 2e-7)
+    close(q._csr(k.geometric(a, False)) @ d, fd(lambda e: q._csr(k.tangent(e * a, [])) @ d, 1e-6), 1e-6)
+
+
+@pytest.mark.parametrize("kind", range(5))
+def test_adjoints(kind):
+    """All derivatives of a . f, a . K b, a . KG b (both kinds) and the third derivative against differences of the assembled numbers."""
+    q, k, (d, a, b, c) = start()
+    value = {0: lambda k, d: a @ k.fint(d), 1: lambda k, d: a @ (q._csr(k.tangent(d, [])) @ b), 2: lambda k, d: a @ (q._csr(k.geometric(d, False)) @ b), 3: lambda k, d: a @ (q._csr(k.geometric(d, True)) @ b),
+             4: lambda k, d: fd(lambda e: a @ (q._csr(k.tangent(d + e * c, [])) @ b), 1e-6)}[kind]
+    r = k.adjoint(kind, d, a, b if kind else [], c if kind == 4 else [])
+    ref, tol = value(k, d), 1e-6 if kind < 4 else 1e-4
+    assert np.isclose(r[0], ref, rtol=tol)
+    p, w, h = RNG.standard_normal(q.n), RNG.standard_normal(q.n // 3), 1e-6
+    big = abs(np.asarray(r[3]) @ c) + abs(np.asarray(r[1]) @ p)
+    assert abs(fd(lambda e: value(k, d + e * c), h * (100 if kind in (2, 3) else 1)) - np.asarray(r[3]) @ c) < 10 * tol * big
+    assert abs(fd(lambda e: value(k.moved(e * p), d), h) - np.asarray(r[1]) @ p) < 10 * tol * big
+    if kind == 0:
+        assert np.isclose(a @ k.dfint(d, p, w), np.asarray(r[1]) @ p + np.asarray(r[2]) @ w, rtol=1e-9)
+    elif kind < 4:
+        M = q._csr(k.dmatrix(kind - 1, d, p, w, c))
+        assert np.isclose(a @ (M @ b), np.asarray(r[1]) @ p + np.asarray(r[2]) @ w + np.asarray(r[3]) @ c, rtol=1e-8)
+    if kind == 4:
+        return
+    D = RNG.standard_normal((6, 6))
+    D[:3, 3:] += D[:3, 3:].T.copy()
+    D = (np.triu(D) + np.triu(D, 1).T) * C0                # A, B and D stay symmetric
+    f = lambda e: value(build(C=C0 + e * D)._k, d)
+    assert np.isclose(fd(f, 1e-3), sum(np.sum(np.reshape(r[4], (2, 6, 6))[i] * D) for i in range(2)), rtol=10 * tol)
+    at = np.reshape(r[7], (-1, 11))
+    ex = at.sum(0)
+    ex[8] = at[:, 8] @ q.joints[0].weights
+    for i in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10):              # 3 would leave the blade
+        z = np.eye(11)[i]
+        x = fd(lambda e: value(build(e * z)._k, d), 1e-4 if i > 3 else 1e-5)
+        assert abs(x - ex[i]) < 1e-4 * np.abs(ex).max() + 1e-5 * abs(ex[i]), (i, x, ex[i])
+
+
+@pytest.mark.parametrize("case, p, sizes", [("fold90", 3, (4, 8)), ("fold0", 3, (4, 8)), ("blade", 3, (8, 16)), ("fold30", 4, (4, 8)), ("fold90", 2, (4, 8))])
+def test_order(case, p, sizes):
+    """Buckling, frequency and compliance of plates that meet at an angle, on meshes that do not fit, against exact solutions: order 2 (p - 1)."""
+    x = strips.exact(case, "thin")
+    r = np.array([[strips.results(case, strips.model(case, p, n, coupling="nitsche"), x["waves"])[k] / x[k] - 1 for k in ("buckling", "frequency", "compliance")] for n in sizes])
+    assert np.all(np.log2(np.abs(r[0] / r[1])) > 2 * (p - 1) - .25), r
+
+
+def test_patch_and_spurious_modes():
+    """Constant membrane strain across a joint of meshes that do not fit are exact; the free structure has six rigid modes and no soft one beside those of one plate."""
+    h, q = .004, []
+    for a, b, n in ((0, .45, 3), (.45, 1., 4)):
+        q.append(si.Shell(flat((a, 0, 0), (b - a, 0, 0), (0, .7, 0), 4, 4, n + 2), si.isotropic(E, NU, h, 2700.)))
+    t = si.Structure(q, coupling="nitsche")
+    K = t.calc_K0()
+    X = np.concatenate([s.patch.P.reshape(-1, 3) for s in q])
+    big = abs(K).max()
+    d = np.zeros((len(X), 3))
+    d[:, 0], d[:, 1] = 1e-3 * X[:, 0] + 2e-3 * X[:, 1], -4e-4 * X[:, 1]
+    on = np.concatenate([(np.abs(s.patch.P[..., 0] - .45) < 1e-9).ravel() for s in q])
+    free = np.concatenate([((s.patch.P[..., 1] > 1e-9) & (s.patch.P[..., 1] < .7 - 1e-9)).ravel() for s in q])
+    f = (K @ d.ravel()).reshape(-1, 3)
+    assert np.abs(f[on & free]).max() < 1e-12 * big * 1e-3
+    f = t.frequencies(12).values
+    one = si.Shell(flat((0, 0, 0), (1., 0, 0), (0, .7, 0), 4, 8, 6), si.isotropic(E, NU, h, 2700.)).frequencies(12).values
+    assert np.all(f[:6] < 1e-2 * f[6]) and np.allclose(f[6:], one[6:], rtol=2e-4)

@@ -118,7 +118,7 @@ class Structure(Model):
     True
     """
 
-    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
+    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="nitsche"):
         shells = list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")

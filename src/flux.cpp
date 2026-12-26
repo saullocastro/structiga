@@ -87,7 +87,7 @@ void flux_adjoint(const Model &m, int kind, const double *d_, const double *a_, 
     auto go = [&](auto seed, auto top, auto read) { using T = decltype(seed(0., 0., 0., 0.)); using S = Rev<T>; auto &tape = Tape<T>::get(); tape.node.clear(); FluxIn<S> I; const bool stress = kind == 3;
       auto x = [&](int s, int k, int a) { return seed(stress ? 0.0 : F[0][s][k][a], F[1][s][k][a], F[2][s][k][a], F[3][s][k][a]); }; auto u = [&](int s, int k, int a) { return seed(F[0][s][k][a], 0., 0., 0.); };
       inputs<S, T>(m, j, p, stress, true, [&](int s, int k, int a) { return T(X[s][k][a]); }, x, u, I); const S w = work(flux(I, m.sh[j.patch[j.flux]].mat, j.flux, j.side[p.k])); const auto &b = tape.back(w.i);
-      double *at = &A.points[start + 11 * n]; at[8] += p.w * top(w.v); auto bar = [&](const S &q) { return b[q.i]; };
+      double *at = &A.points[start + 11 * n]; at[8] += top(w.v); A.v += p.w * top(w.v); auto bar = [&](const S &q) { return b[q.i]; };
       for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; double *gw = Q.loc(A.w.data(), 1); V3 c[10];
         auto use = [&](const V3 *c, const V3 *v, const double *f) { for (int e = 0; e < 2; e++) for (int k = 0; k < 10; k++) at[2 * s + e] += p.w * dot(c[k], v[UP[e][k]]); W[s].weights(c, f, v, p.w, gw); };
         for (int k = 0; k < 10; k++) for (int a = 0; a < 3; a++) c[k][a] = k ? top(bar(I.X[s][k][a])) : 0.0;
