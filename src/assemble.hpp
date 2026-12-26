@@ -224,7 +224,7 @@ struct Model {
   template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
     for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
     const double a[2] = {k.a[0], k.a[1]}; for (auto &p : g.pt) { if (!j.per.empty()) for (int i = 0; i < 2; i++) k.a[i] = a[i] * j.per[p.k]; for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
-        if (!j.law[s].empty()) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
+        if (!j.law[s].empty() && (j.flux < 0 || j.flux == s)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; k.dd[s] = t[1]; if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
       point(j, k, p.g, x); } k.a[0] = a[0]; k.a[1] = a[1]; }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];

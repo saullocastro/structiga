@@ -626,7 +626,7 @@ def _support(shell, uv, r, w):
     """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need.
 
     In an element of which little is left, the forces at the edge are not bounded by the energy. They are then taken from the polynomials of an element beside it, continued to the edge: exact for polynomials, and the bound depends on
-    the distance and not on the cut. Of the element itself and its eight neighbours the one with the smallest quotient of edge and area is taken; the quotient is the largest eigenvalue for the polynomials of the degree of the patch."""
+    the distance and not on the cut. The element itself is taken if its quotient of edge and area is below a bound for the degree, else the first of its neighbours for which it is, else the best one; the quotient is the largest eigenvalue for the polynomials of the degree of the patch."""
     P, (q, a) = shell.patch, shell.points[:2]
     K = [np.unique(k) for k in (P.U, P.V)]
     n, deg = [len(k) - 1 for k in K], (P.p, P.q)
@@ -659,7 +659,7 @@ def _support(shell, uv, r, w):
     k = k.ravel()
     place = np.stack([joint // n[1], joint % n[1]], 1)
     mean = lambda x: np.bincount(k, x) / np.bincount(k)
-    best, which = np.full(len(joint), np.inf), place.copy()
+    best, which, bound = np.full(len(joint), np.inf), place.copy(), 2.0**(p + 3)
     inside = np.isin(flat(own), np.unique(np.concatenate([(np.clip(place[:, 0] + i, 0, n[0] - 1)) * n[1] + np.clip(place[:, 1] + j, 0, n[1] - 1) for i in (-1, 0, 1) for j in (-1, 0, 1)])))
     q, a, own = q[inside], a[inside], own[inside]
     cells, num = np.unique(flat(own), return_inverse=True)
@@ -681,11 +681,11 @@ def _support(shell, uv, r, w):
         top = lambda E: np.linalg.eigvalsh(T.transpose(0, 2, 1) @ E[ok] @ T)[:, -1]
         f = np.full(len(joint), np.inf)
         f[ok] = np.maximum(top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c)
-        new = f < (best if i == j == 0 else 0.25 * best)        # a neighbour only for a clear gain
+        new = f < (best if i == j == 0 else np.where(best > bound, best, 0.0))      # a neighbour only if the element itself, or the one before, does not do
         best[new], which[new] = f[new], e[new]
     if not np.all(np.isfinite(best)):
         return None
-    factor = np.maximum(1.0, 2.0**np.ceil(np.log2(best) - 1e-9))       # powers of two, so without a derivative
+    factor = np.where(best <= bound, bound, 4.0**np.ceil(np.log2(np.maximum(best, 1.0)) / 2))      # one number for nearly all shapes, so that results do not jump when a design changes a little
     return np.stack([mult[0][which[k, 0]], mult[1][which[k, 1]]], 1).astype(np.int32), factor[k]
 
 
@@ -704,6 +704,7 @@ def _free(model, S, F, by, j, side):
         return None
     on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
     rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
+    rows = [i[i < len(on)] for i in rows]                       # those of displacements, not of shear strains
     if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
         return None
     return int(not whole)
@@ -730,7 +731,7 @@ def _flux(model):
                 continue
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
             key = (cut, np.trace(C[3:, 3:]), -side)
-            if best is None or key < best[0]:
+            if best is None or cut < best[0][0] or (cut == best[0][0] and key[1] < 1.001 * best[0][1]):      # of equal sides always the second one, whatever the rounding
                 more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"]) if cut else (None, None)
                 if more is not None:
                     best = key, more

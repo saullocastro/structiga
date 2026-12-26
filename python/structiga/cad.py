@@ -398,7 +398,7 @@ class CadStructure(Structure):
     A pole, where a side of the patch is one point, has one displacement and, with transverse shear, one director, see :meth:`structiga.Shell.pole`.
     """
 
-    def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
+    def __init__(self, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="nitsche"):
         from structcad.splines import splines
         self.coupling = coupling
         self.shape, self.faces, self.splines = shape, list(shape.faces), splines(shape)

@@ -126,7 +126,7 @@ class Structure(Model):
     def __repr__(self):
         return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
 
-    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
+    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="nitsche"):
         shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")
@@ -179,7 +179,7 @@ class Structure(Model):
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
-    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
+    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="nitsche"):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
         Parameters

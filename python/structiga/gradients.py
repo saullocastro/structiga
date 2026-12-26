@@ -453,8 +453,9 @@ def _temperature(model, kind, d, *vectors):
 def _heat(model, t, o):
     """Gradient from the arrays of the kernel for the forces of a temperature, and from those for the outlines."""
     n, t[4] = np.asarray(t[4]).reshape(-1, 36)[:, :6], np.zeros(36 * len(model.shells))
-    t[7] = np.zeros(0)
-    g = _get(model, t, o, heat=True)
+    places = _joints(model) if len(getattr(model, "_links", ())) and len(t[7]) else ()      # only joints on whose opening the forces of a side act have derivatives here
+    t[7] = np.asarray(t[7]) if places else np.zeros(0)
+    g = _get(model, t, o, places, heat=True)
     for i, s in enumerate(model.shells):
         if s._varies:
             continue
