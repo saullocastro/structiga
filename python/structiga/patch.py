@@ -242,6 +242,8 @@ class Patch:
         """Points as an array, refused if one is outside the patch."""
         uv = np.atleast_2d(np.asarray(uv, float))
         lo, hi = np.array([self.U[0], self.V[0]]), np.array([self.U[-1], self.V[-1]])
+        tiny = 1e-13 * (hi - lo)                                # corners that a CAD kernel gives with their rounding
+        uv = np.where((uv < lo) & (uv >= lo - tiny), lo, np.where((uv > hi) & (uv <= hi + tiny), hi, uv))
         bad = np.any(~((uv >= lo) & (uv <= hi)), axis=1)
         if bad.any():
             raise ValueError(f"point (u, v) = {tuple(uv[bad.argmax()])} outside the patch, which goes from {tuple(lo)} to {tuple(hi)}")

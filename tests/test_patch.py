@@ -1,7 +1,7 @@
 """Patches: refinement, chain rule, faces of structCAD."""
 import numpy as np
 import pytest
-from shapes import annulus, hemisphere, rect, roof, si
+from shapes import annulus, flat, hemisphere, rect, roof, si
 
 
 def curved(seed=0):
@@ -152,3 +152,11 @@ def test_deformed_surface_returns_to_structcad():
     assert np.isclose(face.area, q.refine((6, 6), (4, 4)).area(), rtol=1e-6)
     uv = [(.2, .3), (.9, .5)]
     assert np.allclose(q.evaluate(uv), shell.patch.evaluate(uv) + shell.displacement(d, uv), atol=1e-14)
+
+
+def test_points_with_rounding():
+    """A corner that is off by the rounding of a CAD kernel is the corner; anything farther is refused."""
+    p = flat((0, 0, 0), (1, 0, 0), (0, 1, 0))
+    assert np.array_equal(p.evaluate([[-5e-17, 1 + 2e-16]]), p.evaluate([[0., 1.]]))
+    with pytest.raises(ValueError, match="outside the patch"):
+        p.evaluate([[-1e-9, .5]])

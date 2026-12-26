@@ -9,6 +9,7 @@ The first release.
 - **Shells on the CAD surface.** Kirchhoff-Love and shear deformable shells of any degree, laminates with varying angles and thicknesses, several patches, trimmed faces,
   structures directly from shapes of structCAD, local refinement with error estimates.
 - **Speed.** Own sparse solver with threads, eigenvalues checked by the law of inertia; times and a comparison in the documentation.
+- **Accuracy.** Error estimates with a cautious margin for all linear results, stresses at points, refinement to a tolerance; the error of the joints and its correction; forces per length through joints with derivatives.
 - **Analyses.** Static, buckling, natural frequencies, large displacements and rotations, post-buckling with imperfections and branches, contact with large sliding and friction, moving and free rigid bodies,
   response in time, harmonic and random vibration, flutter of panels, temperatures, inertia relief.
 - **Strength.** Failure criteria of laminates, interlaminar stresses, reserve factors, bounds for optimisation.

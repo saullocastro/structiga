@@ -123,6 +123,7 @@ def run(name, degrees=(3, 2)):
     print(f"{name}: reference {m.n} unknowns", *(f"{x:.6g}" for x in ref[1]), " own change", *(f"{abs(x):.0e}" for x in ref[0] / ref[1] - 1), flush=True)
     if name == "angle":                                         # the corner of 270 degrees with w = 0 at its sides: error h^(2/3), a factor of 4 for three halvings
         ref[1] += (ref[1] - ref[0]) / 3
+    M = []
     for p in degrees:
         for n in sizes:
             m, uv = make(p, n)
@@ -130,13 +131,19 @@ def run(name, degrees=(3, 2)):
             for i, (g, s) in enumerate(zip(goals(uv, k), states(m))):
                 e = rf.estimate(m, g, s)
                 true = ref[1][i] - e.value
-                r.append(f"{true / ref[1][i]:9.1e} {e.error / true:5.2f}")
+                r.append(f"{true / ref[1][i]:9.1e} {e.error / true:5.2f} {e.margin / abs(true):4.1f}")
+                M.append(e.margin / abs(true)) if abs(true / ref[1][i]) > 20 * abs(ref[0][i] / ref[1][i] - 1) else None
             print(f"  p = {p}, {n:2d}: {m.n:6d} unknowns " + " |".join(r), flush=True)
+    print(f"  margin / error, where the reference is good enough: {min(M):.2f} to {max(M):.2f}, median {np.median(M):.2f}, {sum(x < .5 for x in M)} below 0.5 and {sum(x > 5 for x in M)} above 5 of {len(M)}", flush=True)
+    m, _ = make(3, sizes[0])
+    for i, (g, tol) in enumerate(zip(goals(uv, k), (1e-3, 1e-3, 1e-2, 1e-3, 1e-3))):
+        a = rf.adapt(m, g, 5 * tol if name == "angle" else tol, unknowns=12000)
+        print(f"  adapt {g!r}: {a.model.n} unknowns, {len(a.history)} meshes, {'reached' if a.reached else 'NOT reached'}, true error {abs(a.estimate.value / ref[1][i] - 1):.1e}, corrected {abs(a.estimate.corrected / ref[1][i] - 1):.1e}", flush=True)
 
 
 if __name__ == "__main__":
     si.threads(1)
     warnings.simplefilter("ignore")
-    print("relative error and estimate / error of: compliance | displacement | von Mises stress at a point | frequency | buckling load")
+    print("relative error, estimate / error and margin / error of: compliance | displacement | von Mises stress at a point | frequency | buckling load")
     for x in sys.argv[1:] or CASES:
         run(x)

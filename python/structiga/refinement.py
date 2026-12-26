@@ -493,7 +493,10 @@ class Estimate:
     corrected : float
         The result of the finer model, without the error by the penalty of its joints (:func:`joint_error`).
     margin : float
-        Twice the size of `error`: a cautious figure for the distance to the exact result. Measured on nine structures, see the page "Local refinement and error estimates".
+        A cautious figure for the distance to the exact result: twice the size of `error`, or more where the errors by the elements and by the penalty of the joints cancel, then the larger of the two. Measured on nine structures, see
+        the page "Local refinement and error estimates".
+    joints : float
+        The part of `error` that comes from the penalty of the joints of the model, :func:`joint_error`.
     indicators : list of numpy.ndarray
         For every shell the share of every element in the error, not negative.
     unknowns, fine_unknowns : int
@@ -523,10 +526,14 @@ class Estimate:
     .. [1] R. Becker and R. Rannacher, "An optimal control approach to a posteriori error estimation in finite element methods", *Acta Numerica* 10 (2001) 1-102. doi:10.1017/S0962492901000010
     """
 
-    def __init__(self, model, finer, goal, value, corrected, indicators):
+    def __init__(self, model, finer, goal, value, corrected, indicators, joints=0.0):
         self.model, self.finer, self.goal, self.value, self.corrected, self.indicators = model, finer, goal, float(value), float(corrected), indicators
         self.error, self.unknowns, self.fine_unknowns = self.corrected - self.value, model.n, finer.n
-        self.margin = 2 * abs(self.error)
+        self.joints = float(joints)
+        self.margin = self._margin(2.0)
+
+    def _margin(self, safety):
+        return max(safety * abs(self.error), abs(self.joints), abs(self.error - self.joints))
 
     def __repr__(self):
         return f"Estimate({self.goal!r} = {self.value:.6g}, error {self.error:.2g}, {self.unknowns} unknowns)"
@@ -668,7 +675,7 @@ def estimate(model, goal, state=None):
     ----------
     model : Shell or Structure
         The model, without contacts.
-    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+    goal : Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency
         The result.
     state : object, optional
         The result of ``model.static()``, ``model.buckling()`` or ``model.frequencies()``, if it is there already.
@@ -701,7 +708,7 @@ def estimate(model, goal, state=None):
     d = E @ s.d
     z, y = s.adjoint(goal._dual(s, s.d)), t.adjoint(goal._dual(t, d))
     terms = (Z.T @ (t.f - t.K @ d)) * free(y - E @ z)
-    return Estimate(model, fine, goal, goal._value(s), goal._value(t) + _joint_change(fine, goal, t), _shares(model, fine, terms))
+    return Estimate(model, fine, goal, goal._value(s), goal._value(t) + _joint_change(fine, goal, t), _shares(model, fine, terms), _joint_change(model, goal, s))
 
 
 def _eigenvalue(model, fine, goal, state, E, Z, free):
@@ -752,7 +759,7 @@ def _eigenvalue(model, fine, goal, state, E, Z, free):
         z = s.prebuckling.adjoint(lam**2 * gr.d_KG(model, s.prebuckling.d, m, m, s._with).d)
         new += _joint_shift(fine, w, new, -B, (t, lambda u: fine.calc_KG(u, s._with)))
         terms = terms + np.abs((Z.T @ (t.f - t.K @ u)) * free(t.adjoint(l) - E @ z))
-    return Estimate(model, fine, goal, value, new, _shares(model, fine, terms))
+    return Estimate(model, fine, goal, value, new, _shares(model, fine, terms), joint_error(model, goal, s))
 
 
 class Adapted:
@@ -784,7 +791,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     ----------
     model : Shell or Structure
         The model to start from. Its mesh must see the solution roughly: a buckle must span at least two elements.
-    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+    goal : Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency
         The result.
     tolerance : float
         Relative error of the result.
@@ -795,7 +802,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     unknowns : int, optional
         No mesh with more unknowns than this is made.
     safety : float, optional
-        The estimate times this number is compared with the tolerance. 2 is right for an error that halves with the elements, the slowest that is common.
+        The estimate times this number is compared with the tolerance, as in the `margin` of :class:`Estimate`. 2 is right for an error that halves with the elements, the slowest that is common.
 
     Returns
     -------
@@ -832,17 +839,29 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     """
     if not tolerance > 0 or not safety >= 1 or not 0 < share <= 1:
         raise ValueError(f"tolerance {tolerance}, safety {safety}, share {share}: the tolerance must be positive, the safety at least 1, the share between 0 and 1")
-    history = []
+    history, e = [], None
     while True:
-        e = estimate(model, goal)
+        try:
+            e = estimate(model, goal)
+        except ValueError as err:                               # at a singular place the levels run out: the last estimate stands
+            if e is None or "levels over" not in str(err):
+                raise
+            model = e.model
+            warnings.warn(f"{goal!r}: the elements at a singular place cannot be divided further, the tolerance {tolerance:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
+            return Adapted(e, history, False)
         history.append((model.n, e.value, e.error))
-        if safety * abs(e.error) <= tolerance * abs(e.corrected):
+        if e._margin(safety) <= tolerance * abs(e.corrected):
             return Adapted(e, history, True)
         more = e.elements(share)
         if len(history) < most and more:
-            new = rebuilt(model, [s._divided(more[i]) if i in more else s.patch for i, s in enumerate(model.shells)])
-            if new.n <= unknowns:
+            try:
+                new = rebuilt(model, [s._divided(more[i]) if i in more else s.patch for i, s in enumerate(model.shells)])
+            except ValueError as err:
+                if "levels over" not in str(err):
+                    raise
+                new = None
+            if new is not None and new.n <= unknowns:
                 model = new
                 continue
-        warnings.warn(f"{goal!r}: the estimated error is {abs(e.error / e.corrected):.2g}, the tolerance {tolerance:g} with the safety {safety:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
+        warnings.warn(f"{goal!r}: the estimated error is {abs(e.error / e.corrected):.2g} (by the joints {abs(e.joints / e.corrected):.2g}), the tolerance {tolerance:g} with the safety {safety:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
         return Adapted(e, history, False)
