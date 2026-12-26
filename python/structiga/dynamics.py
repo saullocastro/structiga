@@ -16,7 +16,7 @@ from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
-from .patch import _place, _vector
+from .patch import _axis, _place
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 from .sparse import reduced
 
@@ -31,7 +31,7 @@ class Point:
     uv : tuple of float
         Parameters (u, v) of the point, or its position (x, y, z) in space.
     direction : array_like
-        Direction, shape (3,).
+        Direction, shape (3,), or ``"x"``, ``"y"``, ``"z"``.
     shell : int or str, optional
         Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
     of : str, optional
@@ -44,7 +44,7 @@ class Point:
     """
 
     def __repr__(self):
-        return f"Point({self.uv}, direction {self.direction.tolist()}, {"" if self.shell is None else f"shell {self.shell}, "}{list(_STATE)[self.of]})"
+        return f"Point({self.uv}, direction {self.direction.tolist()}, {'' if self.shell is None else f'shell {self.shell}, '}{list(_STATE)[self.of]})"
 
     def __init__(self, uv, direction, shell=None, of="displacement"):
         if of not in _STATE:
@@ -52,7 +52,7 @@ class Point:
         a = _place(uv)
         if len(a) != 1:
             raise ValueError(f"one point is needed, not {len(a)}")
-        self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), np.array(_vector(direction, "direction")), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
+        self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), _axis(direction), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
 
     def _load(self, model):
         uv, i = model._spot(self.uv, self.shell, sided=False)

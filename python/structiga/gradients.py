@@ -30,6 +30,13 @@ class RepeatedEigenvalueError(ValueError):
     """The derivative of a single eigenvalue was asked for, but the eigenvalue is repeated or nearly so."""
 
 
+class _Parameters(dict):
+    """Derivatives by name, with a word for names that are missing."""
+
+    def __missing__(self, name):
+        raise KeyError(f"no derivative with respect to {name!r}: the model has the parameters {list(self)}. A thickness needs a name (h_name=) or si.cad.value(model, ...), an angle angle_name=, a modulus or a load si.Value; a parameter of the CAD model must be used by the shape")
+
+
 def _add(a, b):
     return {k: a.get(k, 0.0) + b.get(k, 0.0) for k in {**a, **b}}
 
@@ -187,7 +194,7 @@ class ShapeGradient:
         for n, v in self._own.items():                          # parameters of the loads that no section has
             if n not in s.names:
                 r[n] = r.get(n, 0.0) + v
-        return r
+        return _Parameters(r)
 
     @property
     def base(self):
@@ -311,7 +318,7 @@ class StructureGradient:
         for g in self.shells:
             for n, v in g.parameters.items():
                 r[n] = r.get(n, 0.0) + v
-        return r
+        return _Parameters(r)
 
 
 def _swept(model, density):
@@ -470,7 +477,8 @@ def _loads(model, loads, *args):
         inner = [l for l in model._load_list(True) if l[2] == "surface"]
     else:
         inner = [l for l in loads if l[2] == "surface"]
-    curves = [model._curves[int(l[4])][0] for l in loads if l[2] == "curve"]
+    of = {k: c for c, k, *_ in model._curves}                  # the numbers of the kernel, which without_loads does not start again
+    curves = [of[int(l[4])] for l in loads if l[2] == "curve"]
     return _get(model, model._k.load_adjoint(loads, *args), model._ko.load_adjoint(inner, *args) if model._ko and inner else None, [(c.names, c._load()) for c in curves])
 
 
@@ -868,6 +876,11 @@ def dfext_dp(shell, p, d=None):
     -------
     numpy.ndarray
         Shape (n,).
+
+    Raises
+    ------
+    ValueError
+        If the numbers of a load depend on the parameter, see :class:`structiga.Value`.
     """
     f = np.array(shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p)))
     if any(n == p for _, n, *_ in _numbers(shell)):

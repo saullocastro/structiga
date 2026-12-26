@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from . import _core
 from .hierarchy import LocalPatch
 from .model import unrecorded
-from .patch import _place, _vector
+from .patch import _axis, _place
 
 __all__ = ["Adapted", "BucklingLoad", "Compliance", "Displacement", "Estimate", "Frequency", "StrengthBound", "adapt", "estimate", "transfer"]
 
@@ -34,7 +34,7 @@ def _fits(patch, uv, elements, single, what):
 def _replay(new, log):
     patches = [s.patch for s in new.shells]
     for name, args, kwargs in log:
-        if name in ("constrain", "add_load_vector") or (name in ("fix", "fix_shear") and hasattr(new, "patch") and not isinstance(args[0] if args else kwargs["where"], str)):
+        if name in ("constrain", "add_load_vector") or (name in ("fix", "fix_shear") and hasattr(new, "patch") and not all(isinstance(w, str) for w in np.atleast_1d(np.asarray(args[0] if args else kwargs["where"], object)))):
             raise ValueError(f"{name} was called with numbers of unknowns or control points, which a finer mesh does not have: use edges, curves and points, or add it to the refined model")
         for a in (*args, *kwargs.values()):
             if type(a).__name__ == "Curve":
@@ -339,13 +339,13 @@ class Displacement(Compliance):
     uv : tuple of float
         Parameters (u, v) of the point, or its position (x, y, z) in space.
     direction : array_like
-        Vector; the result is its product with the displacement.
+        Vector, or ``"x"``, ``"y"``, ``"z"``; the result is its product with the displacement.
     shell : int or str, optional
         Number of the shell, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
     """
 
     def __init__(self, uv, direction, shell=None):
-        self.uv, self.direction, self.shell = tuple(_place(uv)[0].tolist()), np.array(_vector(direction, "direction")), shell
+        self.uv, self.direction, self.shell = tuple(_place(uv)[0].tolist()), _axis(direction), shell
 
     def _load(self, s):
         uv, i = s.shell._spot(self.uv, self.shell, sided=False)
@@ -704,6 +704,8 @@ def estimate(model, goal, state=None):
     -----
     The price is one factorisation of a model with about four times as many unknowns, so one estimate costs more than the analysis. In return `corrected` is a better result. See :class:`Estimate` for the equations and for what the estimate does not see.
     """
+    if not isinstance(goal, (Compliance, BucklingLoad)):
+        raise TypeError(f"goal {goal!r}: one of the results of this module is needed, with parentheses, for example Displacement(place, direction), PointResult(measure, place), BucklingLoad() or Frequency()")
     if model._contacts:
         raise ValueError("the error is estimated for linear analyses: the model has contacts")
     fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])

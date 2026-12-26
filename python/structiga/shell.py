@@ -1,4 +1,6 @@
 """Shell on one patch, thin or with transverse shear: matrices, loads, supports, analyses and results at points."""
+import functools
+
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
@@ -18,6 +20,20 @@ def _edge(name):
     if name not in EDGES:
         raise ValueError(f"unknown edge {name!r}, use one of {EDGES}")
     return name
+
+
+def _several(f):
+    """Decorator: a list of names of edges calls the method for each of them."""
+    @functools.wraps(f)
+    def call(self, where, *args, **kwargs):
+        if isinstance(where, (list, tuple)) and len(where) and all(isinstance(w, str) for w in where):
+            for w in where:
+                f(self, w, *args, **kwargs)
+        else:
+            if args and isinstance(args[0], str) and args[0] in EDGES:
+                raise ValueError(f"{f.__name__}({where!r}, {args[0]!r}): several edges are given as one list, [{where!r}, {args[0]!r}]")
+            f(self, where, *args, **kwargs)
+    return call
 
 
 def greville_rule(U, p):
@@ -186,7 +202,7 @@ class Shell(Model):
             N = np.cross(R[1] @ P, R[2] @ P)
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
-                raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
+                raise ValueError(f"the material direction {tuple(np.asarray(m, float).tolist())} is normal to the surface at (u, v) = {tuple(g[s.argmin()].tolist())}, so it has no projection there: give this shell a section with another direction, or an isotropic one without direction=")
         self._loads, self._tilts, self._temperature, self._held = [], [], [0.0, 0.0], []        # _held: edges that are fixed
         self._evaluate()
         self._fill(self._k, 0)
@@ -371,13 +387,14 @@ class Shell(Model):
         return _edge(edge)
 
     @recorded
+    @_several
     def add_edge_force(self, edge, force, follower=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         force : array_like
             Force per reference length, shape (3,).
         follower : bool, optional
@@ -402,13 +419,14 @@ class Shell(Model):
         self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(_vector(force, "force")) if follower else _vector(force, "force"))
 
     @recorded
+    @_several
     def add_edge_moment(self, edge, moment):
         r"""Moment about an edge that turns with the shell.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         moment : float
             Moment per reference length, right-handed about the direction of the increasing parameter along the edge.
 
@@ -625,17 +643,18 @@ class Shell(Model):
             return self.patch.edge(where)
         pts = np.atleast_1d(where)
         if isinstance(where, tuple) or pts.dtype.kind not in "iu" or pts.ndim != 1:
-            raise ValueError(f"{where!r}: the name of an edge ('u0'), of a corner ('u0v1'), or a list of numbers of control points is needed. Other points are held by Structure.add_support with a Curve")
+            raise ValueError(f"{where!r}: the name of an edge ('u0'), of a corner ('u0v1'), or a list of numbers of control points is needed. Points inside are held by Structure.add_support with a Curve, or by their position (x, y, z) in a structure from CAD")
         return pts
 
     @recorded
+    @_several
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
 
         Parameters
         ----------
-        where : str, int or list of int
-            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
+        where : str, list of str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; several names in a list; or numbers of control points.
         directions : str, optional
             Any of the letters x, y, z; all by default.
         value : float, optional
@@ -657,15 +676,16 @@ class Shell(Model):
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 
     @recorded
+    @_several
     def fix_shear(self, where, directions="uv"):
         r"""Hold transverse shear strains, for ``theory="shear"``.
 
         Parameters
         ----------
-        where : str, int or list of int
-            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
+        where : str, list of str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; several names in a list; or numbers of control points.
         directions : str, optional
-            The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default.
+            The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default. ``"along"``: the one along an edge, for a hard support.
 
         Raises
         ------
@@ -680,21 +700,24 @@ class Shell(Model):
         if self.theory != "shear":
             raise ValueError("a thin shell has no transverse shear strains to hold")
         pts = self._control_points(where)
+        if directions == "along" and isinstance(where, str) and where in EDGES:
+            directions = "v" if where[0] == "u" else "u"
         if set(directions) - set("uv") or not directions:
-            raise ValueError(f"directions {directions!r}: use the letters u, v")
+            raise ValueError(f"directions {directions!r}: use the letters u, v" + (", or 'along' for an edge" if directions == "along" else ""))
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
         dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
 
     @recorded
+    @_several
     def clamp(self, edge, method=None):
         r"""Fix an edge and its tangent plane.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         method : str, optional
             ``"exact"``, the default: fix the edge and only the motion of the next row of control points that turns the tangent plane or, with transverse shear, the director. ``"row"``, for thin shells
             only: fix the edge and the whole next row.
@@ -723,20 +746,21 @@ class Shell(Model):
             self.fix(self.patch.edge(edge, 1))
             return
         if shear:
-            self.fix_shear(edge, "v" if edge[0] == "u" else "u")
+            self.fix_shear(edge, "along")
         t = Tilt(self, edge)
         self._tilts.append((len(self._rows), t))
         self.constrain(t.matrix)
         self._supports.append(f"clamp({edge!r}, 'exact')")
 
     @recorded
+    @_several
     def symmetry(self, edge):
         r"""Make an edge lie on a plane of symmetry.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``: a plane edge that the surface meets at a right angle.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list: a plane edge that the surface meets at a right angle.
 
         Raises
         ------
@@ -773,8 +797,8 @@ class Shell(Model):
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
 
         Raises
         ------

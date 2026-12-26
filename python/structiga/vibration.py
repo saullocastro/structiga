@@ -396,7 +396,7 @@ class Random:
     ----------
     model : Shell or Structure
         Model with a mass.
-    spectrum : callable
+    spectrum : callable or float
         One-sided spectral density of the factor of the load as a function of the angular frequency: its integral over :math:`\omega` from 0 on is the mean square. For m load cases a Hermitian matrix, shape (m, m), where the entry (j, k) belongs to the mean of
         :math:`F_j \bar F_k`.
     loads : list, optional
@@ -460,7 +460,7 @@ class Random:
             self.frequencies, self.weights = self._rule(*band, modes, rotary)
         w, m = self.frequencies, len(loads)
         q.w = w
-        S = np.array([np.reshape(np.asarray(spectrum(x), complex), (m, m)) for x in w])
+        S = np.array([np.reshape(np.asarray(spectrum(x) if callable(spectrum) else spectrum, complex), (m, m)) for x in w])
         if not np.all(np.isfinite(S)) or np.abs(S - S.conj().transpose(0, 2, 1)).max() > 1e-9 * np.abs(S).max() or np.linalg.eigvalsh(S).min() < -1e-9 * np.abs(S).max():
             raise ValueError("spectrum: a density that is not negative is needed, for several loads a Hermitian matrix that is not negative")
         self._S = S * self.weights[:, None, None]

@@ -3,13 +3,16 @@ import copy
 
 import numpy as np
 
-from ._fixed import Fixed
+from ._fixed import Fixed, spelled
 
 
 def _few(x):
     """The first numbers of a list, for a text of one line."""
     x = list(x)
     return "[" + ", ".join(v if isinstance(v, str) else f"{v:.6g}" if isinstance(v, (float, int, np.number)) else repr(v) for v in x[:6]) + (f", .. {len(x)} in all]" if len(x) > 6 else "]")
+
+
+_WORDS = dict.fromkeys(("t", "thickness", "th"), "the thickness is h") | dict(density="it is rho", t_name="it is h_name", v="it is nu", poisson="it is nu", theta="it is angle, in degrees", nu="it is nu12", yield_stress="it is limit", strength="it is limit")
 
 
 class Value(float):
@@ -256,6 +259,7 @@ class Ply(Fixed):
 
     _FIXED = dict.fromkeys(("h", "angle", "E1", "E2", "nu12", "G12", "G13", "G23", "rho", "alpha1", "alpha2"), "Make a new Ply, and the laminate with it.")
 
+    @spelled(**_WORDS)
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
         self.strengths = None if strengths is None else dict(strengths)
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
@@ -477,6 +481,7 @@ def _laminate(plies, h, angle, offset, shear=True, stresses=True):
     return r
 
 
+@spelled(**_WORDS)
 def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None, direction=None):
     r"""Section of one isotropic material in plane stress.
 

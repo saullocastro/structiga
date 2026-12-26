@@ -5,6 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
+from ._fixed import spelled
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _flat, _force, recorded, unrecorded
@@ -189,6 +190,7 @@ class Structure(Model):
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
+    @spelled(mesh_size="the largest side of the elements is size", h="the largest side of the elements is size", element_size="the largest side of the elements is size", n="it is elements, the number in every span", section="it is sections", p="it is degree")
     def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=None, hinges=(), coupling=None):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
@@ -206,6 +208,11 @@ class Structure(Model):
         structiga.cad.CadStructure
             Structure with supports and loads by tags of the shape, and with gradients for the parameters of its model.
 
+        Raises
+        ------
+        TypeError
+            If `shape` is not one shape, or a keyword does not exist.
+
         Examples
         --------
         A square plate with a hole, pulled at one side:
@@ -221,6 +228,8 @@ class Structure(Model):
         True
         """
         from .cad import CadStructure
+        if not hasattr(shape, "faces"):
+            raise TypeError(f"shape: one shape of structCAD is needed, not a {type(shape).__name__}; m.fragment([...]) makes one of several sheets and joins them")
         return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges, coupling)
 
     def _nodal(self):

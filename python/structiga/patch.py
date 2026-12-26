@@ -64,6 +64,11 @@ def _vector(x, what):
     return v
 
 
+def _axis(x, what="direction"):
+    """A direction: three numbers, or the letter of an axis."""
+    return np.eye(3)["xyz".index(x)] if isinstance(x, str) and x in ("x", "y", "z") else np.array(_vector(x, what))
+
+
 def _number(x, what):
     """One number, a Value with its derivatives, or a message that names the argument."""
     if callable(x):

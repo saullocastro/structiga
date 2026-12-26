@@ -22,7 +22,7 @@ def _flat(d):
 
 _WORDS = {"solve": "static, buckling, frequencies, nonlinear", "run": "static, buckling, frequencies, nonlinear", "modal": "frequencies", "eigenfrequencies": "frequencies", "vibration": "frequencies, harmonic, random, transient",
           "add_load": "add_point_force, add_edge_force, add_surface_force, add_pressure, add_gravity", "add_force": "add_point_force, add_edge_force, add_surface_force", "simply_supported": "fix(where, 'xyz')", "pin": "fix(where, 'xyz')", "hinge": "fix(where, 'xyz')",
-          "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "patch.evaluate(uv) and displacement(d, uv) give the points to draw"}
+          "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "displacement(d, uv), whose places come from a grid of (u, v), and patch.evaluate(uv) give the points to draw", "eigenvalues": "buckling, frequencies", "eig": "buckling, frequencies", "modes": "buckling, frequencies", "reactions": "static().reactions", "support": "fix, clamp, symmetry", "add_moment": "add_edge_moment"}
 TURNING = "moment", "turned", "turned edge"                     # loads that turn with the shell
 FOLLOWING = "follower", "field follower", "piston", *TURNING                                # loads that depend on the displacements
 
@@ -1002,8 +1002,8 @@ class Model(Fixed):
 
         Parameters
         ----------
-        spectrum : callable
-            One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads.
+        spectrum : callable or float
+            One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads. A number is a constant density.
         loads : list, optional
             Load cases. By default the loads of the model itself.
         **options

@@ -525,6 +525,8 @@ class Strength:
         from .analyses import _measure
         if how not in ("pnorm", "ks"):
             raise ValueError(f"how={how!r}: use 'pnorm' or 'ks'")
+        if not hasattr(criterion, "_value"):
+            raise TypeError(f"criterion {criterion!r}: one of structiga.strength or measures is needed, with parentheses, as strength.tsai_wu() or measures.von_mises()")
         self.result, self.criterion, self.step, self.how, self.parameter, self._shell = result, criterion, step, "cells" if how == "pnorm" else "ks_cells", parameter, shell
         model, load = result.shell, 1.0 if step is None else float(result.load_factors[step])
         d = result.d if step is None else result.d[step]
