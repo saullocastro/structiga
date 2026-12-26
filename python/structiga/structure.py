@@ -44,7 +44,7 @@ class Structure(Model):
     coupling : str, optional
         ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
         buckling loads on coarse meshes too high. See Notes.
 
     Attributes
@@ -170,10 +170,10 @@ class Structure(Model):
         if f is None:
             return self._core.joint_flux(j, -1, [], [], 0.0, 0.0, 0, [], no)
         side = f["side"]
-        out, back = l["outer"][side], l["outer"][1 - side]
+        out, back = l["outer"][side], None if l["b"] is None else l["outer"][1 - side]
         self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"].ravel(), no if f["ext"] is None else f["ext"])
         self._core.joint_more(j, _more(self, j, side) if self._factors else 1.0, 0.0 if soft[side] else _stiff(self, j, side))
-        for k, p in enumerate((l["a"], l["b"])):
+        for k, p in enumerate((l["a"], l["b"])[:1 if l["b"] is None else 2]):
             s = self.shells[p]
             if s._varies and (k == side or f["other"]):
                 laws = l.setdefault("beside", {})
@@ -478,7 +478,8 @@ class Structure(Model):
 
             \Pi = \frac12 \int \left\{ q^T K_d\, q + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL, \qquad q = Q (u - \lambda u_0),
 
-        with the projector :math:`Q` on the directions that are held. In a plane of symmetry only :math:`s^2` is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
+        with the projector :math:`Q` on the directions that are held. By default (`coupling` of the structure, no `penalty` given) the moment of the shell :math:`m_b` works on the rotation as well, :math:`-\int m_b\, s\, dL`,
+        and the factor of the rotation is the smallest that keeps the energy positive: a clamp then has no error of the first order. In a plane of symmetry only :math:`s^2` is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
         fourth order that linear analyses do not show. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
         """
         if not isinstance(curve, Curve):
@@ -498,7 +499,11 @@ class Structure(Model):
         v = Q @ v
         el = np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements
         self._core.join(curve.patch, curve.patch, curve.uv, curve.uv, curve.tangents, curve.tangents, curve.weights, f * bool(np.any(Q)), f * bool(rotation), el, el, [0.0, 0.0], Q.ravel(), True, curve.single, v, rotation == "plane", self._grow([curve.patch] * 2, [curve.uv] * 2, curve.d_uv))
-        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single, plane=rotation == "plane")
+        # the moment of the shell on its rotation takes the place of most of the penalty, as in a joint; not beside a pole
+        outer = None
+        if rotation and penalty is None and self.coupling == "nitsche" and not np.any(self._grow([curve.patch], [curve.uv], curve.d_uv)[:, 0] > 1.1):
+            outer = [_ending(self.shells[curve.patch], curve.uv, curve.tangents)]
+        self._link(joint=None, side=0, X=self._at(curve.patch, curve.uv), a=curve.patch, b=None, uv=curve.uv[None], tangents=curve.tangents, Q=Q, rotation=bool(rotation), arms=np.zeros(2), names=curve.names, D=curve._support(), value=v, single=curve.single, plane=rotation == "plane", outer=outer, tangents_of=curve.tangents[None], weights=curve.weights, elements=None if curve.elements is None else curve.elements[None])
 
     def _load_curve(self, curve, kind, par):
         if not isinstance(curve, Curve):

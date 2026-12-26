@@ -155,7 +155,7 @@ def test_constant_fields(theory):
 
 
 # ---- trimmed structures ----
-def ribbed(theory="thin", move=(0, 0, 0), **p):
+def ribbed(theory="thin", move=(0, 0, 0), coupling="penalty", **p):
     """Skin with a hole and an oblique blade, both with steered fibres: hole and blade move over the skin, whose fields stay in space or on the patch."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(**{**dict(y=.17, a=.115, x=.42), **p})
@@ -169,7 +169,7 @@ def ribbed(theory="thin", move=(0, 0, 0), **p):
     fun = si.FunctionField(lambda X, T: T * np.cos(4 * X[:, 0] + 9 * X[:, 2]), T=40. + 10 * move[2])
     a = [si.Ply(size * .001, angle=theta, **k), si.Ply(.0015, angle=-theta, **k), si.Ply(.001, angle=fun, **k)]
     sections = dict(skin=si.Laminate(a, (1, 0, 0)), blade=si.Laminate([si.Ply(.002, angle=fun, **k), si.Ply(size * .001, angle=0., **k)], (1, 0, 0)))
-    s = si.Structure.from_shape(m.fragment([skin, blade]), sections, elements=dict(skin=6, blade=(5, 2)), theory=theory, coupling="penalty")        # the differences below ask for less scatter than Nitsche's method leaves, 4e-10 of the buckling load
+    s = si.Structure.from_shape(m.fragment([skin, blade]), sections, elements=dict(skin=6, blade=(5, 2)), theory=theory, coupling=coupling)        # the differences below ask for less scatter than Nitsche's method leaves, 4e-10 of the buckling load
     at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (-1e4, 30., 10.)), s.add_pressure("skin", 800.)
     d = np.random.default_rng(4)

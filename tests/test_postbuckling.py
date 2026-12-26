@@ -166,7 +166,7 @@ def test_jump_is_told(theory, limit):
     assert [x.kind for x in c] == ["limit"] and np.isclose(c[0].load_factor, limit, rtol=1e-6)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        c = s.nonlinear("arc_length_crisfield", initialInc=.05, maxInc=.07, **steps(29)).critical_points(1)
+        c = s.nonlinear("arc_length_crisfield", initialInc=.05, maxInc=.07, **steps(33)).critical_points(1)
     assert c[0].kind == "limit" and np.isclose(c[0].load_factor, limit, rtol=1e-6)
 
 

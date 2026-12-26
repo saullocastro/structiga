@@ -94,7 +94,7 @@ are not contained.
 
 For smooth solutions, thin shells of degree p have errors of the order {math}`2 (p - 1)` in frequencies, buckling loads and compliances. `verification/strips.py` has exact solutions for plates that meet at 0, 30, 90 and 120 degrees, a blade, a T, a hat and a panel with three blades. Two things spoil the order:
 
-**The penalty of the joints**, with `coupling="penalty"`; joints by Nitsche's method, the default, do not have this error (see [Structures](structures.md)), but supports and the joints that stay penalties do. It is only of the first order in h, about 1e-4 on usual meshes, whatever the degree and the angle. {func}`~structiga.refinement.joint_error` gives it on the same mesh for the price of a product or two, and the order returns. Relative errors for two plates at 90 degrees, 4, 8 and 16 elements across a plate:
+**The penalty of the joints**, with `coupling="penalty"`; joints by Nitsche's method, the default, do not have this error (see [Structures](structures.md)), but the displacements of supports and the joints that stay penalties do. It is only of the first order in h, about 1e-4 on usual meshes, whatever the degree and the angle. {func}`~structiga.refinement.joint_error` gives it on the same mesh for the price of a product or two, and the order returns. Relative errors for two plates at 90 degrees, 4, 8 and 16 elements across a plate:
 
 | Degree 3 | as computed | with `joint_error` added |
 |---|---|---|
