@@ -622,7 +622,7 @@ def _legendre(x, p):
     return V.legvander(x, p), np.stack([V.legval(x, V.legder(np.eye(p + 1)[k])) if k else np.zeros(len(x)) for k in range(p + 1)], 1)
 
 
-def _support(shell, uv, r, w):
+def _support(shell, uv, r, w, el=None):
     """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need.
 
     In an element of which little is left, the forces at the edge are not bounded by the energy. They are then taken from the polynomials of an element beside it, continued to the edge: exact for polynomials, and the bound depends on
@@ -649,7 +649,7 @@ def _support(shell, uv, r, w):
     A = np.stack([F[1] @ P.P.reshape(-1, 3), F[2] @ P.P.reshape(-1, 3)], 1)
     g = A @ A.transpose(0, 2, 1)
     J, L = np.sqrt(np.linalg.det(g)), np.sqrt(np.einsum("mi,mij,mj->m", r, g, r))
-    here = find(uv)
+    here = find(uv) if el is None else np.asarray(el)
     size = np.stack([K[c][here[:, c] + 1] - K[c][here[:, c]] for c in (0, 1)], 1)
     h = J / L * np.hypot(r[:, 1] * size[:, 0], r[:, 0] * size[:, 1])
     p = max(deg)
@@ -732,7 +732,7 @@ def _flux(model):
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
             key = (cut, np.trace(C[3:, 3:]), -side)
             if best is None or cut < best[0][0] or (cut == best[0][0] and key[1] < 1.001 * best[0][1]):      # of equal sides always the second one, whatever the rounding
-                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"]) if cut else (None, None)
+                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, None)
                 if more is not None:
                     best = key, more
         if best is None:

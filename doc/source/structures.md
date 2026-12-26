@@ -115,8 +115,19 @@ so several shells can meet at a line.
 | frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 1.1e-4, 2.5e-6, 1.0e-7 |
 | compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -3.1e-4, -1.1e-5, -6.1e-7 |
 
-The penalty stays, and `Structure.nitsche_joints()` says where: shells with transverse shear or varying sections, a temperature, a support or load of the shell's own along the line, two shells that both go on or are both trimmed there, and all supports.
-The scheme `"energy-momentum"` and `edge_force` refuse such joints. The penalty is the default for these reasons and because a tangent costs up to three times as much on small models.
+The method works for thin shells and shells with transverse shear, for sections that vary, with a temperature, for shells that are both trimmed at the line, and in all schemes in time. For a disc set into a supported plate (both sides trimmed, meshes that do not fit), 6, 12 and 24 elements, the
+energy differs from the series of Navier by
+
+| degree | thin, penalty | thin, `"nitsche"` | shear, `"nitsche"` |
+|---|---|---|---|
+| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.5e-2, -3.6e-3, -8.9e-4 | -1.3e-2, -3.4e-3, -8.4e-4 |
+| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -4.3e-4, -2.4e-5, -1.1e-6 | -2.3e-4, -1.4e-5, -8.6e-7 |
+| 4 | 1.3e-4, 6.9e-5, 3.4e-5 | -3.0e-6, -6.2e-8, 8.7e-9 | -2.7e-6, -6.1e-8, 3.4e-8 |
+
+(`verification/joint_orders.py`; the column for shear is from the version before the last change of the factors.) On coarse meshes the penalty can be the more accurate one.
+
+The penalty stays, and `Structure.nitsche_joints()` says where: a support or load of the shell's own along the line, two shells that both go on there, cut elements of locally refined patches, and all supports. `edge_force` needs at least 2 p + 2 control points across a shell at such a joint.
+The penalty is the default: with trimmed joints the results by Nitsche's method can scatter by about 1e-8 when the shape changes a little, so that differences do not confirm the derivatives better than 1e-4 to 5e-4 on the wing of the tests, and a tangent costs up to 1.6 times as much on small models.
 
 At a line where shells meet at an angle, each holds the director of the other. `verification/director_3d.py` compares this with the exact three-dimensional solution of a skin with a blade: the frequencies differ by 4e-6 to 2.4e-3 for 4 and 8 half waves,
 against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treatments agree.

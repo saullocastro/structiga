@@ -122,3 +122,19 @@ def test_step(kind):
         if not any(s._varies for s in q.shells):
             dP = .1 * np.random.default_rng(8).standard_normal(m)
             assert r[1] @ dP == pytest.approx(a @ around(lambda t: np.asarray(k.moved(t * dP).mean_fint(d0, d1, .5, .5, heat)), 0., 1., 1e-4), rel=1e-6)
+
+
+def test_free_flight():
+    """Two joined plates thrown with a spin: momentum, angular momentum and energy stay to rounding."""
+    t = si.Structure([si.Shell(x, si.isotropic(70e9, .3, 2e-3, 2700.)) for x in (flat((0, 0, 0), (.2, 0, 0), (0, .3, 0), 3, 2, 2), flat((.2, 0, 0), (.1, 0, .15), (0, .3, 0), 3, 2, 3))], coupling="nitsche")
+    assert t.nitsche_joints()[0][3] is not None
+    X = np.concatenate([s.patch.P.reshape(-1, 3) for s in t.shells])
+    v = np.cross((30., -50., 20.), X)
+    v[:, 2] += 40 * np.sin(9 * X[:, 0])
+    r, M = t.transient(np.linspace(0, 2e-3, 11), velocity=v.ravel(), scheme="energy-momentum"), t.calc_M0()
+    q = []
+    for d, w in zip(r.d, r.v):
+        p = (M @ w).reshape(-1, 3)
+        q.append(np.r_[t.energy(d) + w @ (M @ w) / 2, p.sum(0), np.cross(X + d.reshape(-1, 3), p).sum(0)])
+    q = np.array(q)
+    assert np.ptp(q[:, 0]) < 1e-10 * q[0, 0] and np.abs(q - q[0])[:, 1:4].max() < 1e-10 * np.abs(q[0, 1:4]).max() and np.abs(q - q[0])[:, 4:].max() < 1e-10 * np.abs(q[0, 4:]).max()

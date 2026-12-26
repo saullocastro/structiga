@@ -13,7 +13,7 @@ def plate(p, n, theory="thin", r=.2731, c=(.4637, .5219), section=None, **option
     """Supported square plate of a disc and the rest around it, two trimmed sides with meshes that do not fit."""
     m = sc.Model(r=r)
     s = m.fragment([m.rect(1, 1), m.disk(m["r"], center=(*c, 0))])
-    t = si.Structure.from_shape(s, section or si.isotropic(EM, .3, H, 1.), elements=n, degree=p, theory=theory, coupling="nitsche", **options)
+    t = si.Structure.from_shape(s, section or si.isotropic(EM, .3, H, 1.), elements=n, degree=p, theory=theory, **{"coupling": "nitsche", **options})
     at = lambda k, v: (lambda e: abs(e.midpoint[k] - v) < 1e-9)
     for v in (0., 1.):
         t.fix(at(0, v), "yz"), t.fix(at(1, v), "xz")
