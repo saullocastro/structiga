@@ -5,10 +5,11 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
+from ._fixed import spelled
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
-from .model import Model, _force, recorded, unrecorded
-from .patch import EDGES, _number, _vector
+from .model import Model, _flat, _force, recorded, unrecorded
+from .patch import EDGES, _filled, _number, _place, _vector
 from .shell import Shell
 
 _FUNCTIONS = weakref.WeakKeyDictionary()                       # the functions at the points of the joints of a model, see Structure._joint_functions
@@ -189,6 +190,7 @@ class Structure(Model):
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
+    @spelled(mesh_size="the largest side of the elements is size", h="the largest side of the elements is size", element_size="the largest side of the elements is size", n="it is elements, the number in every span", section="it is sections", p="it is degree")
     def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=None, hinges=(), coupling=None):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
@@ -206,6 +208,11 @@ class Structure(Model):
         structiga.cad.CadStructure
             Structure with supports and loads by tags of the shape, and with gradients for the parameters of its model.
 
+        Raises
+        ------
+        TypeError
+            If `shape` is not one shape, or a keyword does not exist.
+
         Examples
         --------
         A square plate with a hole, pulled at one side:
@@ -221,6 +228,8 @@ class Structure(Model):
         True
         """
         from .cad import CadStructure
+        if not hasattr(shape, "faces"):
+            raise TypeError(f"shape: one shape of structCAD is needed, not a {type(shape).__name__}; m.fragment([...]) makes one of several sheets and joins them")
         return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges, coupling)
 
     def _nodal(self):
@@ -519,9 +528,7 @@ class Structure(Model):
             raise ValueError(f"{curve!r}: the structure has {len(self.shells)} shells")
         if curve.single != (kind == "point"):
             raise ValueError(f"{curve!r}: a force per length and a moment need a curve, forces at points need single points")
-        par = np.r_[np.array(par, float).ravel(), 0, 0][:3]
-        if not np.all(np.isfinite(par)):
-            raise ValueError(f"load {par} is not finite")
+        par = _filled(par)
         n = self._core.curve(curve.patch, curve.uv, curve.tangents, curve.weights, np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements)
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))
@@ -652,10 +659,10 @@ class Structure(Model):
         list of numpy.ndarray
             One vector per shell, for the methods ``strains``, ``resultants`` and ``deformed`` of the shells.
         """
-        d = np.asarray(d, float).ravel()
+        d = np.asarray(_flat(d), float)
         return [d[self._places(i)] for i in range(len(self.shells))]
 
-    def displacement(self, d, uv, shell=0):
+    def displacement(self, d, uv, shell=None):
         """Displacements at points of one shell.
 
         Parameters
@@ -663,23 +670,26 @@ class Structure(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
-        shell : int, optional
-            Number of the shell, the first by default.
+            Places: points (x, y, z) in space, shape (m, 3), on any shells; or parameters (u, v) of one shell, shape (m, 2).
+        shell : int or str, optional
+            Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and all for points in space.
 
         Returns
         -------
         numpy.ndarray
             Shape (m, 3).
         """
-        return self.shells[shell].displacement(self.split(d)[shell], uv)
+        a, d = _place(uv), self.split(d)
+        if a.shape[1] == 2:
+            a, i = self._spot(a, shell)
+            return self.shells[i].displacement(d[i], a)
+        n, at = self.locate(a, shell)
+        r = np.zeros((len(a), 3))
+        for i in np.unique(n):
+            r[n == i] = self.shells[i].displacement(d[i], at[n == i])
+        return r
 
-    def _one(self, shell):
-        if not 0 <= shell < len(self.shells):
-            raise ValueError(f"shell {shell}: the structure has the shells 0 to {len(self.shells) - 1}")
-        return self.shells[shell]
-
-    def strains(self, d, uv, shell=0, linear=False):
+    def strains(self, d, uv, shell=None, linear=False):
         """Strains and axes of one shell, see ``Shell.strains``.
 
         Parameters
@@ -687,9 +697,9 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Points of the shell, shape (m, 2) or (2,).
-        shell : int, optional
-            Number of the shell. 0 by default.
+            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+        shell : int or str, optional
+            Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
             Leave out the terms of second order. False by default.
 
@@ -701,11 +711,12 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
-        return self._one(shell).strains(self.split(d)[shell], uv, linear)
+        uv, shell = self._spot(uv, shell)
+        return self.shells[shell].strains(self.split(d)[shell], uv, linear)
 
-    def resultants(self, d, uv, shell=0, linear=False, load_factor=1.0):
+    def resultants(self, d, uv, shell=None, linear=False, load_factor=1.0):
         """Forces and moments per length of one shell, see ``Shell.resultants``.
 
         Parameters
@@ -713,9 +724,9 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Points of the shell, shape (m, 2) or (2,).
-        shell : int, optional
-            Number of the shell. 0 by default.
+            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+        shell : int or str, optional
+            Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
             Leave out the terms of second order. False by default.
         load_factor : float, optional
@@ -729,11 +740,12 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
-        return self._one(shell).resultants(self.split(d)[shell], uv, linear, load_factor)
+        uv, shell = self._spot(uv, shell)
+        return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
 
-    def stresses(self, d, uv, shell=0, linear=False, load_factor=1.0):
+    def stresses(self, d, uv, shell=None, linear=False, load_factor=1.0):
         """Stresses in the plies of one shell, see ``Shell.stresses``.
 
         Parameters
@@ -741,9 +753,9 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Points of the shell, shape (m, 2) or (2,).
-        shell : int, optional
-            Number of the shell. 0 by default.
+            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+        shell : int or str, optional
+            Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
             Leave out the terms of second order. False by default.
         load_factor : float, optional
@@ -757,9 +769,10 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
-        return self._one(shell).stresses(self.split(d)[shell], uv, linear, load_factor)
+        uv, shell = self._spot(uv, shell)
+        return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)
 
     def joint_results(self, d, joint=None, load_factor=1.0):
         r"""Opening of the joints, and the forces that they transmit.

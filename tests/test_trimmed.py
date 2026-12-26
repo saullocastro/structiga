@@ -280,7 +280,7 @@ def test_stiffened_panel_of_structcad(kind, dims):
     (lambda m, r: si.Structure.from_shape(r, {"spar": SEC}), "no section: the dict has"), (lambda m, r: si.Structure.from_shape(r, SEC, elements=2, size=.1), "not both"),
     (lambda m, r: si.Structure.from_shape(r, SEC, size=-1.), "size -1.0"), (lambda m, r: si.Structure.from_shape(r, SEC, elements=2).clamp("root"), "no edge for 'root'"),
     (lambda m, r: si.Structure.from_shape(r, SEC, elements=2).add_pressure("root", 1.), "no face for 'root'"),
-    (lambda m, r: si.Structure.from_shape(r, SEC, elements=2).add_point_force((.3, .4, 0), (0, 0, 1.)), "no vertex at .0.3, 0.4, 0.0.: the nearest one is 0.5 away"),
+    (lambda m, r: si.Structure.from_shape(r, SEC, elements=2).add_point_force((.3, .4, .1), (0, 0, 1.)), "no vertex at .0.3, 0.4, 0.1.*0.1 away"),       # a point inside the face is a place for a force, one beside it is not
     (lambda m, r: si.Structure.from_shape(r, SEC, elements=[(np.linspace(0, 1, 3),) * 2] * 3), "knot lines for 3 faces, the shape has 1"),
     (lambda m, r: si.Structure.from_shape(m.collect([r, m.line((.2, .2, .1), (1.4, .2, .1)).extrude((0, 0, .1)).tag("b")]), SEC, elements=2).tie(near(2, .1), "plate"), "has no point of the faces 'plate' below it"),
     (lambda m, r: si.Structure.from_shape(m.collect([r, m.line((.2, .2, .1), (.4, .2, .2)).extrude((0, 0, .1)).tag("b")]), SEC, elements=2).tie(lambda e: abs(e.midpoint[2] - .15) < 1e-9, "plate"), "an arm has one length")])

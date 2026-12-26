@@ -8,7 +8,9 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import splu
 
 from . import _core
+from ._fixed import pointing
 from .section import _few
+from .patch import _axis, _place
 from . import gradients as gr
 from . import condensed
 from .condensed import Lost, balance
@@ -151,6 +153,13 @@ def _count(k):
         raise ValueError(f"k = {k!r}: a number of eigenvalues, at least 1, is needed")
 
 
+_AT = {**{n: f"it is computed at a place by the model, model.{m}(result.d, place), with the place (u, v) or (x, y, z)" for n, m in
+          dict(displacement="displacement", displacements="displacement", stress="stresses", stresses="stresses", strain="strains", strains="strains", resultants="resultants", moments="resultants", forces="resultants").items()},
+       **dict.fromkeys(("u", "x", "q", "solution"), "the vector of all displacements is the member d"), "gradient_of": "see displacement_gradient, compliance_gradient, measure_gradient"}
+_EIGEN = {**dict.fromkeys(("frequencies", "omega", "omegas", "load_factors", "load_factor", "loads", "eigenvalues", "factors"), "the numbers are the member values"),
+          **dict.fromkeys(("hertz", "hz", "freq", "f"), "the member values has the frequencies in radians per time; divide by 2 pi for Hz"), **dict.fromkeys(("vectors", "eigenvectors", "shapes", "mode"), "the modes are the columns of the member modes")}
+
+
 class _Factor:
     """Factors of a symmetric positive definite matrix, kept for several right-hand sides, and solutions with iterative refinement."""
 
@@ -271,6 +280,8 @@ class Static:
        doi:10.1137/0610013
     """
 
+    __getattr__ = pointing(_AT)                      # only for names that do not exist
+
     def __repr__(self):
         d = np.linalg.norm(self.d[:3 * int(self.shell._first[-1])].reshape(-1, 3), axis=1)
         return f"{type(self).__name__}(largest displacement of a control point {d.max():.6g}, accuracy {self.accuracy:.1g})"
@@ -355,22 +366,22 @@ class Static:
         g.value = float(np.dot(l, self.d))
         return g
 
-    def displacement_gradient(self, uv, direction, shell=0):
+    def displacement_gradient(self, uv, direction, shell=None):
         """Derivative of the displacement of a point.
 
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z) in space.
         direction : array_like
-            Direction of the displacement, shape (3,).
-        shell : int, optional
-            Number of the shell of a structure, the first by default.
+            Direction of the displacement, shape (3,), or ``"x"``, ``"y"``, ``"z"``.
+        shell : int or str, optional
+            Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
 
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
 
@@ -509,7 +520,7 @@ class Static:
         measure : structiga.measures.Measure
             What is measured.
         uv : array_like, optional
-            Points, shape (m, 2). By default all quadrature points.
+            Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.
         shell : int or list of int, optional
             Number of the shell of a structure, or several. By default all shells.
         how, parameter : optional
@@ -592,9 +603,11 @@ class Static:
 
 def _point_gradient(result, uv, direction, d, shell):
     s = result.shell
-    if not 0 <= shell < len(s.shells):
-        raise ValueError(f"shell {shell} does not exist: there are {len(s.shells)}")
-    e = np.reshape(np.asarray(direction, float), 3)
+    uv, shell = s._spot(uv, shell, sided=False)
+    if len(uv) != 1:
+        raise ValueError(f"one point is needed, not {len(uv)}")
+    uv = uv[0]
+    e = _axis(direction)
     s.shells[shell].patch.functions(uv)
     l = (shell, "point", "point", e, float(uv[0]), float(uv[1]))
     g = result.gradient(s._k.load([l], []))
@@ -740,12 +753,14 @@ def _factors(k, dv):
 
 def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0, each=False):
     """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone; each: and all values, as (shell, points, shares of the cells, values)."""
-    use = range(len(model.shells)) if shell is None else [int(k) for k in np.atleast_1d(shell)]
-    for k in use:
-        if not 0 <= k < len(model.shells):
-            raise ValueError(f"shell {k} does not exist: there are {len(model.shells)}")
-    if uv is not None and len(use) > 1:
-        raise ValueError("points (u, v) belong to one shell: give its number")
+    if not hasattr(measure, "_value"):
+        raise TypeError(f"measure {measure!r}: a measure is needed, as measures.stress('11'), measures.von_mises() or strength.tsai_wu(), with parentheses")
+    use = model._which(shell)
+    if uv is not None and how not in ("integral", "ks_integral"):
+        if len(use) > 1 and _place(uv).shape[1] == 2:
+            raise ValueError("points (u, v) belong to one shell: give its number")
+        uv, k = model._spot(uv, shell)
+        use = [k]
     if how in ("integral", "ks_integral"):
         if uv is not None:
             raise ValueError(f"how={how!r} is a mean over the whole shell: points (u, v) have no meaning for it")
@@ -760,7 +775,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
-        at, share, rates = (s.points[0], None, None) if uv is None else (np.atleast_2d(np.asarray(uv, float)), None, None)
+        at, share, rates = (s.points[0], None, None) if uv is None else (uv, None, None)
         if cells and uv is None and s.outline is not None:
             if getattr(s, "_spline", None) is None:
                 raise ValueError(f"how={how!r}: the shell {i} is a trimmed patch without its CAD face; use Structure.from_shape, or how='integral'")
@@ -976,6 +991,8 @@ class InertiaRelief(Static):
 
 class Eigenvalues:
     """Eigenvalues with the check for clusters. Derived classes give `values`, `modes` and `_pair(i, j)`."""
+
+    __getattr__ = pointing(_EIGEN)                      # only for names that do not exist
 
     def cluster(self, i, gap=1e-3):
         """Numbers of the eigenvalues that are equal or nearly equal to one of them.
@@ -1371,6 +1388,8 @@ class Nonlinear:
        doi:10.1016/j.cma.2016.10.023
     """
 
+    __getattr__ = pointing({**_AT, "u": "the vectors of all steps are the rows of the member d"})                      # only for names that do not exist
+
     def __repr__(self):
         return f"{type(self).__name__}({len(self.load_factors)} states, load factors {_few(self.load_factors)})"
 
@@ -1583,7 +1602,7 @@ class Nonlinear:
         an.line_search = bool(shell._contacts)                  # full steps wander about while points of a contact close and open; whether they arrive is then a matter of rounding
         for k, v in (options or {}).items():
             if not hasattr(an, k):
-                raise ValueError(f"unknown option {k!r} of structsolve.Analysis")
+                raise ValueError(f"unknown option {k!r} of structsolve.Analysis: the first step is initialInc (a part of the load), the largest maxInc, the smallest minInc, the iterations in a step maxNumIter, the tolerance relTOL; the arc length methods have maxArcLength")
             if k == "control_vector":
                 v = Z.T @ np.asarray(v, float)
             setattr(an, k, v)
@@ -1885,24 +1904,24 @@ class Nonlinear:
         return g
 
     @own_points
-    def displacement_gradient(self, uv, direction, i=-1, shell=0):
+    def displacement_gradient(self, uv, direction, i=-1, shell=None):
         """Derivative of the displacement of a point at a fixed load factor.
 
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z) in space.
         direction : array_like
-            Direction of the displacement, shape (3,).
+            Direction of the displacement, shape (3,), or ``"x"``, ``"y"``, ``"z"``.
         i : int, optional
             Number of the step, the last by default.
-        shell : int, optional
-            Number of the shell of a structure, the first by default.
+        shell : int or str, optional
+            Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
 
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
@@ -1934,7 +1953,7 @@ class Nonlinear:
         measure : structiga.measures.Measure
             What is measured.
         uv : array_like, optional
-            Points, shape (m, 2). By default all quadrature points.
+            Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.
         i : int, optional
             Number of the step, the last by default.
         shell : int or list of int, optional

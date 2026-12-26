@@ -438,6 +438,11 @@ class CadStructure(Structure):
             raise ValueError("give the number of elements or their size, not both")
         if size is not None and not size > 0:
             raise ValueError(f"size {size} of the elements: it must be positive")
+        for n in elements.values() if isinstance(elements, dict) else () if elements is None or isinstance(elements, list) else [elements]:
+            if any(isinstance(k, str) or k != int(k) or k < 1 for k in np.atleast_1d(np.asarray(n, object))):
+                raise ValueError(f"elements {n!r}: a whole number of elements in every span is needed, or one for u and one for v; the largest side of the elements is size=")
+        if not isinstance(sections, (Section, dict)) and not callable(sections):
+            raise TypeError(f"sections {sections!r}: a section, as from isotropic or Laminate, or {{tag: section}} is needed")
         if isinstance(elements, list) and len(elements) != len(self.faces):
             raise ValueError(f"knot lines for {len(elements)} faces, the shape has {len(self.faces)}")
         patches, chosen = [], []
@@ -453,6 +458,11 @@ class CadStructure(Structure):
             patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             chosen.append(section if isinstance(section, Section) else section(f))
+        if shape.solids:
+            wall = 2 * abs(float(shape.volume)) / float(shape.area)                     # mean thickness of a plate
+            thick = [float(p.h) for s in chosen for p in getattr(s, "plies", ()) if not hasattr(p.h, "_slope")]
+            if thick and wall < 5 * max(thick):
+                warnings.warn(f"the shape is a solid about {wall:.3g} thick, and its {len(self.faces)} outer faces become shells, as those of a hollow box. For a plate or a bracket take its mid-surface: structcad.structural.midsurface(solid)", stacklevel=3)
         for f, p, s in zip(self.faces, patches, chosen):
             if s.direction is None and _directed(s):
                 a = p.functions([np.mean(p.U[[0, -1]]), np.mean(p.V[[0, -1]])])[1] @ p.P.reshape(-1, 3)
@@ -466,7 +476,7 @@ class CadStructure(Structure):
         """Shells, joints and poles on given meshes of the faces."""
         from structcad.splines import edge_quadrature
         self._hinges = hinges
-        self.elements, self.status, shells, creases = [], [], [], []
+        self.elements, self.status, self._outlines, shells, creases = [], [], {}, [], []
         for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
             g = np.unique(patch.U), np.unique(patch.V)
             rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch, _bends(sections[i], patch))
@@ -535,6 +545,17 @@ class CadStructure(Structure):
             raise ValueError(f"no face for {where!r}: the faces have the tags {sorted({t for f in self.faces for t in f.tags})}")
         return r
 
+    def _tagged(self, tag):
+        return self.shells_at(tag)
+
+    def _material_at(self, i, uv):
+        if self.status[i] is None:
+            return np.ones(len(uv), bool)
+        if i not in self._outlines:
+            self._outlines[i] = _polygons(self.splines[i])[0]
+        size = np.array([np.ptp(k) for k in self.splines[i].knots])                                    # an arc bulges out of its polygon by 3e-5 of its radius
+        return np.any([_inside(self._outlines[i], uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
+
     def edges_at(self, where):
         """Edges of the shape.
 
@@ -566,11 +587,13 @@ class CadStructure(Structure):
             if ok:
                 r.append(e)
         if not r:
-            raise ValueError(f"no edge for {where!r}: the edges have the tags {sorted({t for q, _ in self._edges.values() for t in q.edge.tags})}. A tuple of tags of faces means their common edges")
+            mid = np.array([[float(getattr(c, "value", c)) for c in q.edge.midpoint] for q, _ in self._edges.values()])
+            box = " and ".join("(" + ", ".join(f"{c:.4g}" for c in x + 0.0) + ")" for x in (mid.min(0), mid.max(0)))
+            raise ValueError(f"no edge for {'the rule' if callable(where) else repr(where)}: the midpoints of the {len(mid)} edges lie between {box}, and the edges have the tags {sorted({t for q, _ in self._edges.values() for t in q.edge.tags})}. Edges have the tags given in structCAD only: choose them by a rule, lambda e: abs(e.midpoint[0]) < 1e-9, or by a tuple of tags of faces, which means their common edges" + ("; the rims of cutouts are refined by the word 'holes'" if where in ("hole", "rim") else ""))
         return r
 
     def _vertex(self, where):
-        """Places of a vertex: a Curve of one point on the first face there."""
+        """Place of a vertex, or of any other point of a face: a Curve of one point on the first face there."""
         x = np.array([float(getattr(c, "value", c)) for c in (where.point if hasattr(where, "point") else where)])
         best = np.inf
         for i, s in enumerate(self.splines):
@@ -581,7 +604,11 @@ class CadStructure(Structure):
                 if X[k] < 1e-9 * (np.linalg.norm(x) + 1):
                     return Curve(i, uv[[k]], names=s.names, d_uv=d[[k]])
                 best = min(best, X[k])
-        raise ValueError(f"no vertex at {tuple(x.tolist())}: the nearest one is {best:.3g} away. Imprint the point on the shape with Shape.fragment")
+        try:
+            n, uv = self.locate(x)
+        except ValueError as e:
+            raise ValueError(f"no vertex at {tuple(x.tolist())}, the nearest one is {best:.3g} away, and {e}") from None
+        return Curve(int(n[0]), uv, names=self.splines[n[0]].names, d_uv=np.zeros((1, 2, len(self.splines[n[0]].names))))     # a point inside a face, which keeps its parameters
 
     @staticmethod
     def _is_vertex(where):
@@ -618,7 +645,7 @@ class CadStructure(Structure):
         if key not in ("where", "faces") or not (callable(x) or isinstance(x, list) and any(callable(y) for y in x)):
             return x
         faces = lambda: [self.faces[i] for i in self.shells_at(x)]
-        if key == "faces" or method in ("add_surface_force", "add_pressure", "add_flow"):
+        if key == "faces" or method in ("add_surface_force", "add_pressure", "add_flow", "add_temperature"):
             return faces()
         try:
             return self.edges_at(x)
@@ -633,7 +660,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : str, tuple, callable, list or entity of structCAD
-            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex, or its position (x, y, z).
+            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
         directions : str or array_like, optional
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it.
         value : float, optional
@@ -748,19 +775,19 @@ class CadStructure(Structure):
 
     @recorded
     def add_point_force(self, where, force):
-        """Force of constant direction at a vertex.
+        """Force of constant direction at a vertex or another point.
 
         Parameters
         ----------
         where : structcad.api.Vertex or tuple
-            Vertex, or its position (x, y, z).
+            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
         force : array_like
             Force, shape (3,).
 
         Raises
         ------
         ValueError
-            If there is no vertex.
+            If there is no surface at this place.
         """
         self.add_curve_force(self._vertex(where), force)
 
@@ -781,7 +808,7 @@ class CadStructure(Structure):
             self.shells[i].add_surface_force(force, follower)
 
     @recorded
-    def add_pressure(self, where, pressure, follower=False):
+    def add_pressure(self, where, pressure=None, follower=False):
         """Pressure on faces, positive along the normal of the face.
 
         Parameters
@@ -792,7 +819,18 @@ class CadStructure(Structure):
             Pressure.
         follower : bool, optional
             Whether it acts on the deformed surface. False by default.
+
+        Raises
+        ------
+        ValueError
+            If the faces or the pressure are missing.
+
+        See Also
+        --------
+        structiga.transfer.PressurePoints : Pressures that change over the surface, as of a liquid.
         """
+        if pressure is None:
+            raise ValueError(f"add_pressure({where!r}): the faces come first and then the pressure, add_pressure('skin', 1e3). Faces are chosen by a tag or a rule, lambda f: True for all; the pressure pushes along the normal of each face")
         for i in self.shells_at(where):
             self.shells[i].add_pressure(pressure, follower)
 
@@ -827,6 +865,20 @@ class CadStructure(Structure):
         """
         for s in self.shells:
             s.add_gravity(acceleration)
+
+    @recorded
+    def add_temperature(self, where, change, slope=0.0):
+        """Change of the temperature of faces.
+
+        Parameters
+        ----------
+        where : str, callable, structcad.api.Face or list
+            Faces as in :meth:`shells_at`.
+        change, slope : float or Value
+            As in :meth:`structiga.Shell.add_temperature`.
+        """
+        for i in self.shells_at(where):
+            self.shells[i].add_temperature(change, slope)
 
     # -- joints at a distance
     @recorded

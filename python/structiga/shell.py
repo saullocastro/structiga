@@ -1,4 +1,7 @@
 """Shell on one patch, thin or with transverse shear: matrices, loads, supports, analyses and results at points."""
+import functools
+import warnings
+
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
@@ -8,7 +11,7 @@ from scipy.sparse.linalg import spsolve
 from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
-from .patch import EDGES, Patch, _number, _vector
+from .patch import EDGES, Patch, _filled, _number, _vector
 from .section import Laminate, Section, Value, _rates
 from .supports import Pole, Tilt
 from .varying import VaryingLaminate
@@ -18,6 +21,20 @@ def _edge(name):
     if name not in EDGES:
         raise ValueError(f"unknown edge {name!r}, use one of {EDGES}")
     return name
+
+
+def _several(f):
+    """Decorator: a list of names of edges calls the method for each of them."""
+    @functools.wraps(f)
+    def call(self, where, *args, **kwargs):
+        if isinstance(where, (list, tuple)) and len(where) and all(isinstance(w, str) for w in where):
+            for w in where:
+                f(self, w, *args, **kwargs)
+        else:
+            if args and isinstance(args[0], str) and args[0] in EDGES:
+                raise ValueError(f"{f.__name__}({where!r}, {args[0]!r}): several edges are given as one list, [{where!r}, {args[0]!r}]")
+            f(self, where, *args, **kwargs)
+    return call
 
 
 def greville_rule(U, p):
@@ -186,7 +203,7 @@ class Shell(Model):
             N = np.cross(R[1] @ P, R[2] @ P)
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
-                raise ValueError(f"the material direction {m} is normal to the surface at (u, v) = {tuple(g[s.argmin()])}")
+                raise ValueError(f"the material direction {tuple(np.asarray(m, float).tolist())} is normal to the surface at (u, v) = {tuple(g[s.argmin()].tolist())}, so it has no projection there: give this shell a section with another direction, or an isotropic one without direction=")
         self._loads, self._tilts, self._temperature, self._held = [], [], [0.0, 0.0], []        # _held: edges that are fixed
         self._evaluate()
         self._fill(self._k, 0)
@@ -290,7 +307,7 @@ class Shell(Model):
         Parameters
         ----------
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
 
         Returns
         -------
@@ -304,7 +321,7 @@ class Shell(Model):
         """
         if not self._varies:
             raise ValueError("the section does not vary over the shell: its numbers are the members of shell.section")
-        return self.section.at(self.patch, uv)
+        return self.section.at(self.patch, self._spot(uv)[0])
 
     def fiber_curvature(self, ply=0, uv=None, kind="curvature"):
         """Curvature of the fibre paths of a ply in the surface.
@@ -328,7 +345,7 @@ class Shell(Model):
         fiber_curvature_gradient : Their smooth maximum with derivatives.
         """
         from .measures import fiber_curvature
-        return fiber_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else uv)[0][:, 0, 0]
+        return fiber_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else self._spot(uv)[0])[0][:, 0, 0]
 
     @property
     def _turn(self):
@@ -341,10 +358,7 @@ class Shell(Model):
 
     # -- loads
     def _add(self, kind, where, par, uv=(0.0, 0.0)):
-        par = np.asarray(par, float).ravel()
-        if not np.all(np.isfinite(par)):
-            raise ValueError(f"load {par} is not finite")
-        self._loads.append((kind, where, par if len(par) > 3 else np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
+        self._loads.append((kind, where, _filled(par), float(uv[0]), float(uv[1])))
 
     @recorded
     def add_point_force(self, uv, force):
@@ -353,7 +367,7 @@ class Shell(Model):
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z).
         force : array_like
             Force, shape (3,).
 
@@ -362,8 +376,11 @@ class Shell(Model):
         ValueError
             If the point is outside the patch.
         """
+        uv = self._spot(uv)[0]
+        if len(uv) != 1:
+            raise ValueError(f"a force acts at one point, not at {len(uv)}: call this for each")
         self.patch.functions(uv)
-        self._add("point", "point", _vector(force, "force"), uv)
+        self._add("point", "point", _vector(force, "force"), uv[0])
 
     def _load_edge(self, edge):
         if self.trimmed and self.outline is not None:
@@ -371,13 +388,14 @@ class Shell(Model):
         return _edge(edge)
 
     @recorded
+    @_several
     def add_edge_force(self, edge, force, follower=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         force : array_like
             Force per reference length, shape (3,).
         follower : bool, optional
@@ -402,13 +420,14 @@ class Shell(Model):
         self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(_vector(force, "force")) if follower else _vector(force, "force"))
 
     @recorded
+    @_several
     def add_edge_moment(self, edge, moment):
         r"""Moment about an edge that turns with the shell.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         moment : float
             Moment per reference length, right-handed about the direction of the increasing parameter along the edge.
 
@@ -504,6 +523,8 @@ class Shell(Model):
         ----------
         .. [1] H. Ashley and G. Zartarian, "Piston theory - a new aerodynamic tool for the aeroelastician", *Journal of the Aeronautical Sciences* 23 (1956) 1109-1118. doi:10.2514/8.3740
         """
+        if getattr(slope, "d", None) or getattr(damping, "d", None):
+            raise ValueError("a flow has no derivatives by its factors: the critical factor of panel_flutter is in proportion to them; give float(slope)")
         s, size = np.reshape(np.array(direction, float), 3), np.linalg.norm(np.array(direction, float))
         if not (size > 0 and np.isfinite(size)):
             raise ValueError(f"direction {direction} of the flow: a vector that is not zero is needed")
@@ -536,6 +557,8 @@ class Shell(Model):
         """
         if not self._varies and self.section.heat is None:
             raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
+        if not self._varies and not np.any(self.section.heat):
+            warnings.warn("the thermal expansion of the section is zero, so a temperature does nothing: give alpha to isotropic, or alpha1 and alpha2 to Ply", stacklevel=4)
         if not np.isfinite([change, slope]).all():
             raise ValueError(f"temperature {change} with the slope {slope} is not finite")
         add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})
@@ -621,17 +644,18 @@ class Shell(Model):
             return self.patch.edge(where)
         pts = np.atleast_1d(where)
         if isinstance(where, tuple) or pts.dtype.kind not in "iu" or pts.ndim != 1:
-            raise ValueError(f"{where!r}: the name of an edge ('u0'), of a corner ('u0v1'), or a list of numbers of control points is needed. Other points are held by Structure.add_support with a Curve")
+            raise ValueError(f"{where!r}: the name of an edge ('u0'), of a corner ('u0v1'), or a list of numbers of control points is needed. Points inside are held by Structure.add_support with a Curve, or by their position (x, y, z) in a structure from CAD")
         return pts
 
     @recorded
+    @_several
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
 
         Parameters
         ----------
-        where : str, int or list of int
-            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
+        where : str, list of str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; several names in a list; or numbers of control points.
         directions : str, optional
             Any of the letters x, y, z; all by default.
         value : float, optional
@@ -653,15 +677,16 @@ class Shell(Model):
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
 
     @recorded
+    @_several
     def fix_shear(self, where, directions="uv"):
         r"""Hold transverse shear strains, for ``theory="shear"``.
 
         Parameters
         ----------
-        where : str, int or list of int
-            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
+        where : str, list of str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; several names in a list; or numbers of control points.
         directions : str, optional
-            The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default.
+            The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default. ``"along"``: the one along an edge, for a hard support.
 
         Raises
         ------
@@ -676,21 +701,24 @@ class Shell(Model):
         if self.theory != "shear":
             raise ValueError("a thin shell has no transverse shear strains to hold")
         pts = self._control_points(where)
+        if directions == "along" and isinstance(where, str) and where in EDGES:
+            directions = "v" if where[0] == "u" else "u"
         if set(directions) - set("uv") or not directions:
-            raise ValueError(f"directions {directions!r}: use the letters u, v")
+            raise ValueError(f"directions {directions!r}: use the letters u, v" + (", or 'along' for an edge" if directions == "along" else ""))
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
         dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
 
     @recorded
+    @_several
     def clamp(self, edge, method=None):
         r"""Fix an edge and its tangent plane.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         method : str, optional
             ``"exact"``, the default: fix the edge and only the motion of the next row of control points that turns the tangent plane or, with transverse shear, the director. ``"row"``, for thin shells
             only: fix the edge and the whole next row.
@@ -719,20 +747,21 @@ class Shell(Model):
             self.fix(self.patch.edge(edge, 1))
             return
         if shear:
-            self.fix_shear(edge, "v" if edge[0] == "u" else "u")
+            self.fix_shear(edge, "along")
         t = Tilt(self, edge)
         self._tilts.append((len(self._rows), t))
         self.constrain(t.matrix)
         self._supports.append(f"clamp({edge!r}, 'exact')")
 
     @recorded
+    @_several
     def symmetry(self, edge):
         r"""Make an edge lie on a plane of symmetry.
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``: a plane edge that the surface meets at a right angle.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list: a plane edge that the surface meets at a right angle.
 
         Raises
         ------
@@ -769,8 +798,8 @@ class Shell(Model):
 
         Parameters
         ----------
-        edge : str
-            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
 
         Raises
         ------
@@ -817,14 +846,14 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
 
         Returns
         -------
         numpy.ndarray
             Shape (m, 3).
         """
-        return self.patch.evaluate(uv, self._net(d).reshape(-1, 3))
+        return self.patch.evaluate(self._spot(uv)[0], self._net(d).reshape(-1, 3))
 
     def strains(self, d, uv, linear=False):
         """Membrane strains and changes of curvature in the material axes.
@@ -834,7 +863,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             If True, only the part that is linear in `d`, for results of linear analyses. False by default.
 
@@ -849,7 +878,7 @@ class Shell(Model):
         ValueError
             If the shear angle reaches 90 degrees at a point, where the shell has no director.
         """
-        uv = self.patch._places(uv)
+        uv = self.patch._places(self._spot(uv)[0])
         e, f = self._k.strains(0, uv, _flat(d), linear)
         if self.theory == "shear" and np.isnan(e).any() and np.isfinite(d).all():
             k = int(np.flatnonzero(np.isnan(e).any(axis=1))[0])
@@ -865,7 +894,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
         load_factor : float, optional
@@ -897,7 +926,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
 
@@ -924,7 +953,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
         load_factor : float, optional
@@ -942,7 +971,7 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
-        section = self.section.at(self.patch, uv, self.theory == "shear") if self._varies else self.section
+        section = self.section.at(self.patch, self._spot(uv)[0], self.theory == "shear") if self._varies else self.section
         return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=False):
@@ -953,7 +982,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
 
@@ -984,7 +1013,7 @@ class Shell(Model):
         from .interlaminar import recover
         from .measures import _cold
         _cold(self)
-        return recover(self, d, uv, linear).value
+        return recover(self, d, self._spot(uv)[0], linear).value
 
     def energy(self, d):
         """Strain energy, without the work of a temperature.

@@ -9,6 +9,7 @@ Notes
 The gradients of all results contain a member ``fields``, ``{name: derivatives with respect to the control values}``. It costs no more for hundreds of values than for one: the kernel gives the derivatives of the result
 with respect to the stiffness at every quadrature point, which are multiplied by the transposed matrix of the functions of the field.
 """
+import inspect
 import warnings
 
 import numpy as np
@@ -570,6 +571,14 @@ class FunctionField(Field):
     _by_user = True
 
     def __init__(self, f, derivative=None, **numbers):
+        if not callable(f) or not (derivative is None or callable(derivative)):
+            raise TypeError(f"FunctionField(f, **numbers): a function of the positions is needed, and its numbers by name, FunctionField(f, a=60.0), not {(derivative if callable(f) else f)!r}")
+        try:
+            inspect.signature(f).bind(None, **numbers)
+        except TypeError as e:
+            raise TypeError(f"the function of a field is called as f(x, {', '.join(f'{n}={v:g}' for n, v in numbers.items())}), but: {e}") from None
+        except ValueError:                                      # functions in C have no signature
+            pass
         self.f, self.derivative, self.given = f, derivative, dict(numbers)
         self.numbers = {n: float(v) for n, v in numbers.items()}
         self.rates = {n: _rates(v) or {n: 1.0} for n, v in numbers.items()}

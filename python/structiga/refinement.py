@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 from . import _core
 from .hierarchy import LocalPatch
 from .model import unrecorded
+from .patch import _axis, _place
 
 __all__ = ["Adapted", "BucklingLoad", "Compliance", "Displacement", "Estimate", "Frequency", "StrengthBound", "adapt", "estimate", "transfer"]
 
@@ -33,7 +34,7 @@ def _fits(patch, uv, elements, single, what):
 def _replay(new, log):
     patches = [s.patch for s in new.shells]
     for name, args, kwargs in log:
-        if name in ("constrain", "add_load_vector") or (name in ("fix", "fix_shear") and hasattr(new, "patch") and not isinstance(args[0] if args else kwargs["where"], str)):
+        if name in ("constrain", "add_load_vector") or (name in ("fix", "fix_shear") and hasattr(new, "patch") and not all(isinstance(w, str) for w in np.atleast_1d(np.asarray(args[0] if args else kwargs["where"], object)))):
             raise ValueError(f"{name} was called with numbers of unknowns or control points, which a finer mesh does not have: use edges, curves and points, or add it to the refined model")
         for a in (*args, *kwargs.values()):
             if type(a).__name__ == "Curve":
@@ -336,18 +337,19 @@ class Displacement(Compliance):
     Parameters
     ----------
     uv : tuple of float
-        Parameters of the point.
+        Parameters (u, v) of the point, or its position (x, y, z) in space.
     direction : array_like
-        Vector; the result is its product with the displacement.
-    shell : int, optional
-        Number of the shell.
+        Vector, or ``"x"``, ``"y"``, ``"z"``; the result is its product with the displacement.
+    shell : int or str, optional
+        Number of the shell, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
     """
 
-    def __init__(self, uv, direction, shell=0):
-        self.uv, self.direction, self.shell = tuple(map(float, uv)), np.reshape(np.array(direction, float), 3), int(shell)
+    def __init__(self, uv, direction, shell=None):
+        self.uv, self.direction, self.shell = tuple(_place(uv)[0].tolist()), _axis(direction), shell
 
     def _load(self, s):
-        return s.shell._k.load([(self.shell, "point", "point", self.direction, *self.uv)], [])
+        uv, i = s.shell._spot(self.uv, self.shell, sided=False)
+        return s.shell._k.load([(i, "point", "point", self.direction, *uv[0].tolist())], [])
 
     def _value(self, s):
         return float(self._load(s) @ s.d)
@@ -356,7 +358,7 @@ class Displacement(Compliance):
         return self._load(s)
 
     def __repr__(self):
-        return f"displacement at {self.uv} of shell {self.shell}"
+        return f"displacement at {self.uv}" + ("" if self.shell is None else f" of shell {self.shell}")
 
 
 class StrengthBound(Compliance):
@@ -420,9 +422,9 @@ class PointResult(StrengthBound):
     measure : structiga.measures.Measure
         What is measured, for example ``measures.von_mises(1.0)`` or ``measures.moment(1)``.
     uv : tuple of float
-        Parameters of the point.
-    shell : int, optional
-        Number of the shell.
+        Parameters (u, v) of the point, or its position (x, y, z) in space.
+    shell : int or str, optional
+        Number of the shell, or the tag of its face, as for :class:`Displacement`. A position on a joint needs it.
 
     Notes
     -----
@@ -430,15 +432,16 @@ class PointResult(StrengthBound):
     not fall with the elements. Stresses on the line of a joint are those of the side `shell`.
     """
 
-    def __init__(self, measure, uv, shell=0):
-        self.measure, self.uv, self.shell, self._place = measure, np.reshape(np.array(uv, float), (1, 2)), int(shell), None
+    def __init__(self, measure, uv, shell=None):
+        self.measure, self.uv, self.shell, self._place = measure, _place(uv)[:1], shell, None
 
     def _start(self, s):
         self._place = int(np.argmax(self._evaluate(s.shell, s.d, None)))
 
     def _evaluate(self, model, d, slope):
         from .analyses import _factors
-        x, back = self.measure._at(model.shells[self.shell], d[model._places(self.shell)], self.uv, True, 1.0)
+        uv, i = model._spot(self.uv, self.shell)
+        x, back = self.measure._at(model.shells[i], d[model._places(i)], uv, True, 1.0)
         v, dv = self.measure._value(x)
         if slope is None:
             return np.ravel(v)
@@ -446,11 +449,11 @@ class PointResult(StrengthBound):
             return float(np.ravel(v)[self._place])
         l, one = np.zeros(model.n), np.zeros(v.size)
         one[self._place] = 1
-        l[model._places(self.shell)] = back(_factors(one.reshape(v.shape), dv)).d
+        l[model._places(i)] = back(_factors(one.reshape(v.shape), dv)).d
         return l
 
     def __repr__(self):
-        return f"{self.measure!r} at {tuple(self.uv[0].tolist())} of shell {self.shell}"
+        return f"{self.measure!r} at {tuple(self.uv[0].tolist())}" + ("" if self.shell is None else f" of shell {self.shell}")
 
 
 class BucklingLoad:
@@ -701,6 +704,8 @@ def estimate(model, goal, state=None):
     -----
     The price is one factorisation of a model with about four times as many unknowns, so one estimate costs more than the analysis. In return `corrected` is a better result. See :class:`Estimate` for the equations and for what the estimate does not see.
     """
+    if not isinstance(goal, (Compliance, BucklingLoad)):
+        raise TypeError(f"goal {goal!r}: one of the results of this module is needed, with parentheses, for example Displacement(place, direction), PointResult(measure, place), BucklingLoad() or Frequency()")
     if model._contacts:
         raise ValueError("the error is estimated for linear analyses: the model has contacts")
     fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
