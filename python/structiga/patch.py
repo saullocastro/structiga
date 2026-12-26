@@ -125,7 +125,7 @@ class Patch(Fixed):
     ((7, 5), 2.0)
     """
 
-    _FIXED = dict.fromkeys(("P", "w", "U", "V", "p", "q", "dP", "dw"), "Make a new Patch(control, degree, knots, weights).")
+    _FIXED = dict.fromkeys(("P", "w", "U", "V", "p", "q"), "Make a new Patch(control, degree, knots, weights).")
 
     def __init__(self, control, degree, knots=(None, None), weights=None, *, dP=None, dw=None, names=()):
         self.P = np.array(control, float)
