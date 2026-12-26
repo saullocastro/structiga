@@ -290,7 +290,7 @@ class Shell(Model):
         Parameters
         ----------
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
 
         Returns
         -------
@@ -304,7 +304,7 @@ class Shell(Model):
         """
         if not self._varies:
             raise ValueError("the section does not vary over the shell: its numbers are the members of shell.section")
-        return self.section.at(self.patch, uv)
+        return self.section.at(self.patch, self._spot(uv)[0])
 
     def fiber_curvature(self, ply=0, uv=None, kind="curvature"):
         """Curvature of the fibre paths of a ply in the surface.
@@ -328,7 +328,7 @@ class Shell(Model):
         fiber_curvature_gradient : Their smooth maximum with derivatives.
         """
         from .measures import fiber_curvature
-        return fiber_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else uv)[0][:, 0, 0]
+        return fiber_curvature(ply, kind)._at(self, None, self.points[0] if uv is None else self._spot(uv)[0])[0][:, 0, 0]
 
     @property
     def _turn(self):
@@ -353,7 +353,7 @@ class Shell(Model):
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z).
         force : array_like
             Force, shape (3,).
 
@@ -362,8 +362,11 @@ class Shell(Model):
         ValueError
             If the point is outside the patch.
         """
+        uv = self._spot(uv)[0]
+        if len(uv) != 1:
+            raise ValueError(f"a force acts at one point, not at {len(uv)}: call this for each")
         self.patch.functions(uv)
-        self._add("point", "point", _vector(force, "force"), uv)
+        self._add("point", "point", _vector(force, "force"), uv[0])
 
     def _load_edge(self, edge):
         if self.trimmed and self.outline is not None:
@@ -817,14 +820,14 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
 
         Returns
         -------
         numpy.ndarray
             Shape (m, 3).
         """
-        return self.patch.evaluate(uv, self._net(d).reshape(-1, 3))
+        return self.patch.evaluate(self._spot(uv)[0], self._net(d).reshape(-1, 3))
 
     def strains(self, d, uv, linear=False):
         """Membrane strains and changes of curvature in the material axes.
@@ -834,7 +837,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             If True, only the part that is linear in `d`, for results of linear analyses. False by default.
 
@@ -849,7 +852,7 @@ class Shell(Model):
         ValueError
             If the shear angle reaches 90 degrees at a point, where the shell has no director.
         """
-        uv = self.patch._places(uv)
+        uv = self.patch._places(self._spot(uv)[0])
         e, f = self._k.strains(0, uv, _flat(d), linear)
         if self.theory == "shear" and np.isnan(e).any() and np.isfinite(d).all():
             k = int(np.flatnonzero(np.isnan(e).any(axis=1))[0])
@@ -865,7 +868,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
         load_factor : float, optional
@@ -897,7 +900,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
 
@@ -924,7 +927,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
         load_factor : float, optional
@@ -942,7 +945,7 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
-        section = self.section.at(self.patch, uv, self.theory == "shear") if self._varies else self.section
+        section = self.section.at(self.patch, self._spot(uv)[0], self.theory == "shear") if self._varies else self.section
         return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=False):
@@ -953,7 +956,7 @@ class Shell(Model):
         d : array_like
             Solution, shape (n,).
         uv : array_like
-            Parameters of the points, shape (m, 2).
+            Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
             As in :meth:`strains`.
 
@@ -984,7 +987,7 @@ class Shell(Model):
         from .interlaminar import recover
         from .measures import _cold
         _cold(self)
-        return recover(self, d, uv, linear).value
+        return recover(self, d, self._spot(uv)[0], linear).value
 
     def energy(self, d):
         """Strain energy, without the work of a temperature.

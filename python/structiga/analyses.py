@@ -9,6 +9,7 @@ from scipy.sparse.linalg import splu
 
 from . import _core
 from .section import _few
+from .patch import _place
 from . import gradients as gr
 from . import condensed
 from .condensed import Lost, balance
@@ -355,22 +356,22 @@ class Static:
         g.value = float(np.dot(l, self.d))
         return g
 
-    def displacement_gradient(self, uv, direction, shell=0):
+    def displacement_gradient(self, uv, direction, shell=None):
         """Derivative of the displacement of a point.
 
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z) in space.
         direction : array_like
             Direction of the displacement, shape (3,).
-        shell : int, optional
-            Number of the shell of a structure, the first by default.
+        shell : int or str, optional
+            Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
 
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
 
@@ -509,7 +510,7 @@ class Static:
         measure : structiga.measures.Measure
             What is measured.
         uv : array_like, optional
-            Points, shape (m, 2). By default all quadrature points.
+            Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.
         shell : int or list of int, optional
             Number of the shell of a structure, or several. By default all shells.
         how, parameter : optional
@@ -592,8 +593,10 @@ class Static:
 
 def _point_gradient(result, uv, direction, d, shell):
     s = result.shell
-    if not 0 <= shell < len(s.shells):
-        raise ValueError(f"shell {shell} does not exist: there are {len(s.shells)}")
+    uv, shell = s._spot(uv, shell, sided=False)
+    if len(uv) != 1:
+        raise ValueError(f"one point is needed, not {len(uv)}")
+    uv = uv[0]
     e = np.reshape(np.asarray(direction, float), 3)
     s.shells[shell].patch.functions(uv)
     l = (shell, "point", "point", e, float(uv[0]), float(uv[1]))
@@ -740,12 +743,12 @@ def _factors(k, dv):
 
 def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0, each=False):
     """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone; each: and all values, as (shell, points, shares of the cells, values)."""
-    use = range(len(model.shells)) if shell is None else [int(k) for k in np.atleast_1d(shell)]
-    for k in use:
-        if not 0 <= k < len(model.shells):
-            raise ValueError(f"shell {k} does not exist: there are {len(model.shells)}")
-    if uv is not None and len(use) > 1:
-        raise ValueError("points (u, v) belong to one shell: give its number")
+    use = model._which(shell)
+    if uv is not None and how not in ("integral", "ks_integral"):
+        if len(use) > 1 and _place(uv).shape[1] == 2:
+            raise ValueError("points (u, v) belong to one shell: give its number")
+        uv, k = model._spot(uv, shell)
+        use = [k]
     if how in ("integral", "ks_integral"):
         if uv is not None:
             raise ValueError(f"how={how!r} is a mean over the whole shell: points (u, v) have no meaning for it")
@@ -760,7 +763,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
     r = []
     for i in use:
         s, q = model.shells[i], d[model._places(i)]
-        at, share, rates = (s.points[0], None, None) if uv is None else (np.atleast_2d(np.asarray(uv, float)), None, None)
+        at, share, rates = (s.points[0], None, None) if uv is None else (uv, None, None)
         if cells and uv is None and s.outline is not None:
             if getattr(s, "_spline", None) is None:
                 raise ValueError(f"how={how!r}: the shell {i} is a trimmed patch without its CAD face; use Structure.from_shape, or how='integral'")
@@ -1885,24 +1888,24 @@ class Nonlinear:
         return g
 
     @own_points
-    def displacement_gradient(self, uv, direction, i=-1, shell=0):
+    def displacement_gradient(self, uv, direction, i=-1, shell=None):
         """Derivative of the displacement of a point at a fixed load factor.
 
         Parameters
         ----------
         uv : tuple of float
-            Parameters of the point.
+            Parameters (u, v) of the point, or its position (x, y, z) in space.
         direction : array_like
             Direction of the displacement, shape (3,).
         i : int, optional
             Number of the step, the last by default.
-        shell : int, optional
-            Number of the shell of a structure, the first by default.
+        shell : int or str, optional
+            Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
 
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
@@ -1934,7 +1937,7 @@ class Nonlinear:
         measure : structiga.measures.Measure
             What is measured.
         uv : array_like, optional
-            Points, shape (m, 2). By default all quadrature points.
+            Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.
         i : int, optional
             Number of the step, the last by default.
         shell : int or list of int, optional

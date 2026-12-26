@@ -16,6 +16,7 @@ from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
+from .patch import _place, _vector
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 from .sparse import reduced
 
@@ -28,33 +29,35 @@ class Point:
     Parameters
     ----------
     uv : tuple of float
-        Parameters of the point.
+        Parameters (u, v) of the point, or its position (x, y, z) in space.
     direction : array_like
         Direction, shape (3,).
-    shell : int, optional
-        Number of the shell of a structure, the first by default.
+    shell : int or str, optional
+        Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.
     of : str, optional
         ``"displacement"``, ``"velocity"`` or ``"acceleration"``.
 
     Raises
     ------
     ValueError
-        If `of` is something else.
+        If `of` is something else, or the place is not one point.
     """
 
     def __repr__(self):
-        return f"Point({self.uv}, direction {self.direction.tolist()}, shell {self.shell}, {list(_STATE)[self.of]})"
+        return f"Point({self.uv}, direction {self.direction.tolist()}, {"" if self.shell is None else f"shell {self.shell}, "}{list(_STATE)[self.of]})"
 
-    def __init__(self, uv, direction, shell=0, of="displacement"):
+    def __init__(self, uv, direction, shell=None, of="displacement"):
         if of not in _STATE:
             raise ValueError(f"of={of!r}: {', '.join(_STATE)} are possible")
-        self.uv, self.direction, self.shell, self.of = (float(uv[0]), float(uv[1])), np.reshape(np.array(direction, float), 3), int(shell), _STATE.index(of)
+        a = _place(uv)
+        if len(a) != 1:
+            raise ValueError(f"one point is needed, not {len(a)}")
+        self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), _vector(direction, "direction"), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
 
     def _load(self, model):
-        if not 0 <= self.shell < len(model.shells):
-            raise ValueError(f"shell {self.shell} does not exist: there are {len(model.shells)}")
-        model.shells[self.shell].patch.functions(self.uv)
-        return [(self.shell, "point", "point", self.direction, *self.uv)]
+        uv, i = model._spot(self.uv, self.shell, sided=False)
+        model.shells[i].patch.functions(uv)
+        return [(i, "point", "point", self.direction, *uv[0].tolist())]
 
     def _vector(self, model):
         return np.array(model._k.load(self._load(model), []))

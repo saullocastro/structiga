@@ -29,6 +29,17 @@ def _number(x, what):
     return float(x)
 
 
+def _place(x, columns=None):
+    """Places as rows of two parameters (u, v) or of three coordinates (x, y, z)."""
+    try:
+        a = np.atleast_2d(np.asarray(x, float))
+    except (TypeError, ValueError):
+        a = np.zeros((0, 0))
+    if a.ndim != 2 or a.shape[1] not in ((2, 3) if columns is None else (columns,)) or not len(a):
+        raise ValueError(f"place {x!r}: " + ("points (x, y, z) in space are needed" if columns == 3 else "parameters (u, v) or a point (x, y, z) in space are needed"))
+    return a
+
+
 def _pair(what, x):
     """Whole numbers for u and v; one stands for both."""
     x = (x, x) if np.ndim(x) == 0 else tuple(x)
@@ -337,6 +348,14 @@ class Patch(Fixed):
             Shape (m, 3), (m,) or (m, k).
         """
         return self._net_at(uv, self.P.reshape(-1, 3) if field is None else np.asarray(field, float), 1)[0]
+
+    def _closest(self, X):
+        """Parameters of the closest points of the surface, and the distances."""
+        from .joints import _Surface
+        known = self.__dict__.get("_surface")
+        if known is None or known.patch is not self:            # a copy with other control points has the surface of the first
+            known = self.__dict__["_surface"] = _Surface(self)
+        return known.project(X)
 
     def _net_at(self, uv, B, orders=6):
         """The products of `functions` with values at the control points (n, k) or (n,), without sparse matrices: shape (orders, m, k) or (orders, m)."""

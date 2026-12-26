@@ -3,12 +3,14 @@ import difflib
 import contextlib
 import functools
 import inspect
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
 
 from . import _core
 from ._fixed import Fixed
+from .patch import _place
 from .supports import Extension, condition, reduce
 
 
@@ -108,6 +110,99 @@ class Model(Fixed):
 
     def _chosen(self, method, key, x):
         return x
+
+    # -- places
+    def locate(self, X, shell=None):
+        """Shells and parameters (u, v) of points in space.
+
+        Parameters
+        ----------
+        X : array_like
+            Points (x, y, z) on the undeformed reference surface, shape (m, 3) or (3,).
+        shell : int, str or list, optional
+            Number of the shell, several, or in a structure from CAD a tag of its faces, where the points are looked for. By default all shells.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Numbers of the shells, shape (m,), and parameters, shape (m, 2). At a point on a joint the first of the shells there.
+
+        Raises
+        ------
+        ValueError
+            If a point is farther from the surface than 1e-6 of the size of the model, or lies in a cutout. The message gives the closest point.
+
+        Notes
+        -----
+        All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> plate = si.Patch([[(0, 0, 0), (0, 1, 0)], [(2, 0, 0), (2, 1, 0)]], degree=1).refine(degree=3, elements=4)
+        >>> shell = si.Shell(plate, si.isotropic(70e9, 0.3, 0.01))
+        >>> print(shell.locate((0.5, 0.5, 0))[1].round(6))
+        [[0.25 0.5 ]]
+        """
+        X, use = _place(X, 3), self._which(shell)
+        size = max(float(np.linalg.norm(np.ptp(np.concatenate([s.patch.P.reshape(-1, 3) for s in self.shells]), 0))), 1e-300)
+        n, uv = np.full(len(X), -1), np.zeros((len(X), 2))
+        for i in use:
+            P = self.shells[i].patch.P.reshape(-1, 3)           # the surface lies in the box of its control points
+            k = np.flatnonzero((n < 0) & np.all((X >= P.min(0) - 1e-6 * size) & (X <= P.max(0) + 1e-6 * size), axis=1))
+            if len(k):
+                at, r = self.shells[i].patch._closest(X[k])
+                on = (r <= 1e-6 * size) & self._material_at(i, at)
+                n[k[on]], uv[k[on]] = i, at[on]
+        if np.any(n < 0):
+            x = X[[np.argmin(n)]]
+            r, i, at = min((float(r[0]), i, at) for i in use for at, r in (self.shells[i].patch._closest(x),))
+            y = ", ".join(f"{c:.6g}" for c in self.shells[i].patch.evaluate(at)[0])
+            raise ValueError(f"no surface at {tuple(x[0].tolist())}: " + (f"the point lies in a cutout or beyond an edge of the shell {i}" if r <= 1e-6 * size else f"the closest point is ({y}) of the shell {i}, {r:.3g} away"))
+        return n, uv
+
+    def _material_at(self, i, uv):
+        """Whether places (u, v) of a shell lie inside its outline."""
+        return np.ones(len(uv), bool)
+
+    def _which(self, shell):
+        """Numbers of the shells given by a number, a tag or a list of them; None for all."""
+        if shell is None:
+            return list(range(len(self.shells)))
+        if isinstance(shell, (list, tuple, set, np.ndarray)):
+            return list(dict.fromkeys(i for k in shell for i in self._which(k)))
+        if isinstance(shell, str) or callable(shell):
+            return self._tagged(shell)
+        if int(shell) != shell or not 0 <= shell < len(self.shells):
+            raise ValueError(f"shell {shell} does not exist: the numbers go from 0 to {len(self.shells) - 1}")
+        return [int(shell)]
+
+    def _tagged(self, tag):
+        raise ValueError(f"shell {tag!r}: give its number, tags exist in structures from CAD shapes only")
+
+    def _spot(self, place, shell=None, sided=True):
+        """Parameters (m, 2) and the number of the shell of a place, given as parameters (u, v) or as points (x, y, z). sided: the result depends on the shell, so that a point on a joint needs its number."""
+        a = _place(place)
+        if a.shape[1] == 2:
+            i = self._which(0 if shell is None else shell)
+            if len(i) != 1:
+                raise ValueError(f"{shell!r} means the shells {i}, and parameters (u, v) belong to one: give its number, or a point (x, y, z) in space")
+            there = self._material_at(i[0], a)
+            if not np.all(there):
+                warnings.warn(f"(u, v) = {tuple(a[np.argmin(there)].tolist())} lies in a cutout or beyond the outline of the shell {i[0]}: values there have no meaning", stacklevel=3)
+            return a, i[0]
+        n, uv = self.locate(a, shell)
+        if np.ptp(n) > 0:
+            raise ValueError(f"the points lie on the shells {sorted(set(n.tolist()))}: ask for those of one shell at a time")
+        if sided and len(self._which(shell)) > 1:
+            same = [int(n[0])]
+            for i in set(self._which(shell)) - {int(n[0])}:
+                with contextlib.suppress(ValueError):
+                    self.locate(a, i)
+                    same.append(i)
+            if len(same) > 1:
+                raise ValueError(f"the point {tuple(a[0].tolist())} belongs to the shells {sorted(same)}, whose values differ there: choose one with shell=")
+        return uv, int(n[0])
 
     def _alone(self, use):
         i = self.__dict__.get("_member")

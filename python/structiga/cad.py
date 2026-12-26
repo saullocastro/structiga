@@ -466,7 +466,7 @@ class CadStructure(Structure):
         """Shells, joints and poles on given meshes of the faces."""
         from structcad.splines import edge_quadrature
         self._hinges = hinges
-        self.elements, self.status, shells, creases = [], [], [], []
+        self.elements, self.status, self._outlines, shells, creases = [], [], {}, [], []
         for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
             g = np.unique(patch.U), np.unique(patch.V)
             rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch, _bends(sections[i], patch))
@@ -534,6 +534,17 @@ class CadStructure(Structure):
         if not r:
             raise ValueError(f"no face for {where!r}: the faces have the tags {sorted({t for f in self.faces for t in f.tags})}")
         return r
+
+    def _tagged(self, tag):
+        return self.shells_at(tag)
+
+    def _material_at(self, i, uv):
+        if self.status[i] is None:
+            return np.ones(len(uv), bool)
+        if i not in self._outlines:
+            self._outlines[i] = _polygons(self.splines[i])[0]
+        size = np.array([np.ptp(k) for k in self.splines[i].knots])                                    # an arc bulges out of its polygon by 3e-5 of its radius
+        return np.any([_inside(self._outlines[i], uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
 
     def edges_at(self, where):
         """Edges of the shape.
