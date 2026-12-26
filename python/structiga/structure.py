@@ -744,7 +744,7 @@ class Structure(Model):
         """
         return self._one(shell).stresses(self.split(d)[shell], uv, linear, load_factor)
 
-    def joint_results(self, d, joint=None):
+    def joint_results(self, d, joint=None, load_factor=1.0):
         r"""Opening of the joints, and the forces that they transmit.
 
         Parameters
@@ -773,7 +773,7 @@ class Structure(Model):
             n, side = l["joint"], l["side"]
             if n is None or (joint is not None and n != joint):
                 continue
-            self._k.warm = float(self._heated())                # the forces of a side are those with its temperature
+            self._k.warm = float(load_factor) * self._heated()                # the forces of a side are those with its temperature
             x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), 0.0)
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)
