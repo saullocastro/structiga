@@ -153,7 +153,7 @@ def cap(pole, R=1., angle=40., moving=(), size=.1):
 
 
 def test_dome_with_and_without_a_pole():
-    a, b = cap(True), cap(False)
+    a, b = cap(True), cap(False, size=.035)            # the clamp of the second one, which holds two shells at one line, keeps the penalty and its error of the first order; the limit of both is 2.12831
     assert [x.poles for x in a.splines] == [("v1",), ("v1",)] and not any(x.poles for x in b.splines)
     a, b = a.static(), b.static()
     assert np.isclose(a.compliance, b.compliance, rtol=2e-4) and a.accuracy < 2e-5 and b.accuracy < 1e-8

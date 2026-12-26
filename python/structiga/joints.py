@@ -716,6 +716,10 @@ def _free(model, S, F, by, j, side):
         return None                                             # a support holds the rotation with the moment alone, which does not mind what else holds the displacements
     whole = _whole(s, t.uv)
     ground = len(S[j]) == 1
+    if ground and not l["plane"]:                               # where the displacement along the normal is free, the normal may tilt along the line, and the penalty must hold that turn too
+        e, V = np.linalg.eigh(t.held + l["Q"])
+        if np.any(np.linalg.norm(t.n @ V[:, e > 1e-9], axis=1) < 1 - 1e-6):
+            return None
     if any(i != j and t.meets(o) and not (ground and len(S[i]) == 1 and not model._links[i]["rotation"]) for i, o in by[t.p]) or (not ground and any(o.p == t.p and t.meets(o) for o, _ in F)):
         return None
     if any(k == "moment" and t.meets(_Seat(model.shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
