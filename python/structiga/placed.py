@@ -12,6 +12,7 @@ from . import gradients as gr
 from .fields import Field, FunctionField, _constant, _Place, _Sink
 from .joints import Curve, _Line
 from .patch import _number, _vector
+from .section import _rates
 from .supports import _by_weights
 from .transfer import _Bound, _with_d
 
@@ -71,6 +72,77 @@ def components(f):
     """The fields of a force given by numbers with their derivatives."""
     from .section import Value
     return [Value(float(f[k]), {n: float(r[k]) for n, r in getattr(f, "rates", {}).items()}) for k in range(3)]
+
+
+class Law:
+    """Takes the place of a varying laminate beside a support at a point: its stiffness is that of a spring, whatever the section."""
+
+    def __init__(self, k):
+        self.k, self._parts = k, ()
+
+    def _means(self):
+        return np.array([[float(self.k), 1.0, 1.0]])
+
+    def _from_means(self, g):
+        return g
+
+    def _pull(self, g, sink=None):
+        r = type("Own", (), {})()
+        r.own, r.fields, r.X, r.A = {n: float(np.sum(g[:, 0])) * x for n, x in _rates(self.k).items()}, {}, np.zeros((1, 3)), np.zeros((1, 2, 3))
+        return r
+
+
+class PointMass:
+    """A mass at a point of a shell."""
+
+    def __init__(self, curve, m):
+        self.curve, self.m = curve, m
+
+    def _row(self, model):
+        return model.shells[self.curve.patch].patch.functions(self.curve.uv)
+
+    def matrix(self, model):
+        R, i = sp.coo_matrix(self._row(model)[0]), self.curve.patch
+        k = (3 * (model._first[i] + R.col)[:, None] + np.arange(3)).ravel()
+        C = sp.csr_matrix((np.repeat(R.data, 3), (np.tile(np.arange(3), len(R.col)), k)), shape=(3, model.n))
+        return float(self.m) * (C.T @ C)
+
+    def gravity(self, model):
+        """Pairs of the weights on the shell of this mass: acceleration and its derivatives."""
+        return [(np.asarray(par)[:3], getattr(par, "rates", {})) for kind, _, par, _, _ in model.shells[self.curve.patch]._loads if kind == "gravity"]
+
+    def force(self, model):
+        g = sum((a for a, _ in self.gravity(model)), np.zeros(3))
+        f, i = np.zeros(model.n), self.curve.patch
+        f[3 * model._first[i]:3 * model._first[i + 1]] = float(self.m) * np.outer(self._row(model)[0].toarray()[0], g).ravel()
+        return f
+
+    def _work(self, model, pairs, own, value):
+        """Gradient of the sum of m c . u(point) over the pairs (c, control values u)."""
+        i, c = self.curve.patch, self.curve
+        P, R = model.shells[i].patch, self._row(model)
+        gw = sum(_by_weights(P, R, 0, float(self.m) * f[None], u) for f, u in pairs)
+        moved = {n: float(self.m) * sum(float(f @ (c.d_uv[0, 0, k] * (R[1] @ u)[0] + c.d_uv[0, 1, k] * (R[2] @ u)[0])) for f, u in pairs) for k, n in enumerate(c.names)}
+        return gr._embed(model, i, value, np.zeros((P.n, 3)), gw, own=own, moved=moved)
+
+    def d_matrix(self, model, a, b):
+        """Gradient of a' M b."""
+        i = self.curve.patch
+        x, y = (v[3 * model._first[i]:3 * model._first[i + 1]].reshape(-1, 3) for v in (a, b))
+        R = self._row(model)[0]
+        u, v = (R @ x)[0], (R @ y)[0]
+        return self._work(model, [(v, x), (u, y)], {n: r * float(u @ v) for n, r in _rates(self.m).items()}, float(self.m) * float(u @ v))
+
+    def d_force(self, model, a):
+        """Gradient of a . weight; its value is counted with the forces."""
+        i, own, pairs = self.curve.patch, {}, []
+        x = a[3 * model._first[i]:3 * model._first[i + 1]].reshape(-1, 3)
+        u = (self._row(model)[0] @ x)[0]
+        for g, rates in self.gravity(model):
+            own = gr._add(own, {n: r * float(g @ u) for n, r in _rates(self.m).items()})
+            own = gr._add(own, {n: float(self.m) * float(np.asarray(r)[:3] @ u) for n, r in rates.items()})
+            pairs.append((g, x))
+        return self._work(model, pairs or [(np.zeros(3), x)], own, 0.0)
 
 
 class _Piece:

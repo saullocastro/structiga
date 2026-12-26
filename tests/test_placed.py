@@ -165,3 +165,136 @@ def test_function_load_in_time():
         w = s.harmonic([30.0], loads=[(c, 1.0)], structural=0.02)
         return [x.history(q)[-1] for x in r], [x.gradient(q) for x in r]
     compare(solve, dict(H=1.1, h=0.01), tol=1e-5, h=1e-4)
+
+
+# ---- supports along directions of the shell, straight edges ----
+def turned(P):
+    """The same points after a rotation, and the rotation."""
+    from scipy.spatial.transform import Rotation
+    Q = Rotation.from_rotvec([0.4, -0.7, 0.9]).as_matrix()
+    return np.asarray(P, float) @ Q.T, Q
+
+
+def test_directions_of_the_shell_do_not_depend_on_the_axes():
+    """A plate held along its normal, across and along its edges gives the same in any position as with letters in the plane z = 0."""
+    r = []
+    for P, words in ((PLATE, False), (turned(PLATE)[0], True)):
+        s = si.Shell(si.Patch(P, 1).refine(3, (5, 4)), si.isotropic(70e9, 0.3, 0.01, 2700))
+        for e in ("u0", "u1", "v0", "v1"):
+            s.fix(e, "normal" if words else "z")
+        s.fix("u0", "across" if words else "x"), s.fix("v0", "across" if words else "y"), s.fix("u1", "along" if words else "y")
+        s.add_pressure(1e3)
+        a = s.static()
+        r.append([a.d @ a.f, *s.frequencies(4).values])
+    assert np.allclose(r[0], r[1], rtol=1e-9)
+
+
+def test_ring_held_along_its_normals_can_turn():
+    """Turning about the axis and moving along it cost nothing, any other rigid motion is held; a pressure gives p R / h."""
+    c = 0.5**0.5
+    q = si.Patch([[(1, 0, 0), (1, 0, 2)], [(1, 1, 0), (1, 1, 2)], [(0, 1, 0), (0, 1, 2)]], (2, 1), weights=[[1, 1], [c, c], [1, 1]]).refine(3, (4, 3))
+    s = si.Shell(q, si.isotropic(70e9, 0.3, 0.01))
+    s.fix(["v0", "v1"], "normal")
+    X = q.P.reshape(-1, 3)
+    C = s._constraints()[0]
+    held = lambda u: max(np.abs(c @ u.ravel()).max() for c in C)
+    assert held(np.cross((0, 0, 1.0), X)) < 1e-14 and held(np.tile((0, 0, 1.0), (len(X), 1))) < 1e-14 and held(np.cross((1.0, 0, 0), X)) > 0.1
+    with pytest.raises(ValueError, match="rigid motion"):
+        s.static()
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_gradients_with_supports_of_the_shell(theory):
+    """Their directions turn with the design."""
+    p = dict(L=1.0, b=0.6, z=0.1)
+
+    def solve(**q):
+        P, d = curved(**q)
+        s = si.Shell(si.Patch(P, 2).refine(3, (4, 3)), si.isotropic(70e9, 0.3, 0.01, 2700), theory=theory)
+        s.fix(["u0", "u1"], "normal", hard=True), s.fix("u0", "across"), s.fix("v0", "along"), s.fix("v0", "normal", hard=False if theory == "shear" else None), s.fix("u1", "along")
+        s.add_pressure(2e3)
+        a, b, f, n = s.static(), s.buckling(1), s.frequencies(1), s.nonlinear(initialInc=0.5, absTOL=1e-9)
+        w = ((0.5, 0.7), "z")
+        g = [a.displacement_gradient(*w), b.gradient(0), f.gradient(0), n.displacement_gradient(*w)]
+        return [x.value for x in g], [(lambda n, x=x: s.patch.pull_back(x.P, x.w)[0].ravel() @ d[n].ravel()) for x in g]
+    compare(solve, p, tol=1e-5, h=1e-3)
+
+
+def test_straight_edges():
+    """All points of the edge move alike, its resultant is the given one, and the plate is stiffer than with free edges. Two plates side by side: the common edge is straight as a whole."""
+    def plate(straight):
+        s = si.Shell(si.Patch(PLATE, 1).refine(3, (6, 6)), si.isotropic(70e9, 0.3, 0.01))
+        s.fix("u0"), s.fix(["u1", "v0", "v1"], "z")
+        if straight:
+            s.straight("u1", "xy")
+        s.add_edge_force("u1", (lambda x: 1e5 * x[:, 1]**2, 0, 0))
+        r = s.static()
+        return s.displacement(r.d, [(1, v) for v in np.linspace(0, 1, 9)]), r.d @ r.f
+    (u, a), (w, b) = plate(True), plate(False)
+    assert np.ptp(u, 0).max() < 1e-12 * np.abs(u).max() and np.ptp(w[:, 0]) > 0.1 * np.abs(w).max() and a < b
+
+
+def test_straight_and_normal_edges_of_cad_shapes():
+    sc = pytest.importorskip("structcad")
+    m = sc.Model(x=0.4)
+    s = si.Structure.from_shape(m.fragment([m.rect(1, 1) - m.disk(0.1, (m["x"], 0.7, 0)), m.line((0, 0.4, 0), (1, 0.4, 0)).extrude((0, 0, 0.05))]), si.isotropic(70e9, 0.3, 0.004), size=0.2)
+    end = lambda x: lambda e: abs(float(e.midpoint[0]) - x) < 1e-9 and abs(float(e.midpoint[2])) < 1e-9
+    s.fix(end(0), "xyz"), s.fix(end(1), "normal"), s.straight(end(1), "x")
+    s.add_edge_force(end(1), (1e3, 0, 0), total=True)
+    d = s.static().d
+    u = np.array([s.displacement(d, (1, y, 0))[0] for y in (0.0, 0.2, 0.39, 0.41, 0.7, 1.0)])
+    assert np.ptp(u[:, 0]) < 1e-12 * u[0, 0] and np.abs(u[:, 2]).max() < 1e-12 * u[0, 0]
+    with pytest.raises(ValueError, match="rim of a cutout"):
+        s.fix(lambda e: np.hypot(float(e.midpoint[0]) - .4, float(e.midpoint[1]) - .7) < .11, "across")
+    with pytest.raises(ValueError, match="different directions meet"):
+        s.fix(lambda e: abs(float(e.midpoint[1]) - .4) < 1e-9 and abs(float(e.midpoint[2])) < 1e-9, "normal")
+
+
+# ---- springs and masses ----
+@pytest.mark.parametrize("cad", [False, True])
+def test_gradients_with_springs_and_masses(cad):
+    """The stiffness, the mass, the thickness, and on a CAD shape a corner that moves over nothing but with the plate."""
+    def solve(**q):
+        k, m, h = (si.Value(q[n], {n: 1}) for n in "kmh")
+        if cad:
+            s = panel(L=q["L"], t=q["h"], loads=False)
+        else:
+            s = si.Shell(si.Patch(PLATE, 1).refine(3, (4, 3)), si.isotropic(70e9, 0.3, h, 2700))
+            s.clamp("u0")
+        X = q.get("L", 1.0)
+        place = lambda x: x if cad else (x[0], x[1] / 0.6, )
+        s.add_spring(place((X, 0.0, 0)) if cad else (1.0, 0.0), k, "z"), s.add_spring(place((X, 0.5, 0)), k, (0, 1, 1))
+        s.add_mass(place((X, 0.5, 0)), m), s.add_gravity((0, 1.0, si.Value(-9.81, {})))
+        a, b, f, n = s.static(), s.buckling(1), s.frequencies(2), s.nonlinear(initialInc=0.5, absTOL=1e-10)
+        t = s.transient([0, 0.004], step=2e-3)
+        w = (place((X, 0.0, 0)) if cad else (1.0, 0.0), "z")
+        from structiga.dynamics import Point
+        z = Point(w[0], (0, 0, 1))
+        g = [a.displacement_gradient(*w), b.gradient(0), f.gradient(0), f.gradient(1), n.displacement_gradient(*w), t.gradient(z)]
+        return [x.value for x in g], g
+    p = dict(k=2e4, m=3.0, h=0.004 if cad else 0.01, **({"L": 1.0} if cad else {}))
+    if cad:
+        solve_, solve = solve, lambda **q: (lambda v, g: (v, [(lambda n, x=x: x.parameters["t" if n == "h" else n]) for x in g]))(*solve_(**q))
+    compare(solve, p, tol=1e-4 if cad else 1e-5, h=1e-3)
+
+
+def test_springs_and_masses_in_other_models():
+    """They stay in load cases, refined and imperfect models; the weight and the mass contain them; other models refuse those of a shell."""
+    s = si.Shell(si.Patch(PLATE, 1).refine(3, (4, 3)), si.isotropic(70e9, 0.3, 0.01, 2700))
+    for c in ("u0v0", "u1v0", "u0v1", "u1v1"):
+        u, v = float(c[1]), float(c[3])
+        s.add_spring((u, v), 1e4)
+    s.add_mass((0.5, 0.5), 5.0), s.add_gravity((0, 0, -10.0))
+    W = 10 * (5 + 0.6 * 0.01 * 2700)
+    for m in (s, s.refined("supports"), s.imperfect(lambda x: 0 * x, 1.0)):
+        assert m.mass() == pytest.approx(W / 10, rel=1e-12) and m.calc_fext()[2::3].sum() == pytest.approx(-W, rel=1e-12)
+        r = m.static()
+        assert 1e4 * sum(m.displacement(r.d, (u, v))[0, 2] for u in (0, 1) for v in (0, 1)) == pytest.approx(-W, rel=1e-9)
+    n = s.without_loads()
+    assert not np.any(n.calc_fext()) and n.frequencies(1).values[0] == pytest.approx(s.frequencies(1).values[0], rel=1e-12)
+    # rigid plate on four soft springs: omega^2 = 4 k / m
+    s = si.Shell(si.Patch(PLATE, 1).refine(3, (4, 3)), si.isotropic(70e12, 0.3, 0.01, 2700))
+    [s.add_spring((u, v), 1e4) for u in (0, 1) for v in (0, 1)], s.add_mass((0.5, 0.5), 5.0)
+    assert np.abs(s.frequencies(6).values - (4e4 / s.mass())**.5).min() < 1e-3
+    with pytest.raises(ValueError, match="add them to the structure"):
+        si.Structure([s])

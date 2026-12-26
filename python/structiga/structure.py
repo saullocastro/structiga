@@ -142,6 +142,8 @@ class Structure(Model):
         for i, s in enumerate(shells):                          # what a structure does not read from its shells must not be lost in silence
             if s._contacts or any(not isinstance(t, _Spread) for t in s._transfers):
                 raise ValueError(f"shell {i} has a contact or a transferred load of its own, which a structure does not take over: add them to the structure, with add_contact({i}, ...) or add_transfer(..., shells={i})")
+            if s._masses or s._links:
+                raise ValueError(f"shell {i} has a spring or a mass at a point of its own, which a structure does not take over: add them to the structure, with add_spring(..., shell={i}) or add_mass(..., shell={i})")
             s.__dict__["_member"] = i
         self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
         for i, s in enumerate(shells):
@@ -382,6 +384,10 @@ class Structure(Model):
     def _stiffen(self, j):
         """Stiffnesses of the laminates that vary at the points of a joint or support, for its factors."""
         l, laws = self._links[j], []
+        if l.get("spring"):                                      # the number of a spring does not depend on the section
+            for side in (0, 1):
+                self._core.joint_law(j, side, l["laws"][side]._means().ravel())
+            return
         for side, p in enumerate((l["a"], l["a"] if l["b"] is None else l["b"])):
             s = self.shells[p]
             laws.append(s.section.at(s.patch, l["uv"][0 if l["b"] is None else side], s.theory == "shear") if s._varies else None)

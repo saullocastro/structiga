@@ -108,6 +108,7 @@ class Model(Fixed):
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
         self._warm = {}                                         # temperatures that the tables of varying sections contain
         self._curves, self._links, self._contacts, self._K0, self._ext, self._transfers = [], [], [], None, None, []      # loads along curves; joints and supports by penalty, in the order of the kernel
+        self._masses = []                                       # masses at points
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
 
     def _chosen(self, method, key, x):
@@ -241,7 +242,7 @@ class Model(Fixed):
 
     def _nodal(self):
         """Forces given at the control points, and those transferred from other points."""
-        return sum((t.force(self) for t in self._carried), self._vector)
+        return sum((t.force(self) for t in (*self._carried, *self._masses)), self._vector)
 
     def _state(self):
         """Numbers that change when a joint, a support, a load or a temperature is added: the joints depend on them."""
@@ -403,7 +404,7 @@ class Model(Fixed):
         transverse shear the director, with its strains, takes the place of :math:`a_3`. Without rotary inertia the shear variables have no mass, so that there are fewer frequencies than
         unknowns.
         """
-        return self._csr(self._k.mass(self._inertia(rotary), _flat(d)))
+        return sum((m.matrix(self) for m in self._masses), self._csr(self._k.mass(self._inertia(rotary), _flat(d))))
 
     def _inertia(self, rotary):
         return np.concatenate([f if s._varies else s.section.mass * f for s, f in zip(self.shells, self._moments(rotary))])
@@ -417,9 +418,9 @@ class Model(Fixed):
         Returns
         -------
         float
-            Mass per area of the sections times the areas.
+            Mass per area of the sections times the areas, and the masses at points.
         """
-        return float(np.sum(self._k.load([(i, "weight", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) if s._varies else (i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
+        return float(sum(m.m for m in self._masses)) + float(np.sum(self._k.load([(i, "weight", "surface", [1.0, 0.0, 0.0], 0.0, 0.0) if s._varies else (i, "surface", "surface", [s.section.mass[0], 0.0, 0.0], 0.0, 0.0) for i, s in enumerate(self.shells)], [])))
 
     def fiber_curvature_gradient(self, ply=0, uv=None, shell=None, how="pnorm", parameter=None, kind="curvature"):
         """Largest curvature of the fibre paths of a ply, as a smooth maximum, and its derivatives.
@@ -563,7 +564,7 @@ class Model(Fixed):
             new = _moved(self, None, {})
         finally:
             self._contacts = contacts
-        loads = lambda log: [e for e in log if not e[0].startswith("add_") or e[0] in ("add_support", "add_joint")]
+        loads = lambda log: [e for e in log if not e[0].startswith("add_") or e[0] in ("add_support", "add_joint", "add_spring", "add_mass")]
         for m in {id(x): x for x in (new, *new.shells)}.values():
             m._log = loads(m._log)
             m._transfers, m._curves, m._vector, m._temperature, m._warm = [], [], np.zeros(m.n), [0.0, 0.0], {}
@@ -601,6 +602,113 @@ class Model(Fixed):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
         self._alone("add_transfer(source, values, shells={})")
         self._transfers.append(source._bind(self, use, values))
+
+    # -- at points
+    def _seat(self, place, shell):
+        """A place as a Curve of one point."""
+        from .joints import Curve
+        uv, i = self._spot(place, shell, sided=False)
+        if len(uv) != 1:
+            raise ValueError(f"one place is needed, not {len(uv)}: call this for each")
+        return Curve(i, uv)
+
+    @recorded
+    def add_spring(self, place, stiffness, directions="xyz", shell=None):
+        r"""Spring between a point of the shell and the ground.
+
+        Parameters
+        ----------
+        place : array_like
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The spring keeps its place on the surface when the design changes.
+        stiffness : float or Value
+            Force per displacement.
+        directions : str or array_like, optional
+            Any of the letters x, y, z, all by default: a spring along each. Or a vector: one spring along it.
+        shell : int or str, optional
+            Number of the shell or tag of its faces, needed with (u, v) in a structure.
+
+        Raises
+        ------
+        ValueError
+            If the stiffness is not positive, or there is no surface at the place.
+
+        See Also
+        --------
+        structiga.Structure.add_support : A rigid support at points or along a curve.
+
+        Notes
+        -----
+        The force is :math:`-k\, Q u` with the projector :math:`Q` on the directions, for displacements of any size. It is a part of the stiffness in all analyses. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
+        dents a shell with transverse shear without a limit under refinement, like a force at a point.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, (6, 1)), si.isotropic(70e9, 0.0, 0.01, 2700))
+        >>> strip.clamp("u0")
+        >>> strip.add_spring((1, 0.05, 0), si.Value(1e4, {"k": 1}), "z")
+        >>> strip.add_point_force((1, 0.5), (0, 0, 10))
+        >>> print(strip.displacement(strip.static().d, (1, 0.5))[0, 2].round(7))     # F / (k + 3 EI / L^3)
+        0.0008511
+        """
+        from .patch import _number
+        from .placed import Law
+        from .structure import _projector
+        k = _number(stiffness, "stiffness of the spring")
+        if not 0 < k < np.inf:
+            raise ValueError(f"stiffness {k} of the spring: it must be positive")
+        self._alone("add_spring(place, stiffness, shell={})")
+        Q, c, j, no = _projector(directions), self._seat(place, shell), len(self._links), np.zeros((0, 2), np.int32)
+        if not np.any(Q):
+            raise ValueError("a spring needs a direction: letters x, y, z or a vector")
+        kernel = self.__dict__["_core"] if "_core" in self.__dict__ else self._k
+        kernel.join(c.patch, c.patch, c.uv, c.uv, c.tangents, c.tangents, c.weights, 1.0, 0.0, no, no, [0.0, 0.0], Q.ravel(), True, True, np.zeros(3), False, np.ones((1, 2)))
+        self._links.append(dict(joint=None, side=0, X=self.shells[c.patch].patch.evaluate(c.uv), a=c.patch, b=None, uv=c.uv[None], tangents=c.tangents, Q=Q, rotation=False, arms=np.zeros(2), names=c.names, D=c._support(), value=np.zeros(3), single=True, plane=False, outer=None,
+                                tangents_of=c.tangents[None], weights=c.weights, elements=None, laws=[Law(k)] * 2, spring=True))
+        for side in (0, 1):
+            kernel.joint_law(j, side, self._links[j]["laws"][0]._means().ravel())
+        self._names = tuple(dict.fromkeys(self._names + c.names))
+
+    @recorded
+    def add_mass(self, place, mass, shell=None):
+        """Mass at a point of the shell, as that of a part that is carried.
+
+        Parameters
+        ----------
+        place : array_like
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The mass keeps its place on the surface when the design changes.
+        mass : float or Value
+            The mass. It has no rotary inertia.
+        shell : int or str, optional
+            Number of the shell or tag of its faces, needed with (u, v) in a structure.
+
+        Raises
+        ------
+        ValueError
+            If the mass is not positive, or there is no surface at the place.
+
+        Notes
+        -----
+        It is a part of the mass matrix in all analyses, of :meth:`mass`, and of the weight from ``add_gravity``.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, (6, 1)), si.isotropic(70e9, 0.0, 0.01, 1.0))
+        >>> strip.clamp("u0")
+        >>> strip.add_mass((1, 0.05, 0), 2.0)
+        >>> print(strip.frequencies(1).values.round(2), (3 * 70e9 * 0.1 * 0.01**3 / 12 / 2)**0.5)     # sqrt(3 EI / (m L^3)), of a strip without mass
+        [29.58] 29.58039891549808
+        """
+        from .patch import _number
+        from .placed import PointMass
+        m = _number(mass, "mass")
+        if not 0 < m < np.inf:
+            raise ValueError(f"mass {m}: it must be positive")
+        self._alone("add_mass(place, mass, shell={})")
+        c = self._seat(place, shell)
+        self._masses.append(PointMass(c, m))
+        self._names = tuple(dict.fromkeys(self._names + c.names))
 
     # -- constraints
     @recorded

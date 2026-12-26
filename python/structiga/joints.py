@@ -560,7 +560,7 @@ def _seats(model):
             if t.p in held:
                 R = abs(model.shells[t.p].patch.functions(t.uv)[0])
                 t.held = np.diag((R @ (~held[t.p]).astype(float)).max(0) < 1e-9).astype(float)
-    supports = [(s[0], l["Q"]) for s, l in zip(S, model._links) if len(s) == 1]
+    supports = [(s[0], l["Q"]) for s, l in zip(S, model._links) if len(s) == 1 and not l.get("spring")]
     for link in S:                                              # directions held at both ends of the line, by a support that it runs into
         for t in link:
             t.ends = []

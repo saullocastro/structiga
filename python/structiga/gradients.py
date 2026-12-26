@@ -344,7 +344,7 @@ def _by_place(laws, sink):
 def _varying(model, t, heat):
     """Shells whose laminates vary: the derivatives with respect to the sections at all points, led back to the fields. Those that act through the positions go into P and w of t. Returns the others for every such shell, and
     those of joints whose points slide over a patch to another laminate."""
-    if not any(s._varies for s in model.shells) or len(t) < 11:
+    if not any(s._varies for s in model.shells) and not any(l.get("spring") for l in model._links) or len(t) < 11:
         return {}, {}, {}
     t[1], t[2] = np.array(t[1]), np.array(t[2])
     links, first, r, slid, late = np.asarray(t[10]).reshape(-1, 6), model._first, {}, {}, {}
@@ -373,7 +373,7 @@ def _varying(model, t, heat):
             if laws:
                 sink = laws._pull(laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]))
                 collect(l["a"] if side == 0 or l["b"] is None else l["b"], laws, sink)
-                if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
+                if len(l["names"]) and not l.get("spring") and np.any(l["D"][:, 2 * side:2 * side + 2]):
                     slid = _add(slid, _slid(laws, laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]), l["names"], l["D"][:, 2 * side:2 * side + 2]))
         k += m
     k = 0
@@ -586,6 +586,11 @@ def d_KG(shell, d, a, b, displacements=True):
     return _energy(shell, "adjoint", 2 if displacements else 3, _flat(d), _flat(a), _flat(b))
 
 
+def _like(part, g, model):
+    part.d = None if g.d is None else np.zeros(model.n)
+    return part
+
+
 def d_M(shell, a, b, rotary=None, d=None):
     """Derivative of ``a' M b``.
 
@@ -608,7 +613,10 @@ def d_M(shell, a, b, rotary=None, d=None):
     args = shell._inertia(rotary), _flat(d), _flat(a), _flat(b)
     t = list(shell._k.adjoint_mass(*args))
     t[5] = np.asarray(t[5]) * np.concatenate(shell._moments(rotary))          # moments that are left out of M have no effect
-    return _get(shell, t, shell._ko.adjoint_mass(*args) if shell._ko else None)
+    g = _get(shell, t, shell._ko.adjoint_mass(*args) if shell._ko else None)
+    for m in shell._masses:
+        g = g + _like(m.d_matrix(shell, _flat(a), _flat(b)), g, shell)
+    return g
 
 
 def _numbers(model):
@@ -659,6 +667,8 @@ def d_fext(shell, a, d=None, v=None):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
     g = _by_numbers(shell, g, _flat(d), _flat(a), [], _flat(v))
     g.value += shell._nodal() @ _flat(a)
+    for m in shell._masses:
+        g = g + _like(m.d_force(shell, _flat(a)), g, shell)
     if shell._heated():
         g = g + _temperature(shell, 0, d, _flat(a), [])
     for i, s in enumerate(shell.shells):                        # a weight is proportional to the mass per area
@@ -741,6 +751,9 @@ def d_mass(shell):
         if shell.shells[i]._varies:
             continue
         (g if shell.shells[i] is shell else g.shells[i]).mass[0] = np.sum(shell._k.load([l], []))
+    for m in shell._masses:
+        x = _embed(shell, m.curve.patch, float(m.m), np.zeros((shell.shells[m.curve.patch].patch.n, 3)), np.zeros(shell.shells[m.curve.patch].patch.n), own=dict(_rates(m.m)))
+        g = g + _like(x, g, shell)
     return g
 
 
@@ -835,7 +848,14 @@ def dM_dp(shell, p, rotary=None, d=None, dd=None):
     -------
     scipy.sparse.csr_matrix
         Symmetric matrix, shape (n, n).
+
+    Raises
+    ------
+    ValueError
+        If the model has masses at points, which the direct form does not contain.
     """
+    if shell._masses:
+        raise ValueError("the model has masses at points: the direct form does not contain them, use d_M")
     return shell._csr(shell._k.dmass(shell._inertia(rotary), _flat(d), *_direction(shell, p), _flat(dd)))
 
 

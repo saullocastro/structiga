@@ -11,10 +11,11 @@ from scipy.sparse.linalg import spsolve
 from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
+from .joints import _normals
 from .patch import EDGES, Patch, _filled, _number, _vector
 from .placed import Spread, _steady, components, force as _any_force, pressure as _any_pressure
 from .section import Laminate, Section, Value, _rates
-from .supports import Pole, Tilt
+from .supports import WORDS, Along, Pole, Tilt, _together
 from .varying import VaryingLaminate
 
 
@@ -205,7 +206,7 @@ class Shell(Model):
             s = np.linalg.norm(np.cross(N, m), axis=1) / np.linalg.norm(N, axis=1).clip(1e-300) / np.linalg.norm(m)
             if s.min() < 1e-3:
                 raise ValueError(f"the material direction {tuple(np.asarray(m, float).tolist())} is normal to the surface at (u, v) = {tuple(g[s.argmin()].tolist())}, so it has no projection there: give this shell a section with another direction, or an isotropic one without direction=")
-        self._loads, self._tilts, self._temperature, self._held = [], [], [0.0, 0.0], []        # _held: edges that are fixed
+        self._loads, self._tilts, self._temperature, self._held, self._soft_edges = [], [], [0.0, 0.0], [], ()        # _held: edges that are fixed
         self._evaluate()
         self._fill(self._k, 0)
         self._start([self])
@@ -694,7 +695,7 @@ class Shell(Model):
 
     @recorded
     @_several
-    def fix(self, where, directions="xyz", value=0.0):
+    def fix(self, where, directions="xyz", value=0.0, hard=None):
         """Fix or prescribe displacements of control points.
 
         Parameters
@@ -702,24 +703,108 @@ class Shell(Model):
         where : str, list of str, int or list of int
             Name of an edge; of a corner, as ``"u0v1"``; several names in a list; or numbers of control points.
         directions : str, optional
-            Any of the letters x, y, z; all by default.
+            Any of the letters x, y, z; all by default. Or a direction of the shell itself at every point of an edge: ``"normal"`` to the surface, ``"across"`` the edge in the surface, ``"along"`` the edge.
         value : float, optional
             Displacement, reached at the load factor 1. Zero by default.
+        hard : bool, optional
+            For ``theory="shear"`` at an edge. True: the director does not turn along the edge, as in handbooks and in the thin theory (a *hard* support). False: it is free (a *soft* support), as for a plate that
+            lies on a wall. By default the support is soft, and the linear analyses warn where that matters.
 
         Raises
         ------
         ValueError
-            If a direction, an edge or a control point does not exist.
+            If a direction, an edge or a control point does not exist, or a thin shell is to have a soft support.
+
+        Warns
+        -----
+        UserWarning
+            In the linear analyses, once per model, if the soft support makes the shell more than 2 % softer than a hard one and `hard` is not given. The number in the message is an estimate.
+
+        Notes
+        -----
+        A soft edge has no twisting moment. Beside it lies a layer of the width :math:`\\sqrt{D_{66} / H}` with the transverse shear stiffness H, a third of the thickness of a homogeneous plate but many times that of a sandwich. The estimate of the effect is
+        :math:`\\int \\sqrt{D_{66} H}\\, \\gamma_t^2\\, dL` over the work of the loads, with the shear strain :math:`\\gamma_t` along the edge. :math:`\\sqrt{D_{66} H}` is the stiffness of the layer against this turn.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> dome = si.Patch([[(1, 0, 0), (1, 0, 1)], [(1, 1, 0), (1, 1, 1)], [(0, 1, 0), (0, 1, 1)]], (2, 1), weights=[[1, 1], [.5**.5] * 2, [1, 1]]).refine(3, 4)
+        >>> ring = si.Shell(dome, si.isotropic(70e9, 0.3, 0.01))
+        >>> ring.fix(["v0", "v1"], "normal")                    # stays round, and may turn about its axis and move along it
         """
+        if directions in WORDS:
+            if not (isinstance(where, str) and where in EDGES):
+                raise ValueError(f"fix({where!r}, {directions!r}): this direction belongs to an edge, one of {EDGES}")
+            self._along(where, directions, value)
+            self._harden(where, hard, directions == "normal")
+            return
         pts = self._control_points(where)
         if set(directions) - set("xyz") or not directions:
-            raise ValueError(f"directions {directions!r}: use the letters x, y, z")
+            raise ValueError(f"directions {directions!r}: use the letters x, y, z, or for an edge one of {WORDS}")
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
         if isinstance(where, str) and where in EDGES:
             self._held.append(where)
+            n = _normals(self.patch, self.patch._edge_points(where))
+            self._harden(where, hard, np.mean(np.sum(n[:, ["xyz".index(c) for c in directions]]**2, 1)) > 0.5)
+        elif hard is not None:
+            raise ValueError(f"fix({where!r}, hard={hard}): a hard or soft support belongs to an edge, one of {EDGES}")
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
+
+    def _along(self, edge, word, value=0.0):
+        t = Along(self, (edge, word))
+        self._tilts.append((len(self._rows), t))
+        self.constrain(t.matrix, np.full(t.matrix.shape[0], float(value)))
+        self._supports.append(f"fix({edge!r}, {word!r})")
+        if edge is not None:
+            self._held.append(edge)
+
+    def _harden(self, edge, hard, normal):
+        """Note a soft support, or make it hard."""
+        if self.theory != "shear":
+            if hard is False:
+                raise ValueError("hard=False: a thin shell has no transverse shear, so its supports are always hard; use theory='shear'")
+        elif hard:
+            self.fix_shear(edge, "along")
+        elif hard is None and normal:
+            self._soft_edges = (*(e for e in self._soft_edges if e != edge), edge)
+
+    @recorded
+    @_several
+    def straight(self, edge, directions):
+        """Give all points of an edge the same displacement along some directions: the edge stays straight there and parallel to itself, as at a stiff frame that moves with the plate.
+
+        Parameters
+        ----------
+        edge : str or list of str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list, each of which moves on its own.
+        directions : str
+            Any of the letters x, y, z.
+
+        Raises
+        ------
+        ValueError
+            If a direction or an edge does not exist.
+
+        Notes
+        -----
+        How far the edge moves follows from the equilibrium: forces along it act with their resultant only. This is exact, also for large displacements, and does not depend on the geometry.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> plate = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], degree=1).refine(degree=3, elements=6), si.isotropic(70e9, 0.3, 0.01))
+        >>> plate.fix(["u0", "u1", "v0", "v1"], "z")
+        >>> plate.fix("u0", "x"), plate.fix("v0", "y")
+        (None, None)
+        >>> plate.straight("u1", "x"), plate.straight("v1", "y")
+        (None, None)
+        >>> plate.add_edge_force("u1", (-1000, 0, 0), total=True)
+        """
+        if not isinstance(directions, str) or not directions or set(directions) - set("xyz"):
+            raise ValueError(f"directions {directions!r}: use the letters x, y, z")
+        self.constrain(_together(self.patch.edge(_edge(edge)), directions, self.n))
 
     @recorded
     @_several
@@ -752,6 +837,8 @@ class Shell(Model):
             raise ValueError(f"directions {directions!r}: use the letters u, v" + (", or 'along' for an edge" if directions == "along" else ""))
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
+        if isinstance(where, str) and ("v" if where[0] == "u" else "u") in directions:
+            self._soft_edges = tuple(e for e in self._soft_edges if e != where)
         dofs = (3 * self.patch.n + 2 * pts[:, None] + ["uv".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)))
 

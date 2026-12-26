@@ -10,6 +10,7 @@ from .patch import EDGES, Patch
 from .placed import force as _any_force
 from .section import Section, Value, isotropic
 from .shell import Shell
+from .supports import WORDS, _together
 from .structure import Structure
 
 
@@ -615,6 +616,9 @@ class CadStructure(Structure):
     def _is_vertex(where):
         return type(where).__name__ == "Vertex" or (isinstance(where, tuple) and len(where) == 3 and not any(isinstance(w, str) for w in where))
 
+    def _seat(self, place, shell):
+        return self._vertex(place) if shell is None and (hasattr(place, "point") or np.size(place) == 3) else super()._seat(place, shell)
+
     def _curves_at(self, where, all_sides, force=None):
         """Edges as curves on all shells there; or on one: that which carries the force best in its plane, else the first."""
         for e in self.edges_at(where):
@@ -656,7 +660,7 @@ class CadStructure(Structure):
 
     # -- supports
     @recorded
-    def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None):
+    def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None, hard=None):
         """Fix or prescribe displacements of edges, faces or a vertex.
 
         Parameters
@@ -664,7 +668,8 @@ class CadStructure(Structure):
         where : str, tuple, callable, list or entity of structCAD
             Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
         directions : str or array_like, optional
-            Any of the letters x, y, z; all by default. Or a vector: only the displacement along it.
+            Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
+            These three need edges that cover a whole side of their face.
         value : float, optional
             Displacement in these directions, reached at the load factor 1. Zero by default.
         rotation : bool or str, optional
@@ -673,6 +678,8 @@ class CadStructure(Structure):
             Hold the control points where the edges cover a whole side of a patch, True by default. Everywhere else, and with False, the edges are held by a penalty.
         penalty : float, optional
             Its factor. By default that of the structure.
+        hard : bool, optional
+            For ``theory="shear"``: True for a hard support, as in handbooks, False for a soft one, see :meth:`structiga.Shell.fix`. A hard support needs edges that cover a whole side of their face.
 
         Raises
         ------
@@ -685,6 +692,11 @@ class CadStructure(Structure):
         structiga.Structure.add_support : The penalty.
         """
         letters = isinstance(directions, str)
+        word = letters and directions in WORDS
+        if (word or hard is not None) and self._is_vertex(where):
+            raise ValueError(f"a point has no edge: directions={directions!r} and hard={hard} belong to edges")
+        if hard and rotation:
+            raise ValueError("hard=True with a rotation that is held: a clamp and a plane of symmetry hold the director already")
         if self._is_vertex(where):
             self.add_support(self._vertex(where), directions, rotation, value, penalty)
             return
@@ -699,18 +711,59 @@ class CadStructure(Structure):
                 raise
             if not letters:
                 raise ValueError("faces are fixed along x, y, z: use letters") from None
+            if word and directions != "normal" or hard is not None:
+                raise ValueError(f"a face is held along x, y, z or its 'normal', not with directions={directions!r}, hard={hard}") from None
             for i in faces:
-                self.shells[i].fix(np.arange(self.shells[i].patch.n), directions, value)
+                if word:
+                    self.shells[i]._along(None, directions, value)
+                else:
+                    self.shells[i].fix(np.arange(self.shells[i].patch.n), directions, value)
             return
+        if word or hard:
+            self._sides_only(edges, f"directions={directions!r}" if word else "hard=True", word)
         held = self._whole_sides(edges) if exact and letters and directions else []
         for i, n in held:
-            self.shells[i].fix(n, directions, value)
+            self.shells[i].fix(n, directions, value, False if rotation and self.shells[i].theory == "shear" else hard)
         done = {(i, c.edge.index) for i, n in held for c in self.splines[i].outline if c.side == n}
         for e in edges:
             for c in self._curves_at(e, True):
                 hold = (c.patch, e.index) not in done and len(directions) > 0
                 if hold or rotation:
                     self.add_support(c, directions if hold else "", rotation, value if hold else 0.0, penalty)
+
+    def _sides_only(self, edges, what, word=True):
+        """The sides of patches that the edges cover, or a message with the first edge that covers none; word: with directions of the shell, which must be the same for all shells at an edge."""
+        held = self._whole_sides(edges)
+        done = {(i, c.edge.index) for i, n in held for c in self.splines[i].outline if c.side == n}
+        for e in edges:
+            sides = self._edges[e.index][1]
+            mid = tuple(round(float(getattr(x, "value", x)), 6) for x in e.midpoint)
+            if any((s.n, e.index) not in done for s in sides):
+                raise ValueError(f"{what}: the edge {e.index} at {mid} is the rim of a cutout or does not cover a whole side of its face. Divide the face there with fragment, or hold the edge along x, y, z or a vector")
+            n = [_normals(self.shells[s.n].patch, s.uv) for s in sides]
+            if word and any(np.abs(np.abs(np.sum(n[0] * x, 1)) - 1).max() > 1e-6 for x in n[1:]):
+                raise ValueError(f"{what}: at the edge {e.index} at {mid} shells of different directions meet, so it has no one normal: give x, y, z or a vector")
+        return held
+
+    @recorded
+    def straight(self, where, directions):
+        """Give all points of some edges the same displacement along some directions, see :meth:`structiga.Shell.straight`.
+
+        Parameters
+        ----------
+        where : str, tuple, callable, list or structcad.api.Edge
+            Edges as in :meth:`edges_at`. All of them together move as one, so that the parts of an edge that is divided by stiffeners stay in line; call this once for every edge that moves on its own.
+        directions : str
+            Any of the letters x, y, z.
+
+        Raises
+        ------
+        ValueError
+            If a direction does not exist, or an edge does not cover a whole side of its face.
+        """
+        if not isinstance(directions, str) or not directions or set(directions) - set("xyz"):
+            raise ValueError(f"directions {directions!r}: use the letters x, y, z")
+        self.constrain(_together(np.concatenate([self._first[i] + self.shells[i].patch.edge(n) for i, n in self._sides_only(self.edges_at(where), "straight", False)]), directions, self.n))
 
     @recorded
     def clamp(self, where, exact=True, penalty=None):
