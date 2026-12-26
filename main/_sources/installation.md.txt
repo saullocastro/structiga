@@ -1,18 +1,20 @@
 # Installation
 
+Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`.
+
 structiga needs Python 3.10 or later. NumPy, SciPy and [structsolve](https://github.com/saullocastro/structsolve) are installed with it:
 
 ```
 pip install structiga
 ```
 
-There are wheels for Linux, macOS and Windows. From the sources, `pip install .` builds the kernel and needs a C++17 compiler: GCC 9 or later, Clang, or on Windows the toolset ClangCL of Visual Studio. The environment variable `CXX` selects it.
+There are wheels for Linux (x86_64 and ARM, glibc 2.28 or newer), macOS (Intel and ARM) and Windows (x86_64). The kernel chooses the instructions of the processor when it is loaded; none newer than SSE2 is required. From the sources, `pip install .` builds the kernel and needs a C++17 compiler: GCC 9 or later, Clang, or on Windows the toolset ClangCL of Visual Studio. The environment variable `CXX` selects it.
 
 [structCAD](https://github.com/saullocastro/structCAD) makes the geometry. It is needed only for
 {meth}`structiga.Structure.from_shape`, {meth}`structiga.Patch.from_face` and {meth}`structiga.Patch.to_structcad`; without it, patches come from arrays and all analyses work:
 
 ```
-pip install structiga[cad]
+pip install "structiga[cad]"
 ```
 
 A first check: this prints 0.0188, the deflection of the end of a steel strip. Beam theory gives {math}`F L^3 / (3 E I) = 0.0190`; the clamp also holds the width of the strip, which makes it 1 % stiffer.
