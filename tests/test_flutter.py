@@ -121,7 +121,7 @@ def test_structure():
 
     def make(**p):
         m = sc.Model(**{**dict(y=.031, r=.013), **p})
-        skin = (m.rect(.3, .08) - m.disk((.2, .055, 0), m["r"])).tag("skin")
+        skin = (m.rect(.3, .08) - m.disk(m["r"], (.2, .055, 0))).tag("skin")
         web = m.line((0, m["y"], 0), (.3, m["y"], 0)).extrude((0, 0, .006)).tag("web")
         s = si.Structure.from_shape(m.fragment([skin, web]), {"skin": si.isotropic(70e9, .3, .001, 2700.), "web": si.isotropic(70e9, .3, .002, 2700.)}, elements=dict(skin=(7, 3), web=(7, 1)))
         at = lambda x: (lambda e: abs(e.midpoint[0] - x) < 1e-9)

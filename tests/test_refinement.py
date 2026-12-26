@@ -15,7 +15,7 @@ from structiga import refinement as rf
 E, NU = 70e9, .3
 RNG = np.random.default_rng(5)
 everything = lambda s: {i: np.arange(len(x.patch.boxes)) for i, x in enumerate(s.shells)}
-on = lambda f: lambda e: all(f(*e.at(t)) for t in (0., .5, 1.))
+on = lambda f: lambda e: all(f(*e.point_at(t)) for t in (0., .5, 1.))
 
 
 def wavy(p, q, n=5):
@@ -158,7 +158,7 @@ def test_estimates():
 def holed(n, p=3, r=.05):
     """Square with a hole under tension; the rules use the variable of a loop, which has another value when the model is refined."""
     m = sc.Model(r=r)
-    s = si.Structure.from_shape((m.rect(1., 1., origin=(-.5, -.5, 0)) - m.disk((0, 0, 0), m["r"])).tag("skin"), {"skin": si.isotropic(E, NU, .01)}, elements=n, degree=p)
+    s = si.Structure.from_shape((m.rect(1., 1., origin=(-.5, -.5, 0)) - m.disk(m["r"])).tag("skin"), {"skin": si.isotropic(E, NU, .01)}, elements=n, degree=p)
     f = np.zeros(3)
     for x in (-.5, .5):
         f[0] = np.sign(x)
@@ -283,7 +283,7 @@ def test_knots_along_one_direction(theory):
     """New knot lines along one direction in shells joined to others and in a trimmed one: the same surface, the same field after the transfer with the same energy, which is balanced again in few iterations; and the wrong uses."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(r=.06)
-    skin = m.rect(.6, .4).cut(m.disk((.15, .2, 0), m["r"])).tag("skin")
+    skin = m.rect(.6, .4).cut(m.disk(m["r"], (.15, .2, 0))).tag("skin")
     web = m.rect(.6, .05).rotate(90, (1, 0, 0), (0, 0, 0)).translate(0, .3, 0).tag("web")
     s = si.Structure.from_shape(m.collect([skin, web]), {"skin": si.isotropic(70e9, .3, .004), "web": si.isotropic(70e9, .3, .003)}, elements=dict(skin=(5, 4), web=(4, 2)), theory=theory)
     s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), s.add_surface_force("skin", (0, 0, -2000.)), s.add_contact("skin", si.contact.Plane((0, 0, -.005), (0, 0, 1)))

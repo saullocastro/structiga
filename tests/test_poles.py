@@ -143,11 +143,11 @@ def cap(pole, R=1., angle=40., moving=(), size=.1):
     m = sc.Model()
     r, a = m.param("R", R) if moving else R, m.param("angle", angle) if moving else angle
     if pole:
-        s = m.revolve(m.arc((0, 0, 0), r, sc.rad(90 - a), sc.rad(90), normal=(0, -1, 0))).tag("sphere")
+        s = m.revolve(m.arc(r, sc.rad(90 - a), sc.rad(90), (0, 0, 0), normal=(0, -1, 0))).tag("sphere")
     else:
         s = m.sphere(r).common(m.box(4, 4, 4, origin=(-2, -2, r * sc.cos(sc.rad(a)))))
     s = si.Structure.from_shape(s, si.isotropic(E, NU, .05, 2700.), size=size, theory="shear")
-    s.clamp(lambda e: all(abs(e.at(t)[2] - R * np.cos(np.radians(angle))) < 1e-9 for t in (0, .3, 1)))
+    s.clamp(lambda e: all(abs(e.point_at(t)[2] - R * np.cos(np.radians(angle))) < 1e-9 for t in (0, .3, 1)))
     s.add_surface_force("sphere", (1e5, 0, -1e5))
     return s
 

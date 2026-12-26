@@ -159,7 +159,7 @@ def ribbed(theory="thin", move=(0, 0, 0), **p):
     """Skin with a hole and an oblique blade, both with steered fibres: hole and blade move over the skin, whose fields stay in space or on the patch."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(**{**dict(y=.17, a=.115, x=.42), **p})
-    skin = (m.rect(.6, .4) - m.disk((m["x"], .3, 0), .05)).tag("skin")
+    skin = (m.rect(.6, .4) - m.disk(.05, (m["x"], .3, 0))).tag("skin")
     blade = m.line((m["a"], m["y"], 0), (.45, m["y"] + .02, 0)).extrude((0, 0, .04)).tag("blade")
     k = dict(E1=140e9, E2=10e9, nu12=.3, G12=5e9, G13=5e9, G23=3.5e9, rho=1600.)
     r = np.random.default_rng(4)

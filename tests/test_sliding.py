@@ -302,7 +302,7 @@ def test_trimmed_opponent():
 
     def model(r=.08, side=1):
         m = sc.Model(r=r)
-        low = m.rect(.4, .3).cut(m.disk((.2, .15, 0), m["r"])).tag("low")
+        low = m.rect(.4, .3).cut(m.disk(m["r"], (.2, .15, 0))).tag("low")
         up = m.rect(.1, .1).translate(.01, .1, side * .0051).tag("up")
         s = si.Structure.from_shape(m.collect([low, up]), {x: si.isotropic(E, NU, .005) for x in ("low", "up")}, elements=dict(low=(5, 4), up=(3, 3)))
         s.add_contact("up", "low", sliding=True, friction=.2)

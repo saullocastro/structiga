@@ -355,7 +355,7 @@ class _Zone:
             loops = {}
             for c in s._spline.outline:
                 if not c.slit:
-                    uv, t, d = c.at([1.0, 0.0] if c.reversed else [0.0, 1.0])
+                    uv, t, d = c.point_at([1.0, 0.0] if c.reversed else [0.0, 1.0])
                     uv = np.clip(uv, (P.U[0], P.V[0]), (P.U[-1], P.V[-1]))
                     R, Y = P.functions(uv), P.P.reshape(-1, 3)
                     T = (t[:, :1] * (R[1] @ Y) + t[:, 1:] * (R[2] @ Y)) * (-1 if c.reversed else 1)

@@ -486,7 +486,7 @@ class Patch:
         structcad.Shape
             Sheet of one face with the same control points, weights and knots.
         """
-        return model.nurbs_face(self.P.tolist(), self.p, self.q, self.U.tolist(), self.V.tolist(), self.w.tolist())
+        return model.nurbs_face(self.P.tolist(), (self.p, self.q), knots=(self.U.tolist(), self.V.tolist()), weights=self.w.tolist())
 
     @classmethod
     def from_spline(cls, spline):

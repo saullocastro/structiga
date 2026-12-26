@@ -15,7 +15,7 @@ from trimmed_reference import cs, near, si
 
 
 def on(f):
-    return lambda e: all(f(*e.at(t)) for t in (0., .5, 1.))
+    return lambda e: all(f(*e.point_at(t)) for t in (0., .5, 1.))
 
 
 def loads(K, G, k=3):

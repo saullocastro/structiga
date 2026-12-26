@@ -14,7 +14,7 @@ from structcad.structural import section_properties, stiffened_panel  # noqa: E4
 from structiga import gradients as gr  # noqa: E402
 from structiga.supports import Extension  # noqa: E402
 
-near = lambda k, x: (lambda e: all(abs(e.at(t)[k] - x) < 1e-9 for t in (0., .5, 1.)))
+near = lambda k, x: (lambda e: all(abs(e.point_at(t)[k] - x) < 1e-9 for t in (0., .5, 1.)))
 H = .01
 D = E * H**3 / 12 / (1 - NU**2)
 SEC = si.isotropic(E, NU, H, RHO)
@@ -26,7 +26,7 @@ every = lambda e: True
 def test_clamped_circular_plate(p, n, tol):
     """w = q R^4 / (64 D). Frequencies omega R^2 sqrt(rho h / D) = k^2 from w = J_n(k r) I_n(k) - I_n(k r) J_n(k) and w' = 0 at r = 1. The disk is a trimmed square, held by the penalty alone."""
     m = sc.Model()
-    s = si.Structure.from_shape(m.disk((0, 0, 0), 1.), SEC, elements=n, degree=p)
+    s = si.Structure.from_shape(m.disk(1.), SEC, elements=n, degree=p)
     s.clamp(every)
     s.add_pressure(lambda f: True, 1.)
     assert np.isclose(s.mass(), np.pi * RHO * H, rtol=1e-9)
@@ -45,7 +45,7 @@ def kirsch(x, y, a):
 def plate_with_hole(n, p, a=.25):
     """Square 2 x 2 with the tractions of the infinite plate on its sides: error of the stresses in the norm of the energy, and the largest stress at the hole."""
     m = sc.Model()
-    s = si.Structure.from_shape(m.rect(2, 2, origin=(-1, -1, 0)) - m.disk((0, 0, 0), a), SEC, elements=n, degree=p)
+    s = si.Structure.from_shape(m.rect(2, 2, origin=(-1, -1, 0)) - m.disk(a), SEC, elements=n, degree=p)
     shell, f = s.shells[0], np.zeros(3 * s.shells[0].patch.n)
     for q, sides in s._edges.values():
         x, y, _ = q.points.T
@@ -76,7 +76,7 @@ def oblique_square(n, p=3, penalty=1e3):
     c, s_, m = np.cos(.3), np.sin(.3), sc.Model()
     X = lambda x, y: (c * x - s_ * y, s_ * x + c * y, 0)
     cut = m.polygon([X(-.5, -.5), X(.5, -.5), X(.5, .5), X(-.5, .5)]).translate(0, 0, -.5).extrude((0, 0, 1))
-    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1, 1).common(cut), SEC, elements=n, degree=p, penalty=penalty)
+    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1).common(cut), SEC, elements=n, degree=p, penalty=penalty)
     s.fix(every, "z"), s.fix(X(-.5, -.5), "xy"), s.fix(X(.5, -.5), (-s_, c, 0))
     on = lambda v: lambda e: abs(np.array(e.midpoint)[:2] @ (c, s_) - v) < 1e-9
     s.add_edge_force(on(.5), (-c, -s_, 0)), s.add_edge_force(on(-.5), (c, s_, 0)), s.add_surface_force(every, (0, 0, 1.))
@@ -100,7 +100,7 @@ def cut_plate(c, p, theory="thin", slope=None, load=(-100., 0, 1.)):
     if slope is None:
         shape = m.rect(1, 1) - m.rect(1, .75, origin=(m["c"], 0, 0))
     else:
-        shape = m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1, 1) - m.polygon([(m["c"], 0, 0), (2, 0, 0), (2, 1, 0), (m["c"] + slope, 1, 0)])
+        shape = m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1) - m.polygon([(m["c"], 0, 0), (2, 0, 0), (2, 1, 0), (m["c"] + slope, 1, 0)])
     s = si.Structure.from_shape(shape, SEC, elements=8, degree=p, theory=theory)
     s.clamp(near(0, 0.))
     s.add_edge_force(lambda e: c - 1e-9 < e.midpoint[0] < c + .1 and .3 < e.midpoint[1] < .6, load)
@@ -133,7 +133,7 @@ def test_without_extension_buckling_has_false_modes(monkeypatch):
 
 def rational(cut, a=1.2, theory="thin"):
     m = sc.Model(a=a)
-    arc = m.arc((0, 0, 0), .5, np.pi / 2 - m["a"] / 2, np.pi / 2 + m["a"] / 2, normal=(0, -1, 0), xdir=(1, 0, 0))
+    arc = m.arc(.5, np.pi / 2 - m["a"] / 2, np.pi / 2 + m["a"] / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0))
     return si.Structure.from_shape(arc.extrude((0, .5, 0)) - m.box(1, cut, 1, origin=(-.5, -.5, 0)).rotate(.1), SEC, elements=6, theory=theory)
 
 
@@ -185,7 +185,7 @@ def test_large_rotation_with_arms_and_offsets():
     """A rigid motion with a large rotation opens no joint and strains nothing, also with arms, kinks, cutouts and transverse shear."""
     for theory in ("thin", "shear"):
         m = sc.Model()
-        skin, blade = (m.rect(.6, .4) - m.disk((.3, .31, 0), .04)).tag("skin"), m.line((0, .17, .005), (.6, .19, .005)).extrude((0, .02, .05)).tag("blade")
+        skin, blade = (m.rect(.6, .4) - m.disk(.04, (.3, .31, 0))).tag("skin"), m.line((0, .17, .005), (.6, .19, .005)).extrude((0, .02, .05)).tag("blade")
         s = si.Structure.from_shape(m.collect([skin, blade]), si.isotropic(E, NU, .01, offset=.002), elements=3, theory=theory)
         s.tie(near(2, .005), "skin")
         R = np.linalg.qr(np.random.default_rng(2).normal(size=(3, 3)))[0]
@@ -200,8 +200,8 @@ def test_crease_line():
     """A knot of the multiplicity of the degree would be a hinge; the joint of the face with itself keeps the plate stiff, also where a cutout ends the line."""
     def make(knots, n, hole):
         m = sc.Model()
-        f = m.nurbs_face([[(x, y, 0) for y in (0, 1)] for x in np.linspace(0, 1, n)], 2, 1, ku=knots)
-        s = si.Structure.from_shape(f - m.disk((.5, .3, 0), .15) if hole else f, SEC, elements=(4, 8))
+        f = m.nurbs_face([[(x, y, 0) for y in (0, 1)] for x in np.linspace(0, 1, n)], (2, 1), knots=(knots, None))
+        s = si.Structure.from_shape(f - m.disk(.15, (.5, .3, 0)) if hole else f, SEC, elements=(4, 8))
         s.clamp(near(0, 0.)), s.add_edge_force(near(0, 1.), (0, 0, 1.))
         return s
     for hole in (False, True):
@@ -241,7 +241,7 @@ def test_buckling_where_the_shell_bends_before():
 def test_loads_and_supports_by_place():
     """Forces at vertices, along edges and on faces add up to the reactions; prescribed displacements are reached; elements by size, tag and from another structure."""
     m = sc.Model()
-    skin, rib = (m.rect(2, 1) - m.disk((1.5, .5, 0), .2)).tag("skin"), m.line((.7, 0, 0), (.7, 1, 0)).extrude((0, 0, .3)).tag("rib")
+    skin, rib = (m.rect(2, 1) - m.disk(.2, (1.5, .5, 0))).tag("skin"), m.line((.7, 0, 0), (.7, 1, 0)).extrude((0, 0, .3)).tag("rib")
     shape = m.fragment([skin, rib])
     s = si.Structure.from_shape(shape, {"rib": SEC, "skin": lambda f: SEC}, size=.2)
     assert s.shells_at("rib") == [i for i, f in enumerate(s.faces) if "rib" in f.tags] and len(s.edges_at(("skin", "rib"))) == 1 and len(s.shells_at(["skin", "rib"])) == len(s.shells)
@@ -265,7 +265,7 @@ def test_loads_and_supports_by_place():
 def test_stiffened_panel_of_structcad(kind, dims):
     """Shell model with the offsets of structCAD as a slender cantilever, against q L^4 / (8 E I) with the section of skin and stiffener. The web overlaps with half the skin, which the solid does not."""
     m, L, b, h = sc.Model(), 1.2, .1, .004
-    p, q = (stiffened_panel(m, L, b, h, [.05], kind=kind, idealisation=i, h=.05, **dims) for i in ("shell", "beam"))
+    p, q = (stiffened_panel(m, L, b, h, [.05], kind=kind, idealization=i, h=.05, **dims) for i in ("shell", "beam"))
     s = si.Structure.from_shape(p["shape"], si.cad.panel_sections(m, p, E, 0., RHO), size=.1)
     s.clamp(near(0, 0.)), s.add_surface_force("skin", (0, 0, -1.))
     g = section_properties(q["section"], warping=False)
@@ -293,7 +293,7 @@ def test_refusals(call, message):
 def test_largest_value_of_a_trimmed_shell():
     """The largest value over quadrature points that appear and vanish has no derivative."""
     m = sc.Model(r=.2)
-    s = si.Structure.from_shape(m.rect(1, 1) - m.disk((.5, .5, 0), m["r"]), SEC, elements=4)
+    s = si.Structure.from_shape(m.rect(1, 1) - m.disk(m["r"], (.5, .5, 0)), SEC, elements=4)
     s.clamp(near(0, 0.)), s.add_edge_force(near(0, 1.), (1., 0, 0))
     with pytest.raises(ValueError, match="integral"):
         s.static().measure_gradient(si.measures.von_mises(1e6))

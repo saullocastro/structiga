@@ -825,7 +825,7 @@ def _within(shell, uv, n=400):
         raise ValueError("contact on a trimmed patch without its CAD face: use Structure.from_shape, or exchange the shells")
     inside = np.zeros(len(uv), bool)
     for c in s.outline:
-        q = c.at(np.linspace(0, 1, n + 1))[0]
+        q = c.point_at(np.linspace(0, 1, n + 1))[0]
         # only lines that cross the height of a point count; sorting them by blocks keeps the memory small
         for a, b in zip(np.array_split(q[:-1], 8), np.array_split(q[1:], 8)):
             near = np.flatnonzero((uv[:, 1] >= min(a[:, 1].min(), b[:, 1].min())) & (uv[:, 1] <= max(a[:, 1].max(), b[:, 1].max())))

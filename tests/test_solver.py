@@ -16,7 +16,7 @@ def beam(c=1., degree=4, size=.0167, penalty=1e3):
     m = sc.Model()
     line = lambda a, b: m.line((0, c * a[0], c * a[1]), (0, c * b[0], c * b[1])).extrude((c * L, 0, 0)).tag("wall")
     s = si.Structure.from_shape(m.fragment([line((0, 0), (B / 2, 0)), line((B / 2, 0), (B, 0)), line((B / 2, 0), (B / 2, B)), line((0, B), (B / 2, B)), line((B / 2, B), (B, B))]), si.isotropic(E / c**2, NU, c * T), size=c * size, degree=degree, penalty=penalty)
-    end = lambda x: (lambda e: all(abs(e.at(q)[0] - c * x) < 1e-9 * c for q in (0, .5, 1)))
+    end = lambda x: (lambda e: all(abs(e.point_at(q)[0] - c * x) < 1e-9 * c for q in (0, .5, 1)))
     s.clamp(end(0.)), s.add_edge_force(end(L), (0, 0, -1. / c))
     return s
 

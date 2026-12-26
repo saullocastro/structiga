@@ -24,7 +24,7 @@ def sections(shape, thickness):
 def plate(elements=8, **p):
     """Hole that moves and grows in one patch."""
     m = sc.Model(**{**dict(r=.12, x=.47, t=.01), **p})
-    s = si.Structure.from_shape((m.rect(1, 1) - m.disk((m["x"], .52, 0), m["r"])).tag("plate"), si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), elements=elements)
+    s = si.Structure.from_shape((m.rect(1, 1) - m.disk(m["r"], (m["x"], .52, 0))).tag("plate"), si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), elements=elements)
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, 1.), (-1e4, 300., 100.)), s.add_pressure("plate", 800.)
     return s
 
@@ -32,7 +32,7 @@ def plate(elements=8, **p):
 def slide(elements=None, **p):
     """Oblique blade that ends inside the only patch of the skin and slides over it."""
     m = sc.Model(**{**dict(y=.17, a=.115, x=.42), **p})
-    skin = (m.rect(.6, .4) - m.disk((m["x"], .3, 0), .05)).tag("skin")
+    skin = (m.rect(.6, .4) - m.disk(.05, (m["x"], .3, 0))).tag("skin")
     blade = m.line((m["a"], m["y"], 0), (.45, m["y"] + .02, 0)).extrude((0, 0, .04)).tag("blade")
     s = si.Structure.from_shape(m.fragment([skin, blade]), si.isotropic(E, NU, .004, RHO), elements=elements or dict(skin=6, blade=(5, 2)))
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (-1e4, 30., 10.)), s.add_pressure("skin", 800.)
@@ -43,7 +43,7 @@ def tied(elements=4, **p):
     """Blade on the face of a skin: the arm is half the thickness, a parameter."""
     m = sc.Model(**{**dict(y=.17, t=.01, h=.05, x=.3), **p})
     z = m["t"] / 2
-    parts = [(m.rect(.6, .4) - m.disk((m["x"], .31, 0), .04)).tag("skin"), m.line((0, m["y"], z), (.6, m["y"] + .02, z)).extrude((0, 0, m["h"])).tag("blade")]
+    parts = [(m.rect(.6, .4) - m.disk(.04, (m["x"], .31, 0))).tag("skin"), m.line((0, m["y"], z), (.6, m["y"] + .02, z)).extrude((0, 0, m["h"])).tag("blade")]
     s = si.Structure.from_shape(m.collect(parts), {"skin": si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), "blade": si.isotropic(E, NU, .004, RHO)}, elements=elements)
     s.tie(lambda e: at(0, .3)(e) and abs(e.midpoint[2] - z.value) < 1e-9, "skin")
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (-1e4, 30., 10.)), s.add_pressure("skin", 800.)
@@ -53,7 +53,7 @@ def tied(elements=4, **p):
 def curved(elements=5, theory="thin", **p):
     """Cylindrical panel, whose weights depend on the angle, with a hole and a pressure that follows."""
     m = sc.Model(**{**dict(R=.5, a=1.2, r=.06, z=.21, t=.004), **p})
-    arc = m.arc((0, 0, 0), m["R"], np.pi / 2 - m["a"] / 2, np.pi / 2 + m["a"] / 2, normal=(0, -1, 0), xdir=(1, 0, 0))
+    arc = m.arc(m["R"], np.pi / 2 - m["a"] / 2, np.pi / 2 + m["a"] / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0))
     s = si.Structure.from_shape(arc.extrude((0, .5, 0)) - m.cylinder(m["r"], 1., origin=(.03, m["z"], 0)), si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), elements=elements, theory=theory)
     s.clamp(at(1, 0.)), s.add_edge_force(at(1, .5), (30., -2e4, -300.)), s.add_pressure(lambda f: True, 2000., follower=True)
     return s
@@ -125,7 +125,7 @@ def test_stiffness_of_the_stresses(theory):
     The sum holds for a joint only if its stiffness does not turn with the normals, thus with equal factors along and across the shell: here in the limit of a very thick section."""
     def make(thick=None, **p):
         m = sc.Model(**{**dict(y=.17, t=.01, h=.05), **p})
-        parts = [(m.rect(.6, .4) - m.disk((.3, .31, 0), .04)).tag("skin"), m.line((0, m["y"], m["t"] / 2), (.6, m["y"] + .02, m["t"] / 2)).extrude((0, 0, m["h"])).tag("blade")]
+        parts = [(m.rect(.6, .4) - m.disk(.04, (.3, .31, 0))).tag("skin"), m.line((0, m["y"], m["t"] / 2), (.6, m["y"] + .02, m["t"] / 2)).extrude((0, 0, m["h"])).tag("blade")]
         s = si.Structure.from_shape(m.collect(parts), si.isotropic(E, NU, thick or si.cad.value(m, m["t"])), elements=(4, 2), theory=theory)
         s.tie(lambda e: at(0, .3)(e) and e.midpoint[2] < .02 and e.midpoint[2] > 0, "skin")
         return s
@@ -214,7 +214,7 @@ def test_interlaminar_stresses_with_a_moving_hole(theory):
 
     def build(elements=6, **p):
         m = sc.Model(**{**dict(R=.5, r=.06, z=.21), **p})
-        arc = m.arc((0, 0, 0), m["R"], np.pi / 2 - .6, np.pi / 2 + .6, normal=(0, -1, 0), xdir=(1, 0, 0))
+        arc = m.arc(m["R"], np.pi / 2 - .6, np.pi / 2 + .6, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0))
         shape = arc.extrude((0, .5, 0)) - m.cylinder(m["r"], 1., origin=(.03, m["z"], 0))
         s = si.Structure.from_shape(shape, si.Laminate([ply(.001, 0), ply(.001, 45), ply(.001, 90)], (0, 1, 0)), elements=elements, theory=theory)
         s.clamp(at(1, 0.)), s.add_edge_force(at(1, .5), (30., -2e4, -300.)), s.add_surface_force(lambda f: True, (0, 0, -2000.))

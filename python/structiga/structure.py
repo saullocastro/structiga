@@ -172,7 +172,7 @@ class Structure(Model):
 
         >>> import structcad as sc, structiga as si
         >>> m = sc.Model(r=0.1)
-        >>> plate = m.rect(1, 1) - m.disk((0.5, 0.5, 0), m["r"])
+        >>> plate = m.rect(1, 1) - m.disk(m["r"], (0.5, 0.5, 0))
         >>> s = si.Structure.from_shape(plate, si.isotropic(70e9, 0.3, 0.01), elements=8)
         >>> s.clamp(lambda e: e.midpoint[0] == 0)
         >>> s.add_edge_force(lambda e: e.midpoint[0] == 1, (1e5, 0, 0))

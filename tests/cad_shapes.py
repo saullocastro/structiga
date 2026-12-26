@@ -10,13 +10,13 @@ E, NU, RHO = 70e9, .3, 2700.
 def perforated(r=.2, **kw):
     """Square plate 1 x 1 x 0.01 with a hole in the middle."""
     m = sc.Model(r=r)
-    return (m.rect(1, 1) - m.disk((.5, .5, 0), m["r"])).tag("plate"), {"plate": .01}
+    return (m.rect(1, 1) - m.disk(m["r"], (.5, .5, 0))).tag("plate"), {"plate": .01}
 
 
 def cylinder(r=.08, **kw):
     """Cylinder of radius 0.3, length 0.6 and thickness 0.003 with round windows at both sides. Its four faces meet at the points (0, 0.3, 0.3) and (0, 0.3, -0.3) of the loads."""
     m = sc.Model(r=r)
-    parts = [m.arc((0, y, 0), .3, a, a + np.pi, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, .3, 0)) for y in (0, .3) for a in (np.pi / 2, 3 * np.pi / 2)]
+    parts = [m.arc(.3, a, a + np.pi, (0, y, 0), normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, .3, 0)) for y in (0, .3) for a in (np.pi / 2, 3 * np.pi / 2)]
     return (m.fragment(parts) - m.cylinder(m["r"], 1., origin=(-.5, .3, 0), axis=(1, 0, 0))).tag("wall"), {"wall": .003}
 
 
@@ -24,7 +24,7 @@ def eighth(r=.05, t=.003, elements=(20, 12), theory="thin"):
     """One eighth of a cylinder of radius 0.3 and length 0.6 with two round windows (none for r = 0), as a structure with symmetry at three sides, held radially at the end y = 0 and pushed there by the classical buckling load."""
     import structiga as si
     m = sc.Model(r=r, t=t)
-    w = m.arc((0, 0, 0), .3, 0, np.pi / 2, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, .3, 0))
+    w = m.arc(.3, 0, np.pi / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, .3, 0))
     if r:
         w = w - m.cylinder(m["r"], 1., origin=(-.5, .3, 0), axis=(1, 0, 0))
     s = si.Structure.from_shape(w.tag("wall"), si.isotropic(E, NU, si.cad.value(m, m["t"]), RHO), elements=elements, theory=theory)
@@ -43,7 +43,7 @@ def panel(y=.13, r=.05, x=.3, h=.03, t=.002, **kw):
     """Skin 0.6 x 0.4 with an oval cutout and three blades, the middle one with run-outs so that it ends inside the skin."""
     m = sc.Model(y=y, r=r, x=x, h=h, t=t)
     X, R, H = m["x"], m["r"], m["h"]
-    hole = m.disk((X - .04, .2, 0), R).fuse(m.disk((X + .04, .2, 0), R)).fuse(m.rect(.08, 2 * R, origin=(X - .04, .2 - R, 0)))
+    hole = m.disk(R, (X - .04, .2, 0)).fuse(m.disk(R, (X + .04, .2, 0))).fuse(m.rect(.08, 2 * R, origin=(X - .04, .2 - R, 0)))
     parts = [(m.rect(.6, .4) - hole).tag("skin")]
     for p in (m["y"] - .06, .4 - m["y"] + .06):
         parts.append(m.line((0, p, 0), (.6, p, 0)).extrude((0, 0, H)).tag("blade"))

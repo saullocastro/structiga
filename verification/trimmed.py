@@ -23,7 +23,7 @@ def disk():
     print("clamped disk, degree, elements: deflection / (q R^4 / 64 D), first two frequencies")
     for p, n in ((3, 8), (3, 16), (3, 32), (4, 8), (4, 16)):
         m = sc.Model()
-        s = si.Structure.from_shape(m.disk((0, 0, 0), 1.), SEC, elements=n, degree=p)
+        s = si.Structure.from_shape(m.disk(1.), SEC, elements=n, degree=p)
         s.clamp(t.every), s.add_pressure(t.every, 1.)
         print(p, n, s.shells[0].displacement(s.static().d, [(.5, .5)])[0, 2] * 64 * D, s.frequencies(2).values * np.sqrt(RHO * H / D))
 

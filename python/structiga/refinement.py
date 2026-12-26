@@ -121,7 +121,7 @@ def _outlines(model, holes):
         for c in getattr(getattr(s, "_spline", None), "outline", ()):
             if c.slit or (holes and not c.loop):
                 continue
-            uv = np.clip(c.at(np.linspace(0, 1, 201))[0], (s.patch.U[0], s.patch.V[0]), (s.patch.U[-1], s.patch.V[-1]))
+            uv = np.clip(c.point_at(np.linspace(0, 1, 201))[0], (s.patch.U[0], s.patch.V[0]), (s.patch.U[-1], s.patch.V[-1]))
             r.append(s.patch.evaluate(uv))
     return r
 
@@ -149,7 +149,7 @@ def _points(model, where):
         if x is not None and x.ndim == 2 and x.shape[1] == 3 and np.all(np.isfinite(x)):
             X.append(x)
         elif x is None and hasattr(model, "edges_at"):
-            X += [np.array([e.at(float(f)) for f in np.linspace(0, 1, 201)], float) for e in model.edges_at(w)]
+            X += [np.array([e.point_at(float(f)) for f in np.linspace(0, 1, 201)], float) for e in model.edges_at(w)]
         else:
             raise ValueError(f"place {w!r}: use {', '.join(NAMED)}, points in space" + (", or tags, functions and edges of the CAD shape" if hasattr(model, "edges_at") else ""))
     return np.concatenate(X)

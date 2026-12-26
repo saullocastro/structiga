@@ -12,7 +12,7 @@ H = .01
 D = E * H**3 / 12 / (1 - NU**2)
 SEC = si.isotropic(E, NU, H, RHO)
 every = lambda e: True
-side = lambda k, x: (lambda e: all(abs(e.at(t)[k] - x) < 1e-9 for t in (0., .5, 1.)))
+side = lambda k, x: (lambda e: all(abs(e.point_at(t)[k] - x) < 1e-9 for t in (0., .5, 1.)))
 outer = lambda e: any(side(k, x)(e) for k in (0, 1) for x in (0., 1.))
 
 
@@ -38,7 +38,7 @@ def cut(n, p, clamped, angle=.3):
     c, s_, m = np.cos(angle), np.sin(angle), sc.Model()
     X = lambda x, y: (c * x - s_ * y, s_ * x + c * y, 0)
     tool = m.polygon([X(-.5, -.5), X(.5, -.5), X(.5, .5), X(-.5, .5)]).translate(0, 0, -.5).extrude((0, 0, 1))
-    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1, 1).common(tool), SEC, elements=2 * n, degree=p)
+    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1).common(tool), SEC, elements=2 * n, degree=p)
     s.clamp(every) if clamped else s.fix(every, "z")
     return finish(s, clamped)
 
@@ -57,7 +57,7 @@ def test_supports_cost_little_of_the_best_approximation(p, clamped, angle, most)
     c, s_, m, P = np.cos(angle), np.sin(angle), sc.Model(), np.pi
     X = lambda x, y: (c * x - s_ * y, s_ * x + c * y, 0)
     tool = m.polygon([X(-.5, -.5), X(.5, -.5), X(.5, .5), X(-.5, .5)]).translate(0, 0, -.5).extrude((0, 0, 1))
-    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1, 1).common(tool), SEC, elements=16, degree=p)
+    s = si.Structure.from_shape(m.nurbs_face([[(-1, -1, 0), (-1, 1, 0)], [(1, -1, 0), (1, 1, 0)]], 1).common(tool), SEC, elements=16, degree=p)
     s.clamp(every) if clamped else s.fix(every, "z")
     shell = s.shells[0]
     uv, w = shell.points
@@ -82,7 +82,7 @@ def test_supports_cost_little_of_the_best_approximation(p, clamped, angle, most)
 def divided(n, p, oblique=True, section=SEC, height=0., **kw):
     """Square of two patches with different meshes that meet at an oblique line."""
     m = sc.Model()
-    a, b = (m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1, 1) for _ in range(2))
+    a, b = (m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1) for _ in range(2))
     k = m.polygon([(-1, -1, 0), (.35, -1, 0), (.35, 0, 0), (.6, 1, 0), (.6, 2, 0), (-1, 2, 0)]).translate(0, 0, -.5).extrude((0, 0, 1))
     return si.Structure.from_shape(m.fragment([a.common(k), b - k]), section, elements=[(np.linspace(0, 1, n + 1),) * 2, (np.linspace(0, 1, n + 2),) * 2], degree=p, **kw)
 
@@ -138,7 +138,7 @@ def test_support_after_a_large_rotation():
     """A plate hinged at an oblique edge of its patch hangs down after a turn by 90 degrees and is pulled: the pull is then carried along the shell, and the support must not give way as a shell does across."""
     m = sc.Model()
     tool = m.polygon([(.1, -1, 0), (2, -1, 0), (2, 2, 0), (.4, 2, 0)]).translate(0, 0, -.5).extrude((0, 0, 1))
-    s = si.Structure.from_shape(m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1, 1).common(tool), SEC, elements=4, degree=2)
+    s = si.Structure.from_shape(m.nurbs_face([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], 1).common(tool), SEC, elements=4, degree=2)
     s.fix(lambda e: e.midpoint[0] < .5 and .1 < e.midpoint[1] < .9, "xyz")
     P = s.shells[0].patch.P.reshape(-1, 3)
     a, t = np.array([.2, 0, 0]), np.array([.1, 1, 0]) / np.hypot(.1, 1)       # the edge
@@ -155,7 +155,7 @@ def test_support_after_a_large_rotation():
 def crossing(n, p, case):
     """Cantilever along x with a plate at z = 0 and a web at y = 0.3, below the plate ("T") or through it ("X"), loaded or held at the common line."""
     m, up = sc.Model(), case[0] == "X"
-    face = lambda o, a, b: m.nurbs_face([[tuple(np.add(o, 0)), tuple(np.add(o, b))], [tuple(np.add(o, a)), tuple(np.add(np.add(o, a), b))]], 1, 1)
+    face = lambda o, a, b: m.nurbs_face([[tuple(np.add(o, 0)), tuple(np.add(o, b))], [tuple(np.add(o, a)), tuple(np.add(np.add(o, a), b))]], 1)
     s = si.Structure.from_shape(m.fragment([face((0, 0, 0), (1, 0, 0), (0, .6, 0)), face((0, .3, -.2), (1, 0, 0), (0, 0, .4 if up else .2))]), si.isotropic(E, NU, .002, RHO), elements=n, degree=p)
     line = lambda e: side(1, .3)(e) and side(2, 0.)(e)
     s.clamp(side(0, 0.))

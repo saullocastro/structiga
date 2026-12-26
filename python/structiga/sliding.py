@@ -242,7 +242,7 @@ class _Group:
                         continue
                     self.curves[i, c.index] = c
                     g = np.linspace(0, 1, 65)
-                    uv, kind, f = np.r_[uv, self._clip(P, c.at(g)[0])], np.r_[kind, np.full(65, c.index)], np.r_[f, g]
+                    uv, kind, f = np.r_[uv, self._clip(P, c.point_at(g)[0])], np.r_[kind, np.full(65, c.index)], np.r_[f, g]
             self.R.append(P.functions(uv)[:3])
             self.uv.append((uv, kind, f))
         first = model._first
@@ -374,10 +374,10 @@ class _Group:
         best = np.full(len(q), np.inf)
         for key in mine:
             c, g = self.curves[key], np.linspace(0, 1, 65)
-            S = P.evaluate(self._clip(P, c.at(g)[0]), B)
+            S = P.evaluate(self._clip(P, c.point_at(g)[0]), B)
             f = g[cKDTree(S).query(x)[1]]
             for _ in range(40):
-                p, t, _ = c.at(f)
+                p, t, _ = c.point_at(f)
                 p, h = self._clip(P, p), 1e-5
                 t2 = self._bend(c, f, h)
                 y, a, b, aa, bb, ab = P._net_at(p, B)
@@ -391,7 +391,7 @@ class _Group:
                 f = new
                 if step < 1e-14:
                     break
-            p, t, _ = c.at(f)
+            p, t, _ = c.point_at(f)
             p = self._clip(P, p)
             y, a, b = P._net_at(p, B, 3)
             g = _dot(x - y, _v(t[:, 0]) * a + _v(t[:, 1]) * b)
@@ -407,7 +407,7 @@ class _Group:
     def _bend(c, f, h):
         """Second derivative of an outline along its fraction."""
         a, b = np.clip(f - h, 0, 1), np.clip(f + h, 0, 1)
-        return (c.at(b)[1] - c.at(a)[1]) / _v(b - a)
+        return (c.point_at(b)[1] - c.point_at(a)[1]) / _v(b - a)
 
 
 class Sliding(Levels):
@@ -1002,7 +1002,7 @@ class Sliding(Levels):
                 if c < 0:
                     continue
                 q = (feet.shell == i) & (feet.curve == c)
-                speed = self.group.curves[i, c].at(feet.f[q])[2]
+                speed = self.group.curves[i, c].point_at(feet.f[q])[2]
                 for name, r in zip(self.model.shells[i]._spline.face.model.names, np.einsum("mi,min->n", D[q], speed)):
                     total["moved"][name] = total["moved"].get(name, 0.0) + float(r)
 
@@ -1119,7 +1119,7 @@ def groups(model, shells):
     def border(i):
         s = model.shells[i]
         if s.trimmed and getattr(s, "_spline", None) is not None:
-            return np.concatenate([_Group._clip(P[i], c.at(np.linspace(0.02, 0.98, 25))[0]) for c in s._spline.outline])
+            return np.concatenate([_Group._clip(P[i], c.point_at(np.linspace(0.02, 0.98, 25))[0]) for c in s._spline.outline])
         g = np.linspace(0.02, 0.98, 25)
         lo, hi = np.array([P[i].U[0], P[i].V[0]]), np.array([P[i].U[-1], P[i].V[-1]])
         o = 0 * g

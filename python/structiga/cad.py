@@ -103,7 +103,7 @@ def panel_sections(model, panel, E, nu, rho=0.0):
     model : structcad.Model
         Model of the panel.
     panel : dict
-        What ``stiffened_panel(..., idealisation="shell")`` returns: thicknesses and offsets by tag.
+        What ``stiffened_panel(..., idealization="shell")`` returns: thicknesses and offsets by tag.
     E, nu, rho : float
         Isotropic material, as in :func:`structiga.isotropic`.
 
@@ -236,7 +236,7 @@ def _polygons(spline):
     f, loops = np.linspace(0, 1, 201), {}
     for o in spline.outline:
         if not o.slit:
-            X = o.at(f)[0]
+            X = o.point_at(f)[0]
             loops.setdefault(o.loop, []).append((o, X, X[-2::-1] if o.reversed else X[1:]))
     r = []
     for rest in loops.values():
@@ -296,9 +296,9 @@ def _creases(spline, patch, grid, n):
                         a, b, ga = f[i], f[i + 1], g[i]
                         for _ in range(60):
                             h = (a + b) / 2
-                            gh = o.at([h])[0][0, k] - c
+                            gh = o.point_at([h])[0][0, k] - c
                             a, b, ga = (h, b, gh) if (gh < 0) == (ga < 0) else (a, h, ga)
-                        X0, T, V = (z[0] for z in o.at([(a + b) / 2]))
+                        X0, T, V = (z[0] for z in o.point_at([(a + b) / 2]))
                         ends.append((X0[1 - k], V[1 - k] - T[1 - k] * V[k] / T[k] if abs(T[k]) > 1e-9 * np.ptp(U) else np.zeros(len(names))))
             ends.sort(key=lambda e: e[0])
             t = np.array([e[0] for e in ends])
@@ -524,7 +524,7 @@ class CadStructure(Structure):
         best = np.inf
         for i, s in enumerate(self.splines):
             for o in s.outline:
-                uv, _, d = o.at([0.0, 1.0])
+                uv, _, d = o.point_at([0.0, 1.0])
                 X = np.linalg.norm(self.shells[i].patch.evaluate(np.clip(uv, *np.array([(k[0], k[-1]) for k in s.knots]).T)) - x, axis=1)
                 k = X.argmin()
                 if X[k] < 1e-9 * (np.linalg.norm(x) + 1):
@@ -554,7 +554,7 @@ class CadStructure(Structure):
                 k = 1 - "uv".index(n[0])
                 on = [c for c in s.outline if c.side == n and c.edge.index in use]
                 if on:
-                    at = [c.at([0.0, 1.0]) for c in on]
+                    at = [c.point_at([0.0, 1.0]) for c in on]
                     L = sum(np.ptp(a[0][:, k]) for a in at)
                     ends = np.concatenate([a[0][:, k] for a in at])
                     d = np.concatenate([a[2][:, k] for a in at])[(ends == ends.min()) | (ends == ends.max())]
@@ -807,7 +807,7 @@ class CadStructure(Structure):
         for e in self.edges_at(where):
             b = self._edges[e.index][1][0]
             space = self.shells[b.n].patch
-            at = lambda f: b.curve.at(f)[0]
+            at = lambda f: b.curve.point_at(f)[0]
             foot = {i: (lambda f, s=s: s.project(space.evaluate(np.clip(at(f), b.lo, b.hi)))[0]) for i, s in S.items()}
             for i in S:
                 Q.setdefault(i, _polygons(self.splines[i]))
@@ -832,7 +832,7 @@ class CadStructure(Structure):
             for i in S:
                 owner[(owner < 0) & under(i, mid)] = i
             if owner.min() < 0:
-                raise ValueError(f"the edge {e.index} at {tuple(np.round(e.at(float(mid[owner.argmin()])), 6).tolist())} has no point of the faces {faces!r} below it")
+                raise ValueError(f"the edge {e.index} at {tuple(np.round(e.point_at(float(mid[owner.argmin()])), 6).tolist())} has no point of the faces {faces!r} below it")
             uv = at(cuts)                                       # further knot lines at the cuts make structCAD divide the edge there
             k = int(np.ptp(uv[:, 1]) > np.ptp(uv[:, 0]))
             g = list(self.elements[b.n])

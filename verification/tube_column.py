@@ -19,7 +19,7 @@ def iga(elements, theory):
     import shapes  # noqa: F401  sets the paths
     import structcad as sc
     import structiga as si
-    w = sc.Model().arc((0, 0, 0), R, 0, np.pi / 2, normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L / 2, 0)).tag("wall")
+    w = sc.Model().arc(R, 0, np.pi / 2, (0, 0, 0), normal=(0, -1, 0), xdir=(1, 0, 0)).extrude((0, L / 2, 0)).tag("wall")
     at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-6)
 
     def model(mode):

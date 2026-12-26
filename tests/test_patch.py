@@ -80,13 +80,13 @@ def cad(which, **change):
     if which == "half cylinder":
         return part(m.cylinder(r, h), 2)
     if which == "cylinder":
-        return part(m.extrude(m.arc((0, 0, 0), r, sc.rad(50), sc.rad(t)), (0, 0, h)))
+        return part(m.extrude(m.arc(r, sc.rad(50), sc.rad(t), (0, 0, 0)), (0, 0, h)))
     if which == "cone":
         return part(m.cone(r, a, h), 1)
     if which == "sphere":
-        return part(m.revolve(m.arc((0, 0, 0), r, 0.0, sc.rad(t), normal=(0, -1, 0)), angle=sc.rad(90)))
+        return part(m.revolve(m.arc(r, 0.0, sc.rad(t), (0, 0, 0), normal=(0, -1, 0)), angle=sc.rad(90)))
     if which == "torus":
-        return part(m.revolve(m.arc((a, 0, 0), r, sc.rad(10), sc.rad(t), normal=(0, -1, 0)), angle=sc.rad(t * 2)))
+        return part(m.revolve(m.arc(r, sc.rad(10), sc.rad(t), (a, 0, 0), normal=(0, -1, 0)), angle=sc.rad(t * 2)))
     s = m.nurbs_face([[(i * a, j * h, r * i * j) for j in range(4)] for i in range(4)], weights=[[1 + .1 * r * i * j for j in range(4)] for i in range(4)])
     return si.Patch.from_face(s.faces[0], s)
 
@@ -128,7 +128,7 @@ def test_from_face_refusals():
     with pytest.raises(ValueError, match="2 edges"):
         si.Patch.from_face(m.sphere(1).faces[0])
     with pytest.raises(ValueError, match="1 holes"):
-        si.Patch.from_face((m.rect(4, 4) - m.disk((2, 2, 0), m["r"])).faces[0])
+        si.Patch.from_face((m.rect(4, 4) - m.disk(m["r"], (2, 2, 0))).faces[0])
     m = sc.Model(w=0.0)                                                      # a side that turns with a parameter
     t = m.cylinder(1, 5, origin=(0, 0, -2)) - m.box(9, 9, 9, origin=(-4, -4, 0)).rotate(m["w"], axis=(1, 0, 0))
     turning = [f for f in t.faces if f.type == "cylinder" and f.spline().leaving]

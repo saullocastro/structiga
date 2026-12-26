@@ -92,7 +92,7 @@ def model(name, elements=None, size=None, degree=3, **kw):
     shape, h = getattr(cs, name)(**kw)
     sec = {t: si.isotropic(cs.E, cs.NU, si.cad.value(shape.model, x), cs.RHO) for t, x in h.items()}
     s = si.Structure.from_shape(shape, sec, elements=elements, size=size, degree=degree)
-    P, V = lambda e: e.midpoint, lambda f: (lambda e: all(f(*e.at(t)) for t in (0., .5, 1.)))
+    P, V = lambda e: e.midpoint, lambda f: (lambda e: all(f(*e.point_at(t)) for t in (0., .5, 1.)))
     SUPPORTS[name](lambda rule, which: s.clamp(V(rule)) if len(which) == 6 else s.fix(V(rule), "".join("xyz"[k] for k in which)), lambda rule, f: s.add_edge_force(V(rule), f), s, None)
     return s
 

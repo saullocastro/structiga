@@ -46,7 +46,7 @@ A CAD shape becomes a structure in one call:
 import structcad as sc
 
 m = sc.Model(x=0.4, r=0.05, t=0.002)
-skin = (m.rect(1, 0.5) - m.disk((m["x"], 0.25, 0), m["r"])).tag("skin")
+skin = (m.rect(1, 0.5) - m.disk(m["r"], (m["x"], 0.25, 0))).tag("skin")
 blade = m.line((0, 0.1, 0), (1, 0.1, 0)).extrude((0, 0, 0.03)).tag("blade")
 panel = si.Structure.from_shape(m.fragment([skin, blade]), {"skin": si.isotropic(70e9, 0.3, si.cad.value(m, m["t"]), 2700), "blade": si.isotropic(70e9, 0.3, 0.003, 2700)}, size=0.05)
 panel.clamp(lambda e: abs(e.midpoint[0]) < 1e-9)

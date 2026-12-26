@@ -111,7 +111,7 @@ def ribbed(theory="thin", steered=False, **p):
     """Skin with a hole, a corner cut out and a blade across, which all move with the parameters. steered: the fibres of the skin turn along it."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(**{**dict(y=.17, x=.42, c=.1, t=.002), **p})
-    skin = (m.rect(.6, .4) - m.disk((m["x"], .3, 0), .05) - m.rect(m["c"], .08)).tag("skin")
+    skin = (m.rect(.6, .4) - m.disk(.05, (m["x"], .3, 0)) - m.rect(m["c"], .08)).tag("skin")
     blade = m.line((.15, m["y"], 0), (.6, m["y"] + .02, 0)).extrude((0, 0, .04)).tag("blade")
     k = dict(E1=140e9, E2=10e9, nu12=.3, G12=5e9, G13=5e9, G23=3.5e9, strengths=dict(Xt=2e9, Xc=1.4e9, Yt=5e7, Yc=2e8, S12=8e7, S23=6e7))
     t = si.cad.value(m, m["t"])
@@ -250,7 +250,7 @@ def test_trimmed_imperfect():
 
     def make(x=.32, dent=1e-3):
         m = sc.Model(x=x)
-        s = si.Structure.from_shape(m.rect(.6, .4) - m.disk((m["x"], .21, 0), .05), si.isotropic(70e9, .3, .002, limit=3e8), elements=6)
+        s = si.Structure.from_shape(m.rect(.6, .4) - m.disk(.05, (m["x"], .21, 0)), si.isotropic(70e9, .3, .002, limit=3e8), elements=6)
         at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
         s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (2e4, 0, 0)), s.shells[0].add_pressure(500.)
         X = s.shells[0].patch.P
