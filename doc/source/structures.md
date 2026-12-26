@@ -111,18 +111,18 @@ so several shells can meet at a line.
 
 | three plates (blade), degree 3, 4 / 8 / 16 elements | penalty | `"nitsche"` |
 |---|---|---|
-| buckling | 1.1e-1, 8.5e-3, 7.7e-5 | 8.1e-2, 2.4e-3, 8.6e-5 |
-| frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 1.1e-4, 2.5e-6, 1.0e-7 |
-| compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -3.1e-4, -1.1e-5, -6.1e-7 |
+| buckling | 1.1e-1, 8.5e-3, 7.7e-5 | 6.5e-2, 1.9e-3, 8.4e-5 |
+| frequency | 4.3e-5, -7.0e-6, -4.7e-6 | 6.9e-5, 2.0e-6, 1.0e-7 |
+| compliance | -2.0e-4, -3.8e-6, 2.8e-6 | -2.3e-4, -1.0e-5, -6.0e-7 |
 
 The method works for thin shells and shells with transverse shear, for sections that vary, with a temperature, for shells that are both trimmed at the line, and in all schemes in time. For a disc set into a supported plate (both sides trimmed, meshes that do not fit), 6, 12 and 24 elements, the
 energy differs from the series of Navier by
 
 | degree | thin, penalty | thin, `"nitsche"` | shear, `"nitsche"` |
 |---|---|---|---|
-| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.5e-2, -3.6e-3, -8.9e-4 | -1.4e-2, -3.4e-3, -8.4e-4 |
-| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -4.3e-4, -2.4e-5, -1.1e-6 | -2.9e-4, -2.0e-5, -9.9e-7 |
-| 4 | 1.3e-4, 6.9e-5, 3.4e-5 | -3.0e-6, -6.2e-8, 8.7e-9 | -2.8e-6, -6.1e-8, 2.3e-8 |
+| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.4e-2, -3.5e-3, -8.8e-4 | -1.3e-2, -3.4e-3, -8.4e-4 |
+| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -3.0e-4, -1.9e-5, -1.1e-6 | -2.5e-4, -1.7e-5, -9.8e-7 |
+| 4 (4, 8, 16 elements) | 1.8e-4, 1.0e-4, 5.2e-5 | -2.7e-5, -5.9e-7, -8.4e-9 | -2.6e-5, -5.6e-7, 1.3e-8 |
 
 (`verification/joint_orders.py`.) If the plate is five times as thick as the disc, the first meshes give no better results with either method: the edge of the disc is then nearly clamped, and a plate with a clamped hole and no joint has the same errors. From 24 elements on the order is back
 (degree 3, 36 elements: -1.1e-5 against 9.1e-5 with the penalty).
@@ -218,7 +218,7 @@ shell itself: a ball on a coarse mesh needs small elements as well. In long time
 Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
 Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses.
 
-Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction.
+Checked with a belt on a drum, a block on an incline, a strip between two round supports and a hairpin, see [Verification](verification.md). The [panel over a support](notebooks/panel_over_support) is sized with friction, and a [panel that buckles](notebooks/panel_onto_support) comes down on one.
 
 With laminates that vary, the face follows the thickness and the offset at every point, and the stiffness of the contact those of the sections there. The gradients contain both.
 
