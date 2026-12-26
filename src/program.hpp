@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 #include "dense.hpp"
+#include "num.hpp"
 
 namespace iga {
 struct Program {
@@ -64,6 +65,10 @@ inline Sym operator-(Sym a, const Sym &b) { return a -= b; }
 inline Sym operator-(const Sym &a) { return Sym::of(Graph::now()->neg(a.i)); }
 inline Sym operator*(const Sym &a, const Sym &b) { return Sym::of(Graph::now()->mul(a.i, b.i)); }
 inline Sym operator*(const Sym &a, double b) { return a * Sym(b); }
+inline Sym operator/(const Sym &a, const Sym &b) { return a * Sym::of(Graph::now()->inv(b.i)); }
+inline bool operator!=(const Sym &a, double) { return a.i != 0; }      // against zero only: numbers that are always zero are left out of the graph
+// constants of a joint times numbers that carry derivatives
+template <class T> inline D<T> operator*(const D<T> &a, const Sym &b) { return {a.v * b, a.e * b}; }
 inline Sym inv(const Sym &a) { return Sym::of(Graph::now()->inv(a.i)); }
 inline Sym sqrt(const Sym &a) { return Sym::of(Graph::now()->root(a.i)); }
 

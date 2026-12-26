@@ -107,12 +107,6 @@ void joint_tangent(const Model &m, const double *d, const double *prev, double *
       for (int a = 0; a < 3; a++) e[2 + a] = u[a] + k.arm[0] * (f.m[0][a].v + f.m[0][a].e - F.m[0][a]) - k.arm[1] * (f.m[1][a].v + f.m[1][a].e - F.m[1][a]); }
     joint_hessian<double>(G, g, u, opt<double>(th, y), p, k, *reinterpret_cast<double(*)[22][22]>(H), prev ? e : nullptr); }, false, &task); }
 
-// The part of the stresses keeps the stiffness of a joint: with normals that turn, the opening before the buckling would couple displacements along and across the shell without the quadratic term that belongs to it
-static JointK held(JointK k, bool stress) { k.fixed = k.fixed || stress; return k; }
-// cosine, sine and jump less the reference, for numbers that carry derivatives
-template <class T> static void residual(const V<T> *G, const V<T> *g, const V<T> &j, const T (*y)[2], const JointPt &p, const JointK &k, T *r) {
-  const auto F = angle<T>(G, nullptr, p), f = angle<T>(g, y, p); r[0] = f.c - F.c; r[1] = f.s - F.s; for (int a = 0; a < 3; a++) r[2 + a] = j[a] + (f.m[0][a] - F.m[0][a]) * k.arm[0] - (f.m[1][a] - F.m[1][a]) * k.arm[1]; }
-
 void joint_geometric(const Model &m, const double *d, bool stress, double *dat) {
   const FluxTask task{2, d, nullptr, nullptr, nullptr, stress};
   matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 X[4], u[4]; double z[2][2]; base(m, j, x, X); const V3 uj = field(m, j, x, d, u); shear(m, j, x, d, z); V<D1> G[4], g[4], J; for (int a = 0; a < 3; a++) J[a] = D1(0.0, uj[a]); D1 h[22][22], y[2][2];
