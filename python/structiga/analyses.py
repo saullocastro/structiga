@@ -93,6 +93,10 @@ def _tilts(model, pairs):
     return total
 
 
+MANY = 20000                                                    # free unknowns from which a path with contact uses them: before, both ways need as many iterations
+STAGES, PER = (1e-4, 1e-2, 1e-1, 1.0), 2                       # shares of the stiffness of a contact one after the other, and iterations with each but the last; measured with verification/speed.py
+
+
 def _lu(A, bordered=False):
     """Factors of a regular matrix, or of one with `bordered` more rows and columns at its end, see :class:`structiga.sparse.Factor`.
 
@@ -377,6 +381,8 @@ class Static:
         both = [(3 * n[:, None] + np.arange(3)) for n in (row, p.edge(edge, 1))]
         for n in both:                                          # the second row as well: the edge moves without turning across, so the moment does no work
             a[n.ravel()] = np.outer(c, direction).ravel()
+        if any(f is not None and shell in (a, b) for _, a, b, f in getattr(self.shell, "nitsche_joints", list)()):
+            raise ValueError(f"edge_force of shell {shell}: a joint of it uses Nitsche's method, whose forces reach further into the shell than two rows of control points. joint_results() gives the force at the points of the joint")
         bonds = self.shell._k.prescribed() if any(np.any(k["value"]) for k in getattr(self.shell, "_links", ())) else np.zeros(self.shell.n)
         r = K @ d - (self.K @ self.d - bonds)[at]               # of the forces inside the shell those that joints have to balance
         value = float(a @ r)
@@ -1488,8 +1494,11 @@ class Nonlinear:
             an.minInc = float((options or {}).get("minInc", 1e-6 * size))
         for x in slides:
             x.accept(np.zeros(shell.n), 0 * x.slip0)
+        opt = options or {}
         with fast_solver():
-            an.static(NLgeom=True, silent=True)
+            steps = opt.get("maxInc", 0) if opt.get("initialInc", 1) == opt.get("maxInc", 0) and set(opt) <= {"initialInc", "maxInc", "line_search"} else 0
+            if not (steps and Z.shape[1] > MANY and method == "NR" and start is None and shell._contacts and not slides and not self._bodies and not shell.follower and not np.any(d0) and self._by_stiffness(an, calc_fint, calc_kC, Z.T @ ref, steps)):
+                an.static(NLgeom=True, silent=True)
         for x in slides:
             x.release()
         if start is not None:                                   # the state itself is the first of the path
@@ -1509,6 +1518,53 @@ class Nonlinear:
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
+
+    def _by_stiffness(self, an, fint, tangent, f, step):
+        """Path of a contact under load control with constant steps, by springs of the contact that become stiffer: False if a step does not converge.
+
+        With the true stiffness an iteration takes away one row of points at the border of a zone that is too wide, so their number grows with the mesh. Soft springs move the border over many rows at once.
+        The last stage has the true stiffness and the tolerance of the other way."""
+        points, size = [c.points for c in self.shell._contacts], np.linalg.norm(f)
+        true, c, n = [p.k for p in points], np.zeros(len(f)), int(np.ceil(1 / step - 1e-9))
+        an.cs, an.increments = [], []
+        try:
+            for i in range(1, n + 1):
+                lam = min(1.0, i * step)
+                if an.cs:                                       # the path goes on as it came
+                    c = c * lam / an.increments[-1]
+                for stage in STAGES:
+                    for p, k in zip(points, true):
+                        p.k = stage * k
+                    r, last = lam * f - fint(c, inc=lam), stage == 1.0
+                    for _ in range(40 if last else PER):
+                        if np.linalg.norm(r) < (an.relTOL if last else 1e-2) * lam * size:
+                            break
+                        dc = _lu(tangent(c, True, inc=lam)).solve(r)
+                        s, old = 1.0, r @ dc
+                        for _ in range(6):                      # the work of the residual along the step must fall
+                            r = lam * f - fint(c + s * dc, inc=lam)
+                            g = r @ dc
+                            if abs(g) <= 0.8 * abs(old) or not np.isfinite(g):
+                                break
+                            s = s * min(max(old / (old - g), 0.1), 0.5) if g < 0 else 0.5 * s
+                        c = c + s * dc
+                        if not np.all(np.isfinite(r)):
+                            return self._forget(an)
+                    else:
+                        if last:
+                            return self._forget(an)
+                an.cs.append(c), an.increments.append(lam)
+        except (RuntimeError, ValueError, np.linalg.LinAlgError):
+            return self._forget(an)
+        finally:
+            for p, k in zip(points, true):
+                p.k = k
+        return True
+
+    @staticmethod
+    def _forget(an):
+        an.cs = an.increments = None
+        return False
 
     def _rate(self, d, lam):
         """Derivative of the free displacements with respect to the load factor at an equilibrium state."""

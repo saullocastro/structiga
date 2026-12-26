@@ -90,6 +90,7 @@ def rebuilt(model, patches):
         if isinstance(model, CadStructure):
             new = object.__new__(CadStructure)
             new.shape, new.faces, new.splines = model.shape, model.faces, model.splines
+            new.coupling = model.coupling
             new._build(perfect, [s.section for s in model.shells], [s.theory for s in model.shells], model.penalty, model._hinges)
             for s, t in zip(new.shells, model.shells):
                 _replay(s, t._log)
@@ -97,7 +98,7 @@ def rebuilt(model, patches):
         elif model.shells[0] is model:
             new = shell(model, perfect[0])
         else:
-            new = Structure([shell(s, p) for s, p in zip(model.shells, perfect)], model._auto, model.penalty, model.tol)
+            new = Structure([shell(s, p) for s, p in zip(model.shells, perfect)], model._auto, model.penalty, model.tol, model.coupling)
             for s, t in zip(new.shells, model.shells):
                 s._log = list(t._log)
         if model.shells[0] is not model:
@@ -600,7 +601,13 @@ def _bonds(model):
     at = [np.asarray(model._places(i)) for i in range(len(K))]
     S = sp.coo_matrix((np.concatenate([k.data for k in K]), (np.concatenate([a[k.row] for a, k in zip(at, K)]), np.concatenate([a[k.col] for a, k in zip(at, K)]))), shape=(model.n, model.n))
     p = model._k.prescribed() if any(np.any(l["value"]) for l in model._links) else np.zeros(model.n)
-    return sp.csr_matrix(model.calc_K0() - S.tocsr()), p
+    k = model._k
+    k.penalty_only = True                                       # joints by Nitsche's method have no such error
+    try:
+        K = model.calc_K0()
+    finally:
+        k.penalty_only = False
+    return sp.csr_matrix(K - S.tocsr()), p
 
 
 def joint_error(model, goal, state=None):
