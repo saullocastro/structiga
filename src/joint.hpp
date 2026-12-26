@@ -30,7 +30,9 @@ namespace iga {
 
 struct JointPt { double r[2][2], s[2][2], q[2]; };                      // chart tangents, sizes (hu, hv) of the elements and ((r1 hu)^2 + (r0 hv)^2)^(1/2) of the two sides
 // factors (ad, ar); of the two sides: membrane stiffness A, bending stiffness D, inverse of the shear stiffness (0 in thin shells) and the factor f of the degree. fixed: normals of the reference
-struct JointK { double a[2], ad[2], dd[2], is[2], f[2], arm[2], Q[3][3]; bool single, ground, fixed, plane; bool arms() const { return arm[0] != 0 || arm[1] != 0; } };
+// own: for the side whose forces act on the opening, is = -own / A. With own = 1 the stiffness along the normal is 2 ad f D / h^3 alone, also where that is more than that of the surface, 2 ad A / h, as in elements that are not wide against the thickness:
+// in series with it the penalty would be too small for the shear force
+struct JointK { double a[2], ad[2], dd[2], is[2], f[2], arm[2], Q[3][3], own[2] = {0, 0}; bool single, ground, fixed, plane; bool arms() const { return arm[0] != 0 || arm[1] != 0; } };
 
 template <class T> struct Angle { V<T> t, n[2], m[2], v[2]; T it, i[2], c, s; };   // n: normals, m: directors
 template <class T> inline Angle<T> angle(const V<T> *g, const T (*y)[2], const JointPt &p) {
@@ -93,7 +95,7 @@ template <class T, class U = double> inline void joint_gradient(const V<T> *G, c
     const T h2 = M.h[s] * M.h[s] * (1 / (k.f[s] * k.dd[s])), hb = -(fc * (1 / k.ad[s]) + fx * (h2 * 3.0 + T(k.is[s])) + fr * (1 / k.dd[s])), il = inv(M.l[s]), ij = inv(M.J[s]); T lb = -(M.h[s] * il * hb); if (s == 0) lb += ed + er - ez; const T Jb = il * hb * p.q[s];
     const V<T> t = M.t[s] * (il * lb), n = M.n[s] * (ij * Jb); SG[2 * s] += t * p.r[s][0] + cross(G[2 * s + 1], n); SG[2 * s + 1] += t * p.r[s][1] + cross(n, G[2 * s]);
     if (Sr) { const T c = M.J[s] * il * hb * (1 / p.q[s]); for (int a = 0; a < 2; a++) Sr[s][a] += dot(t, G[2 * s + a]) + c * (p.r[s][a] * p.s[s][1 - a] * p.s[s][1 - a]); }
-    SK[s] = fc * M.h[s] * (1 / k.ad[s] / k.ad[s]); SK[2 + s] = (fr * (1 / k.dd[s]) + fx * h2) * M.h[s] * (1 / k.dd[s]); SK[4 + s] = fx * M.h[s] * (k.is[s] * k.is[s]); } }
+    SK[s] = fc * M.h[s] * (1 / k.ad[s] / k.ad[s]); SK[2 + s] = (fr * (1 / k.dd[s]) + fx * h2) * M.h[s] * (1 / k.dd[s]); SK[4 + s] = fx * M.h[s] * (k.own[s] != 0 ? 0.0 : k.is[s] * k.is[s]); if (k.own[s] != 0) SK[s] = SK[s] - fx * M.h[s] * (k.own[s] / k.ad[s] / k.ad[s]); } }
 
 // second derivatives with respect to (u, _1, _2) of side a and of side b, and to y of both sides (18 to 21): forward differentiation of the gradient, exact.
 // mix: cosine, sine and jump from which the moment and the force of the joint are taken instead of those of g (see hessian in shell.hpp)

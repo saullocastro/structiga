@@ -6,7 +6,7 @@ import scipy.sparse as sp
 
 from . import _core
 from .varying import _Beside
-from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _size, _soft, _tree, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES, _number, _vector
 from .shell import Shell
@@ -153,14 +153,15 @@ class Structure(Model):
     def _k(self):
         """Kernel. Which sides of the joints may give way along their normals depends on all that meets there, so it is found at the first use after a change."""
         if self._soft != self._state():
-            for j, (a, b) in enumerate(_soft(self)):
+            soft = _soft(self)
+            for j, (a, b) in enumerate(soft):
                 self._core.soften(j, a, b)
             for j, f in enumerate(_flux(self)):
-                self._force(j, f)
+                self._force(j, f, soft[j])
             self._soft = self._state()
         return self._core
 
-    def _force(self, j, f):
+    def _force(self, j, f, soft):
         """Hands to the kernel how the forces of one side act on the opening of the joint j, see joints._flux."""
         l, no = self._links[j], np.zeros((0, 2), np.int32)
         if f is None:
@@ -168,8 +169,7 @@ class Structure(Model):
         side = f["side"]
         out, back = l["outer"][side], l["outer"][1 - side]
         self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"].ravel(), no if f["ext"] is None else f["ext"])
-        if self._factors:
-            self._core.joint_more(j, _more(self, j, side))
+        self._core.joint_more(j, _more(self, j, side) if self._factors else 1.0, 0.0 if soft[side] else _stiff(self, j, side))
         for k, p in enumerate((l["a"], l["b"])):
             s = self.shells[p]
             if s._varies and (k == side or f["other"]):
@@ -326,6 +326,8 @@ class Structure(Model):
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
         ends = [_ending(self.shells[p], uv, r) for p, uv, r in zip(joint.patches, joint.uv, joint.tangents)]
         nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
+        if nitsche:                                             # beside a pole the elements have no width: no penalty makes up for the forces of such an element
+            ends = [None if np.any(self._grow([p], [uv], d)[:, 0] > 1.1) else e for e, p, uv, d in zip(ends, joint.patches, joint.uv, joint.d_uv)]
         # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
         c = next((i for i, e in enumerate(ends) if e is None), 0)
         pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche and len(ends) > 2 else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])

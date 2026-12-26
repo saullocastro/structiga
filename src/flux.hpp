@@ -78,7 +78,8 @@ INLINE Pack sqrt(Pack a) { for (double &x : a.v) x = std::sqrt(x); return a; }
 // X: reference, x: displacement (derivatives to the third; the values of X are not used), y: shear strains (value, _1, _2, _11, _22, _12). xu, yu: the state of the stresses. C: material of both sides and its derivatives _1, _2.
 // With heat the forces are those of a temperature, C[.][.][0] its six resultants. r: chart tangents, e: arms, side, back: +-1, the outer normals of side s and of the other; h: size of the element of side 1 - s in the chart
 constexpr int NX = 90, NY = 36, NIN = NX + NY;                          // places of the inputs x (30 for each set) and y (12)
-template <class S> struct FluxIn { V<S> X[3][10], x[3][10], u[3][10]; S y[3][6][2], yu[3][6][2], r[2][2], e[2], C[2][3][6][6]; S side, back, h[2]; bool stress = false, arms = false, heat = false; };
+template <class S> struct FluxIn { V<S> X[3][10], x[3][10], u[3][10]; S y[3][6][2], yu[3][6][2], r[2][2], e[2], C[2][3][6][6]; S side, back, h[2]; bool stress = false, arms = false, heat = false; const S *mix = nullptr; };
+// mix: six forces and six openings that take the place of those of x, while their derivatives stay: Newton's method with these as unknowns of their own (see joint_hessian)
 // What does not change with the numbers. smooth: +-1 if the normals of the sides are equal or opposite, 0 if any shells on the line meet at an angle: then each director is held along the curve (z = 0) by itself.
 // other: side 1 - s has a director of its own that must be held in this way: 1 if the shell goes on over the line (by a penalty alone), 2 if it ends there (its moment acts too); kz: factor of the penalty
 struct FluxLaw { const Material *M[2]; int s, from; bool thick[2], varies[2]; double smooth, kz; int other; };
@@ -158,5 +159,5 @@ template <class S> inline S held(const FluxIn<S> &I, const FluxLaw &L) {
     FluxIn<Q> J; J.arms = I.arms; for (int k = 0; k < 2; k++) { J.r[k][0] = Q(I.r[k][0], o0); J.r[k][1] = Q(I.r[k][1], o0); J.e[k] = Q(I.e[k], o0); for (int i = 0; i < 6; i++) { for (int a = 0; a < 3; a++) { J.X[k][i][a] = Q(I.X[k][i][a], o0); J.x[k][i][a] = Q(o0, I.u[k][i][a]); } for (int a = 0; a < 2; a++) J.y[k][i][a] = Q(o0, I.yu[k][i][a]); } }
     Q q[6]; openings(J, L, J.x, J.y, q); for (int i = 0; i < 6; i++) oo[i] = q[i].e; }
   own<S>(I, L, more, false, f); if (other) f[5] = far<S>(I, L, third, false); openings(I, L, I.x, I.y, o); S r = work(f, o, other); own<S>(I, L, nullptr, true, f); if (other) f[5] = far<S>(I, L, nullptr, true); return r + work(f, oo, other); }
-template <class S> inline S energy(const FluxIn<S> &I, const FluxLaw &L) { if (I.stress) return held(I, L); const FluxOut<S> O = flux(I, L); S w = work(O.f, O.o, L.other > 1); if (L.other && !I.heat) w += O.k * O.o[5] * O.o[5] * 0.5; return w; }
+template <class S> inline S energy(const FluxIn<S> &I, const FluxLaw &L) { if (I.stress) return held(I, L); FluxOut<S> O = flux(I, L); if (I.mix) for (int i = 0; i < 6; i++) { O.f[i].v = I.mix[i].v; O.o[i].v = I.mix[6 + i].v; } S w = work(O.f, O.o, L.other > 1); if (L.other && !I.heat) w += O.k * O.o[5] * O.o[5] * 0.5; return w; }
 }  // namespace iga

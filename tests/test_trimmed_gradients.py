@@ -63,10 +63,10 @@ def shear(**p):
     return curved(theory="shear", **p)
 
 
-def wing(elements=None, load=1., **p):
+def wing(elements=None, load=1., coupling="penalty", **p):
     """Wing box: ribs and spar that move between ruled skins, with a hole in a rib."""
     shape, t = cs.wing(**p)
-    s = si.Structure.from_shape(shape, sections(shape, t), elements=elements, size=None if elements else .5)
+    s = si.Structure.from_shape(shape, sections(shape, t), elements=elements, size=None if elements else .5, coupling=coupling)
     s.fix(at(1, 0.)), s.add_edge_force(at(1, 2.), (0, 0, 300. * load)), s.add_pressure("rib", 800. * load)
     return s
 

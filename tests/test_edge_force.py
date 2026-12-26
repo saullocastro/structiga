@@ -7,11 +7,11 @@ E, NU, H, A, B, C = 70e9, .3, .01, 1., .8, .3
 D = E * H**3 / 12 / (1 - NU**2)
 
 
-def plate(n, p=3, move=lambda X: X, alpha=1e3, load="sine", blade=False):
+def plate(n, p=3, move=lambda X: X, alpha=1e3, load="sine", blade=False, coupling="penalty"):
     """Supported plate A x B divided at y = C, meshes that do not fit; the pressure is sin sin, or a uniform one."""
     parts = [flat((0, 0, 0), (A, 0, 0), (0, C, 0), p, n, max(1, n // 2)), flat((0, C, 0), (A, 0, 0), (0, B - C, 0), p, n + 1, n)] + ([flat((0, C, 0), (A, 0, 0), (0, 0, .1), p, n, 2)] if blade else [])
     parts = [si.Patch(move(q.P), (q.p, q.q), (q.U, q.V)) for q in parts]
-    t = si.Structure([si.Shell(q, si.isotropic(E, NU, H)) for q in parts], penalty=alpha)
+    t = si.Structure([si.Shell(q, si.isotropic(E, NU, H)) for q in parts], penalty=alpha, coupling=coupling)
     for s, side in zip(t.shells, ("v0", "v1")):
         for e in ("u0", "u1", side):
             s.fix(e, "z")

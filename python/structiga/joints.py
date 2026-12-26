@@ -525,18 +525,22 @@ def _covers(Q, R):
     return np.abs(R - Q @ R).max() < 1e-9
 
 
+def _held(shell):
+    """The displacements of the control points that are held one by one, as :meth:`Shell.fix` does, shape (number, 3)."""
+    h = np.zeros(shell.n, bool)
+    for C in map(sp.csr_matrix, shell._rows):
+        h[C.indices[C.indptr[np.flatnonzero(np.diff(C.indptr) == 1)]]] = True
+    return h[:3 * shell.patch.n].reshape(-1, 3)
+
+
 def _seats(model):
     """The seats of all links; the directions held at exact supports beside them; and the seats of forces along curves or at points."""
     S = [[_Seat(model.shells, l["a"], l["uv"][0], l["single"])] + ([] if l["b"] is None else [_Seat(model.shells, l["b"], l["uv"][1])]) for l in model._links]
     held = {}
     for i, s in enumerate(model.shells):
-        h = np.zeros(s.n, bool)
-        for C in s._rows:
-            C = sp.csr_matrix(C)
-            one = np.flatnonzero(np.diff(C.indptr) == 1)        # single control points, as Shell.fix holds them
-            h[C.indices[C.indptr[one]]] = True
+        h = _held(s)
         if h.any():
-            held[i] = h[:3 * s.patch.n].reshape(-1, 3)
+            held[i] = h
     for link in S:
         for t in link:
             t.held = np.zeros((3, 3))
@@ -794,6 +798,22 @@ def _needed(C, p, q, size, along):
         while worst < 1e6 and np.linalg.eigvalsh(K + (worst - 1) * P)[0] < -1e-11 * max(worst, 1.0):
             worst *= 2**0.5
     return worst
+
+
+def _stiff(model, j, side):
+    """Share x of the stiffness along the normal of a side that does not give way there: (1 + r) times that in the surface with x = r / (1 + r). In elements that are not wide against the thickness the shear force from the moments needs more
+    than the stiffness in the surface; r is zero or a power of two, so that it has no derivative."""
+    l = model._links[j]
+    s, uv, r = model.shells[(l["a"], l["b"])[side]], l["uv"][side], l["tangents_of"][side]
+    P, box = s.patch, s.patch.boxes
+    b = box[P.element_at(uv)]
+    F = P.functions(uv)
+    A = np.stack([F[k] @ P.P.reshape(-1, 3) for k in (1, 2)], 1)
+    h = np.linalg.norm(np.cross(A[:, 0], A[:, 1]), axis=1) / np.linalg.norm(np.einsum("ma,mak->mk", r, A), axis=1) * np.hypot(r[:, 1] * (b[:, 2] - b[:, 0]), r[:, 0] * (b[:, 3] - b[:, 1]))
+    C, p = s._stiffness_at(uv[len(uv) // 2]), max(P.p, P.q)
+    x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / h.min()**2
+    x = 2.0**np.ceil(np.log2(x)) if x > 0.25 else 0.0
+    return x / (1 + x)
 
 
 def _more(model, j, side):
