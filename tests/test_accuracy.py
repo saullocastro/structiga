@@ -66,3 +66,9 @@ def test_levels_run_out(monkeypatch):
     with pytest.warns(RuntimeWarning, match="not reached"):
         a = rf.adapt(m, rf.Compliance(), 1e-13, share=.1, most=12)
     assert not a.reached
+
+
+def test_free_along_one_direction():
+    """A structure that can slide, with stiff joints: the fast eigenvalue solver meets numbers that are not finite and hands over instead of failing."""
+    f = strips.model("fold0", 2, 8, penalty=1e7).frequencies(2).values
+    assert f[0] < 1e-3 * f[1] and np.isclose(f[1], 1023.9031427, rtol=1e-2)

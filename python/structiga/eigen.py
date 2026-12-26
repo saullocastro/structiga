@@ -111,7 +111,7 @@ def frequencies(K, M, m):
                 if shift is not None and _checked(K, -M, e, V) and Factor(K - shift * M, pivoting=False).negative == below:
                     V = V[:, :m]
                     return np.sum(V * (K @ V), 0) / np.sum(V * (M @ V), 0), V      # the quotients of Rayleigh have the square of the error of the modes
-        except (RuntimeError, spla.ArpackError):
+        except (RuntimeError, spla.ArpackError, ValueError):        # LinAlgError is a ValueError: numbers that are not finite, or a singular K whose rounding looks definite
             pass
     from structsolve import freq
     with fast_solver():
@@ -160,7 +160,7 @@ def buckling(K, G, m, factor=None):
                         if top is not None and _checked(K, G, e, V) and Factor(K + top * G, pivoting=False).negative == below:
                             V = V[:, :m]                        # the quotients of Rayleigh have the square of the error of the modes: the last digits that the shift has cost come back
                             return -np.sum(V * (K @ V), 0) / np.sum(V * (G @ V), 0), V
-        except (RuntimeError, spla.ArpackError):
+        except (RuntimeError, spla.ArpackError, ValueError):        # LinAlgError is a ValueError: numbers that are not finite, or a singular K whose rounding looks definite
             pass
     from structsolve import lb
     with fast_solver():
