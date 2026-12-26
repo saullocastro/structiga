@@ -131,7 +131,7 @@ def test_free_flight():
     X = np.concatenate([s.patch.P.reshape(-1, 3) for s in t.shells])
     v = np.cross((30., -50., 20.), X)
     v[:, 2] += 40 * np.sin(9 * X[:, 0])
-    r, M = t.transient(np.linspace(0, 2e-3, 11), velocity=v.ravel(), scheme="energy-momentum"), t.calc_M0()
+    r, M = t.transient(np.linspace(0, 2e-3, 11), velocity=v.ravel(), scheme="energy-momentum"), t.calc_M()
     q = []
     for d, w in zip(r.d, r.v):
         p = (M @ w).reshape(-1, 3)

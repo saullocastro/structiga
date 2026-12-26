@@ -120,11 +120,11 @@ energy differs from the series of Navier by
 
 | degree | thin, penalty | thin, `"nitsche"` | shear, `"nitsche"` |
 |---|---|---|---|
-| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.5e-2, -3.6e-3, -8.9e-4 | -1.3e-2, -3.4e-3, -8.4e-4 |
-| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -4.3e-4, -2.4e-5, -1.1e-6 | -2.3e-4, -1.4e-5, -8.6e-7 |
-| 4 | 1.3e-4, 6.9e-5, 3.4e-5 | -3.0e-6, -6.2e-8, 8.7e-9 | -2.7e-6, -6.1e-8, 3.4e-8 |
+| 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.5e-2, -3.6e-3, -8.9e-4 | -1.4e-2, -3.4e-3, -8.4e-4 |
+| 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -4.3e-4, -2.4e-5, -1.1e-6 | -2.9e-4, -2.0e-5, -9.9e-7 |
+| 4 | 1.3e-4, 6.9e-5, 3.4e-5 | -3.0e-6, -6.2e-8, 8.7e-9 | -2.8e-6, -6.1e-8, 2.3e-8 |
 
-(`verification/joint_orders.py`; the column for shear is from the version before the last change of the factors.) On coarse meshes the penalty can be the more accurate one.
+(`verification/joint_orders.py`.) On coarse meshes the penalty can be the more accurate one.
 
 The penalty stays, and `Structure.nitsche_joints()` says where: a support or load of the shell's own along the line, two shells that both go on there, cut elements of locally refined patches, and all supports. `edge_force` needs at least 2 p + 2 control points across a shell at such a joint.
 The penalty is the default: with trimmed joints the results by Nitsche's method can scatter by about 1e-8 when the shape changes a little, so that differences do not confirm the derivatives better than 1e-4 to 5e-4 on the wing of the tests, and a tangent costs up to 1.6 times as much on small models.

@@ -35,7 +35,7 @@ def exact(theory):
 @pytest.mark.parametrize("theory", ["thin", "shear"])
 def test_order(theory):
     """Order 2 (p - 1) of the energy at a curved joint; the penalty stays at 5e-5 for degree 3."""
-    for p, n, tol in ((2, (6, 12), 5e-3), (3, (6, 12), 3e-5), (4, (5, 10), 5e-7)):
+    for p, n, tol in ((2, (6, 12), 5e-3), (3, (6, 12), 3e-5), (4, (6, 12), 2e-7)):
         e = []
         for k in n:
             t = plate(p, k, theory)
@@ -84,5 +84,5 @@ def test_gradients(theory, kind):
         d = [(8 * (results(theory, kind, name, k)[0] - results(theory, kind, name, -k)[0]) - results(theory, kind, name, 2 * k)[0] + results(theory, kind, name, -2 * k)[0]) / (12 * k) for k in (h,)][0]
         for i, q in enumerate(g):
             x = np.sum(q.fields["f"]) if name == "f" else q.parameters[name]
-            if np.isfinite(d[i]):
-                assert x == pytest.approx(d[i], rel=2e-5), (name, i, x, d[i])
+            size = max(abs(x), 1e-2 * abs(v[i] / {"r": .2731, "h": H, "E": EM, "f": H}[name]))      # temperature and pressure can cancel
+            assert abs(x - d[i]) < 2e-5 * size, (name, i, x, d[i])

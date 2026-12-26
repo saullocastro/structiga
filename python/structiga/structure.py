@@ -5,7 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .varying import Slopes
+from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES, _number, _vector
@@ -43,7 +43,7 @@ class Structure(Model):
         Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
     coupling : str, optional
         ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
-        influence there. This is used where both shells are thin with constant sections, and one of them ends at the line in whole elements, with no other joint, load or support of its own there and without a temperature.
+        influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
         Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
 
     Attributes
@@ -175,7 +175,7 @@ class Structure(Model):
             if s._varies and (k == side or f["other"]):
                 laws = l.setdefault("beside", {})
                 if k not in laws:
-                    laws[k] = Slopes(s, l["uv"][k])
+                    laws[k] = _Beside(s, l["uv"][k])
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
@@ -753,6 +753,8 @@ class Structure(Model):
             Solution, shape (n,).
         joint : int, optional
             Number of one joint. By default all.
+        load_factor : float, optional
+            Factor of the temperature, which belongs to the forces of a joint by Nitsche's method. 1 by default.
 
         Returns
         -------

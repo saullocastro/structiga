@@ -463,7 +463,7 @@ class Laminates:
         return ke, sink
 
 
-class Slopes:
+class _Beside:
     """Laminates at points of a patch with their derivatives along u and v, by difference quotients of the fourth order from points of the same element. They are sums over laminates, so that their derivatives with respect to the design are those of the sums."""
     STEP = 0.01                                                 # of the element: errors of the order 1e-9
 
