@@ -138,8 +138,8 @@ energy differs from the series of Navier by
 | hat, degree 4, 4 elements | 1.9e-1 / -5.0e-5 / 6.6e-5 | 1.5e-1 / 9.8e-8 / -1.7e-7 |
 
 - **The default** for buckling at any mesh, for errors below about 1e-4, and for the forces in joints. In post-buckling, in contact across a joint and for coupled laminates with transverse shear the mesh of the shells sets the error, and the default is as good as the penalty or up to 20 % better.
-- **`coupling="penalty"`** when time counts more than the error of the joints: a tangent takes 1.13 to 1.30 times as long by default, the internal forces alone (explicit steps) 1.3 to 1.9 times. Also for frequency and compliance on the coarsest quadratic meshes, where the default can be the
-  stiffer one (blade above), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.
+- **`coupling="penalty"`** when time counts more than the error of the joints: by default a tangent takes 1.13 to 1.7 times as long and the internal forces alone (explicit steps) 1.3 to 4.6 times, most in small models with many joints, whole analyses 1.0 to 2.0 times (see [](speed.md)). Also for frequency and compliance on the coarsest quadratic meshes, where the penalty that the default needs for a positive energy
+  makes the joint stiffer (blade above; hardly with 12 elements), and where results of nearly equal designs are subtracted: a web that is stiff in its plane and moves far with its skin leaves rounding of up to about 3e-9 of the result with the default, a tenth of that or less with the penalty. The derivatives themselves are not touched by it.
 
 **Supports** by `add_support`, `fix` and `clamp` on trimmed edges hold the displacements by penalties and the rotation by the moment of the shell, unless `penalty` is given. Error of the energy of a clamped round plate whose edge cuts the elements, and of a supported plate with a disc,
 elements refined locally at the line (`verification/penalty_places.py`):
