@@ -137,31 +137,16 @@ void joint_adjoint(const Model &m, int kind, const double *d_, const double *a_,
     if (prescribed) be[1][0] = j.v * -1.0;      // the jump along b is v
     shear(m, j, x, d_, y); shear(m, j, x, a_, ay); shear(m, j, x, b_, by); shear(m, j, x, c_, gy);
     // make(reference, displacement, a, b) seeds a number, take(...) reads the derivatives with respect to P, d, a, b
-    auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[4], g[4], SG[4], Sg[4], q, Sj; T SK[6], z[2][2], Sz[2][2], Sr[2][2], Se[2], more[5], Sm[5]; V<D1> h[4], H0[4], Sh[4], hj; D1 w[2][2], Sw[2][2], lin[5], rb[2]; auto J = [&](const V3 (*f)[6], int a) { return f[0][0][a] - f[1][0][a]; };
+    auto go = [&](auto zero, auto make, auto take, auto top) { using T = decltype(zero); V<T> G[4], g[4], SG[4], Sg[4], q, Sj; T SK[6], z[2][2], Sz[2][2], Sr[2][2], Se[2], Sm[5]; auto J = [&](const V3 (*f)[6], int a) { return f[0][0][a] - f[1][0][a]; };
       for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; G[i / 3][a] = T(X[s][r][a]); g[i / 3][a] = make(X[s][r][a], u[s][r][a], al[s][r][a], be[s][r][a], ga[s][r][a]); } for (int a = 0; a < 3; a++) q[a] = make(0.0, J(u, a), J(al, a), J(be, a), J(ga, a));
       for (int i = 0; i < 4; i++) z[i / 2][i % 2] = make(0.0, y[i / 2][i % 2], ay[i / 2][i % 2], by[i / 2][i % 2], gy[i / 2][i % 2]);
-      if constexpr (std::is_same_v<T, D3>) if (kind == 3) { for (int i = 0; i < 12; i++) { const int s = i / 6, r = 1 + i / 3 % 2, a = i % 3; H0[i / 3][a] = D1(X[s][r][a]); h[i / 3][a] = D1(X[s][r][a], u[s][r][a]); } for (int a = 0; a < 3; a++) hj[a] = D1(0.0, J(u, a));
-        for (int i = 0; i < 4; i++) w[i / 2][i % 2] = D1(0.0, y[i / 2][i % 2]);
-        residual<D1>(H0, h, hj, opt<D1>(th, w), p, k, lin); for (int i = 0; i < 5; i++) more[i] = D3(D2(0.0), D2(lin[i].e)); }
-      joint_gradient<T>(G, g, q, opt<T>(th, z), p, held(k, kind == 3), SG, Sg, Sj, Sz, SK, Sr, Se, static_cast<const double *>(nullptr), kind == 3 ? more : nullptr, Sm);
+      joint_gradient<T>(G, g, q, opt<T>(th, z), p, held(k, false), SG, Sg, Sj, Sz, SK, Sr, Se, static_cast<const double *>(nullptr), nullptr, Sm);
       for (int i = 0; i < 12; i++) take(cX[i / 3][i % 3], cx[i / 3][i % 3], ca[i / 3][i % 3], cb[i / 3][i % 3], cc[i / 3][i % 3], SG[i / 3][i % 3], Sg[i / 3][i % 3]);
       double skip; for (int a = 0; a < 3; a++) take(skip, jx[a], ja[a], jb[a], jc[a], T(0.0), Sj[a]);
       for (int i = 0; i < 4; i++) take(skip, yx[i / 2][i % 2], ya[i / 2][i % 2], yb[i / 2][i % 2], yc[i / 2][i % 2], T(0.0), Sz[i / 2][i % 2]);
-      K[4] = top(SK[4]); K[5] = top(SK[5]); for (int i = 0; i < 4; i++) { K[i] = top(SK[i]); sr[i / 2][i % 2] = top(Sr[i / 2][i % 2]); } for (int s = 0; s < 2; s++) se[s] = top(Se[s]);
-      if constexpr (std::is_same_v<T, D3>) if (kind == 3) { V3 f; for (int a = 0; a < 3; a++) f[a] = Sm[2 + a].v.e.e; jx = f; if (k.single) { for (int i = 0; i < 4; i++) cx[i] = V3(); return; }      // forces of a and b together on the linear change of the angle and the jump
-        const V<D1> lj(f), mx[2] = {lj * k.arm[0], lj * -k.arm[1]}; const auto A = angle<D1>(h, opt<D1>(th, w), p); angle_t<D1>(h, opt<D1>(th, w), p, A, D1(Sm[0].v.e.e), D1(Sm[1].v.e.e), Sh, Sw, mx, rb);
-        for (int i = 0; i < 12; i++) { cx[i / 3][i % 3] = Sh[i / 3][i % 3].v; cX[i / 3][i % 3] += Sh[i / 3][i % 3].e; } for (int i = 0; i < 4; i++) yx[i / 2][i % 2] = th ? Sw[i / 2][i % 2].v : 0.0;
-        for (int a = 0; a < 2; a++) sr[0][a] += rb[a].e;
-        for (int s = 0; s < 2; s++) se[s] += dot(lj, A.m[s]).e * (s ? -1.0 : 1.0); } };
-    if (kind == 0) go(D1(), [](double X, double u, double a, double, double) { return D1(X + u, a); }, [](double &cX, double &cx, double &ca, double &, double &, const D1 &G, const D1 &g) { cX = G.e + g.e; cx = g.e; ca = g.v; }, [](const D1 &c) { return c.e; });
-    if (kind == 1) go(D2(), [](double X, double u, double a, double b, double) { return D2(D1(X + u, a), D1(b)); },
+      K[4] = top(SK[4]); K[5] = top(SK[5]); for (int i = 0; i < 4; i++) { K[i] = top(SK[i]); sr[i / 2][i % 2] = top(Sr[i / 2][i % 2]); } for (int s = 0; s < 2; s++) se[s] = top(Se[s]); };
+    go(D2(), [](double X, double u, double a, double b, double) { return D2(D1(X + u, a), D1(b)); },
                       [](double &cX, double &cx, double &ca, double &cb, double &, const D2 &G, const D2 &g) { cX = G.e.e + g.e.e; cx = g.e.e; ca = g.e.v; cb = g.v.e; }, [](const D2 &c) { return c.e.e; });
-    if (kind == 2) go(D3(), [](double X, double u, double a, double b, double) { return D3(D2(D1(X, a), D1(b)), D2(u)); },
-                      [](double &cX, double &cx, double &ca, double &cb, double &, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.v.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-    if (kind == 3) go(D3(), [](double X, double, double a, double b, double) { return D3(D2(D1(X, a), D1(b)), D2(0.0)); },
-                      [](double &cX, double &, double &ca, double &cb, double &, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; }, [](const D3 &c) { return c.e.e.e; });
-    if (kind == 4) go(D3(), [](double X, double u, double a, double b, double c) { return D3(D2(D1(X + u, a), D1(b)), D2(c)); },
-                      [](double &cX, double &cx, double &ca, double &cb, double &cc, const D3 &G, const D3 &g) { cX = G.e.e.e + g.e.e.e; cx = g.e.e.e; ca = g.e.e.v; cb = g.e.v.e; cc = g.v.e.e; }, [](const D3 &c) { return c.e.e.e; });
     double at[11] = {};                                                 // derivatives with respect to (u, v) of a and of b, to the chart tangents of a and of b, the weight and the arms
     for (int s = 0; s < 2; s++) { const Shell &S = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1, *P = S.P.data(), *d = gr ? nullptr : S.loc(d_), *a = gr ? nullptr : S.loc(a_), *b = gr ? nullptr : S.loc(b_), *c = gr ? nullptr : S.loc(c_); double *gw = S.loc(A.w.data(), 1);
       const V3 qx[3] = {jx * sg, cx[2 * s], cx[2 * s + 1]}, qa[3] = {ja * sg, ca[2 * s], ca[2 * s + 1]}, qb[3] = {jb * sg, cb[2 * s], cb[2 * s + 1]}, qc[3] = {jc * sg, cc[2 * s], cc[2 * s + 1]};

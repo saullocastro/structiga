@@ -1,4 +1,6 @@
 """The solver of the kernel: solutions, inertia, eigenvalues, and the same bits for any number of threads."""
+import time
+
 import cad_shapes as cs
 import numpy as np
 import pytest
@@ -7,7 +9,7 @@ import scipy.sparse as sp
 import structiga as si
 from structiga import eigen, gradients
 from structiga.analyses import Nonlinear
-from structiga.sparse import Factor
+from structiga.sparse import Factor, _canonical, reduced
 
 
 @pytest.fixture
@@ -118,3 +120,48 @@ def test_part_of_the_inverse(symmetric, threads):
     assert np.array_equal(W, f.flexibility(at))
     with pytest.raises(ValueError, match="each once"):
         f.flexibility([3, 3])
+
+
+def test_reduced_against_scipy():
+    """Z' K Z for constraints that select, scale or couple unknowns, and K with zeros, in rows or columns: the entries and the pattern of SciPy without zeros."""
+    rng, K = np.random.default_rng(0), sp.random(60, 60, .2, format="csr", random_state=0)
+    K.data[::7] = 0
+    pick = sp.csr_matrix(sp.identity(60))[:, rng.permutation(60)[:45]]
+    for Z in (pick, sp.diags(rng.random(60)) @ pick, sp.random(60, 20, .1, format="csr", random_state=1), sp.csr_matrix((60, 3))):
+        for k in (K, K.tocsc()):
+            R, r = reduced(Z, k), sp.csr_matrix(Z.T @ K @ Z)
+            assert R.shape == r.shape and abs(R - r).sum() <= 1e-14 * abs(r).sum()
+    assert np.all(reduced(pick, K).data != 0)
+
+
+def test_columns_and_transposed_entries():
+    """What the factorisation gets: sorted columns, a symmetric pattern with its diagonal, and the transposed entries in the same places, from rows and from columns."""
+    A = sp.random(80, 80, .05, format="csr", random_state=2)
+    for B, symmetric in ((A, False), (A + A.T, True), (sp.csr_matrix(A + A.T + sp.identity(80)), True), (sp.csr_matrix((A.data, A.indices, A.indptr), A.shape) * 0, True)):
+        for b in (sp.csr_matrix(B), sp.csc_matrix(B)):
+            C, T = _canonical(b)
+            assert C.has_sorted_indices and (abs(C - B).sum() == 0) and (T is None) == symmetric
+            one = sp.csc_matrix((np.ones(C.nnz), C.indices, C.indptr), C.shape)
+            assert abs(one - one.T).sum() == 0 and np.all(one.diagonal() == 1)
+            assert symmetric or abs(sp.csc_matrix((T, C.indices, C.indptr), C.shape) - C.T).sum() == 0
+
+
+def test_cost_of_the_default_joints():
+    """Joints by Nitsche's method against penalties, many joints in few elements: 1.14 times for the internal force and 1.24 times for the tangent.
+    The internal force took 3.1 times as long when the forces at the joints were found point by point. Best of many, in turns, with a wide margin."""
+    from shapes import flat
+
+    def folded(coupling):
+        sec = si.isotropic(70e9, .3, .002)
+        return si.Structure([si.Shell(flat((0, .1 * k, 0), (.4, 0, 0), (0, .1, 0), 3, 24, 2), sec) for k in range(4)], coupling=coupling)
+    models = [folded(c) for c in (None, "penalty")]
+    d = [1e-6 * np.random.default_rng(0).standard_normal(s.n) for s in models]
+    best = np.full((2, 2), np.inf)
+    for _ in range(25):
+        for i, s in enumerate(models):
+            for k, f in enumerate((s.calc_fint, s.calc_KT)):
+                t = time.perf_counter()
+                f(d[i])
+                best[k, i] = min(best[k, i], time.perf_counter() - t)
+    ratio = best[:, 0] / best[:, 1]
+    assert max(ratio) < 2.2, ratio

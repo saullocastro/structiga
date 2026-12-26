@@ -1441,7 +1441,7 @@ class Nonlinear:
                     break
                 K = s.calc_KT(d)
                 self.tangents += 1
-                step = _lu(Z.T @ (K - lam * s.calc_KL(d) if s.follower else K) @ Z).solve(r)
+                step = _lu(reduced(Z, K - lam * s.calc_KL(d) if s.follower else K)).solve(r)
                 for part in (1.0, 0.5, 0.25, 0.125):
                     d_new, r_new = out(q + part * step)
                     if np.linalg.norm(r_new) < size:
@@ -1589,7 +1589,7 @@ class Nonlinear:
             setattr(an, k, v)
         if start is not None:                                   # as if the step from the branch point had been made by the solver
             q, lam, dq, dl = start
-            u = _lu(Z.T @ shell.calc_K0() @ Z).solve(Z.T @ (ref - shell.calc_K0() @ d0))
+            u = _lu(reduced(Z, shell.calc_K0())).solve(Z.T @ (ref - shell.calc_K0() @ d0))
             size = float(np.sqrt(dq @ dq / (u @ u) + dl**2))
             an.restart_state = dict(method=method.removeprefix("arc_length_"), c=q, lbd=float(lam), dc_last=dq, dlbd_last=float(dl), arc_length=size, arc_length_last=size,
                                     max_arc_length_inc=float((options or {}).get("maxInc", 10 * size)), total_arc_length=0.0, s_tan_prev=1.0, dq_first=None, dq_prev=None, gdc_sign=1.0, ctrl_sign=1.0, switches_left=0, step_num=2)
@@ -1680,7 +1680,7 @@ class Nonlinear:
                 last, (dc, dl) = steps(*state["bad"])
                 if u is None:
                     K = s.calc_K0()
-                    u = _lu(Z.T @ K @ Z).solve(Z.T @ (ref - K @ d0))
+                    u = _lu(reduced(Z, K)).solve(Z.T @ (ref - K @ d0))
                     limit = float((self._options or {}).get("maxInc", 1e30))
                 if last is None:                                # the first step of all
                     begin = an.initialInc = begin / 2
@@ -1746,7 +1746,7 @@ class Nonlinear:
                 f.append(s.calc_fint(d))
             self._carry(lam)
             q = q - (f[0] - f[1]) / (2 * e)
-        return _lu(Z.T @ J @ Z).solve(Z.T @ (q - J @ d0))
+        return _lu(reduced(Z, J)).solve(Z.T @ (q - J @ d0))
 
     def _jumps(self):
         """Steps of load control over which the displacements grow more than twice as fast as the tangents at both ends allow: the path between them is not the one followed."""
@@ -1824,7 +1824,7 @@ class Nonlinear:
         Z = s.reduction[0]
         l, full = np.asarray(l, float), self._jacobian(i)
         J = sp.csc_matrix(Z.T @ full @ Z)
-        K0 = sp.csc_matrix(Z.T @ s.calc_K0() @ Z)
+        K0 = sp.csc_matrix(reduced(Z, s.calc_K0()))
         lu = _lu(J)
         # smallest eigenvalue of J relative to the linear stiffness, by some inverse iterations
         x = np.random.default_rng(0).standard_normal(J.shape[0])
