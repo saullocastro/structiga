@@ -653,8 +653,8 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>21.6</p></td>
-<td class="text-right"><p>16.6</p></td>
-<td class="text-right"><p>1.3</p></td>
+<td class="text-right"><p>13.2</p></td>
+<td class="text-right"><p>1.6</p></td>
 <td class="text-right"><p>1.8</p></td>
 <td class="text-right"><p>1.9</p></td>
 </tr>
@@ -717,10 +717,10 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>&gt; 280</p></td>
-<td class="text-right"><p>47.2</p></td>
-<td class="text-right"><p>&gt; 6</p></td>
+<td class="text-right"><p>27.4</p></td>
+<td class="text-right"><p>&gt; 10</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p>2.2</p></td>
+<td class="text-right"><p>1.8</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
@@ -781,10 +781,10 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>&gt; 280</p></td>
-<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>190.9</p></td>
+<td class="text-right"><p>&gt; 1</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
+<td class="text-right"><p>5.3</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
@@ -845,8 +845,8 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>64.6</p></td>
-<td class="text-right"><p>13.0</p></td>
-<td class="text-right"><p>5.0</p></td>
+<td class="text-right"><p>6.1</p></td>
+<td class="text-right"><p>10.6</p></td>
 <td class="text-right"><p>1.1</p></td>
 <td class="text-right"><p>1.2</p></td>
 </tr>
@@ -909,10 +909,10 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>&gt; 280</p></td>
-<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>24.8</p></td>
+<td class="text-right"><p>&gt; 11</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
+<td class="text-right"><p>2.1</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
@@ -973,10 +973,10 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 <tr class="row-odd"><td><p></p></td>
 <td><p>contact</p></td>
 <td class="text-right"><p>&gt; 280</p></td>
-<td class="text-right"><p>&gt; 280</p></td>
+<td class="text-right"><p>159.6</p></td>
+<td class="text-right"><p>&gt; 2</p></td>
 <td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
-<td class="text-right"><p></p></td>
+<td class="text-right"><p>8.7</p></td>
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>gradient10</p></td>
@@ -1196,7 +1196,7 @@ the last bit for any number of threads (<code class="docutils literal notranslat
 python verification/speed.py table before.json after.json
 </pre></div>
 </div>
-<p>The wing box has no contact case. The static solution of the smallest models became slower: the nested dissection costs more than it gains there, and only repeated factorisations get it back. The contact on the two finest trimmed panels and on the finest stiffened panel still does not end in 280 s.</p>
+<p>The wing box has no contact case. The static solution of the smallest models became slower: the nested dissection costs more than it gains there, and only repeated factorisations get it back. The contact was measured again after its problem had been condensed to the unknowns of the zone (<code class="docutils literal notranslate"><span class="pre">docs/DESIGN.md</span></code>).</p>
 <section id="notebooks">
 <h3>Notebooks<a class="headerlink" href="#notebooks" title="Link to this heading">#</a></h3>
 <p>Execution of the three longest notebooks with 4 threads on the same loaded computer. The times before are those from before the work, not measured again side by side.</p>

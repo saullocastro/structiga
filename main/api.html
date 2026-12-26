@@ -11044,6 +11044,12 @@ and refined, and SuperLU, which exchanges rows, takes over if that does not help
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="structiga.sparse.Factor.flexibility">
+<span class="sig-name descname"><span class="pre">flexibility</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">at</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sparse.Factor.flexibility" title="Link to this definition">#</a></dt>
+<dd><p>Rows and columns of the inverse matrix, for the unknowns with the numbers <span class="math notranslate nohighlight">\(at\)</span>: the displacements there by unit forces there. Needs factors without pivoting.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="structiga.sparse.Factor.solve">
 <span class="sig-name descname"><span class="pre">solve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">b</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'N'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.sparse.Factor.solve" title="Link to this definition">#</a></dt>
 <dd><p>Solution of A x = b, or of A’ x = b with trans = “T”, with the smallest backward error that refinement gives.</p>
@@ -11617,6 +11623,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.pivots"><code class="docutils literal notranslate"><span class="pre">Factor.pivots</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.sign"><code class="docutils literal notranslate"><span class="pre">Factor.sign</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.once"><code class="docutils literal notranslate"><span class="pre">Factor.once()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.flexibility"><code class="docutils literal notranslate"><span class="pre">Factor.flexibility()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.sparse.Factor.solve"><code class="docutils literal notranslate"><span class="pre">Factor.solve()</span></code></a></li>
 </ul>
 </li>
