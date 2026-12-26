@@ -1,5 +1,6 @@
 // Assembly over the elements of the patches and over the joints between them
 #pragma once
+#include <functional>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -36,8 +37,10 @@ FAST static void add_btHb(int nen, int na, int ca, int nb, int cb, const double 
 struct Point {                                                         // a quadrature point: functions and their derivatives 1, _1, _2, _11, _22, _12
   int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6]; const double *E = nullptr;      // E: extraction matrix of a locally refined element
   V3 at(int k, const double *f) const { V3 s; if (f) for (int i = 0; i < nen; i++) { const double *q = f + 3 * id[i]; s += V3(q[0], q[1], q[2]) * R[k][i]; } return s; }
-  void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { for (int k = 0; k < n; k++) g[k] = at(k0 + k, f); }
-  void add(const V3 *c, double *f, int k0, int n) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += w * R[k0 + k][i] * c[k][a]; }
+  void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { if (!f) { std::fill(g, g + n, V3()); return; } double q[MAXN][4], o[6][4]; for (int i = 0; i < nen; i++) { const double *a = f + 3 * id[i]; q[i][0] = a[0]; q[i][1] = a[1]; q[i][2] = a[2]; q[i][3] = 0; }
+    const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < n; k++) { S[k] = R[k0 + k]; hi[k] = nen; } dense::gather(S, lo, hi, n, q, o); for (int k = 0; k < n; k++) g[k] = V3(o[k][0], o[k][1], o[k][2]); }
+  void add(const V3 *c, double *f, int k0, int n) const { double q[MAXN][4], o[6][4]; std::fill(&q[0][0], &q[0][0] + 4 * nen, 0.0); const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < n; k++) { S[k] = R[k0 + k]; hi[k] = nen; for (int a = 0; a < 4; a++) o[k][a] = a < 3 ? w * c[k][a] : 0.0; }
+    dense::scatter(S, lo, hi, n, o, q); for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += q[i][a]; }
   // shear strains (two components) and their derivatives _1, _2
   void shear(const double *f, double (*y)[2], int n = 3) const { for (int k = 0; k < n; k++) for (int a = 0; a < 2; a++) { double s = 0; if (f) for (int i = 0; i < nen; i++) s += R[k][i] * f[2 * id[i] + a]; y[k][a] = s; } }
   void add_shear(const double (*c)[2], double *f, int n = 3) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 2; a++) f[2 * id[i] + a] += w * R[k][i] * c[k][a]; }
@@ -166,9 +169,11 @@ struct Shell {
   void weights(const Point &x, const double (*c)[2], const double *f, const double (*v)[2], double *gw, int n = 3) const { weights(x, 2, *c, 0, n, f, *v, 3, gw); }
   void weights(const Point &x, int nc, const double *c, int k0, int n, const double *f, const double *v, int nv, double *gw) const {      // nc components; v has nv of the six derivatives
     if (!f) return;
-    for (int i = 0; i < x.nen; i++) { double s = 0; const double *fi = f + nc * x.id[i];
-      for (int a = 0; a < nc; a++) { double e[6] = {0, 0, 0, 0, 0, 0}, t[6]; for (int k = 0; k < nv; k++) e[k] = v[nc * k + a]; prod(x, i, e, t); for (int k = 0; k < n; k++) s += c[nc * k + a] * (x.R[k0 + k][i] * fi[a] - t[k0 + k]); }
-      gw[x.id[i]] += x.w * s / w[x.id[i]]; } }
+    // the first nc columns multiply the values of the field, the last one is what does not depend on the function: derivatives of R f for the point values v
+    static const int terms[6][4][2] = {{{0, 0}}, {{1, 0}, {0, 1}}, {{2, 0}, {0, 2}}, {{3, 0}, {1, 1}, {0, 3}}, {{4, 0}, {2, 2}, {0, 4}}, {{5, 0}, {1, 2}, {2, 1}, {0, 5}}}, many[6] = {1, 2, 2, 3, 3, 4}; double q[6][4] = {}, u[MAXN][4]; std::fill(&u[0][0], &u[0][0] + 4 * x.nen, 0.0);
+    for (int k = k0; k < k0 + n; k++) for (int a = 0; a < nc; a++) { const double g = c[nc * (k - k0) + a]; q[k][a] = g; for (int t = 0; t < many[k]; t++) { const int *to = terms[k][t]; if (to[1] < nv) q[to[0]][3] -= g * (k > 2 && k < 5 && t == 1 ? 2.0 : 1.0) * v[nc * to[1] + a]; } }
+    const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < 6; k++) { S[k] = x.R[k]; hi[k] = k < k0 + n ? x.nen : 0; } dense::scatter(S, lo, hi, 6, q, u);
+    for (int i = 0; i < x.nen; i++) { const double *fi = f + nc * x.id[i]; double s = u[i][3]; for (int a = 0; a < nc; a++) s += u[i][a] * fi[a]; gw[x.id[i]] += x.w * s / w[x.id[i]]; } }
   // change of the derivatives k0 .. of a field with nc components when its values change by df (may be null) and the functions by dR
   void change(const Point &x, const double dR[6][MAXN], int nc, const double *f, const double *df, int k0, int n, double *r) const {
     for (int k = 0; k < n; k++) for (int a = 0; a < nc; a++) { double s = 0; for (int i = 0; i < x.nen; i++) { const int m = nc * x.id[i] + a; if (df) s += x.R[k0 + k][i] * df[m]; if (f) s += dR[k0 + k][i] * f[m]; } r[nc * k + a] = s; } }
@@ -191,6 +196,13 @@ struct Layout {
   int row(int I) const { return 3 * count(I) + 2 * sh[ptr[I + 1] + I]; }                                    // length; sh has one entry more per control point, the total
   int before(int I, int k) const { return sh[ptr[I] + I + k]; }
   int find(int I, int J) const { return int(std::lower_bound(col.begin() + ptr[I], col.begin() + ptr[I + 1], J) - (col.begin() + ptr[I])); } };
+
+// Four points of an element side by side for a program (program.hpp): copies of the functions, and the numbers N of each point. use(points, count, numbers) is called for each four, and for the rest at the end of an element
+template <class N> struct Four { Point x[4]; N s[4]; int n = 0; Four() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } static Four &room() { static thread_local std::unique_ptr<Four> f; if (!f) f.reset(new Four); f->n = 0; return *f; }
+  N &take(const Point &p) { Point &q = x[n]; q.nen = p.nen; q.job = p.job; q.k = p.k; q.id = p.id; q.t[0] = p.t[0]; q.t[1] = p.t[1]; q.w = p.w; q.u = p.u; q.v = p.v; q.E = p.E; for (int k = 0; k < 6; k++) std::copy(p.R[k], p.R[k] + p.nen, q.R[k]); return s[n++]; }
+  void numbers(const double **b) const { for (int l = 0; l < 4; l++) b[l] = reinterpret_cast<const double *>(&s[std::min(l, n - 1)]); } };
+// fill of Model::assemble in steps: matrix = start(shell) once for a strip of elements, read(shell, point, numbers), and matrix(numbers of four points, H, dH), which gives the matrices of the four points, one after the other
+template <class N, class R, class M> struct ByFour { using Numbers = N; R read; M start; }; template <class N, class R, class M> ByFour<N, R, M> by_four(R r, M m) { return {r, m}; } template <class T> struct IsByFour : std::false_type {}; template <class N, class R, class M> struct IsByFour<ByFour<N, R, M>> : std::true_type {};
 
 struct Model {
   std::vector<Shell> sh; std::vector<Joint> joint; std::vector<Curve> curves; bool keep = false; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
@@ -282,15 +294,17 @@ struct Model {
       auto shear = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data());
         if (!sym) add_btHb(n, m, 2, nb, 3, h + 3 * nb * N, N, a, b + k0, false, Kt.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); };
       auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data()); if (m) shear(h, a, b, half); };
-      s.loop(job, [&](const Point &x) { n = x.nen;
-        fill(s, x, H.data(), dH.data()); for (double &h : H) h *= x.w;
-        if (!dw) { if (!open) { B.start(n, sym); open = true; } if (B.r + nb > dense::Batch::ROWS) product(B, Ke.data()); rows_of_point(B, nb, H.data(), N, x.r + k0); if (m) shear(H.data(), x.r, x.r, sym); return; }
-        for (double &h : dH) h *= x.w;
+      auto one = [&](const Point &x, double *H, double *dH) { n = x.nen; for (int k = 0; k < N * N; k++) H[k] *= x.w;
+        if (!dw) { if (!open) { B.start(n, sym); open = true; } if (B.r + nb > dense::Batch::ROWS) product(B, Ke.data()); rows_of_point(B, nb, H, N, x.r + k0); if (m) shear(H, x.r, x.r, sym); return; }
+        for (int k = 0; k < N * N; k++) dH[k] *= x.w;
         const double *r[6]; s.dbasis(x, dw, dR); for (int k = 0; k < 6; k++) r[k] = dR[k];
-        add(dH.data(), x.r, x.r, false); add(H.data(), r, x.r, false); add(H.data(), x.r, r, false);
-      }, [&](const std::vector<int> &id) { if (open) { product(B, Ke.data()); mirror(B, Ke.data()); open = false; }
+        add(dH, x.r, x.r, false); add(H, r, x.r, false); add(H, x.r, r, false); };
+      std::function<void()> rest; auto points = [&](auto point) { s.loop(job, point, [&](const std::vector<int> &id) { if (rest) rest(); if (open) { product(B, Ke.data()); mirror(B, Ke.data()); open = false; }
         if (job.own && keep) { Piece q; q.id = id; q.e.assign(Ke.begin(), Ke.begin() + 9 * n * n); if (m) { q.s.assign(Ks.begin(), Ks.begin() + 6 * n * n); q.y.assign(Ky.begin(), Ky.begin() + 4 * n * n); q.t = Kt; } apart[job.index].push_back(std::move(q)); }
-        else scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); });
+        else scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); };
+      if constexpr (IsByFour<F>::value) { auto &Q = Four<typename F::Numbers>::room(); H.resize(4 * N * N); dH.resize(4 * N * N); const auto matrix = fill.start(s); rest = [&] { if (!Q.n) return; const double *b[4]; Q.numbers(b); matrix(b, H.data(), dH.data()); for (int l = 0; l < Q.n; l++) one(Q.x[l], &H[l * N * N], &dH[l * N * N]); Q.n = 0; };
+        points([&](const Point &x) { fill.read(s, x, Q.take(x)); if (Q.n == 4) rest(); }); }
+      else points([&](const Point &x) { fill(s, x, H.data(), dH.data()); one(x, H.data(), dH.data()); }); });
     for (auto &job : J) for (auto &q : apart[job.index]) scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); }
 };
 

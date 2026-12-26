@@ -44,4 +44,15 @@ FAST static void product(Batch &B, double *Ke) {
           if (m == MR && w == NR) micro(B.r, p, t, C, 9 * int64_t(n)); else { double q[MR * NR] = {}; micro(B.r, p, t, q, MR); for (int y = 0; y < w; y++) for (int x = 0; x < m; x++) C[x + int64_t(y) * 9 * n] += q[x + MR * y]; } } }
   B.r = 0; }
 inline void mirror(const Batch &B, double *Ke) { if (!B.sym) return; const int n = B.n; for (int a = 0; a < 3; a++) for (int b = a + 1; b < 3; b++) for (int j = 0; j < n; j++) for (int i = 0; i <= j; i++) Ke[(size_t(j) * 9 + 3 * b + a) * n + i] = Ke[(size_t(i) * 9 + 3 * a + b) * n + j]; }
+// sums over the functions i from lo[k] to hi[k]: v_k = sum R_k(i) u_i, and u_i += R_k(i) v_k
+// (several rows at once: one alone would wait for each sum before it)
+template <int K> INLINE void gather_rows(const double *const *R, int lo, int hi, const double (*u)[4], double (*v)[4]) { V4 s[K] = {}; for (int i = lo; i < hi; i++) { const V4 a = *(const V4 *)u[i]; for (int k = 0; k < K; k++) s[k] += a * R[k][i]; } for (int k = 0; k < K; k++) *(V4 *)v[k] = s[k]; }
+template <int K> INLINE void scatter_rows(const double *const *R, int lo, int hi, const double (*v)[4], double (*u)[4]) { V4 c[K]; for (int k = 0; k < K; k++) c[k] = *(const V4 *)v[k]; for (int i = lo; i < hi; i++) { V4 a = *(const V4 *)u[i]; for (int k = 0; k < K; k++) a += c[k] * R[k][i]; *(V4 *)u[i] = a; } }
+constexpr int least(const int *a, int n, int sign) { int r = a[0]; for (int i = 1; i < n; i++) if (sign * a[i] < sign * r) r = a[i]; return r; }
+FAST static void gather(const double *const *R, const int *lo, const int *hi, int n, const double (*u)[4], double (*v)[4]) {
+  for (; n >= 5; n -= 5, R += 5, lo += 5, hi += 5, v += 5) gather_rows<5>(R, least(lo, 5, 1), least(hi, 5, -1), u, v);
+  for (; n >= 3; n -= 3, R += 3, lo += 3, hi += 3, v += 3) gather_rows<3>(R, least(lo, 3, 1), least(hi, 3, -1), u, v); for (; n > 0; n--, R++, lo++, hi++, v++) gather_rows<1>(R, *lo, *hi, u, v); }
+FAST static void scatter(const double *const *R, const int *lo, const int *hi, int n, const double (*v)[4], double (*u)[4]) {
+  for (; n >= 5; n -= 5, R += 5, lo += 5, hi += 5, v += 5) scatter_rows<5>(R, least(lo, 5, 1), least(hi, 5, -1), v, u);
+  for (; n >= 3; n -= 3, R += 3, lo += 3, hi += 3, v += 3) scatter_rows<3>(R, least(lo, 3, 1), least(hi, 3, -1), v, u); for (; n > 0; n--, R++, lo++, hi++, v++) scatter_rows<1>(R, *lo, *hi, v, u); }
 }  // namespace dense

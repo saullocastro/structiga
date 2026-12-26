@@ -4,9 +4,6 @@
 #include "program.hpp"
 
 // functions of a side at a point with their derivatives up to the order 3 (n = 10) or 4 (n = 15)
-// sums over the functions i from lo[k] to hi[k]: v_k = sum R_k(i) u_i, and u_i += R_k(i) v_k
-FAST static void gather(const double *const *R, const int *lo, const int *hi, int n, const double (*u)[4], double (*v)[4]) { for (int k = 0; k < n; k++) { dense::V4 s = {}; for (int i = lo[k]; i < hi[k]; i++) s += *(const dense::V4 *)u[i] * R[k][i]; *(dense::V4 *)v[k] = s; } }
-FAST static void scatter(const double *const *R, const int *lo, const int *hi, int n, const double (*v)[4], double (*u)[4]) { for (int k = 0; k < n; k++) { const dense::V4 c = *(const dense::V4 *)v[k]; for (int i = lo[k]; i < hi[k]; i++) *(dense::V4 *)u[i] += c * R[k][i]; } }
 // The functions at the points of the joints do not change with displacements or sections: made at the first use and kept, fifteen rows for each point and set, six where a penalty is all: the derivatives need one order more than the forces, with the vectors of the reference
 // quotients: rows A_k(f) of the functions times weights become those of A_k / W, W = sum over f. terms: products c R_from that a row needs less
 struct Term { int to, from; double c; };
@@ -34,8 +31,8 @@ struct Wide { int nen; const int *id; const double *R[15]; const Shell *S; const
     Term t[128]; int nt = 0; for (int k = 0; k < n; k++) nt += less(k, [&](int b) { return W[b]; }, t + nt); divide(Q, nen, n, t, t + nt, 1 / W[0]);
     for (int k = 0; k < n; k++) { lo[k] = 0; hi[k] = nen; while (lo[k] < hi[k] && R[k][lo[k]] == 0) lo[k]++; while (hi[k] > lo[k] && R[k][hi[k] - 1] == 0) hi[k]--; } }
   // f: nc numbers for each function, three displacements or two shear strains
-  void field(const double *f, V3 *v, int n, int nc = 3) const { if (!f) { std::fill(v, v + n, V3()); return; } double u[MAXN][4], o[15][4]; for (int i = 0; i < nen; i++) for (int a = 0; a < 4; a++) u[i][a] = a < nc ? f[nc * id[i] + a] : 0.0; gather(R, lo, hi, n, u, o); for (int k = 0; k < n; k++) v[k] = V3(o[k][0], o[k][1], o[k][2]); }
-  void add(const V3 *c, double w, double *f, int nc = 3, int rows = 10) const { if (!f) return; double u[MAXN][4], o[10][4]; std::fill(&u[0][0], &u[0][0] + 4 * nen, 0.0); for (int k = 0; k < rows; k++) for (int a = 0; a < 4; a++) o[k][a] = a < nc ? w * c[k][a] : 0.0; scatter(R, lo, hi, rows, o, u); for (int i = 0; i < nen; i++) for (int a = 0; a < nc; a++) f[nc * id[i] + a] += u[i][a]; }
+  void field(const double *f, V3 *v, int n, int nc = 3) const { if (!f) { std::fill(v, v + n, V3()); return; } double u[MAXN][4], o[15][4]; for (int i = 0; i < nen; i++) for (int a = 0; a < 4; a++) u[i][a] = a < nc ? f[nc * id[i] + a] : 0.0; dense::gather(R, lo, hi, n, u, o); for (int k = 0; k < n; k++) v[k] = V3(o[k][0], o[k][1], o[k][2]); }
+  void add(const V3 *c, double w, double *f, int nc = 3, int rows = 10) const { if (!f) return; double u[MAXN][4], o[10][4]; std::fill(&u[0][0], &u[0][0] + 4 * nen, 0.0); for (int k = 0; k < rows; k++) for (int a = 0; a < 4; a++) o[k][a] = a < nc ? w * c[k][a] : 0.0; dense::scatter(R, lo, hi, rows, o, u); for (int i = 0; i < nen; i++) for (int a = 0; a < nc; a++) f[nc * id[i] + a] += u[i][a]; }
   void use(const Kept &K, const Kept::Entry &e, const Shell &s, const std::vector<int> &ids) { S = &s; id = ids.data(); nen = (int)ids.size(); X = e.X; for (int k = 0; k < 15; k++) { R[k] = K.R.data() + e.at + (k < e.rows ? size_t(k) * nen : 0); lo[k] = e.lo[k]; hi[k] = e.hi[k]; } }
   // change of the functions with their weights: R_i (r_i - r), r_i = w'_i / w_i, r = sum R_i r_i
   void turn(const double *dw, double (*dR)[MAXN]) const { double r[10]; for (int k = 0; k < 10; k++) { r[k] = 0; for (int i = 0; i < nen; i++) r[k] += R[k][i] * dw[id[i]] / S->w[id[i]]; }
@@ -44,7 +41,7 @@ struct Wide { int nen; const int *id; const double *R[15]; const Shell *S; const
   // gradient with respect to the weights of sum_k c[k] . f_k
   void weights(const V3 *c, const double *f, const V3 *v, double w, double *gw, int nc = 3, int rows = 10) const { if (!f) return; double q[10][4] = {}, u[MAXN][4] = {}; Term t[16];      // the first three columns multiply the field, the last one is the rest
     for (int k = 0; k < rows; k++) for (int a = 0; a < nc; a++) { q[k][a] = c[k][a]; q[k][3] -= c[k][a] * v[0][a]; for (int l = less(k, [&](int b) { return v[b][a]; }, t); l--;) q[t[l].from][3] -= c[k][a] * t[l].c; }
-    scatter(R, lo, hi, rows, q, u); for (int i = 0; i < nen; i++) { double s = u[i][3]; for (int a = 0; a < nc; a++) s += u[i][a] * f[nc * id[i] + a]; gw[id[i]] += w * s / S->w[id[i]]; } }
+    dense::scatter(R, lo, hi, rows, q, u); for (int i = 0; i < nen; i++) { double s = u[i][3]; for (int a = 0; a < nc; a++) s += u[i][a] * f[nc * id[i] + a]; gw[id[i]] += w * s / S->w[id[i]]; } }
 };
 
 int flux_size(const Joint &, const Joint::Group &g) { return (int)(g.id[0].size() + g.id[1].size() + g.ext.size()); }
@@ -70,7 +67,7 @@ static const Kept &kept(const Model &m) {
 void Set::functions(const Model &m, const Joint &j, const Joint::Group &g, const Joint::Pt &p, Wide *W) const { const Kept &K = *m.kept; const size_t first = K.first[&j - m.joint.data()]; for (int z = 0; z < sets; z++) W[z].use(K, K.entry[3 * (first + p.k) + z], *S[z], z == 2 ? g.ext : g.id[z]); }      // after kept()
 template <class F> static void visit(const Model &m, F point) { kept(m); size_t n = 0; for (auto &j : m.joint) for (auto &g : j.group) for (auto &p : g.pt) { if (j.flux >= 0) point(j, g, p, n); n++; } }
 // what: 0 reference, 1 displacement, 2 its shear strains, 3 and 4 the same for the stresses
-struct Fields { V3 f[5][3][15]; };
+struct JointFields { V3 f[5][3][15]; };
 // The other numbers of a point: chart tangents of both sides (0 to 3), arms, outer normals, sizes of the element of the other side, factor of the penalty of its director
 constexpr int NUMBERS = 38;
 static double number(const Set &Z, const Joint &j, const Joint::Pt &p, int i) { return i < 4 ? p.g.r[i / 2][i % 2] : i < 6 ? j.arm[i - 4] : i == 6 ? j.side[p.k] : i == 7 ? j.back[p.k] : i < 10 ? p.g.s[1 - Z.L.s][i - 8] : Z.kz; }
@@ -99,11 +96,11 @@ struct Active { Block b[64]; int nb = 0, n = 0, place[NIN], col[NIN], nc = 0; bo
   int nc_() { return nc++; } };
 
 // ---- programs ---- What a program reads at a point: up to four states of the fields, laws and other numbers
-struct Spot { Fields F[4]; double C[2][3][36], num[NUMBERS]; };
+struct Spot { JointFields F[4]; double C[2][3][36], num[NUMBERS]; };
 constexpr int FIELDS = 5 * 3 * 15 * 3; static_assert(sizeof(Spot) == (4 * FIELDS + 216 + NUMBERS) * sizeof(double), "places of the inputs");
 // The same inputs as symbols, zero where they are always zero
-struct Names { const Set &Z; const double (*C)[3][36], *n; bool single, fixed, plane; int parts;      // parts: 1 penalty, 2 the forces of a side
-  Names(const Set &Z, const Spot &S, const JointK &k, int parts) : Z(Z), C(S.C), n(S.num), single(k.single), fixed(k.fixed), plane(k.plane), parts(parts) {}
+struct JointNames { const Set &Z; const double (*C)[3][36], *n; bool single, fixed, plane; int parts;      // parts: 1 penalty, 2 the forces of a side
+  JointNames(const Set &Z, const Spot &S, const JointK &k, int parts) : Z(Z), C(S.C), n(S.num), single(k.single), fixed(k.fixed), plane(k.plane), parts(parts) {}
   static Sym input(int i) { return Sym::of(Graph::now()->input(i)); }
   Sym field(int f, int w, int z, int k, int a) const { return w > 0 && (z == Z.fixed || (w % 2 == 0 && !Z.S[z]->thick)) ? Sym(0.0) : input(FIELDS * f + 45 * (3 * w + z) + 3 * k + a); }
   Sym law(int s, int k, int i) const { return !Z.L.varies[s] && C[s][k][i] == 0 ? Sym(0.0) : input(4 * FIELDS + 108 * s + 36 * k + i); } // numbers that are zero or one all along a joint: arms, factors that are off, projector
@@ -116,15 +113,8 @@ struct Names { const Set &Z; const double (*C)[3][36], *n; bool single, fixed, p
     for (int i : {L.s, L.from, L.other, Z.sets}) put(i); put(L.smooth); for (int s = 0; s < 2; s++) { if (L.M[s]->vec) for (double x : L.M[s]->m.x) put(x); if (!L.varies[s]) for (int i = 0; i < 36; i++) k.push_back(C[s][0][i] != 0 ? '1' : '0'); } return k; } };
 // base vectors, jump and shear strains of the sides for the penalty; w: 1, or 3 for the state of the stresses
 template <class T> struct Sides { V<T> G[4], g[4], J; T y[2][2]; template <class F> Sides(F get, int w) { for (int s = 0; s < 2; s++) for (int b = 0; b < 2; b++) { y[s][b] = get(w + 1, s, 0, b); for (int a = 0; a < 3; a++) { G[2 * s + b][a] = get(0, s, 1 + b, a); g[2 * s + b][a] = G[2 * s + b][a] + get(w, s, 1 + b, a); } } for (int a = 0; a < 3; a++) J[a] = get(w, 0, 0, a) - get(w, 1, 0, a); } };
-template <class T> struct Lift { static T of(const Sym &a) { return T(a); } }; template <class T> struct Lift<D<D<T>>> { static D<D<T>> of(const Sym &a) { return D<D<T>>(Lift<D<T>>::of(a)); } };
-FAST static void follow(const Program::Run *r, const Program::Run *end, const Program::Ins *I, double *v) {
-  typedef double V4 __attribute__((vector_size(32), may_alias)); auto at = [v](int i) { return (V4 *)(v + 4 * size_t(i)); }; for (; r < end; r++) { const Program::Ins *i = I + r->from, *e = I + r->end; switch (r->op) {
-      case Program::ADD: for (; i < e; i++) *at(i->to) = *at(i->a) + *at(i->b); break; case Program::SUB: for (; i < e; i++) *at(i->to) = *at(i->a) - *at(i->b); break; case Program::MUL: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b); break;
-      case Program::NEG: for (; i < e; i++) *at(i->to) = -*at(i->a); break; case Program::INV: for (; i < e; i++) *at(i->to) = 1.0 / *at(i->a); break; case Program::ROOT: for (; i < e; i++) for (int l = 0; l < 4; l++) v[4 * size_t(i->to) + l] = std::sqrt(v[4 * size_t(i->a) + l]); break;
-      case Program::MAD: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b) + *at(i->c); break; case Program::NMA: for (; i < e; i++) *at(i->to) = *at(i->c) - *at(i->a) * *at(i->b); break; case Program::MSB: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b) - *at(i->c); break; } } }
 // the numbers of the program at four points; those of the results are at P.out
-static const Pack *follow(const Program &P, const Spot *const *s) { static_assert(Pack::W == 4, "lanes"); static thread_local std::vector<Pack> value; if ((int)value.size() < P.room + 1) value.resize(P.room + 1); Pack *v = value.data(); while (reinterpret_cast<uintptr_t>(v) % 32) v = reinterpret_cast<Pack *>(reinterpret_cast<double *>(v) + 1); const double *b[4]; for (int l = 0; l < 4; l++) b[l] = reinterpret_cast<const double *>(s[l]);
-  for (auto &c : P.con) v[c.first] = Pack(c.second); for (auto &i : P.in) for (int l = 0; l < 4; l++) v[i.first].v[l] = b[l][i.second]; follow(P.run.data(), P.run.data() + P.run.size(), P.ins.data(), v[0].v); return v; }
+static const Pack *follow(const Program &P, const Spot *const *s) { static_assert(Pack::W == 4, "lanes"); const double *b[4]; for (int l = 0; l < 4; l++) b[l] = reinterpret_cast<const double *>(s[l]); return reinterpret_cast<const Pack *>(follow(P, b)); }
 
 FAST static void second(Tape<Pack> &t, int q, int nc) { t.second(q, nc); }
 template <class T> static void second(Tape<T> &t, int q, int nc) { t.second(q, nc); }
@@ -157,14 +147,14 @@ FAST static void product(const Set &Z, const Active &A, const Pack *H, const int
         for (int a = 0; a < (other ? 2 : 3); a++) for (int c = 0; c < cc; c++) { double *q = D + (cc * a + c) * N + Z.off[y] + i; if (left >= M) lines<M>(b, e, h, a, c, i, q); else if (left == 4) lines<4>(b, e, h, a, c, i, q); else for (int k = 0; k < left; k++) lines<1>(b, e, h, a, c, i + k, q + k); } } } } }
 static void mirror(int N, Mats &K, bool shear) { for (int j = 0; j < N; j++) for (int i = j + 1; i < N; i++) { for (int a = 0; a < 3; a++) for (int c = 0; c < 3; c++) K.e[(9 * size_t(i) + 3 * c + a) * N + j] = K.e[(9 * size_t(j) + 3 * a + c) * N + i]; if (shear) for (int a = 0; a < 2; a++) for (int c = 0; c < 2; c++) K.y[(4 * size_t(i) + 2 * c + a) * N + j] = K.y[(4 * size_t(j) + 2 * a + c) * N + i]; } }
 
-static void load(const Model &m, const Joint &j, const Set &Z, const Wide *W, const double *P, const double *d, Fields &F, int n) { for (int z = 0; z < Z.sets; z++) { const Shell &S = *Z.S[z]; if (P && W[z].X) std::copy(W[z].X, W[z].X + n, F.f[0][z]); else if (P) W[z].field(S.P.data(), F.f[0][z], n); const bool on = z != Z.fixed; W[z].field(on ? S.loc(d) : nullptr, F.f[1][z], n); W[z].field(on ? S.shear(d) : nullptr, F.f[2][z], n, 2); } }
+static void load(const Model &m, const Joint &j, const Set &Z, const Wide *W, const double *P, const double *d, JointFields &F, int n) { for (int z = 0; z < Z.sets; z++) { const Shell &S = *Z.S[z]; if (P && W[z].X) std::copy(W[z].X, W[z].X + n, F.f[0][z]); else if (P) W[z].field(S.P.data(), F.f[0][z], n); const bool on = z != Z.fixed; W[z].field(on ? S.loc(d) : nullptr, F.f[1][z], n); W[z].field(on ? S.shear(d) : nullptr, F.f[2][z], n, 2); } }
 
 struct States; static void mean_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K);
 void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K) { mean_block(m, t, j, g, K); }
 
 using D1P = D<Pack>;
 // Second derivatives by the active displacements, [n][n], for the kinds of dmatrix() in energy.cpp: of the energy (0) or its part linear in the state (2), and their changes with a field (1, 3), which follow in the second half of the results
-static std::shared_ptr<const Program> block_program(const Set &Z, const Active &A, const Names &N, int kind, bool stress, bool heat, bool mixed) {
+static std::shared_ptr<const Program> block_program(const Set &Z, const Active &A, const JointNames &N, int kind, bool stress, bool heat, bool mixed) {
   return program(N.key(kind + 8 * mixed, stress, heat), [&](std::vector<int> &) { const int n = A.n; const bool flux = N.parts & 2, thick = Z.thick; Sym given[5]; std::vector<int> out(n * n * (1 + kind % 2)); auto now = std::make_unique<FluxIn<Rev<Sym>>>(); Rev<Sym> mix[12];
     auto val = [&](int w, int z, int k, int a) { return N.field(0, w, z, k, a); }; auto der = [&](int w, int z, int k, int a) { return N.field(1, w, z, k, a); };
     auto run = [&](auto zero, auto get, auto put) { using T = decltype(zero); Tape<T>::get().clear(); auto I = std::make_unique<FluxIn<Rev<T>>>(); if constexpr (std::is_same<T, Sym>::value) I->mix = mixed ? mix : nullptr; inputs<Rev<T>, T>(Z, stress, heat, false, get, [&](int s, int k, int i) { return Lift<T>::of(N.law(s, k, i)); }, [&](int i) { return Lift<T>::of(N.num(i)); }, *I);
@@ -185,7 +175,7 @@ static std::shared_ptr<const Program> block_program(const Set &Z, const Active &
     else if (kind == 2) run(D1S(), [&](int w, int z, int k, int a) { return w == 0 ? D1S(val(0, z, k, a)) : (w > 2) == stress ? D1S(o, val(w > 2 ? w - 2 : w, z, k, a)) : D1S(); }, [&](int i, const D1S &h) { out[i] = h.e.i; });
     else run(D2S(), [&](int w, int z, int k, int a) { return w == 0 ? D2S(D1S(val(0, z, k, a), der(0, z, k, a)), D1S(0.0)) : (w > 2) == stress ? D2S(D1S(0.0), D1S(val(w > 2 ? w - 2 : w, z, k, a), der(w > 2 ? w - 2 : w, z, k, a))) : D2S(); }, [&](int i, const D2S &h) { out[i] = h.e.v.i; out[n * n + i] = h.e.e.i; });
     return out; }); }
-void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K) {      // part: see Names
+void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K) {      // part: see JointNames
   kept(m);
   const Set Z(m, j, g); const bool flux = part & 2; const Active A(Z, flux); const int N = flux_size(j, g), n = A.n, W4 = Pack::W; const bool change = t.kind & 1; K.start(N, Z.thick); JointK k = law; std::shared_ptr<const Program> P;
   struct Room { Wide W[4][3]; Spot S[4]; double dR[4][3][10][MAXN]; const double *row[4][3][10]; Room() { for (int l = 0; l < 4; l++) for (int z = 0; z < 3; z++) for (int k = 0; k < 10; k++) row[l][z][k] = dR[l][z][k]; } }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room;
@@ -193,7 +183,7 @@ void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint:
     for (int l = 0; l < W4; l++) { spot[l] = &Q.S[std::min(l, np - 1)]; if (l >= np) continue; const Joint::Pt &p = g.pt[at + l]; Spot &S = Q.S[l]; Z.functions(m, j, g, p, Q.W[l]); load(m, j, Z, Q.W[l], m.sh[0].P.data(), t.d, S.F[0], 10); if (flux) laws(m, j, p, t.heat, S.C); m.law_at(j, law, p, k); numbers(Z, j, p, k, S.num);
       if (change) for (int z = 0; z < Z.sets; z++) { const Shell &H = *Z.S[z]; auto &dR = Q.dR[l][z]; Q.W[l][z].turn(H.loc(t.dw, 1), dR); Q.W[l][z].change(H.P.data(), H.loc(t.dP), dR, S.F[1].f[0][z]); const bool on = z != Z.fixed; const double *no = nullptr; Q.W[l][z].change(on ? H.loc(t.d) : no, on ? H.loc(t.dd) : no, dR, S.F[1].f[1][z]); Q.W[l][z].change(on ? H.shear(t.d) : no, on ? H.shear(t.dd) : no, dR, S.F[1].f[2][z], 2); }
       else if (t.previous) load(m, j, Z, Q.W[l], nullptr, t.previous, S.F[1], 10); }
-    if (!P) P = block_program(Z, A, Names(Z, Q.S[0], k, part), t.kind, t.stress, t.heat, t.previous != nullptr);
+    if (!P) P = block_program(Z, A, JointNames(Z, Q.S[0], k, part), t.kind, t.stress, t.heat, t.previous != nullptr);
     const Pack *v = follow(*P, spot); const int *H = P->out.data(), *H1 = H + n * n;
     static const int none[10] = {}; int all[3][10]; double w[4]; Rows R, T; for (int z = 0; z < Z.sets; z++) { R.nen[z] = T.nen[z] = Q.W[0][z].nen; std::fill(all[z], all[z] + 10, R.nen[z]); }
     for (int l = 0; l < W4; l++) { w[l] = l < np ? g.pt[at + l].w : 0.0; for (int z = 0; z < Z.sets; z++) { const Wide &B = Q.W[std::min(l, np - 1)][z]; R.R[l][z] = B.R; R.lo[l][z] = B.lo; R.hi[l][z] = B.hi; T.R[l][z] = Q.row[std::min(l, np - 1)][z]; T.lo[l][z] = none; T.hi[l][z] = all[z]; if (z == Z.fixed) R.lo[l][z] = R.hi[l][z] = T.hi[l][z] = none; } }
@@ -201,12 +191,12 @@ void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint:
   mirror(N, K, Z.thick); }
 
 // energy (or for grad = false only its value), its gradient by all displacements at a point
-static double slope(const Set &Z, const Joint &j, const Joint::Pt &p, const Fields &F, const double (*C)[3][36], bool heat, V3 (*gx)[3][10]) {
+static double slope(const Set &Z, const Joint &j, const Joint::Pt &p, const JointFields &F, const double (*C)[3][36], bool heat, V3 (*gx)[3][10]) {
   using S = Rev<double>; auto &tape = Tape<double>::get(); tape.clear(); static thread_local FluxIn<S> I; I = FluxIn<S>(); inputs<S, double>(Z, false, heat, false, [&](int w, int z, int k, int a) { return F.f[w][z][k][a]; }, [&](int s, int k, int i) { return C[s][k][i]; }, [&](int i) { return number(Z, j, p, i); }, I);
   const S w = energy(I, Z.L); const auto &b = tape.back(w.i); for (int z = 0; z < Z.sets; z++) for (int k = 0; k < 10; k++) { for (int a = 0; a < 3; a++) gx[0][z][k][a] = b[I.x[z][k][a].i]; gx[1][z][k] = V3(); if (Z.thick && k < 6) for (int a = 0; a < 2; a++) gx[1][z][k][a] = b[I.y[z][k][a].i]; } return w.v; }
 static void spread(const Set &Z, const Wide *W, const V3 (*g)[3][10], double w, double *f) { for (int z = 0; z < Z.sets; z++) if (z != Z.fixed) { W[z].add(g[0][z], w, Z.S[z]->loc(f)); W[z].add(g[1][z], w, Z.S[z]->shear(f), 2); } }
 // first derivatives by all displacements, places of x and y as in the inputs; change: also their changes with a field
-static std::shared_ptr<const Program> force_program(const Set &Z, const Names &N, bool heat, bool change) {
+static std::shared_ptr<const Program> force_program(const Set &Z, const JointNames &N, bool heat, bool change) {
   return program(N.key(change ? 17 : 16, false, heat), [&](std::vector<int> &) { std::vector<int> out(NIN * (change ? 2 : 1), 0);
     auto run = [&](auto zero, auto get, auto put) { using T = decltype(zero); auto &tape = Tape<T>::get(); tape.clear(); auto I = std::make_unique<FluxIn<Rev<T>>>(); std::vector<T> f(NIN, T(0.0));
       if (N.parts & 2) { inputs<Rev<T>, T>(Z, false, heat, false, get, [&](int s, int k, int i) { return Lift<T>::of(N.law(s, k, i)); }, [&](int i) { return Lift<T>::of(N.num(i)); }, *I); const auto &b = tape.back(energy(*I, Z.L).i);
@@ -223,11 +213,11 @@ void flux_fint(const Model &m, const double *d, double *f, bool heat) { kept(m);
   constexpr int L = Pack::W; struct Room { Wide W[L][3]; Spot S[L]; }; static thread_local std::unique_ptr<Room> room; if (!room) room.reset(new Room); Room &Q = *room;
   for (auto &j : m.joint) if (j.flux >= 0 || !heat) { std::shared_ptr<const Program> P; const JointK law = m.factors(j); JointK k = law; const int part = (heat ? 0 : 1) + (j.flux >= 0 ? 2 : 0); for (auto &g : j.group) { const Set Z(m, j, g); for (size_t at = 0; at < g.pt.size(); at += L) { const int np = (int)std::min<size_t>(L, g.pt.size() - at); const Joint::Pt *p = &g.pt[at]; const Spot *spot[L];
     for (int l = 0; l < L; l++) { spot[l] = &Q.S[std::min(l, np - 1)]; if (l >= np) continue; Spot &S = Q.S[l]; Z.functions(m, j, g, p[l], Q.W[l]); load(m, j, Z, Q.W[l], m.sh[0].P.data(), d, S.F[0], 10); if (j.flux >= 0) laws(m, j, p[l], heat, S.C); m.law_at(j, law, p[l], k); numbers(Z, j, p[l], k, S.num); }
-    if (!P) P = force_program(Z, Names(Z, Q.S[0], k, part), heat, false);
+    if (!P) P = force_program(Z, JointNames(Z, Q.S[0], k, part), heat, false);
     const Pack *v = follow(*P, spot); for (int l = 0; l < np; l++) for (int z = 0; z < Z.sets; z++) if (z != Z.fixed) { V3 c[10]; forces(v, P->out.data(), z, false, l, c); Q.W[l][z].add(c, p[l].w, Z.S[z]->loc(f)); if (Z.S[z]->thick) { forces(v, P->out.data(), z, true, l, c); Q.W[l][z].add(c, p[l].w, Z.S[z]->shear(f), 2); } } } } } }
 
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat) {
-  using S = Rev<D1>; visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[3]; static thread_local double dR[3][10][MAXN]; static thread_local Fields F, G; const Set Z(m, j, g); double C[2][3][36]; laws(m, j, p, heat, C);
+  using S = Rev<D1>; visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { static thread_local Wide W[3]; static thread_local double dR[3][10][MAXN]; static thread_local JointFields F, G; const Set Z(m, j, g); double C[2][3][36]; laws(m, j, p, heat, C);
     Z.functions(m, j, g, p, W); load(m, j, Z, W, m.sh[0].P.data(), d, F, 10);
     for (int z = 0; z < Z.sets; z++) { const Shell &Q = *Z.S[z]; W[z].turn(Q.loc(dw, 1), dR[z]); W[z].change(Q.P.data(), Q.loc(dP), dR[z], G.f[0][z]); const bool on = z != Z.fixed; W[z].change(on ? Q.loc(d) : nullptr, nullptr, dR[z], G.f[1][z]); W[z].change(on ? Q.shear(d) : nullptr, nullptr, dR[z], G.f[2][z], 2); }
     auto &tape = Tape<D1>::get(); tape.clear(); FluxIn<S> I; inputs<S, D1>(Z, false, heat, false, [&](int w, int z, int k, int a) { return D1(F.f[w][z][k][a], G.f[w][z][k][a]); }, [&](int s, int k, int i) { return D1(C[s][k][i]); }, [&](int i) { return D1(number(Z, j, p, i)); }, I); const auto &b = tape.back(energy(I, Z.L).i);
@@ -238,7 +228,7 @@ static void into_laws(Adj &A, const Joint &j, size_t n, int s, int k, int i, dou
 // Derivatives of a number of the kernel at a point, in one list: its value, those by the reference (30 for each set), by four fields (each as in the inputs), by chart tangents, arms, laws, and by A, D and H of both sides
 enum { OX = 1, OF = OX + NX, OR = OF + 4 * NIN, OE = OR + 4, OC = OE + 2, OK = OC + 216, OUT = OK + 6 };
 // adds w times these to the derivatives of the model. F[f]: the fields, fs[f]: their vectors, into[f]: vector for the derivatives with respect to them, or null; rows: of the fields that the number depends on; stress: the first field is that of the stresses, see held()
-static void collect(const Set &Z, const Joint &j, const Joint::Pt &p, const Wide *W, const double *o, int rows, Adj &A, size_t start, size_t n, int nf, const Fields *F, const double *const *fs, double *const *into, double w) {
+static void collect(const Set &Z, const Joint &j, const Joint::Pt &p, const Wide *W, const double *o, int rows, Adj &A, size_t start, size_t n, int nf, const JointFields *F, const double *const *fs, double *const *into, double w) {
   double *at = &A.points[start + 11 * n]; at[8] += o[0]; A.v += w * o[0];
   for (int z = 0; z < Z.sets; z++) { const Shell &Q = *Z.S[z]; const int s = Z.side[z]; double *gw = Q.loc(A.w.data(), 1); V3 c[10];
     auto use = [&](const V3 *c, const V3 *v, const double *f, int nc) { for (int e = 0; e < 2; e++) for (int k = 0; k < rows; k++) at[2 * s + e] += w * dot(c[k], v[UP[e][k]]); W[z].weights(c, f, v, w, gw, nc, rows); };
@@ -250,7 +240,7 @@ static void collect(const Set &Z, const Joint &j, const Joint::Pt &p, const Wide
 
 static void need_laws(const Model &m, Adj &A) { size_t n = 0; bool on = false; for (auto &j : m.joint) { for (auto &g : j.group) n += g.pt.size(); on = on || !j.table[0].empty() || !j.table[1].empty(); } if (on) A.flux.resize(216 * n, 0.0); }
 // Derivatives of the number that a kind of joint_adjoint() names, places: see OUT
-static std::shared_ptr<const Program> adjoint_program(const Set &Z, const Names &N, int kind, bool heat) {
+static std::shared_ptr<const Program> adjoint_program(const Set &Z, const JointNames &N, int kind, bool heat) {
   const bool stress = kind == 3; return program(N.key(32 + kind, stress, heat), [&](std::vector<int> &) { std::vector<Sym> out(OUT);
     // seed: the number of a displacement from its parts along d, a, b, c; read(f, bar): derivative of the highest coefficient with respect to the part f
     auto go = [&](auto seed, auto top, auto read) { const Sym o(0.0); using T = decltype(seed(o, o, o, o)); using S = Rev<T>; auto get = [&](int w, int z, int k, int a) { return w == 0 ? T(Lift<T>::of(N.field(0, 0, z, k, a))) : w < 3 ? seed(stress ? o : N.field(0, w, z, k, a), N.field(1, w, z, k, a), N.field(2, w, z, k, a), N.field(3, w, z, k, a)) : seed(N.field(0, w - 2, z, k, a), o, o, o); };
@@ -281,14 +271,14 @@ void flux_adjoint(const Model &m, int kind, const double *d_, const double *a_, 
   for (auto &j : m.joint) { const int part = (heat ? 0 : 1) + (j.flux >= 0 ? 2 : 0), rows = j.flux < 0 ? 3 : 10; const JointK law = m.factors(j); JointK k = law; for (auto &g : j.group) { if (!part) { n += g.pt.size(); continue; } const Set Z(m, j, g); std::shared_ptr<const Program> P;
       for (size_t at = 0; at < g.pt.size(); at += L) { const int np = (int)std::min<size_t>(L, g.pt.size() - at); const Joint::Pt *p = &g.pt[at]; const Spot *spot[L];
         for (int l = 0; l < L; l++) { spot[l] = &Q.S[std::min(l, np - 1)]; if (l >= np) continue; Spot &S = Q.S[l]; Z.functions(m, j, g, p[l], Q.W[l]); for (int f = 0; f < 4; f++) load(m, j, Z, Q.W[l], f ? nullptr : m.sh[0].P.data(), fs[f], S.F[f], j.flux < 0 ? 6 : 15); if (j.flux >= 0) laws(m, j, p[l], heat, S.C); m.law_at(j, law, p[l], k); numbers(Z, j, p[l], k, S.num); }
-        if (!P) P = adjoint_program(Z, Names(Z, Q.S[0], k, part), kind, heat);
+        if (!P) P = adjoint_program(Z, JointNames(Z, Q.S[0], k, part), kind, heat);
         const Pack *v = follow(*P, spot); for (int l = 0; l < np; l++, n++) { double o[OUT]; for (int i = 0; i < OUT; i++) o[i] = P->out[i] < 0 ? 0.0 : v[P->out[i]].v[l]; const double w = p[l].w; collect(Z, j, p[l], Q.W[l], o, rows, A, start, n, 4, Q.S[l].F, fs, into, w);
           if (part & 1) for (int s = 0; s < 2; s++) { const double *K = o + OK; for (int i = 0; i < 3; i++) A.links[links + 6 * n + 2 * i + s] = w * K[2 * i + s]; if (!j.law[s].empty()) continue;      // A = (C11 + C22) / 2, D = (C44 + C55) / 2, H = (S11 + S22) / 2
               double *C = &A.C[36 * j.patch[s]]; for (int i : {0, 7}) C[i] += 0.5 * w * K[s]; for (int i : {21, 28}) C[i] += 0.5 * w * K[2 + s]; for (int i : {0, 3}) A.S[4 * j.patch[s] + i] += 0.5 * w * K[4 + s]; } } } } } }
 
 std::vector<double> flux_state(const Model &m, int joint, const double *d) {
   using S = Rev<double>; std::vector<double> r; const Joint *J = &m.joint.at(joint); if (J->flux < 0) return r; r.resize(5 * J->side.size()); size_t n = 0;
-  visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { if (&j != J) return; static thread_local Wide W[3]; static thread_local Fields F; const Set Z(m, j, g); Z.functions(m, j, g, p, W); load(m, j, Z, W, m.sh[0].P.data(), d, F, 10); double *o = &r[5 * n++];
+  visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t) { if (&j != J) return; static thread_local Wide W[3]; static thread_local JointFields F; const Set Z(m, j, g); Z.functions(m, j, g, p, W); load(m, j, Z, W, m.sh[0].P.data(), d, F, 10); double *o = &r[5 * n++];
     for (int heat = 0; heat < 2; heat++) { double C[2][3][36]; laws(m, j, p, heat, C); Tape<double>::get().clear(); FluxIn<S> I; inputs<S, double>(Z, false, heat, false, [&](int w, int z, int k, int a) { return F.f[w][z][k][a]; }, [&](int s, int k, int i) { return C[s][k][i]; }, [&](int i) { return number(Z, j, p, i); }, I);
       const FluxOut<S> O = flux(I, Z.L); const double sg = (j.flux ? 1 : -1) * (heat ? -m.warm : 1.0); for (int a = 0; a < 3; a++) o[a] += sg * O.f[a].v; o[3] -= sg * O.f[3].v; if (!heat) o[4] = work(O.f, O.o, Z.L.other > 1).v + 0.5 * O.k.v * O.o[5].v * O.o[5].v; } }); return r; }
 
@@ -327,7 +317,7 @@ static constexpr double WIDE = 0.1;
 template <class S> static int parts(const Products<S> &P, double (*num)(const S &), bool few = false) { double most = 0; const double A = num(P.E[1][0]), B = num(P.E[1][1]); for (int k = 0; k < 3; k++) most = std::max(most, std::abs(num(P.E[1][k]) - num(P.E[0][k])) / (k ? k > 1 ? std::sqrt(A * B) : B : A)); return most > WIDE ? 2 : few && most < 2e-3 ? 0 : 1; }
 static double total(const Pack &a) { double s = 0; for (int i = 0; i < Pack::W; i++) s += a[i] * SHARE[i]; return s; }
 
-struct States { Fields F[2]; double C[2][3][36]; void load(const Model &m, const Joint &j, const Set &Z, const Wide *W, const Joint::Pt &p, const double *d0, const double *d1, bool heat, int n) { laws(m, j, p, heat, C); ::load(m, j, Z, W, m.sh[0].P.data(), d0, F[0], n); ::load(m, j, Z, W, nullptr, d1, F[1], n); } };
+struct States { JointFields F[2]; double C[2][3][36]; void load(const Model &m, const Joint &j, const Set &Z, const Wide *W, const Joint::Pt &p, const double *d0, const double *d1, bool heat, int n) { laws(m, j, p, heat, C); ::load(m, j, Z, W, m.sh[0].P.data(), d0, F[0], n); ::load(m, j, Z, W, nullptr, d1, F[1], n); } };
 template <class S> static FluxIn<S> &room() { static thread_local FluxIn<S> I; I = FluxIn<S>(); return I; }
 template <class S, class G> static void field(const Set &Z, G get, FluxIn<S> &I) { for (int z = 0; z < Z.sets; z++) { for (int k = 0; k < 10; k++) for (int a = 0; a < 3; a++) I.x[z][k][a] = get(1, z, k, a); if (Z.thick) for (int k = 0; k < 6; k++) for (int a = 0; a < 2; a++) I.y[z][k][a] = get(2, z, k, a); } }
 // first derivatives of the energy by the numbers E, and with H the second ones [ne][ne]; I: the constants
@@ -379,8 +369,8 @@ static void mean_block(const Model &m, const FluxTask &t, const Joint &j, const 
 // derivatives of a . force: one record of  sum_g d/de W(E0 + s_g (E1 - E0) + e dE(a)),  dE(a) the changes of the numbers for the field a at the mean state
 void flux_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a_, Adj &A, double *first, size_t start, bool heat) {
   need_laws(m, A); { size_t n = 0; for (auto &j : m.joint) for (auto &g : j.group) n += g.pt.size(); if (A.points.size() < start + 11 * n) A.points.resize(start + 11 * n, 0.0); }
-  visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t n) { static thread_local Wide W[3]; static thread_local States S; static thread_local Fields Fa; const Set Z(m, j, g); const Active Q(Z); using R = Rev<D1P>; auto &tape = Tape<D1P>::get(); tape.clear();
-    Z.functions(m, j, g, p, W); S.load(m, j, Z, W, p, d0, d1, heat, 15); load(m, j, Z, W, nullptr, a_, Fa, 15); const Fields *G[3] = {&S.F[0], &S.F[1], &Fa}; static thread_local FluxIn<R> I, J, X[2]; I = FluxIn<R>(); X[0] = X[1] = I; auto num = [](double a) { return D1P(Pack(a)); };
+  visit(m, [&](const Joint &j, const Joint::Group &g, const Joint::Pt &p, size_t n) { static thread_local Wide W[3]; static thread_local States S; static thread_local JointFields Fa; const Set Z(m, j, g); const Active Q(Z); using R = Rev<D1P>; auto &tape = Tape<D1P>::get(); tape.clear();
+    Z.functions(m, j, g, p, W); S.load(m, j, Z, W, p, d0, d1, heat, 15); load(m, j, Z, W, nullptr, a_, Fa, 15); const JointFields *G[3] = {&S.F[0], &S.F[1], &Fa}; static thread_local FluxIn<R> I, J, X[2]; I = FluxIn<R>(); X[0] = X[1] = I; auto num = [](double a) { return D1P(Pack(a)); };
     inputs<R, D1P>(Z, false, heat, true, [&](int w, int z, int k, int a) { return num(S.F[0].f[w][z][k][a]); }, [&](int s, int k, int i) { return num(S.C[s][k][i]); }, [&](int i) { return num(number(Z, j, p, i)); }, I); for (int i = 0; i < 2; i++) field(Z, [&](int w, int z, int k, int a) { return R::input(num(G[1 + i]->f[w][z][k][a])); }, X[i]);
     static thread_local Products<R> P(Z, Q); P = Products<R>(Z, Q); P.state(0, I, I.x, I.y); P.state(1, I, X[0].x, X[0].y); P.means(); V<R> v[24]; R c[80], E[80]; P.vectors(I, X[1].x, false, v); P.changes(v, X[1].y, c); const R e(D1P(Pack(0.0), Pack(1.0)), -1); R w; const int np = parts<R>(P, [](const R &a) { return a.v.v[0]; });
     for (int q = 0; q < np; q++) { const R s(D1P((ALONG + Pack(q)) * (1.0 / np)), -1); for (int i = 0; i < P.ne; i++) E[i] = P.E[0][i] + (P.E[1][i] - P.E[0][i]) * s + c[i] * e; J = I; restore(P, E, J); w += energy(J, Z.L) * (1.0 / np); } const auto &b = tape.back(w.i); const auto top = [](const D1P &c) { return total(c.e); }; const double *no[1] = {d0}; double *into[1] = {first}, *at = &A.points[start + 11 * n]; static thread_local double o[OUT]; std::fill(o, o + OUT, 0.0); auto bar = [&](const R &q) { return q.i < 0 ? 0.0 : top(b[q.i]); }; o[0] = top(w.v);
