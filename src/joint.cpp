@@ -18,7 +18,7 @@ void Model::join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, co
       const double by = grow.size() ? grow.at(k, s) : 1.0; p.g.s[s][0] = z[s].hu * by; p.g.s[s][1] = z[s].hv * by; p.g.q[s] = std::hypot(p.g.r[s][1] * p.g.s[s][0], p.g.r[s][0] * p.g.s[s][1]); }
     if (!std::equal(f, f + 4, last)) { j.group.emplace_back(); for (int s = 0; s < 2; s++) { sh[j.patch[s]].ids(z[s], j.group.back().id[s]); j.group.back().leaf[s] = leaf[s]; } std::copy(f, f + 4, last); }
     p.k = k; j.group.back().pt.push_back(p); }
-  joint.push_back(std::move(j)); ready = false; }
+  joint.push_back(std::move(j)); ready = false; kept.reset(); }
 int Model::curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el) {
   const Shell &S = sh.at(patch); Curve c; c.patch = patch; int last[3] = {-1, -1, -1};
   for (int k = 0; k < (int)w.size(); k++) { CurvePt p; const int e[2] = {el.size() ? el.at(k, 0) : 0, el.size() ? el.at(k, 1) : 0}; const Site z = S.site(uv.at(k, 0), uv.at(k, 1), el.size() ? e : nullptr); p.w = w[k]; p.t[0] = r.at(k, 0); p.t[1] = r.at(k, 1); p.u = z.u; p.v = z.v;

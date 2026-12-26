@@ -194,13 +194,13 @@ struct Layout {
 
 struct Model {
   std::vector<Shell> sh; std::vector<Joint> joint; std::vector<Curve> curves; bool keep = false; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
-  mutable Layout lay; mutable bool ready = false;
+  mutable Layout lay; mutable bool ready = false; mutable std::shared_ptr<const struct Kept> kept;      // kept: functions at the points of the joints, see flux.cpp
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
   // a locally refined patch: knots of all levels, lines, and of every leaf (level, element i, j of the level, first functions a, b), functions and matrices one after the other
   int add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const IArr &count_, const IArr &ids_, const IArr &plain_, const Arr &E_, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts);      // joint.cpp
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   // the same model with other control points: joints, supports and curves keep their places (u, v)
-  Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
+  Model moved(const In &dP) const { Model m = *this; m.kept.reset(); if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
   void table(int i, const In &t) { Shell &s = sh.at(i); if ((int)t.size() != LAW * s.points()) throw std::invalid_argument("table of the section with " + std::to_string(t.size()) + " numbers for " + std::to_string(s.points()) + " points"); s.table = t; }
   double warm = 0;                                                     // factor of the temperature in the forces of the joints that are given back
   bool penalty_only = false;                                           // matrices without the joints that use the forces of a side
@@ -208,7 +208,7 @@ struct Model {
   void joint_table(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * LAW * n) throw std::invalid_argument("joint: table of a section of the wrong size"); J.table[side] = t; }
   void joint_law(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * n) throw std::invalid_argument("joint: stiffnesses for " + std::to_string(t.size() / 3) + " of " + std::to_string(n) + " points"); J.law[side] = t; }
   void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }
-  void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
+  void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; kept.reset(); }
   // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
   void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane, const Arr &grow);      // joint.cpp; grow: factors of the sizes of the elements, (n, 2) or empty
   int curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el);
