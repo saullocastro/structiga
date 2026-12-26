@@ -124,7 +124,7 @@ def test_adjoints(kind):
         assert abs(x - ex[i]) < 1e-4 * np.abs(ex).max() + 1e-5 * abs(ex[i]), (i, x, ex[i])
 
 
-@pytest.mark.parametrize("case, p, sizes", [("fold90", 3, (4, 8)), ("fold0", 3, (4, 8)), ("blade", 3, (8, 16)), ("fold30", 4, (4, 8)), ("fold90", 2, (4, 8))])
+@pytest.mark.parametrize("case, p, sizes", [("fold90", 3, (4, 8)), ("fold0", 3, (4, 8)), ("blade", 3, (8, 16)), ("fold30", 4, (3, 6)), ("fold90", 2, (4, 8))])
 def test_order(case, p, sizes):
     """Buckling, frequency and compliance of plates that meet at an angle, on meshes that do not fit, against exact solutions: order 2 (p - 1)."""
     x = strips.exact(case, "thin")
@@ -245,7 +245,7 @@ def test_laminates(name):
             assert t.nitsche_joints()[0][3] is not None
             d = np.sqrt(np.abs(np.diag(K)))
             low.append((own, np.linalg.eigvalsh(K / np.outer(d, d))[0]))
-    assert min(x for own, x in low if own) > -1e-12 and (min(x for own, x in low if not own) < -1e-3) == (name != "far away")
+    assert min(x for own, x in low if own) > -1e-12 and min(x for own, x in low if not own) < -1e-3
 
 
 def test_thick_shells():
@@ -259,6 +259,20 @@ def test_thick_shells():
         assert np.linalg.eigvalsh((t.reduction[0].T @ K @ t.reduction[0]).toarray())[0] > 0
         r.append((t.static().compliance, t.frequencies(1).values[0]))
     assert np.allclose(*r, rtol=2e-4)
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_joints_at_all_sides(theory):
+    """Nine plates of one element each, wide and narrow, thin and as thick as they are wide: the reserve of the closed constant covers elements with joints at all sides."""
+    for h in (.002, .03):
+        for p in (2, 3):
+            for q in (1., .3, .1):
+                P = [flat((.1 * x, .1 * q * y, 0), (.1, 0, 0), (0, .1 * q, 0), p, 1, 1) for x in range(3) for y in range(3)]
+                t = si.Structure([si.Shell(x, si.isotropic(70e9, .3, h), theory=theory) for x in P], coupling="nitsche")
+                K = t.calc_K0().toarray()
+                d = np.sqrt(np.diag(K))
+                e = np.linalg.eigvalsh(K / np.outer(d, d))
+                assert e[0] > -1e-12 * e[-1], (h, p, q)
 
 
 def test_edge_force_beside_a_support():

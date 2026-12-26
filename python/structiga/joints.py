@@ -744,7 +744,7 @@ def _flux(model):
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
             key = (cut, np.trace(C[3:, 3:]), -side)
             if best is None or cut < best[0][0] or (cut == best[0][0] and key[1] < 1.001 * best[0][1]):      # of equal sides always the second one, whatever the rounding
-                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, None)
+                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, _short(shells[t.p], t.uv, l["tangents_of"][side]))
                 if more is not None:
                     best = key, more
         if best is None:
@@ -800,18 +800,33 @@ def _needed(C, p, q, size, along):
     return worst
 
 
+def _sizes(shell, uv, r):
+    """Sizes of the elements across a curve with the chart tangents r and along it."""
+    P = shell.patch
+    b = P.boxes[P.element_at(uv)]
+    hu, hv = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
+    A = np.stack([F @ P.P.reshape(-1, 3) for F in P.functions(uv)[1:3]], 1)
+    L = np.linalg.norm(np.einsum("ma,mak->mk", r, A), axis=1)
+    return np.linalg.norm(np.cross(A[:, 0], A[:, 1]), axis=1) / L * np.hypot(r[:, 1] * hu, r[:, 0] * hv), L / np.maximum(np.abs(r[:, 0]) / hu, np.abs(r[:, 1]) / hv)
+
+
+def _short(shell, uv, r):
+    """Factor of the penalty for the shear force at elements that are short along the line, or None. The force contains the derivative of the twisting moment along the line. In a thin shell this is one of the bending across it, by the
+    compatibility of the curvatures; directors with shear strains are free of that. A power of two, so that it has no derivative."""
+    if shell.theory == "thin":
+        return None
+    h, along = _sizes(shell, uv, r)
+    x = 2.0**np.ceil(np.log2(np.maximum((h / along)**2 / 2, 1.0)) - 1e-6)
+    return np.stack([np.ones(len(x)), x], 1) if x.max() > 1 else None
+
+
 def _stiff(model, j, side):
     """Share x of the stiffness along the normal of a side that does not give way there: (1 + r) times that in the surface with x = r / (1 + r). In elements that are not wide against the thickness the shear force from the moments needs more
     than the stiffness in the surface; r is zero or a power of two, so that it has no derivative."""
     l = model._links[j]
-    s, uv, r = model.shells[(l["a"], l["b"])[side]], l["uv"][side], l["tangents_of"][side]
-    P, box = s.patch, s.patch.boxes
-    b = box[P.element_at(uv)]
-    F = P.functions(uv)
-    A = np.stack([F[k] @ P.P.reshape(-1, 3) for k in (1, 2)], 1)
-    h = np.linalg.norm(np.cross(A[:, 0], A[:, 1]), axis=1) / np.linalg.norm(np.einsum("ma,mak->mk", r, A), axis=1) * np.hypot(r[:, 1] * (b[:, 2] - b[:, 0]), r[:, 0] * (b[:, 3] - b[:, 1]))
-    C, p = s._stiffness_at(uv[len(uv) // 2]), max(P.p, P.q)
-    x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / h.min()**2
+    s, uv = model.shells[(l["a"], l["b"])[side]], l["uv"][side]
+    C, p = s._stiffness_at(uv[len(uv) // 2]), max(s.patch.p, s.patch.q)
+    x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / _sizes(s, uv, l["tangents_of"][side])[0].min()**2
     x = 2.0**np.ceil(np.log2(x)) if x > 0.25 else 0.0
     return x / (1 + x)
 
@@ -825,11 +840,11 @@ def _more(model, j, side):
 
 
 def _factor(s, uv, C):
-    """The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 4. Others can need more, a laminate far from
+    """The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 2. Others can need more, a laminate far from
     its reference surface a hundred times as much. Then the factor comes from the eigenvalues of one element, as large as the smallest at the joint, with the same reserve. It is a power of two, so that it has no derivative."""
     A, B, D = C[:3, :3], C[:3, 3:], C[3:, 3:]
     spread = max(max(x[0, 0], x[1, 1], 2 * x[2, 2]) / (x[0, 0] + x[1, 1]) + np.abs(x[:2, 2]).max() / (x[0, 0] + x[1, 1]) for x in (A, D))
-    if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.75:
+    if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.65:
         return 1.0
     P = s.patch
     box = P.boxes[P.element_at(uv)]
@@ -842,7 +857,7 @@ def _factor(s, uv, C):
     C = np.round(C / 1e-6) * 1e-6 + 2e-6 * np.eye(6)
     p, q = (P.p, P.q)[across], (P.p, P.q)[1 - across]
     n = max(_needed(C.tobytes(), p, q, step(J[across].min()), step(x)) for x in {J[1 - across].min(), J[1 - across].max()})
-    return float(max(1.0, 2.0**np.ceil(np.log2(4 * n) - 1e-9)))
+    return float(max(1.0, 2.0**np.ceil(np.log2(2 * n) - 1e-9)))
 
 
 def _soft(model):

@@ -216,8 +216,9 @@ struct Model {
       static const double f[] = {1, 0.1, 0.1, 10, 1000}; k.f[i] = j.soft[i] ? f[std::min(4, std::min(S.p, S.q))] : 1e300; k.is[i] = S.thick && j.soft[i] ? 2 / (S.mat.S[0][0] + S.mat.S[1][1]) : 0; k.ground = j.ground; k.fixed = dot(j.v, j.v) > 0;      // f: measured, see doc/source/structures.md
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]);
     if (j.flux >= 0) { const int s = j.flux, o = 1 - s; const Shell &S = sh[j.patch[s]]; const double p = std::max(S.p, S.q), t = (p + 1) * (p + 1); double c = 0; for (int n = 1; n <= p; n++) c += (2 * n + 1.0) * n * n * (n + 1) * (n + 1);
-      // the penalty that makes the sum positive, four times the largest quotient of the squares of a polynomial, or of its slope, at the end of an element and of its mean over the element
-      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = 2 * t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
+      // the penalty that makes the sum positive, twice the largest quotient of the squares of a polynomial, or of its slope, at the end of an element and of its mean over the element. That is enough for joints at all four sides of an element, as the forces
+      // depend on slopes, of the degree p - 1 across the side: 2 p (p + 1) < 2 (p + 1)^2. More makes coarse meshes too stiff and rounding larger
+      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
