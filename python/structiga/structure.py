@@ -5,7 +5,8 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .joints import Curve, Joint, _Line, _normals, _outer, _flux, _more, _size, _soft, _tree, find_joint, find_joints
+from .varying import _Beside
+from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES, _number, _vector
 from .shell import Shell
@@ -42,7 +43,7 @@ class Structure(Model):
         Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
     coupling : str, optional
         ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
-        influence there. This is used where both shells are thin with constant sections, and one of them ends at the line in whole elements, with no other joint, load or support of its own there and without a temperature.
+        influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
         Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
 
     Attributes
@@ -154,12 +155,28 @@ class Structure(Model):
         if self._soft != self._state():
             for j, (a, b) in enumerate(_soft(self)):
                 self._core.soften(j, a, b)
-            for j, side in enumerate(_flux(self)):
-                self._core.joint_flux(j, side, [] if side < 0 else self._links[j]["outer"][side])
-                if side >= 0 and self._factors:
-                    self._core.joint_more(j, _more(self, j, side))
+            for j, f in enumerate(_flux(self)):
+                self._force(j, f)
             self._soft = self._state()
         return self._core
+
+    def _force(self, j, f):
+        """Hands to the kernel how the forces of one side act on the opening of the joint j, see joints._flux."""
+        l, no = self._links[j], np.zeros((0, 2), np.int32)
+        if f is None:
+            return self._core.joint_flux(j, -1, [], [], 0.0, 0.0, 0, [], no)
+        side = f["side"]
+        out, back = l["outer"][side], l["outer"][1 - side]
+        self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"], no if f["ext"] is None else f["ext"])
+        if self._factors:
+            self._core.joint_more(j, _more(self, j, side))
+        for k, p in enumerate((l["a"], l["b"])):
+            s = self.shells[p]
+            if s._varies and (k == side or f["other"]):
+                laws = l.setdefault("beside", {})
+                if k not in laws:
+                    laws[k] = _Beside(s, l["uv"][k])
+                self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
     def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
@@ -307,7 +324,7 @@ class Structure(Model):
         gap = np.max([np.linalg.norm(x - X[0], axis=1).max() for x in X])
         if gap > tol:
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
-        ends = [_outer(self.shells[p].patch, uv, r) for p, uv, r in zip(joint.patches, joint.uv, joint.tangents)]
+        ends = [_ending(self.shells[p], uv, r) for p, uv, r in zip(joint.patches, joint.uv, joint.tangents)]
         nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
         # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
         c = next((i for i, e in enumerate(ends) if e is None), 0)
@@ -316,7 +333,7 @@ class Structure(Model):
             s = [i, k]
             el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])
             self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [], False, self._grow([joint.patches[i], joint.patches[k]], [joint.uv[i], joint.uv[k]], joint.d_uv[s]))
-            self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
+            self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], tangents_of=joint.tangents[s], weights=np.asarray(joint.weights), elements=None if joint.elements is None else joint.elements[s], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
                        names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False, outer=[ends[i], ends[k]] if nitsche else None)
         self.joints.append(joint)
 
@@ -328,7 +345,7 @@ class Structure(Model):
         list of tuple
             (joint, shell a, shell b, shell of the forces), the last None where the penalty acts alone.
         """
-        return [(l["joint"], l["a"], l["b"], None if s < 0 else (l["a"], l["b"])[s]) for l, s in zip(self._links, _flux(self)) if l["b"] is not None]
+        return [(l["joint"], l["a"], l["b"], None if s is None else (l["a"], l["b"])[s["side"]]) for l, s in zip(self._links, _flux(self)) if l["b"] is not None]
 
     def _stiffen(self, j):
         """Stiffnesses of the laminates that vary at the points of a joint or support, for its factors."""
@@ -339,6 +356,7 @@ class Structure(Model):
             if laws[-1]:
                 self._core.joint_law(j, side, laws[-1]._means().ravel())
         l["laws"] = laws
+        l.pop("beside", None)
 
     def _at(self, p, uv, arm=0.0):
         """Points of a patch, at the ends of rigid arms along its normals."""
@@ -726,7 +744,7 @@ class Structure(Model):
         """
         return self._one(shell).stresses(self.split(d)[shell], uv, linear, load_factor)
 
-    def joint_results(self, d, joint=None):
+    def joint_results(self, d, joint=None, load_factor=1.0):
         r"""Opening of the joints, and the forces that they transmit.
 
         Parameters
@@ -735,6 +753,8 @@ class Structure(Model):
             Solution, shape (n,).
         joint : int, optional
             Number of one joint. By default all.
+        load_factor : float, optional
+            Factor of the temperature, which belongs to the forces of a joint by Nitsche's method. 1 by default.
 
         Returns
         -------
@@ -755,6 +775,7 @@ class Structure(Model):
             n, side = l["joint"], l["side"]
             if n is None or (joint is not None and n != joint):
                 continue
+            self._k.warm = float(load_factor) * self._heated()                # the forces of a side are those with its temperature
             x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), 0.0)
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)

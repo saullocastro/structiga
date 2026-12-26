@@ -19,7 +19,7 @@ In fint(const Model &m, const In &d_, bool heat) {
   run(jobs, [&](const Job &J) { const Shell &s = m.sh[J.patch]; double *fl = s.loc(f.data()), *fy = s.shear(f.data()); if (J.own) { own[J.index].assign(3 * s.nn, 0.0); fl = own[J.index].data(); if (fy) { ownY[J.index].assign(2 * s.nn, 0.0); fy = ownY[J.index].data(); } }
     s.loop(J, [&](const Point &x) { Fields q; fields(s, x, D, q); V3 c[5]; double cy[3][2] = {}; const Material &M = s.law(x); gradient<double>(q.G, q.g, q.py, M, nullptr, c, cy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); x.add(c, fl, 1, 5); if (fy) x.add_shear(cy, fy); }, [](auto &) {}); });
   for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; double *a = s.loc(f.data()), *b = s.shear(f.data()); const In &x = own[J.index], &y = ownY[J.index]; for (size_t i = 0; i < x.size(); i++) a[i] += x[i]; for (size_t i = 0; i < y.size(); i++) b[i] += y[i]; }
-  if (!heat) joint_fint(m, D, f.data());
+  if (!heat) joint_fint(m, D, f.data()); else flux_fint(m, D, f.data(), true);
   return f; }
 
 // With the displacements `previous` of the last iteration the forces in the geometric part are those of Newton's method with stresses as independent unknowns
@@ -32,7 +32,7 @@ py::tuple tangent(const Model &m, const In &d_, const In &prev_, bool heat) {
       if (s.thick) { x.shear(s.shear(Q), z); for (int k = 0; k < 6; k++) y[k / 2][k % 2] = D1(z[k / 2][k % 2], q.y[k / 2][k % 2] - z[k / 2][k % 2]); }
       const auto F = forms(q.G); Forms<D1> o; for (int i = 0; i < 6; i++) o.q[i] = F.q[i]; strain(o, h, forms(h), opt<D1>(s.thick, y), l, v); for (int i = 0; i < 6; i++) e[i] = l[i].v + l[i].e; }
     hess<double>(s, x, q.G, q.g, q.py, [&](int k, double h) { H[k] = h; }, Q ? e : nullptr, heat); });
-  if (!heat) joint_tangent(m, D, Q, dat);
+  if (!heat) joint_tangent(m, D, Q, dat); else flux_only(m, {0, D, nullptr, nullptr, nullptr, false, true}, dat);
   return m.csr(data); }
 
 // strains linear in the displacements (ends of the numbers h, z), as strains to be added
@@ -68,7 +68,7 @@ py::tuple dmatrix(const Model &m, int kind, const In &d_, const In &dP_, const I
       hess<D2>(s, x, G, g, y, [&](int k, const D2 &h) { H[k] = h.e.v; dH[k] = h.e.e; }, kind == 2 ? l : nullptr); }
     if (fixed) std::copy(dH, dH + N, H);
   }, fixed ? nullptr : Dw);
-  if (!heat) joint_dmatrix(m, kind, Dd, DP, Dw, Dq, dat);
+  if (!heat) joint_dmatrix(m, kind, Dd, DP, Dw, Dq, dat); else flux_only(m, {1, Dd, DP, Dw, Dq, false, true}, dat);
   return m.csr(data); }
 
 // kind 0: a . fint(d);  1: a' KT(d) b;  2: a' KG(d) b;  3: the same with the part of the stresses only. The latter is l(d) . C . e_ab with the linear strains l and the second
@@ -115,7 +115,7 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
       x.add_shear(ky, gsh); s.weights(x, ky, s.shear(Dd), y, gw); s.weights(x, ka, s.shear(Da), ay, gw); if (b) s.weights(x, kb, s.shear(Db), by, gw); if (c) s.weights(x, kc, s.shear(Dc), gy, gw);
     }, [](auto &) {}); });
   for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; Own &o = own[J.index]; auto to = [](const In &x, double *y) { for (size_t i = 0; i < x.size(); i++) y[i] += x[i]; }; to(o.P, s.loc(A.P.data())); to(o.w, s.loc(A.w.data(), 1)); to(o.d, s.loc(A.d.data())); to(o.y, s.shear(A.d.data())); }
-  if (!heat) joint_adjoint(m, kind, Dd, Da, Db, A, false, Dc);
+  if (!heat) joint_adjoint(m, kind, Dd, Da, Db, A, false, Dc); else flux_adjoint(m, kind, Dd, Da, Db, Dc, A, 0, true);
   return A.get(); }
 
 In dfint(const Model &m, const In &d_, const In &dP_, const In &dw_, bool heat) {
@@ -127,7 +127,7 @@ In dfint(const Model &m, const In &d_, const In &dP_, const In &dw_, bool heat) 
       const Material &M = s.law(x); gradient<D1>(G, g, opt<D1>(fy, y), M, nullptr, S, Sy, nullptr, nullptr, nullptr, nullptr, nullptr, heat ? M.heat : nullptr); for (int k = 0; k < 15; k++) { c[k / 3][k % 3] = S[k / 3][k % 3].v; c1[k / 3][k % 3] = S[k / 3][k % 3].e; }
       x.add(c1, fl, 1, 5); for (int k = 0; k < 5; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 3; a++) fl[3 * x.id[i] + a] += x.w * dR[k + 1][i] * c[k][a];
       if (fy) for (int k = 0; k < 3; k++) for (int i = 0; i < x.nen; i++) for (int a = 0; a < 2; a++) fy[2 * x.id[i] + a] += x.w * (x.R[k][i] * Sy[k][a].e + dR[k][i] * Sy[k][a].v); }, [](auto &) {}); });
-  if (!heat) joint_dfint(m, Dd, DP, Dw, f.data());
+  if (!heat) joint_dfint(m, Dd, DP, Dw, f.data()); else flux_dfint(m, Dd, DP, Dw, f.data(), true);
   return f; }
 
 // Strains in the frame f1, f2 (6, and 2 of the transverse shear) and the frame itself (9) at points of a patch, exact or linear in d

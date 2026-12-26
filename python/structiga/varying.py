@@ -461,3 +461,39 @@ class Laminates:
             for name, v in r.items():
                 sink.number(name, -v * w)
         return ke, sink
+
+
+class _Beside:
+    """Laminates at points of a patch with their derivatives along u and v, by difference quotients of the fourth order from points of the same element. They are sums over laminates, so that their derivatives with respect to the design are those of the sums."""
+    STEP = 0.01                                                 # of the element: errors of the order 1e-9
+
+    def __init__(self, shell, uv):
+        P = shell.patch
+        self.m, box = len(uv), P.boxes[P.element_at(uv)]
+        self.w = np.array([-25 / 12, 4.0, -3.0, 4 / 3, -1 / 4])
+        at, self.f = [uv], []
+        for c in (0, 1):
+            lo, hi = box[:, c], box[:, 2 + c]
+            step = self.STEP * (hi - lo) * np.where(uv[:, c] < (lo + hi) / 2, 1, -1)
+            for k in range(1, 5):
+                x = np.array(uv, float)
+                x[:, c] += k * step
+                at.append(x)
+            self.f.append(1 / step)
+        self.laws = shell.section.at(P, np.concatenate(at), shell.theory == "shear")
+
+    def table(self, T):
+        """Rows for the kernel: value, derivatives along u and v of every point."""
+        t = self.laws._table(T).reshape(9, self.m, -1)
+        slope = lambda c: (self.w[0] * t[0] + np.tensordot(self.w[1:], t[1 + 4 * c:5 + 4 * c], 1)) * self.f[c][:, None]
+        return np.stack([t[0], slope(0), slope(1)], 1).ravel()
+
+    def back(self, g):
+        """Derivatives with respect to the numbers of all laminates from those with respect to values and slopes, shape (m, 3, n)."""
+        r = np.zeros((9, *g[:, 0].shape))
+        r[0] = g[:, 0]
+        for c in (0, 1):
+            x = g[:, 1 + c] * self.f[c][:, None]
+            r[0] += self.w[0] * x
+            r[1 + 4 * c:5 + 4 * c] = self.w[1:, None, None] * x
+        return r.reshape(-1, g.shape[2])

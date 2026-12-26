@@ -414,11 +414,14 @@ class Static:
         direction = np.reshape(np.array(direction, float), 3)
         a, at, K = np.zeros(x.n), np.arange(self.shell.n)[self.shell._places(i)], x.calc_K0()
         d = self.d[at]
-        both = [(3 * n[:, None] + np.arange(3)) for n in (row, p.edge(edge, 1))]
-        for n in both:                                          # the second row as well: the edge moves without turning across, so the moment does no work
+        # the edge moves without turning or bending across, so the moment does no work. The forces of the shell on the opening of a joint (Nitsche) act on as many rows as the functions reach
+        own = any(f is not None and shell in (a, b) for _, a, b, f in getattr(self.shell, "nitsche_joints", list)())
+        across = p.p if edge[0] == "u" else p.q
+        if own and p.P.shape[0 if edge[0] == "u" else 1] < 2 * across + 2:
+            raise ValueError(f"edge_force of shell {shell}: it has {p.P.shape[0 if edge[0] == 'u' else 1]} control points across the edge {edge!r}, and at least {2 * across + 2} are needed to separate the forces of a joint by Nitsche's method from those at the edge opposite: refine the shell, or use joint_results")
+        both = [(3 * n[:, None] + np.arange(3)) for n in (p.edge(edge, k) for k in range(across + 1 if own else 2))]
+        for n in both:
             a[n.ravel()] = np.outer(c, direction).ravel()
-        if any(f is not None and shell in (a, b) for _, a, b, f in getattr(self.shell, "nitsche_joints", list)()):
-            raise ValueError(f"edge_force of shell {shell}: a joint of it uses Nitsche's method, whose forces reach further into the shell than two rows of control points. joint_results() gives the force at the points of the joint")
         bonds = self.shell._k.prescribed() if any(np.any(k["value"]) for k in getattr(self.shell, "_links", ())) else np.zeros(self.shell.n)
         r = K @ d - (self.K @ self.d - bonds)[at]               # of the forces inside the shell those that joints have to balance
         value = float(a @ r)
@@ -432,7 +435,7 @@ class Static:
         whole[at], l[at] = a, K @ a
         total = self._propagate(l - self.K @ whole) - gr.d_KT(self.shell, None, whole, self.d)
         part = gr.d_KT(x, None, a, d)
-        y = np.linalg.solve(M, (r[both[0]] + r[both[1]]) @ direction)          # M changes with the length of the edge
+        y = np.linalg.solve(M, sum(r[n] for n in both) @ direction)          # M changes with the length of the edge
         P = np.zeros((p.n, 3))
         P[row] = -dR.T @ (T * (w * (R[:-1] @ c) * (R[:-1] @ y) / L)[:, None])
         part._P = part._P + P.reshape(part._P.shape)

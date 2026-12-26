@@ -21,6 +21,8 @@ import numpy as np
 from .model import _flat
 from .section import _rates
 
+UPPER = np.triu_indices(6)                                      # the 21 stiffnesses of a laminate in the tables of the kernel
+
 __all__ = ["ShapeGradient", "StructureGradient", "RepeatedEigenvalueError", "d_fint", "d_KT", "d_KT_along", "d_KG", "d_M", "d_fext", "d_KL", "d_strains", "d_mass", "dK_dp", "dKG_dp", "dM_dp", "dfint_dp", "dfext_dp"]
 
 
@@ -367,6 +369,29 @@ def _varying(model, t, heat):
                 if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
                     slid = _add(slid, _slid(laws, laws._from_means(links[k:k + m, [side, 2 + side, 4 + side]]), l["names"], l["D"][:, 2 * side:2 * side + 2]))
         k += m
+    k = 0
+    for l in model._links if len(t) > 11 and len(t[11]) else ():     # laminates beside the joints whose forces act on the opening
+        m, G = len(l["X"]), np.asarray(t[11]).reshape(-1, 2, 3, 36)
+        for side, laws in l.get("beside", {}).items():
+            x = G[k:k + m, side]
+            if not np.any(x):
+                continue
+            if heat:
+                T = model.shells[l["b"] if side else l["a"]]._temperature
+                pull = lambda c, sink=None: c._pull_heat(back, [float(x) for x in T], [_rates(x) for x in T], sink)
+                back = laws.back(x[:, :, :6])
+            else:
+                x = x.reshape(m, 3, 6, 6)
+                x = x + np.swapaxes(x, 2, 3)
+                x[:, :, range(6), range(6)] /= 2
+                back = np.zeros((9 * m, 27))
+                back[:, :21] = laws.back(x[:, :, UPPER[0], UPPER[1]])
+                pull = lambda c, sink=None: c._pull(back, sink)
+            sink = pull(laws.laws)
+            collect(l["b"] if side else l["a"], laws.laws, sink)
+            if len(l["names"]) and np.any(l["D"][:, 2 * side:2 * side + 2]):
+                slid = _add(slid, dict(zip(l["names"], np.tensordot(_by_slopes(laws.laws, pull), np.tile(l["D"][:, 2 * side:2 * side + 2], (9, 1, 1)), 2).tolist())))
+        k += m
     return r, slid, late
 
 
@@ -428,8 +453,9 @@ def _temperature(model, kind, d, *vectors):
 def _heat(model, t, o):
     """Gradient from the arrays of the kernel for the forces of a temperature, and from those for the outlines."""
     n, t[4] = np.asarray(t[4]).reshape(-1, 36)[:, :6], np.zeros(36 * len(model.shells))
-    t[7] = np.zeros(0)
-    g = _get(model, t, o, heat=True)
+    places = _joints(model) if len(getattr(model, "_links", ())) and len(t[7]) else ()      # only joints on whose opening the forces of a side act have derivatives here
+    t[7] = np.asarray(t[7]) if places else np.zeros(0)
+    g = _get(model, t, o, places, heat=True)
     for i, s in enumerate(model.shells):
         if s._varies:
             continue

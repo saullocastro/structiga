@@ -156,7 +156,7 @@ def test_choice_and_refusals():
     """The side of the flux with supports, loads, several shells and shear theory; what cannot be done is refused; the correction of the penalty is zero where there is none."""
     side = lambda t: [s for *_, s in t.nitsche_joints()]
     t = strips.model("blade", 3, 2, coupling="nitsche")
-    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [None, None]
+    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [1, 2]
     a = strips.model("blade", 3, 2, coupling="nitsche")
     a.shells[2].fix("v0", "z")                                  # its reaction would be missing in the forces of the blade
     assert side(a) == [1, None]
@@ -167,10 +167,8 @@ def test_choice_and_refusals():
         si.Structure(t.shells, coupling="glue")
     t.shells[0].add_pressure(100.), t.shells[0].fix("u0", "x")
     r = t.static()
-    with pytest.raises(ValueError, match="Nitsche"):
+    with pytest.raises(ValueError, match="control points across the edge 'v0'"):
         r.edge_force("v0", .5, (0, 0, 1.), shell=2)
-    with pytest.raises(ValueError, match="energy-momentum"):
-        t.transient(np.linspace(0, 1e-3, 3), scheme="energy-momentum")
     from structiga.refinement import Compliance, joint_error
     assert abs(joint_error(t, Compliance())) < 1e-9 * r.compliance
 

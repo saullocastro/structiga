@@ -230,5 +230,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **The constant of Nitsche's method can fail** for coupled laminates: the normal force and the moment then grow together. How much more is needed depends on the distance from the reference surface against the size of the elements, so no closed form does it. `joints._more` solves the eigenvalue problem of one
   element for eight directions of the edge and rounds the factor up to a power of two, which has no derivative.
 - **Record of the operations**: a number knows the record it belongs to, for looking up that of the thread took three quarters of the time; second derivatives are swept along the record in place of recording with numbers of 13 parts.
-- **Nitsche's method is not the default**: transverse shear, two trimmed sides, the energy-momentum scheme and `edge_force` still need the penalty, and its tangents take four times as long to assemble. A mean force for the energy-momentum scheme must keep the angular momentum too, so
-  the mean of the gradient along the step would not do.
+
+## Joints by Nitsche's method for every shell (`iga_joint2`)
+- **Transverse shear.** The energy is W(x_a, x_ab, y, y_b) with the shear strains y. By parts, the work at the edge is `q . dx + m . dt`, with the director t in the place of the normal, `m = M^ab nu_a x_b`, and q from the moments as in a thin shell. The shear stiffness does not
+  appear in q, so the penalty along the normal stays that of bending, D / h^3, and does not lock.
+- **Tilt of the directors along the line.** In a smooth joint both directors tilt alike, and the moment `m . t` of side s acts on the difference. If any shells on the line meet at an angle, every director is held by itself, and each needs its own moment. The shell to which all others are joined has it if it ends at the line; if it goes on, a penalty is left.
+- **Sections that vary** enter q with their slopes along the surface. These are difference quotients of the fourth order within an element, sums over laminates, so that their derivatives with respect to the design are exact.
+- **Temperature**: `N = C e - N_T`, so the same function with N_T in the place of C e gives its forces, on the side of the loads.
+- **Cut elements.** The quotient of edge and area grows without a bound when a cut gets small. The forces are then taken from the polynomials of a neighbour, continued to the edge (exact for polynomials), and one factor for the degree, 2^(p + 3), covers the quotient. The first version rounded each quotient to a power of two; results
+  then jumped with the shape. The choice of a side among equal ones must not depend on rounding, for the same reason.
+- **Outer normal of a trimmed curve**: from the quadrature points beside it. If they lie on both sides, the shell goes on.
+- **Energy-momentum scheme.** `F = g(mean) + c G`, `G_k = 2 sum_l dS_kl v_l(mean)`, with dS the change of the products of all vectors v at the point (jump and derivatives) and `c = (W1 - W0 - g . step) / |dS|^2`. g and G are gradients of functions that a rigid motion does not change, so they have no resultant and no moment about the mean state; the work is W1 - W0.
+- **Speed**: four points are recorded and swept side by side, the inputs that cannot matter are left out, and the zero rows of the functions at an edge are skipped.
+- **Not the default.** On a wing whose joints trim both shells, results scatter by about 1e-8 when the shape changes a little, which the penalty does not do. Differences then disagree with the derivatives by 1e-4 to 5e-4. The cause is not found. The scatter grows with the factor of the penalty of the cut elements.
