@@ -77,11 +77,21 @@ template <class F> std::shared_ptr<const Program> program(const std::string &key
   static std::mutex lock; static std::map<std::string, std::shared_ptr<const Program>> all; std::lock_guard<std::mutex> hold(lock); const auto at = all.find(key); if (at != all.end()) return at->second;
   struct Use { Graph g; Use() { Graph::now() = &g; } ~Use() { Graph::now() = nullptr; } } use; std::vector<int> more; const std::vector<int> out = build(more); auto P = std::make_shared<Program>(use.g.make(out)); P->more = more; if (all.size() >= 256) all.clear(); all[key] = P; return P; }
 template <class T> struct Lift { static T of(const Sym &a) { return T(a); } }; template <class T> struct Lift<D<D<T>>> { static D<D<T>> of(const Sym &a) { return D<D<T>>(Lift<D<T>>::of(a)); } };
-FAST static void follow(const Program::Run *r, const Program::Run *end, const Program::Ins *I, double *v) {
-  typedef double V4 __attribute__((vector_size(32), may_alias)); auto at = [v](int i) { return (V4 *)(v + 4 * size_t(i)); }; for (; r < end; r++) { const Program::Ins *i = I + r->from, *e = I + r->end; switch (r->op) {
-      case Program::ADD: for (; i < e; i++) *at(i->to) = *at(i->a) + *at(i->b); break; case Program::SUB: for (; i < e; i++) *at(i->to) = *at(i->a) - *at(i->b); break; case Program::MUL: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b); break;
-      case Program::NEG: for (; i < e; i++) *at(i->to) = -*at(i->a); break; case Program::INV: for (; i < e; i++) *at(i->to) = 1.0 / *at(i->a); break; case Program::ROOT: for (; i < e; i++) for (int l = 0; l < 4; l++) v[4 * size_t(i->to) + l] = std::sqrt(v[4 * size_t(i->a) + l]); break;
-      case Program::MAD: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b) + *at(i->c); break; case Program::NMA: for (; i < e; i++) *at(i->to) = *at(i->c) - *at(i->a) * *at(i->b); break; case Program::MSB: for (; i < e; i++) *at(i->to) = *at(i->a) * *at(i->b) - *at(i->c); break; } } }
+// Products and sums are rounded one by one, also where the processor could do both at once. The list joins only some products with their sums, so equal terms of two states would else differ by rounding, and the force without displacements would not be zero
+#if defined(__GNUC__) && !defined(__clang__)
+#define AS_WRITTEN __attribute__((optimize("fp-contract=off")))
+#else
+#define AS_WRITTEN
+#endif
+FAST AS_WRITTEN static void follow(const Program::Run *r, const Program::Run *end, const Program::Ins *I, double *v) {
+  typedef double V4 __attribute__((vector_size(32), may_alias)); V4 *const u = (V4 *)v;
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  for (; r < end; r++) { const Program::Ins *i = I + r->from, *e = I + r->end; switch (r->op) {
+      case Program::ADD: for (; i < e; i++) u[i->to] = u[i->a] + u[i->b]; break; case Program::SUB: for (; i < e; i++) u[i->to] = u[i->a] - u[i->b]; break; case Program::MUL: for (; i < e; i++) u[i->to] = u[i->a] * u[i->b]; break;
+      case Program::NEG: for (; i < e; i++) u[i->to] = -u[i->a]; break; case Program::INV: for (; i < e; i++) u[i->to] = 1.0 / u[i->a]; break; case Program::ROOT: for (; i < e; i++) for (int l = 0; l < 4; l++) v[4 * size_t(i->to) + l] = std::sqrt(v[4 * size_t(i->a) + l]); break;
+      case Program::MAD: for (; i < e; i++) u[i->to] = u[i->a] * u[i->b] + u[i->c]; break; case Program::NMA: for (; i < e; i++) u[i->to] = u[i->c] - u[i->a] * u[i->b]; break; case Program::MSB: for (; i < e; i++) u[i->to] = u[i->a] * u[i->b] - u[i->c]; break; } } }
 // the numbers of the program at four points with the inputs b[0] to b[3], four side by side; those of the results are at P.out
 inline const double *follow(const Program &P, const double *const *b) { static thread_local std::vector<double> value; if (value.size() < 4 * size_t(P.room) + 4) value.resize(4 * size_t(P.room) + 4); double *v = value.data(); while (reinterpret_cast<uintptr_t>(v) % 32) v++;
   for (auto &c : P.con) for (int l = 0; l < 4; l++) v[4 * size_t(c.first) + l] = c.second; for (auto &i : P.in) for (int l = 0; l < 4; l++) v[4 * size_t(i.first) + l] = b[l][i.second]; follow(P.run.data(), P.run.data() + P.run.size(), P.ins.data(), v); return v; }
