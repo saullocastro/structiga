@@ -5077,6 +5077,8 @@ are the parameters (u, v) of the patch, from 0 to 1 over the whole patch: the fi
 <p><span class="math notranslate nohighlight">\(f(s, t) = \sum_{ij} N_i(s) N_j(t)\, c_{ij}\)</span>. The functions are not negative and their sum is one, so a field lies between its smallest and largest control value: bounds of the control values are bounds of
 the field. Along a coordinate with ends, the first and the last control value are the values at the ends.</p>
 <p>A field with its own chart stays in space when the surface moves, so the gradients for the geometry contain its slope.</p>
+<p>Between two knots the field is smooth, at a knot of degree 1 its slope jumps. Elements that the outline of a trimmed face cuts are divided at the knots of a field without a chart, so that the points add up what
+the moving outline sweeps. The knots of a field with a chart lie anywhere in the elements: with degree 1 the derivatives for a moving hole were wrong by 1e-4 on 5 x 5 elements; take degree 2 or more there.</p>
 <p class="rubric">Examples</p>
 <p>A plate with fibres that turn from 0 degrees in the middle to 45 degrees at both ends:</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="o">,</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>

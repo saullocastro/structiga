@@ -789,18 +789,18 @@ energy differs from the series of Navier by</p>
 <tbody>
 <tr class="row-even"><td><p>2</p></td>
 <td><p>-1.2e-2, -3.3e-3, -8.2e-4</p></td>
-<td><p>-1.4e-2, -3.5e-3, -8.8e-4</p></td>
-<td><p>-1.3e-2, -3.4e-3, -8.4e-4</p></td>
+<td><p>-1.3e-2, -3.4e-3, -8.7e-4</p></td>
+<td><p>-1.3e-2, -3.3e-3, -8.3e-4</p></td>
 </tr>
 <tr class="row-odd"><td><p>3</p></td>
 <td><p>-8.6e-5, 5.6e-5, 3.4e-5</p></td>
-<td><p>-3.0e-4, -1.9e-5, -1.1e-6</p></td>
-<td><p>-2.5e-4, -1.7e-5, -9.8e-7</p></td>
+<td><p>-2.5e-4, -1.5e-5, -9.1e-7</p></td>
+<td><p>-2.3e-4, -1.5e-5, -8.6e-7</p></td>
 </tr>
 <tr class="row-even"><td><p>4 (4, 8, 16 elements)</p></td>
 <td><p>1.8e-4, 1.0e-4, 5.2e-5</p></td>
-<td><p>-2.7e-5, -5.9e-7, -8.4e-9</p></td>
-<td><p>-2.6e-5, -5.6e-7, 1.3e-8</p></td>
+<td><p>-2.7e-5, -5.8e-7, -1.7e-8</p></td>
+<td><p>-2.6e-5, -5.6e-7, -1.6e-8</p></td>
 </tr>
 </tbody>
 </table>
@@ -861,7 +861,7 @@ elements refined locally at the line (<code class="docutils literal notranslate"
 </tr>
 <tr class="row-odd"><td><p>locally refined joint</p></td>
 <td><p>1.8e-4, 1.0e-4, 5.1e-5</p></td>
-<td><p>-2.7e-5, -5.9e-7, -3.8e-7</p></td>
+<td><p>-2.7e-5, -5.8e-7, -3.8e-7</p></td>
 </tr>
 <tr class="row-even"><td><p>supported edge, displacements only (always a penalty)</p></td>
 <td><p>2.5e-6, 4.3e-7, 1.2e-7</p></td>
@@ -892,8 +892,9 @@ it has derivatives. Moments and membrane forces beside the joint come from <code
 <h2>Before the first analysis<a class="headerlink" href="#before-the-first-analysis" title="Link to this heading">#</a></h2>
 <ul class="simple">
 <li><p>Edges that miss each other by more than the tolerance, 1e-6 of the size of the two patches, are not joined. If they are closer than 1e-4 of that size, a warning says so.</p></li>
-<li><p>The order of the shells decides which of several shells at one line gives its forces, so another order is another discretisation. In 30 random structures of up to six shells the difference was always far below the error of the mesh,
-and it vanishes with it. Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.</p></li>
+<li><p>Of two shells at a joint the softer one gives its forces, and of equally stiff ones the one with the larger elements: errors were 4 to 14 % smaller than with the other side (<code class="docutils literal notranslate"><span class="pre">verification/joint_sides.py</span></code>). Only between elements
+whose sizes differ by less than a tenth the order of the shells decides; another order is then another discretisation, whose difference vanishes with the error of the mesh.
+Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.</p></li>
 <li><p>Contacts and transferred loads belong to the structure: a shell that is a member refuses them. Loads, supports and temperatures are given to the shells.</p></li>
 <li><p>The kernel works with copies of the control points and sections. They are read-only: a changed design is a new model, or one made by <code class="docutils literal notranslate"><span class="pre">with_fields</span></code> or <code class="docutils literal notranslate"><span class="pre">imperfect</span></code>.</p></li>
 </ul>

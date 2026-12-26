@@ -612,8 +612,10 @@ The gradient for the shape contains the slope of fields that stay in space. <a c
 that of the computed one, because the quadrature is exact for the stiffness and the mass of flat patches and nearly so for curved ones;</p></li>
 <li><p><em>the points of joints, supports and loads</em>, for a rib that moves inside a wing.</p></li>
 </ul>
-<p>Compare with rebuilt models on the same knot lines, <code class="docutils literal notranslate"><span class="pre">Structure.from_shape(...,</span> <span class="pre">elements=s.elements)</span></code>. Two effects can show then. Where an edge ends exactly on a knot line or runs along it, results have a tiny jump, about
-1e-7 of the value, that spoils differences with small steps. Stresses are not polynomials: see below.</p>
+<p>Compare with rebuilt models on the same knot lines, <code class="docutils literal notranslate"><span class="pre">Structure.from_shape(...,</span> <span class="pre">elements=s.elements)</span></code>. Three effects can show then. Where an edge ends exactly on a knot line or runs along it, results have a tiny jump, about
+1e-7 of the value, that spoils differences with small steps. Where an outline that is a joint or a support by the default method cuts elements, the element that gives its forces, or the factor of a penalty,
+changes at some designs, and the results jump there by a part of the error of the mesh: on quite coarse meshes (5 to 7 elements across, changes of 4 to 9 % when all are halved) 1e-4 to 4e-3 of the compliance. A difference across such a place says nothing, however small its step;
+the derivatives on its two sides are right. Compare several step sizes. Stresses are not polynomials: see below.</p>
 </section>
 <section id="two-forms">
 <h2>Two forms<a class="headerlink" href="#two-forms" title="Link to this heading">#</a></h2>

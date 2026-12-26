@@ -34,8 +34,10 @@ Three things move when a parameter of a CAD shape changes, and the gradients con
   that of the computed one, because the quadrature is exact for the stiffness and the mass of flat patches and nearly so for curved ones;
 - *the points of joints, supports and loads*, for a rib that moves inside a wing.
 
-Compare with rebuilt models on the same knot lines, `Structure.from_shape(..., elements=s.elements)`. Two effects can show then. Where an edge ends exactly on a knot line or runs along it, results have a tiny jump, about
-1e-7 of the value, that spoils differences with small steps. Stresses are not polynomials: see below.
+Compare with rebuilt models on the same knot lines, `Structure.from_shape(..., elements=s.elements)`. Three effects can show then. Where an edge ends exactly on a knot line or runs along it, results have a tiny jump, about
+1e-7 of the value, that spoils differences with small steps. Where an outline that is a joint or a support by the default method cuts elements, the element that gives its forces, or the factor of a penalty,
+changes at some designs, and the results jump there by a part of the error of the mesh: on quite coarse meshes (5 to 7 elements across, changes of 4 to 9 % when all are halved) 1e-4 to 4e-3 of the compliance. A difference across such a place says nothing, however small its step;
+the derivatives on its two sides are right. Compare several step sizes. Stresses are not polynomials: see below.
 
 ## Two forms
 

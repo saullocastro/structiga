@@ -218,9 +218,9 @@ a moving hole and a moving blade (`tests/test_varying.py`).
 | First failure on a path with different steps | the same to 1e-13 | |
 | Wedge with a force and a moment at its tip, stresses between the plies | within the square of the angle | exact solution of Michell |
 | One laminate written in constant and in polar axes | difference 0.29, 0.027, 4e-4 with 6, 12 and 24 elements | |
-| Beck's column, critical load, frequency | 20.05096, 11.0156 | 20.050954, 11.015558 |
-| Leipholz' column | 40.05385 | 40.053737 |
-| Beck's column with b = 1e-4 | 10.93894 | 10.938852 |
+| Beck's column, critical load, frequency | 20.05095, 11.0156 | 20.050954, 11.015558 |
+| Leipholz' column | 40.05374 | 40.053737 |
+| Beck's column with b = 1e-4 | 10.93885 | 10.938852 |
 
 [4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
 (references in {class}`~structiga.flutter.Flutter`). With transverse shear and a length of 100 thicknesses, the load of Beck's column is lower by 7e-4.
