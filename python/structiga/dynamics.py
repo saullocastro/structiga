@@ -4,6 +4,8 @@ Notes
 -----
 The equations of motion :math:`M a + D(d, v) + f(d) = F(t, d, v)` are solved step by step by one of two implicit schemes. Both are of the second order in the size of the steps.
 """
+import warnings
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -798,6 +800,9 @@ class Transient:
                 ts.append(end), self._f.append(f), self._keep(n, y)
             kept.append(y)
         self.steps = np.array(ts)
+        # the mean of two turned states strains a joint falsely, and the correction for the energy changes its direction with every iteration: most steps are divided then
+        if self._keeps and self.refused > 10 and self.refused > .3 * len(ts) and any(j[3] is not None for j in getattr(self.model, "nitsche_joints", list)()):
+            warnings.warn(f"{self.refused} steps were divided. Joints that act with the forces of one side can hinder the energy-momentum scheme in fast rotations: coupling='penalty' in the structure may take far fewer steps", RuntimeWarning, stacklevel=2)
         self._release()
         self._store(kept)
 

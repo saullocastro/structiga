@@ -254,3 +254,6 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   thread has done before. Products of four points at once, one half of the symmetric matrix.
 - **`coupling=None`** means Nitsche unless `penalty` is given: a factor that is asked for is never ignored without a word.
 - **Left out**: joints at which both shells go on, a method for the supports, a wider vector unit.
+- **Energy-momentum scheme in fast rotations: open.** At the mean of two states that are turned against each other by the angle phi the products of the vectors at a joint are too small by phi^2 / 4. `c G` corrects the work of these false strains, but its direction dS / |dS| changes with every iteration, and Newton's method fails (tumbling ring:
+  65 divided steps to 72 accepted ones, already in `iga_joint2`; none with penalties, whose energy depends on such products alone). A repair: take the mean after turning both states half way towards each other, `v* = C^-1 v_mean` with C from the turn at the point, and `F = C g(v*)`, which has no moment about the mean state either; it needs the
+  derivatives of the turn in the matrix and the adjoint. Until then the analysis warns and names `coupling="penalty"`.

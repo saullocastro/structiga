@@ -150,7 +150,7 @@ against 2.2e-3 to 1.1e-2 if the directors are free. For one half wave both treat
 ## Forces through a joint
 
 {meth}`~structiga.Structure.joint_results` gives force and moment per length at the points of a joint, from its opening. {meth}`static().edge_force <structiga.analyses.Static.edge_force>` recovers the force from the equilibrium of the shell at the joint; it is more accurate, its resultant balances the loads to rounding, and
-it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, against the closed solution: force 9e-3 and 1.2e-4, moment from the joint 2e-2 and 2.7e-3, moment from
+it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, with `coupling="penalty"` against the closed solution: force 9e-3 and 1.2e-4 (3.4e-5 on the finer mesh by default), moment from the joint 2e-2 and 2.7e-3, moment from
 `resultants` 3.3e-3 and 8.5e-4 (`tests/test_edge_force.py`).
 
 ## Contact
