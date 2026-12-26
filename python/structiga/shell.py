@@ -12,6 +12,7 @@ from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
 from .patch import EDGES, Patch, _filled, _number, _vector
+from .placed import Spread, _steady, components, force as _any_force, pressure as _any_pressure
 from .section import Laminate, Section, Value, _rates
 from .supports import Pole, Tilt
 from .varying import VaryingLaminate
@@ -388,8 +389,7 @@ class Shell(Model):
         return _edge(edge)
 
     @recorded
-    @_several
-    def add_edge_force(self, edge, force, follower=False):
+    def add_edge_force(self, edge, force, follower=False, total=False):
         r"""Force along an edge, of constant direction or turning with the shell.
 
         Parameters
@@ -397,14 +397,17 @@ class Shell(Model):
         edge : str or list of str
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``, or several of them in a list.
         force : array_like
-            Force per reference length, shape (3,).
+            Force per reference length, shape (3,). Each of the three may be a function of the place, which takes the positions, shape (m, 3), and returns m values, or a :class:`structiga.FunctionField`
+            whose numbers are design parameters.
         follower : bool, optional
             If True, the force turns with the shell. False by default.
+        total : bool, optional
+            If True, `force` is the resultant (force), spread evenly over the length of all given edges together. Its derivatives contain the change of the length. False by default.
 
         Raises
         ------
         ValueError
-            If a force that turns is zero.
+            If a force that turns is zero, changes from place to place or is given by its total.
 
         Notes
         -----
@@ -416,8 +419,26 @@ class Shell(Model):
 
         It keeps its size, a force in the surface stays along the same material line, and one along the normal stays normal. Such a force has no potential in general: its load stiffness is not symmetric, and the shell can lose its stability by vibrations that grow, see
         :meth:`structiga.Shell.flutter`.
+
+        Examples
+        --------
+        >>> import structiga as si
+        >>> plate = si.Patch([[(0, 0, 0), (0, 2, 0)], [(1, 0, 0), (1, 2, 0)]], degree=1).refine(degree=3, elements=4)
+        >>> shell = si.Shell(plate, si.isotropic(70e9, 0.3, 0.01))
+        >>> shell.add_edge_force("u1", (0, 0, -1000), total=True)
+        >>> shell.add_edge_force("u1", (0, 0, lambda x: 300 * x[:, 1]))
+        >>> print(shell.calc_fext()[2::3].sum().round(6))
+        -400.0
         """
-        self._add("turned edge" if follower else "edge", self._load_edge(edge), _force(_vector(force, "force")) if follower else _vector(force, "force"))
+        if isinstance(force, str):
+            raise ValueError(f"add_edge_force({edge!r}, {force!r}): several edges are given as one list, [{edge!r}, {force!r}]")
+        edges, f = [self._load_edge(e) for e in ([edge] if isinstance(edge, str) else edge)], _any_force(force)
+        if isinstance(f, list) or total:
+            _steady(follower, total, f)
+            self._transfers.append(Spread(f if isinstance(f, list) else components(f), edges, total=total)._bind(self, [0] * len(edges)))
+            return
+        for e in edges:
+            self._add("turned edge" if follower else "edge", e, _force(f) if follower else f)
 
     @recorded
     @_several
@@ -445,16 +466,21 @@ class Shell(Model):
         Parameters
         ----------
         force : array_like
-            Force per reference area, shape (3,).
+            Force per reference area, shape (3,). Each of the three may be a function of the place, see :meth:`add_edge_force`.
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`add_edge_force`. False by default.
 
         Raises
         ------
         ValueError
-            If a force that turns is zero.
+            If a force that turns is zero or changes from place to place.
         """
-        self._add("turned" if follower else "surface", "surface", _force(_vector(force, "force")) if follower else _vector(force, "force"))
+        f = _any_force(force)
+        if isinstance(f, list):
+            _steady(follower, False, f)
+            self._transfers.append(Spread(f, [None])._bind(self, [0]))
+            return
+        self._add("turned" if follower else "surface", "surface", _force(f) if follower else f)
 
     @recorded
     def add_gravity(self, acceleration):
@@ -480,12 +506,30 @@ class Shell(Model):
 
         Parameters
         ----------
-        pressure : float
-            Pressure.
+        pressure : float, Value, Field or callable
+            Pressure. A function of the place takes the positions on the undeformed surface, shape (m, 3), and returns m values.
         follower : bool, optional
             If True, the pressure acts on the deformed surface, along its normal. By default on the reference surface.
+
+        See Also
+        --------
+        structiga.transfer.PressurePoints : A pressure given by its values at points.
+
+        Examples
+        --------
+        A liquid of the density 1000 up to the height H, which is a design parameter:
+
+        >>> import numpy as np, structiga as si
+        >>> wall = si.Shell(si.Patch([[(0, 0, 0), (0, 0, 2)], [(1, 0, 0), (1, 0, 2)]], degree=1).refine(3, (2, 8)), si.isotropic(70e9, 0.3, 0.01))
+        >>> wall.add_pressure(si.FunctionField(lambda x, H: 9810 * np.maximum(H - x[:, 2], 0), H=2.0))
+        >>> print(-wall.calc_fext()[1::3].sum().round(6))                     # 9810 H^2 / 2
+        19620.0
         """
-        self._add("follower" if follower else "pressure", "surface", _number(pressure, "pressure"))
+        p = _any_pressure(pressure)
+        if hasattr(p, "_at"):
+            self._transfers.append(Spread([p], [None], bool(follower))._bind(self, [0]))
+            return
+        self._add("follower" if follower else "pressure", "surface", p)
 
     @recorded
     def add_flow(self, direction, slope, damping=0.0, static=False):
@@ -559,6 +603,7 @@ class Shell(Model):
             raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
         if not self._varies and not np.any(self.section.heat):
             warnings.warn("the thermal expansion of the section is zero, so a temperature does nothing: give alpha to isotropic, or alpha1 and alpha2 to Ply", stacklevel=4)
+        change, slope = _number(change, "temperature"), _number(slope, "slope of the temperature")
         if not np.isfinite([change, slope]).all():
             raise ValueError(f"temperature {change} with the slope {slope} is not finite")
         add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})

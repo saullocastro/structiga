@@ -653,7 +653,7 @@ def d_fext(shell, a, d=None, v=None):
         Loads per length, area and mass change with the size of the shell; forces at points move with the point. Loads given as a :class:`structiga.Value` have the derivatives with respect to its parameters.
     """
     g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [], _flat(v))
-    for t in shell._transfers:
+    for t in shell._carried:
         g = t.gradient(shell, _flat(a), _flat(d), g)
     if any(np.any(l["value"]) for l in shell._links):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
@@ -688,7 +688,7 @@ def d_KL(shell, d, a, b, v=None):
         Its member `d` is the derivative with respect to the displacements.
     """
     g = _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b), _flat(v))
-    for t in shell._transfers:
+    for t in shell._carried:
         g = t.gradient(shell, _flat(a), _flat(d), g, _flat(b))
     g = _by_numbers(shell, g, _flat(d), _flat(a), _flat(b), _flat(v))
     return g + _temperature(shell, 1, d, _flat(a), _flat(b)) if shell._heated() else g
@@ -880,8 +880,10 @@ def dfext_dp(shell, p, d=None):
     Raises
     ------
     ValueError
-        If the numbers of a load depend on the parameter, see :class:`structiga.Value`.
+        If the numbers of a load depend on the parameter, see :class:`structiga.Value`, or a load is given by a function of the place or by its total.
     """
+    if any(type(t).__name__ == "_Spread" for t in shell._carried):
+        raise ValueError("a load is given by a function of the place or by its total: the direct form does not contain this, use d_fext")
     f = np.array(shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p)))
     if any(n == p for _, n, *_ in _numbers(shell)):
         raise ValueError(f"the numbers of a load depend on {p!r}: the direct form does not contain this, use d_fext")

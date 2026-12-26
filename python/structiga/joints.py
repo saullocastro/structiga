@@ -586,6 +586,7 @@ def _seats(model):
             elif where != "surface" and kind in ("edge", "turned edge"):
                 x = _Line(s.patch, where)
                 F.append((_Seat(model.shells, i, x.uv(np.linspace(x.a, x.b, 4 * len(x.knots)))), par))
+    F += [(_Seat(model.shells, i, uv), f) for t in model._carried if hasattr(t, "seats") for i, uv, f in t.seats()]
     return S, F
 
 

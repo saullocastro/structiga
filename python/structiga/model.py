@@ -228,19 +228,24 @@ class Model(Fixed):
 
     def _load_list(self, outline=False):
         """Loads for the kernel, on request for that of the outlines."""
-        r = [l for t in self._transfers for l in t.loads(self, outline)]
+        r = [l for t in self._carried for l in t.loads(self, outline)]
         for i, s in enumerate(self.shells):
             for kind, where, par, u, v in s._loads:
                 r.append(((i, "weight", where, par, u, v) if s._varies else (i, "surface", where, s.section.mass[0] * par, u, v)) if kind == "gravity" else (i, kind, where, par, u, v))
         return r + [(c.patch, kind, "curve", par, float(n), 0.0) for c, n, kind, par in self._curves]
 
+    @property
+    def _carried(self):
+        """Loads that are transferred or given by functions of the place; a structure adds those of its shells."""
+        return self._transfers
+
     def _nodal(self):
         """Forces given at the control points, and those transferred from other points."""
-        return sum((t.force(self) for t in self._transfers), self._vector)
+        return sum((t.force(self) for t in self._carried), self._vector)
 
     def _state(self):
         """Numbers that change when a joint, a support, a load or a temperature is added: the joints depend on them."""
-        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads), *map(float, s._temperature)))
+        return len(self._links), len(self._curves), len(self._rows), len(self._carried), *(n for s in self.shells for n in (len(s._rows), len(s._loads), *map(float, s._temperature)))
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""

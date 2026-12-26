@@ -9,6 +9,7 @@ from ._fixed import spelled
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _flat, _force, recorded, unrecorded
+from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _vector
 from .shell import Shell
 
@@ -139,7 +140,7 @@ class Structure(Model):
         if joints not in ("auto", "none"):
             raise ValueError(f"joints {joints!r}: use 'auto' or 'none'")
         for i, s in enumerate(shells):                          # what a structure does not read from its shells must not be lost in silence
-            if s._contacts or s._transfers:
+            if s._contacts or any(not isinstance(t, _Spread) for t in s._transfers):
                 raise ValueError(f"shell {i} has a contact or a transferred load of its own, which a structure does not take over: add them to the structure, with add_contact({i}, ...) or add_transfer(..., shells={i})")
             s.__dict__["_member"] = i
         self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
@@ -231,6 +232,16 @@ class Structure(Model):
         if not hasattr(shape, "faces"):
             raise TypeError(f"shape: one shape of structCAD is needed, not a {type(shape).__name__}; m.fragment([...]) makes one of several sheets and joins them")
         return CadStructure(shape, sections, elements, size, degree, theory, penalty, hinges, coupling)
+
+    @property
+    def _carried(self):
+        r, old = list(self._transfers), self.__dict__.get("_seen") or {}
+        new = {}
+        for i, s in enumerate(self.shells):
+            for t in s._transfers:
+                new[id(t)] = old[id(t)] if id(t) in old and old[id(t)][0] is t else (t, t.source._bind(self, [i]))
+        self.__dict__["_seen"] = new
+        return r + [t for _, t in new.values()]
 
     def _nodal(self):
         f = np.array(super()._nodal())
@@ -534,7 +545,7 @@ class Structure(Model):
         self._names = tuple(dict.fromkeys(self._names + curve.names))
 
     @recorded
-    def add_curve_force(self, curve, force, follower=False):
+    def add_curve_force(self, curve, force, follower=False, total=False):
         """Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.
 
         Parameters
@@ -542,9 +553,11 @@ class Structure(Model):
         curve : structiga.joints.Curve
             Points on the patch of a shell.
         force : array_like
-            Force per reference length, or at every single point the force, shape (3,).
+            Force per reference length, or at every single point the force, shape (3,). Along a curve each of the three may be a function of the place, see :meth:`structiga.Shell.add_edge_force`.
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
+        total : bool, optional
+            If True, `force` is the resultant, spread evenly over the length. False by default.
 
         Raises
         ------
@@ -553,10 +566,22 @@ class Structure(Model):
         """
         if isinstance(curve, Curve) and curve.single and not np.all(curve.weights == 1):
             raise ValueError("single points have the weight 1")
-        if follower:
+        f = _any_force(force)
+        if isinstance(f, list) or total:
+            self._spread([curve], f, follower, total)
+        elif follower:
             self._load_curve(curve, "turned edge", _force(_vector(force, "force")))
         else:
             self._load_curve(curve, "point" if getattr(curve, "single", False) else "edge", _vector(force, "force"))
+
+    def _spread(self, curves, f, follower, total):
+        """A force along curves given by functions of the place or by its total."""
+        for c in curves:
+            if not isinstance(c, Curve) or not 0 <= c.patch < len(self.shells):
+                raise ValueError(f"{c!r}: a structiga.joints.Curve on one of the {len(self.shells)} shells is needed")
+        _steady(follower, total, f, any(c.single for c in curves))
+        self._transfers.append(Spread(f if isinstance(f, list) else components(f), curves, total=total)._bind(self, [c.patch for c in curves]))
+        self._names = tuple(dict.fromkeys(self._names + tuple(n for c in curves for n in c.names)))
 
     @recorded
     def add_curve_moment(self, curve, moment):

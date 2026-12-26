@@ -129,6 +129,8 @@ def _moved(model, D, rates, sections=None):
         for j, (row, c) in enumerate(s._tilts):                 # conditions that depend on the geometry
             c = type(c)(t, c.edge)
             t._tilts[j], t._rows[row] = (row, c), c.matrix
+        if not single:
+            t._transfers = [x.again(t) for x in s._transfers]
         t._red = t._K0 = t._ext = None
         t._fix()
         shells.append(t)

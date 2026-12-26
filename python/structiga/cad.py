@@ -6,7 +6,8 @@ import numpy as np
 from .hierarchy import LocalPatch
 from .joints import Curve, Joint, _normals, _Surface
 from .model import recorded, unrecorded
-from .patch import EDGES, Patch, _vector
+from .patch import EDGES, Patch
+from .placed import force as _any_force
 from .section import Section, Value, isotropic
 from .shell import Shell
 from .structure import Structure
@@ -619,7 +620,8 @@ class CadStructure(Structure):
         for e in self.edges_at(where):
             q, sides = self._edges[e.index]
             if not all_sides and force is not None and len(sides) > 1:
-                across = [np.round(np.mean((_normals(self.shells[s.n].patch, s.uv) @ force)**2) / max(np.dot(force, force), 1e-300), 6) for s in sides]
+                at = lambda s: np.stack([f.at(self.shells[s.n].patch, s.uv) for f in force], 1) if isinstance(force, list) else np.reshape(force, (1, 3))
+                across = [np.round(np.mean(np.sum(_normals(self.shells[s.n].patch, s.uv) * at(s), 1)**2) / max(np.mean(np.sum(at(s)**2, 1)), 1e-300), 6) for s in sides]
                 sides = [sides[int(np.argmin(across))]]
             for s in sides if all_sides else sides[:1]:
                 yield Curve(s.n, s.uv, s.r, q.weights, s.el, s.spline.names, s.d_uv, s.d_r, q.d_weights)
@@ -744,7 +746,7 @@ class CadStructure(Structure):
 
     # -- loads
     @recorded
-    def add_edge_force(self, where, force, follower=False):
+    def add_edge_force(self, where, force, follower=False, total=False):
         """Force along edges, of constant direction or turning with the shell.
 
         Parameters
@@ -752,11 +754,18 @@ class CadStructure(Structure):
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
         force : array_like
-            Force per reference length, shape (3,).
+            Force per reference length, shape (3,). Each of the three may be a function of the place, see :meth:`structiga.Shell.add_edge_force`.
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
+        total : bool, optional
+            If True, `force` is the resultant, spread evenly over the length of all these edges together. False by default.
         """
-        for c in self._curves_at(where, False, _vector(force, "force")):
+        f = _any_force(force)
+        curves = list(self._curves_at(where, False, f))
+        if isinstance(f, list) or total:
+            self._spread(curves, f, follower, total)
+            return
+        for c in curves:
             self.add_curve_force(c, force, follower)
 
     @recorded
@@ -800,7 +809,7 @@ class CadStructure(Structure):
         where : str, callable, structcad.api.Face or list
             Faces as in :meth:`shells_at`.
         force : array_like
-            Force per reference area, shape (3,).
+            Force per reference area, shape (3,). Each of the three may be a function of the place, see :meth:`structiga.Shell.add_edge_force`.
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
         """
@@ -815,8 +824,8 @@ class CadStructure(Structure):
         ----------
         where : str, callable, structcad.api.Face or list
             Faces as in :meth:`shells_at`.
-        pressure : float
-            Pressure.
+        pressure : float, Value, Field or callable
+            Pressure, also as a function of the place, see :meth:`structiga.Shell.add_pressure`.
         follower : bool, optional
             Whether it acts on the deformed surface. False by default.
 
