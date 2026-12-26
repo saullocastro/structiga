@@ -70,6 +70,9 @@ template <class F> void run(const std::vector<Job> &J, F f) {
     const int n = std::min(threads(), (int)L.size()); std::vector<std::thread> T; for (int i = 1; i < n; i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
   for (auto &e : err) if (e) std::rethrow_exception(e); }              // the first one in the order of the mesh
 
+// f(0) to f(n - 1), in any order: only for parts that share nothing
+template <class F> void side_by_side(int n, F f) { std::atomic<int> next(0); auto work = [&] { for (int k; (k = next++) < n;) f(k); }; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), n); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
+
 // Laminates that vary over the shell: a row of numbers for every quadrature point, in the order of the points
 //   21 of [A B; B D] (upper triangle, row by row), 3 of the shear stiffness (11, 12, 22), 3 moments of the density, 6 resultants of the temperature.
 // The derivatives with respect to the first 27 come back in the same order; for a temperature those to its six resultants are in the first six places
@@ -276,14 +279,14 @@ struct Model {
         for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) { d[a * row + q + b] += A[(2 * a + b) * n]; e[b * row + pos + a] += Kt ? Kt[(6 * n * j + i) + (3 * b + a) * n] : B[(2 * a + b) * n]; }
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + q + b] += K[(up ? 2 * a + b : 2 * b + a) * n]; } } }
   py::tuple csr(py::array_t<double> data) const {
-    py::array_t<int> ind(lay.nnz), ptr(nd + 1); int *I = ind.mutable_data(), *t = ptr.mutable_data(); long long k = 0; int r = 0; t[0] = 0; std::vector<int> sc(nn, -1);
+    py::array_t<int> ind(lay.nnz), ptr(nd + 1); { int *I = ind.mutable_data(), *t = ptr.mutable_data(); std::vector<int> sc(nn, -1); py::gil_scoped_release nogil;
     for (auto &s : sh) if (s.thick) for (int i = 0; i < s.nn; i++) sc[s.off + i] = s.soff + 2 * i;
-    for (int part = 0; part < 2; part++) for (int i = 0; i < nn; i++) for (int a = 0; a < (part ? (sc[i] < 0 ? 0 : 2) : 3); a++) {
+    const int part = 512, parts = (nn + part - 1) / part; t[nd] = (int)lay.nnz;
+    side_by_side(parts, [&](int q) { for (int i = q * part; i < std::min(nn, (q + 1) * part); i++) for (int shear = 0; shear < (sc[i] < 0 ? 1 : 2); shear++) for (int a = 0; a < (shear ? 2 : 3); a++) { long long k = (shear ? lay.sbase[i] : lay.base[i]) + (long long)a * lay.row(i); t[shear ? sc[i] + a : 3 * i + a] = (int)k;
       for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) for (int b = 0; b < 3; b++) I[k++] = 3 * lay.col[c] + b;
-      for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) if (sc[lay.col[c]] >= 0) for (int b = 0; b < 2; b++) I[k++] = sc[lay.col[c]] + b;
-      t[++r] = (int)k; }
+      for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) if (sc[lay.col[c]] >= 0) for (int b = 0; b < 2; b++) I[k++] = sc[lay.col[c]] + b; } }); }
     return py::make_tuple(data, ind, ptr); }
-  py::array_t<double> zeros() const { layout(); py::array_t<double> d(lay.nnz); std::fill(d.mutable_data(), d.mutable_data() + lay.nnz, 0.0); return d; }
+  py::array_t<double> zeros() const { layout(); py::array_t<double> d(lay.nnz); double *p = d.mutable_data(); py::gil_scoped_release nogil; const long long part = 1 << 18, n = (lay.nnz + part - 1) / part; side_by_side((int)n, [&](int k) { std::fill(p + k * part, p + std::min(lay.nnz, (k + 1) * part), 0.0); }); return d; }
 
   // data += matrices of the elements. fill(shell, x, H, dH) gives the matrix for the derivatives k0 .. k0 + nb - 1 of the displacements and, in patches with
   // shear, the first ny of 1, _1, _2 of the shear variables: N x N, N = 3 nb + 2 ny. With dw the element matrix is R' dH R + dR' H R + R' H dR, otherwise R' H R
@@ -305,7 +308,8 @@ struct Model {
       if constexpr (IsByFour<F>::value) { auto &Q = Four<typename F::Numbers>::room(); H.resize(4 * N * N); dH.resize(4 * N * N); const auto matrix = fill.start(s); rest = [&] { if (!Q.n) return; const double *b[4]; Q.numbers(b); matrix(b, H.data(), dH.data()); for (int l = 0; l < Q.n; l++) one(Q.x[l], &H[l * N * N], &dH[l * N * N]); Q.n = 0; };
         points([&](const Point &x) { fill.read(s, x, Q.take(x)); if (Q.n == 4) rest(); }); }
       else points([&](const Point &x) { fill(s, x, H.data(), dH.data()); one(x, H.data(), dH.data()); }); });
-    for (auto &job : J) for (auto &q : apart[job.index]) scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); }
+    // the elements of a patch have no row of another one, so the patches are independent
+    side_by_side((int)sh.size(), [&](int p) { for (auto &job : J) if (job.patch == p) for (auto &q : apart[job.index]) { scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); q = Piece(); } }); }
 };
 
 inline const double *ptr(const In &a, int n, const char *what, bool optional = false) {

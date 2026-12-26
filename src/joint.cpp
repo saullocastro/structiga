@@ -67,11 +67,12 @@ struct Both { int n; double R[6][3 * MAXN]; const double *r[6], *y[2];
   void set(const double *const *a, const double *const *b, int na, int nb, int more = 0) { n = na + nb + more; for (int k = 0; k < 6; k++) { r[k] = R[k]; std::fill(R[k], R[k] + n, 0.0); } for (int k = 0; k < 3; k++) { std::copy(a[k], a[k] + na, R[k]); std::copy(b[k], b[k] + nb, R[3 + k] + na); } y[0] = R[0]; y[1] = R[3]; } };
 void Mats::start(int n, bool thick) { if (on) return; e.assign(9 * n * n, 0.0); s.resize(6 * n * n); y.resize(4 * n * n); if (full) t.assign(6 * n * n, 0.0); if (thick) { std::fill(s.begin(), s.end(), 0.0); std::fill(y.begin(), y.end(), 0.0); } on = true; }
 void Mats::add(const double *H, const Both &a, const Both &b, bool thick) { add_btHb(a.n, 6, 3, 6, 3, H, 22, a.r, b.r, false, e.data()); if (thick) { add_btHb(a.n, 6, 3, 2, 2, H + 18, 22, a.r, b.y, false, s.data()); if (full) add_btHb(a.n, 2, 2, 6, 3, H + 18 * 22, 22, a.y, b.r, false, t.data()); add_btHb(a.n, 2, 2, 2, 2, H + 18 * 23, 22, a.y, b.y, false, y.data()); } }
-static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const Mats &K, double *dat) {
+static void scatter(const Model &m, const Joint &j, const Joint::Group &g, const Mats &K, double *dat, int patch) {      // only the rows of one patch
+  if (j.patch[0] != patch && j.patch[1] != patch) return; const Shell &own = m.sh[patch];
   std::vector<int> id; std::vector<char> th; for (int s = 0; s < 2; s++) for (int i : g.id[s]) { id.push_back(m.sh[j.patch[s]].off + i); th.push_back(m.sh[j.patch[s]].thick); }
   if (j.flux >= 0) for (int i : g.ext) { id.push_back(m.sh[j.patch[j.flux]].off + i); th.push_back(m.sh[j.patch[j.flux]].thick); }
   const int n = (int)id.size(); const Layout &L = m.lay;
-  for (int i = 0; i < n; i++) { double *d = dat + L.base[id[i]], *e = dat + L.sbase[id[i]]; const int row = L.row(id[i]), c = 3 * L.count(id[i]);
+  for (int i = 0; i < n; i++) { if (id[i] < own.off || id[i] >= own.off + own.nn) continue; double *d = dat + L.base[id[i]], *e = dat + L.sbase[id[i]]; const int row = L.row(id[i]), c = 3 * L.count(id[i]);
     for (int k = 0; k < n; k++) { const int q = L.find(id[i], id[k]), pos = 3 * q, py = c + 2 * L.before(id[i], q); const double *E = &K.e[9 * n * k + i], *A = &K.s[6 * n * k + i], *B = K.full ? nullptr : &K.s[6 * n * i + k], *Y = &K.y[4 * n * k + i];      // the matrix is symmetric, so B is the transpose of A
       for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) d[a * row + pos + b] += E[(3 * a + b) * n];
       if (th[k]) for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) d[a * row + py + b] += A[(2 * a + b) * n];
@@ -97,7 +98,7 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
     auto work = [&] { Work W; for (int i; (i = next++) < n;) try { one(*todo[at + i].first, *todo[at + i].second, W, all[i]); } catch (...) { err[i] = std::current_exception(); } };
     { py::gil_scoped_release nogil; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), (n + 7) / 8); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
     for (auto &e : err) if (e) std::rethrow_exception(e);
-    for (int i = 0; i < n; i++) if (all[i].on) { scatter(m, *todo[at + i].first, *todo[at + i].second, all[i], dat); all[i].on = false; } } }
+    { py::gil_scoped_release nogil; side_by_side((int)m.sh.size(), [&](int p) { for (int i = 0; i < n; i++) if (all[i].on) scatter(m, *todo[at + i].first, *todo[at + i].second, all[i], dat, p); }); } for (int i = 0; i < n; i++) all[i].on = false; } }
 
 void flux_only(const Model &m, const FluxTask &t, double *dat) { matrix(m, dat, nullptr, [](auto &, auto &, auto &, auto, double *, double *) {}, t.mean != nullptr, &t, true); }
 // kinds: see block_program
