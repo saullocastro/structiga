@@ -107,7 +107,7 @@ def test_gradients(kind, name, theory):
 
 
 # ---- trimmed structures ----
-def ribbed(theory="thin", steered=False, **p):
+def ribbed(theory="thin", steered=False, coupling="penalty", **p):
     """Skin with a hole, a corner cut out and a blade across, which all move with the parameters. steered: the fibres of the skin turn along it."""
     sc = pytest.importorskip("structcad")
     m = sc.Model(**{**dict(y=.17, x=.42, c=.1, t=.002), **p})
@@ -117,7 +117,7 @@ def ribbed(theory="thin", steered=False, **p):
     t = si.cad.value(m, m["t"])
     turn = si.FunctionField(lambda x: 15 * np.sin(4 * x[:, 0] + x[:, 1])) if steered else 0.
     sections = dict(skin=si.Laminate([si.Ply(si.Value(t / 4, {"t": .25}), angle=a + turn if a > 0 else a - turn, **k) for a in (45, -45, -45, 45)], (1, 0, 0)), blade=si.isotropic(70e9, .3, .003, limit=3e8))
-    s = si.Structure.from_shape(m.fragment([skin, blade]), sections, elements=dict(skin=8, blade=(6, 2)), theory=theory)
+    s = si.Structure.from_shape(m.fragment([skin, blade]), sections, elements=dict(skin=8, blade=(6, 2)), theory=theory, coupling=coupling)
     at = lambda k, x: (lambda e: abs(e.midpoint[k] - x) < 1e-9)
     s.clamp(at(0, 0.)), s.add_edge_force(at(0, .6), (6e4, 30., 10.)), s.add_pressure("skin", 800.)
     return s

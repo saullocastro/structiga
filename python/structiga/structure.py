@@ -6,7 +6,7 @@ import scipy.sparse as sp
 
 from . import _core
 from .varying import _Beside
-from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _size, _soft, _tree, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES, _number, _vector
 from .shell import Shell
@@ -38,13 +38,14 @@ class Structure(Model):
         ``"auto"``, the default: find all joints at common edges and at edges that lie on another patch (:func:`structiga.joints.find_joints`).
         ``"none"``: joints are added by :meth:`join` or :meth:`add_joint`.
     penalty : float, optional
-        Factor :math:`\alpha` of the coupling, 1000 by default.
+        Factor :math:`\alpha` of the coupling, 1000 by default. If it is given and `coupling` is not, all joints are penalties.
     tol : float, optional
         Largest distance between shells that are joined. By default 1e-6 of the size of the two patches.
     coupling : str, optional
-        ``"penalty"``, the default, or ``"nitsche"``: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
+        ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. See Notes.
+        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        buckling loads on coarse meshes too high. See Notes.
 
     Attributes
     ----------
@@ -126,7 +127,7 @@ class Structure(Model):
     def __repr__(self):
         return f"{type(self).__name__}({len(self.shells)} shells, {len(self.joints)} joints, {self.n} unknowns)"
 
-    def __init__(self, shells, joints="auto", penalty=1e3, tol=None, coupling="penalty"):
+    def __init__(self, shells, joints="auto", penalty=None, tol=None, coupling=None):
         shells = [shells] if isinstance(shells, Shell) else list(shells)
         if not shells or not all(isinstance(s, Shell) for s in shells):
             raise ValueError("a structure needs a list of Shell")
@@ -140,7 +141,9 @@ class Structure(Model):
             s._fill(self._core, i)
         self._start(shells)
         self._start_outline()
-        self.joints, self.penalty, self.tol = [], float(penalty), tol
+        self.joints, self.penalty, self.tol = [], 1e3 if penalty is None else float(penalty), tol
+        if coupling is None:                                    # whoever sets the factor wants joints that it governs
+            coupling = "nitsche" if penalty is None else "penalty"
         if coupling not in ("penalty", "nitsche"):
             raise ValueError(f"coupling {coupling!r}: use 'penalty' or 'nitsche'")
         self._auto, self.coupling = joints, coupling
@@ -153,23 +156,23 @@ class Structure(Model):
     def _k(self):
         """Kernel. Which sides of the joints may give way along their normals depends on all that meets there, so it is found at the first use after a change."""
         if self._soft != self._state():
-            for j, (a, b) in enumerate(_soft(self)):
+            soft = _soft(self)
+            for j, (a, b) in enumerate(soft):
                 self._core.soften(j, a, b)
             for j, f in enumerate(_flux(self)):
-                self._force(j, f)
+                self._force(j, f, soft[j])
             self._soft = self._state()
         return self._core
 
-    def _force(self, j, f):
+    def _force(self, j, f, soft):
         """Hands to the kernel how the forces of one side act on the opening of the joint j, see joints._flux."""
         l, no = self._links[j], np.zeros((0, 2), np.int32)
         if f is None:
             return self._core.joint_flux(j, -1, [], [], 0.0, 0.0, 0, [], no)
         side = f["side"]
         out, back = l["outer"][side], l["outer"][1 - side]
-        self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"], no if f["ext"] is None else f["ext"])
-        if self._factors:
-            self._core.joint_more(j, _more(self, j, side))
+        self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"].ravel(), no if f["ext"] is None else f["ext"])
+        self._core.joint_more(j, _more(self, j, side) if self._factors else 1.0, 0.0 if soft[side] else _stiff(self, j, side))
         for k, p in enumerate((l["a"], l["b"])):
             s = self.shells[p]
             if s._varies and (k == side or f["other"]):
@@ -179,7 +182,7 @@ class Structure(Model):
                 self._core.joint_table(j, k, laws[k].table(s._temperature or (0.0, 0.0)))
 
     @classmethod
-    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=1e3, hinges=(), coupling="penalty"):
+    def from_shape(cls, shape, sections, elements=None, size=None, degree=3, theory="thin", penalty=None, hinges=(), coupling=None):
         """Make a structure of the faces of a structCAD shape, trimmed or not, joined at all common edges.
 
         Parameters
@@ -326,6 +329,8 @@ class Structure(Model):
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
         ends = [_ending(self.shells[p], uv, r) for p, uv, r in zip(joint.patches, joint.uv, joint.tangents)]
         nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
+        if nitsche:                                             # beside a pole the elements have no width: no penalty makes up for the forces of such an element
+            ends = [None if np.any(self._grow([p], [uv], d)[:, 0] > 1.1) else e for e, p, uv, d in zip(ends, joint.patches, joint.uv, joint.d_uv)]
         # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
         c = next((i for i, e in enumerate(ends) if e is None), 0)
         pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche and len(ends) > 2 else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])

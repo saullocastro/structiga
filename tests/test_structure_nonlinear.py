@@ -11,7 +11,7 @@ def test_newton_is_quadratic():
     """Angle of two strips under a dead force, the joint turns by a large angle: the plain tangent is consistent, the mixed one needs fewer iterations."""
     n, end = [], []
     for mixed in (False, True):
-        t = frame()
+        t = frame(coupling="penalty")                           # its rounding is below the 1e-7 asked for here
         t.shells[1].add_edge_force("u1", (0, 0, -1.0))
         Z, f, d, last, r = t.reduction[0], t.calc_fext(), np.zeros(t.n), [], []
         while len(r) < 40 and (not r or r[-1] > 1e-7):                            # rounding of the membrane forces: 1e-8
@@ -26,9 +26,9 @@ def test_newton_is_quadratic():
     assert n[1] < .75 * n[0] and np.allclose(*end, atol=1e-6)
 
 
-def frame(L1=10.0, L2=8.0, h=.1):
+def frame(L1=10.0, L2=8.0, h=.1, **kw):
     """Clamped column with a horizontal arm, width 1."""
-    t = si.Structure([si.Shell(flat((0, 0, 0), (0, 0, L1), (0, 1, 0), 4, 10, 2), si.isotropic(1.2e6, 0, h)), si.Shell(flat((0, 0, L1), (L2, 0, 0), (0, 1, 0), 4, 7, 1), si.isotropic(1.2e6, 0, h))])
+    t = si.Structure([si.Shell(flat((0, 0, 0), (0, 0, L1), (0, 1, 0), 4, 10, 2), si.isotropic(1.2e6, 0, h)), si.Shell(flat((0, 0, L1), (L2, 0, 0), (0, 1, 0), 4, 7, 1), si.isotropic(1.2e6, 0, h))], **kw)
     t.shells[0].clamp("u0", "exact")
     return t
 
@@ -91,7 +91,7 @@ def test_slit_ring_divided():
 
 def test_stiffened_panel_postbuckling():
     """Shortening 0.9 mm, twice that of buckling, with two opposite forces of 40 as imperfection: end force and deflections of 40 x 36 Quad4 elements of structfea."""
-    t = panel(end=-9e-4)
+    t = panel(end=-9e-4, n=12)
     t.shells[0].add_point_force((.5, 1 / 3), (0, 0, 40.0))
     t.shells[0].add_point_force((.5, 2 / 3), (0, 0, -40.0))
     r = t.nonlinear(initialInc=.1, maxInc=.1)

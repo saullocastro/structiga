@@ -124,7 +124,7 @@ def test_adjoints(kind):
         assert abs(x - ex[i]) < 1e-4 * np.abs(ex).max() + 1e-5 * abs(ex[i]), (i, x, ex[i])
 
 
-@pytest.mark.parametrize("case, p, sizes", [("fold90", 3, (4, 8)), ("fold0", 3, (4, 8)), ("blade", 3, (8, 16)), ("fold30", 4, (4, 8)), ("fold90", 2, (4, 8))])
+@pytest.mark.parametrize("case, p, sizes", [("fold90", 3, (4, 8)), ("fold0", 3, (4, 8)), ("blade", 3, (8, 16)), ("fold30", 4, (3, 6)), ("fold90", 2, (4, 8))])
 def test_order(case, p, sizes):
     """Buckling, frequency and compliance of plates that meet at an angle, on meshes that do not fit, against exact solutions: order 2 (p - 1)."""
     x = strips.exact(case, "thin")
@@ -156,7 +156,7 @@ def test_choice_and_refusals():
     """The side of the flux with supports, loads, several shells and shear theory; what cannot be done is refused; the correction of the penalty is zero where there is none."""
     side = lambda t: [s for *_, s in t.nitsche_joints()]
     t = strips.model("blade", 3, 2, coupling="nitsche")
-    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [1, 2]
+    assert side(t) == [1, 2] and side(strips.model("blade", 3, 2)) == [1, 2] and side(strips.model("blade", 3, 2, penalty=1e3)) == side(strips.model("blade", 3, 2, coupling="penalty")) == [None, None] and side(strips.model("blade", 3, 2, "shear", coupling="nitsche")) == [1, 2]
     a = strips.model("blade", 3, 2, coupling="nitsche")
     a.shells[2].fix("v0", "z")                                  # its reaction would be missing in the forces of the blade
     assert side(a) == [1, None]
@@ -167,10 +167,13 @@ def test_choice_and_refusals():
         si.Structure(t.shells, coupling="glue")
     t.shells[0].add_pressure(100.), t.shells[0].fix("u0", "x")
     r = t.static()
-    with pytest.raises(ValueError, match="control points across the edge 'v0'"):
-        r.edge_force("v0", .5, (0, 0, 1.), shell=2)
+    assert np.isfinite(r.edge_force("v0", .5, (0, 0, 1.), shell=2))
     from structiga.refinement import Compliance, joint_error
     assert abs(joint_error(t, Compliance())) < 1e-9 * r.compliance
+    x, w = np.polynomial.legendre.leggauss(4)
+    t.add_support(si.joints.Curve(2, np.c_[(x + 1) / 2, 0 * x + 1], np.c_[0 * x + 1, 0 * x], w / 2), "y")       # its forces act on the same control points
+    with pytest.raises(ValueError, match="control points across the edge 'v0'"):
+        t.static().edge_force("v0", .5, (0, 0, 1.), shell=2)
 
 
 def test_gradients_of_results():
@@ -243,3 +246,52 @@ def test_laminates(name):
             d = np.sqrt(np.abs(np.diag(K)))
             low.append((own, np.linalg.eigvalsh(K / np.outer(d, d))[0]))
     assert min(x for own, x in low if own) > -1e-12 and min(x for own, x in low if not own) < -1e-3
+
+
+def test_thick_shells():
+    """The penalty along the normal is that of the bending also where the shell is thicker than its elements are wide: no negative energy, and the deflection of the undivided plate. In series with the stiffness in the surface it was too small."""
+    law, r = si.isotropic(1e4, .3, .3, 1.), []
+    for split in (False, True):
+        P = [flat((0, 0, 0), (.45, 0, 0), (0, 1, 0), 3, 8, 10), flat((.45, 0, 0), (.55, 0, 0), (0, 1, 0), 3, 6, 14)] if split else [flat((0, 0, 0), (1, 0, 0), (0, 1, 0), 3, 20, 20)]
+        t = si.Structure([si.Shell(p, law, theory="shear") for p in P], coupling="nitsche")
+        t.shells[0].clamp("u0"), t.shells[-1].add_edge_force("u1", (0, 0, 1))
+        K = t.calc_K0()
+        assert np.linalg.eigvalsh((t.reduction[0].T @ K @ t.reduction[0]).toarray())[0] > 0
+        r.append((t.static().compliance, t.frequencies(1).values[0]))
+    assert np.allclose(*r, rtol=2e-4)
+
+
+@pytest.mark.parametrize("theory", ["thin", "shear"])
+def test_joints_at_all_sides(theory):
+    """Nine plates of one element each, wide and narrow, thin and as thick as they are wide: the reserve of the closed constant covers elements with joints at all sides."""
+    for h in (.002, .03):
+        for p in (2, 3):
+            for q in (1., .3, .1):
+                P = [flat((.1 * x, .1 * q * y, 0), (.1, 0, 0), (0, .1 * q, 0), p, 1, 1) for x in range(3) for y in range(3)]
+                t = si.Structure([si.Shell(x, si.isotropic(70e9, .3, h), theory=theory) for x in P], coupling="nitsche")
+                K = t.calc_K0().toarray()
+                d = np.sqrt(np.diag(K))
+                e = np.linalg.eigvalsh(K / np.outer(d, d))
+                assert e[0] > -1e-12 * e[-1], (h, p, q)
+
+
+def test_edge_force_beside_a_support():
+    """Force of the closed solution at a line whose ends are supported: Nitsche's twisting moment leaves single forces there, which the supports take."""
+    from test_edge_force import A, B, C, NU, D, plate
+    a, b = np.pi / A, np.pi / B
+    V = np.cos(b * C) * (b**3 + (2 - NU) * a * a * b) / (a * a + b * b)**2
+    t = plate(12, coupling="nitsche")
+    r = t.static()
+    assert t.nitsche_joints()[0][3] is not None and D > 0
+    for i, k in enumerate(("v1", "v0")):
+        for v in (.2, .5, .7):
+            assert np.isclose(abs(r.edge_force(k, v, (0, 0, 1), i)), V * np.sin(a * v), rtol=5e-3)
+
+
+def test_nearly_equal_designs():
+    """Cut elements: two factors of the penalty, so that rounding of a stiff joint in the surface of a web times its common displacement stays small. With one factor the compliance of the wing scattered by 4e-9."""
+    pytest.importorskip("structcad")
+    from test_trimmed_gradients import wing
+    s = wing(coupling="nitsche")
+    c = np.array([wing(elements=s.elements, coupling="nitsche", xs=.4537 * (1 + k * 1e-12)).static().compliance for k in range(5)])
+    assert np.std(c / c[0]) < 5e-10

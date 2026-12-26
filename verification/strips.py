@@ -306,4 +306,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     si.threads(2)
-    {"exact": check, "order": order, "quad4": lambda c: quad4(), "theories": lambda c: theories(), "corrected": lambda c: order(c, corrected=True)}[sys.argv[1]](sys.argv[2:] or CASES)
+    {"exact": check, "order": order, "quad4": lambda c: quad4(), "theories": lambda c: theories(), "corrected": lambda c: order(c, corrected=True, coupling="penalty")}[sys.argv[1]](sys.argv[2:] or CASES)

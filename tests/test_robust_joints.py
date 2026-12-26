@@ -104,9 +104,9 @@ def test_quadratic_functions_at_an_oblique_joint(n):
 @pytest.mark.parametrize("theory", ["thin", "shear"])
 def test_energy_of_an_open_joint(theory):
     """An open joint keeps its energy in a rotation of any size, and force, tangent and derivatives for control points, weights and all parts of the section agree with differences."""
-    s, rng = divided(2, 2, theory=theory), np.random.default_rng(3)
+    s, rng = divided(2, 2, theory=theory, coupling="penalty"), np.random.default_rng(3)
     s.add_support(si.joints.Curve(0, [(.1, .2), (.2, .45)], [(1, 2.5), (1, 2.5)], [.05, .05]), "xz", rotation=True)
-    joint = divided(2, 2, theory=theory)
+    joint = divided(2, 2, theory=theory, coupling="penalty")
     m = 3 * s._first[-1]
     X = np.concatenate([x.patch.P.reshape(-1, 3) for x in s.shells])
     d, v = rng.normal(size=s.n) * .003, rng.normal(size=s.n)
@@ -129,7 +129,7 @@ def test_energy_of_an_open_joint(theory):
 
 
 def divided_with_support(theory, t):
-    s = divided(2, 2, theory=theory, section=si.isotropic(E, NU, t, RHO))
+    s = divided(2, 2, theory=theory, coupling="penalty", section=si.isotropic(E, NU, t, RHO))
     s.add_support(si.joints.Curve(0, [(.1, .2), (.2, .45)], [(1, 2.5), (1, 2.5)], [.05, .05]), "xz", rotation=True)
     return s
 

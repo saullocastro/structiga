@@ -525,18 +525,22 @@ def _covers(Q, R):
     return np.abs(R - Q @ R).max() < 1e-9
 
 
+def _held(shell):
+    """The displacements of the control points that are held one by one, as :meth:`Shell.fix` does, shape (number, 3)."""
+    h = np.zeros(shell.n, bool)
+    for C in map(sp.csr_matrix, shell._rows):
+        h[C.indices[C.indptr[np.flatnonzero(np.diff(C.indptr) == 1)]]] = True
+    return h[:3 * shell.patch.n].reshape(-1, 3)
+
+
 def _seats(model):
     """The seats of all links; the directions held at exact supports beside them; and the seats of forces along curves or at points."""
     S = [[_Seat(model.shells, l["a"], l["uv"][0], l["single"])] + ([] if l["b"] is None else [_Seat(model.shells, l["b"], l["uv"][1])]) for l in model._links]
     held = {}
     for i, s in enumerate(model.shells):
-        h = np.zeros(s.n, bool)
-        for C in s._rows:
-            C = sp.csr_matrix(C)
-            one = np.flatnonzero(np.diff(C.indptr) == 1)        # single control points, as Shell.fix holds them
-            h[C.indices[C.indptr[one]]] = True
+        h = _held(s)
         if h.any():
-            held[i] = h[:3 * s.patch.n].reshape(-1, 3)
+            held[i] = h
     for link in S:
         for t in link:
             t.held = np.zeros((3, 3))
@@ -622,11 +626,19 @@ def _legendre(x, p):
     return V.legvander(x, p), np.stack([V.legval(x, V.legder(np.eye(p + 1)[k])) if k else np.zeros(len(x)) for k in range(p + 1)], 1)
 
 
+FORCE = 8.0                                                     # factor of the penalty in the surface for elements that are cut, of any degree
+STEP = 0.1                                                     # factors that are powers of two change a little beyond round proportions (thickness 0.2 of an element, elements twice as wide as long), where a design is likely to be: there
+                                                               # the results jump by about 1e-6, and differences across the jump say nothing about the derivative. It takes 7 % of the reserve of 2
+
+
 def _support(shell, uv, r, w, el=None):
-    """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need.
+    """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need, (m, 2): for forces in the surface and moments, and for the shear force from the moments.
 
     In an element of which little is left, the forces at the edge are not bounded by the energy. They are then taken from the polynomials of an element beside it, continued to the edge: exact for polynomials, and the bound depends on
-    the distance and not on the cut. The element itself is taken if its quotient of edge and area is below a bound for the degree, else the first of its neighbours for which it is, else the best one; the quotient is the largest eigenvalue for the polynomials of the degree of the patch."""
+    the distance and not on the cut. The element itself is taken if its quotient of edge and area is below a bound for the degree, else the first of its neighbours for which it is, else the best one; the quotient is the largest eigenvalue for the polynomials of the degree of the patch.
+
+    The quotient of the slopes, for the shear force, grows far faster with a cut than that of the values. One factor for both made the joint up to a hundred times too stiff in the surface of a web, and the rounding of that stiffness times a
+    large common displacement of both sides was all that was left of small differences between two designs."""
     P, (q, a) = shell.patch, shell.points[:2]
     K = [np.unique(k) for k in (P.U, P.V)]
     n, deg = [len(k) - 1 for k in K], (P.p, P.q)
@@ -659,7 +671,8 @@ def _support(shell, uv, r, w, el=None):
     k = k.ravel()
     place = np.stack([joint // n[1], joint % n[1]], 1)
     mean = lambda x: np.bincount(k, x) / np.bincount(k)
-    best, which, bound = np.full(len(joint), np.inf), place.copy(), 2.0**(p + 3)
+    bound = np.array([FORCE, 2.0**(p + 3)])
+    best, which = np.full((len(joint), 2), np.inf), place.copy()
     inside = np.isin(flat(own), np.unique(np.concatenate([(np.clip(place[:, 0] + i, 0, n[0] - 1)) * n[1] + np.clip(place[:, 1] + j, 0, n[1] - 1) for i in (-1, 0, 1) for j in (-1, 0, 1)])))
     q, a, own = q[inside], a[inside], own[inside]
     cells, num = np.unique(flat(own), return_inverse=True)
@@ -679,9 +692,10 @@ def _support(shell, uv, r, w, el=None):
         val, vec = np.linalg.eigh(N)
         T = vec / np.sqrt(np.maximum(val, 1e-14))[:, None, :] * s[:, :, None]
         top = lambda E: np.linalg.eigvalsh(T.transpose(0, 2, 1) @ E[ok] @ T)[:, -1]
-        f = np.full(len(joint), np.inf)
-        f[ok] = np.maximum(top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c)
-        new = f < (best if i == j == 0 else np.where(best > bound, best, 0.0))      # a neighbour only if the element itself, or the one before, does not do
+        f = np.full((len(joint), 2), np.inf)
+        f[ok] = np.stack([top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c], 1)
+        now, least = np.max(f / bound, 1), np.max(best / bound, 1)
+        new = now < (least if i == j == 0 else np.where(least > 1, least, 0.0))     # a neighbour only if the element itself, or the one before, does not do
         best[new], which[new] = f[new], e[new]
     if not np.all(np.isfinite(best)):
         return None
@@ -727,12 +741,12 @@ def _flux(model):
         best = None
         for side, t in enumerate(S[j]) if l.get("outer") else ():
             cut = _free(model, S, F, by, j, side)
-            if cut is None:
+            if cut is None or _stiff(model, j, side) is None:
                 continue
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
             key = (cut, np.trace(C[3:, 3:]), -side)
             if best is None or cut < best[0][0] or (cut == best[0][0] and key[1] < 1.001 * best[0][1]):      # of equal sides always the second one, whatever the rounding
-                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, None)
+                more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, _short(shells[t.p], t.uv, l["tangents_of"][side]))
                 if more is not None:
                     best = key, more
         if best is None:
@@ -788,6 +802,37 @@ def _needed(C, p, q, size, along):
     return worst
 
 
+def _sizes(shell, uv, r):
+    """Sizes of the elements across a curve with the chart tangents r and along it."""
+    P = shell.patch
+    b = P.boxes[P.element_at(uv)]
+    hu, hv = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
+    A = np.stack([F @ P.P.reshape(-1, 3) for F in P.functions(uv)[1:3]], 1)
+    L = np.linalg.norm(np.einsum("ma,mak->mk", r, A), axis=1)
+    return np.linalg.norm(np.cross(A[:, 0], A[:, 1]), axis=1) / L * np.hypot(r[:, 1] * hu, r[:, 0] * hv), L / np.maximum(np.abs(r[:, 0]) / hu, np.abs(r[:, 1]) / hv)
+
+
+def _short(shell, uv, r):
+    """Factor of the penalty for the shear force at elements that are short along the line, or None. The force contains the derivative of the twisting moment along the line. In a thin shell this is one of the bending across it, by the
+    compatibility of the curvatures; directors with shear strains are free of that. A power of two, so that it has no derivative."""
+    if shell.theory == "thin":
+        return None
+    h, along = _sizes(shell, uv, r)
+    x = 2.0**np.ceil(np.log2(np.maximum((h / along)**2 / 2, 1.0)) - STEP)
+    return np.stack([np.ones(len(x)), x], 1) if x.max() > 1 else None
+
+
+def _stiff(model, j, side):
+    """Share x of the stiffness along the normal of a side that does not give way there: (1 + r) times that in the surface with x = r / (1 + r). In elements that are not wide against the thickness the shear force from the moments needs more
+    than the stiffness in the surface; r is zero or a power of two, so that it has no derivative."""
+    l = model._links[j]
+    s, uv = model.shells[(l["a"], l["b"])[side]], l["uv"][side]
+    C, p = s._stiffness_at(uv[len(uv) // 2]), max(s.patch.p, s.patch.q)
+    x = sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1)) / (p + 1)**2 * np.trace(C[3:5, 3:5]) / np.trace(C[:2, :2]) / _sizes(s, uv, l["tangents_of"][side])[0].min()**2
+    x = 2.0**np.ceil(np.log2(x) - STEP) if x > 2**(STEP - 2) else 0.0
+    return x / (1 + x) if x < 1e6 else None                        # 1 - x is lost in rounding: elements a thousand times narrower than the thickness keep the penalty
+
+
 def _more(model, j, side):
     """Factor of the penalty of a joint with the forces of one side, the largest of those for the laminates along it."""
     l = model._links[j]
@@ -797,11 +842,11 @@ def _more(model, j, side):
 
 
 def _factor(s, uv, C):
-    """The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 4. Others can need more, a laminate far from
+    """The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 2. Others can need more, a laminate far from
     its reference surface a hundred times as much. Then the factor comes from the eigenvalues of one element, as large as the smallest at the joint, with the same reserve. It is a power of two, so that it has no derivative."""
     A, B, D = C[:3, :3], C[:3, 3:], C[3:, 3:]
     spread = max(max(x[0, 0], x[1, 1], 2 * x[2, 2]) / (x[0, 0] + x[1, 1]) + np.abs(x[:2, 2]).max() / (x[0, 0] + x[1, 1]) for x in (A, D))
-    if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.75:
+    if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.65:
         return 1.0
     P = s.patch
     box = P.boxes[P.element_at(uv)]
@@ -814,7 +859,7 @@ def _factor(s, uv, C):
     C = np.round(C / 1e-6) * 1e-6 + 2e-6 * np.eye(6)
     p, q = (P.p, P.q)[across], (P.p, P.q)[1 - across]
     n = max(_needed(C.tobytes(), p, q, step(J[across].min()), step(x)) for x in {J[1 - across].min(), J[1 - across].max()})
-    return float(max(1.0, 2.0**np.ceil(np.log2(4 * n) - 1e-9)))
+    return float(max(1.0, 2.0**np.ceil(np.log2(2 * n) - 1e-9)))
 
 
 def _soft(model):

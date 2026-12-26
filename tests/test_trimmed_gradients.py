@@ -63,10 +63,10 @@ def shear(**p):
     return curved(theory="shear", **p)
 
 
-def wing(elements=None, load=1., **p):
+def wing(elements=None, load=1., coupling=None, **p):
     """Wing box: ribs and spar that move between ruled skins, with a hole in a rib."""
     shape, t = cs.wing(**p)
-    s = si.Structure.from_shape(shape, sections(shape, t), elements=elements, size=None if elements else .5)
+    s = si.Structure.from_shape(shape, sections(shape, t), elements=elements, size=None if elements else .5, coupling=coupling)
     s.fix(at(1, 0.)), s.add_edge_force(at(1, 2.), (0, 0, 300. * load)), s.add_pressure("rib", 800. * load)
     return s
 
@@ -149,7 +149,7 @@ HIGH = [dict(how="integral", parameter=8), dict(how="integral", parameter=40), d
 
 @functools.lru_cache(1)
 def high_means():
-    s, exact, _ = start(wing, False, 8)
+    s, exact, _ = start(functools.partial(wing, coupling="penalty"), False, 8)      # the differences ask for less rounding than Nitsche's joints leave
     r, first = s.static(), exact["stress"]                      # the mean of HIGH[0]
     return s, r, [first] + [(g.value, g.parameters) for g in (r.measure_gradient(STRESS, **k) for k in HIGH[1:])], {k: x for k, x in exact.items() if k != "stress"}
 
@@ -163,7 +163,7 @@ def test_stress_means_of_high_order_on_a_coarse_mesh(name, value):
     assert g[0][0] < g[1][0] < 1.05 * peak
     errors, others = [], []
     for h in (1e-3, 1e-4) if name == "sw" else (1e-4,):      # the strict bound belongs to the small step; that the error falls with the step is shown once
-        wings = [wing(elements=s.elements, **{name: value * (1 + e)}) for e in (h, -h)]
+        wings = [wing(coupling="penalty", elements=s.elements, **{name: value * (1 + e)}) for e in (h, -h)]
         a, b = (x.static() for x in wings)
         errors.append([abs((a.measure_value(STRESS, **k) - b.measure_value(STRESS, **k)) / (2 * h * value) / x[name] - 1) for k, (_, x) in zip(HIGH, g)])
         if others and max(others[0]) < 1e-3:                    # the better step counts, as above
@@ -183,7 +183,7 @@ def wing_path(s):
 
 @functools.lru_cache(1)
 def loaded_wing():
-    s = wing(load=10.)
+    s = wing(coupling="penalty", load=10.)
     n = wing_path(s)
     d = n.d[-1]
     linear = s.static().d
@@ -197,7 +197,7 @@ def test_nonlinear_wing(name, value):
     s, d, g = loaded_wing()
 
     def values(e):
-        q = wing(s.elements, 10., **{name: value * (1 + e)})
+        q = wing(s.elements, 10., coupling="penalty", **{name: value * (1 + e)})
         x = cs.state_next_to(q, d)
         return np.array([q.shells[0].displacement(q.split(x)[0], TIP[0])[0, 2], _measure(q, STRESS, x, None, None, "integral", MEAN["parameter"], False, True), x @ q.calc_fext()])
     v, g = np.array([x.value for x in g[:2]] + [d @ s.calc_fext()]), np.array([x.parameters[name] for x in g])

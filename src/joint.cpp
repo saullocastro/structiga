@@ -99,7 +99,7 @@ template <class F> static void matrix(const Model &m, double *dat, const double 
 
 void flux_only(const Model &m, const FluxTask &t, double *dat) { matrix(m, dat, nullptr, [](auto &, auto &, auto &, auto, double *, double *) {}, t.mean != nullptr, &t, true); }
 void joint_tangent(const Model &m, const double *d, const double *prev, double *dat) {
-  const FluxTask task{0, d, nullptr, nullptr, nullptr, false};
+  FluxTask task{0, d, nullptr, nullptr, nullptr, false}; task.previous = prev;
   matrix(m, dat, nullptr, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x, double *H, double *) { V3 G[4], g[4]; double y[2][2]; base(m, j, x, G); const V3 u = field(m, j, x, d, g); for (int i = 0; i < 4; i++) g[i] += G[i]; shear(m, j, x, d, y); const bool th = thick(m, j);
     double e[5]; if (prev) { V3 q[4]; V<D1> h[4]; double z[2][2]; D1 w[2][2]; field(m, j, x, prev, q); shear(m, j, x, prev, z); for (int i = 0; i < 12; i++) { const double a = G[i / 3][i % 3] + q[i / 3][i % 3]; h[i / 3][i % 3] = D1(a, g[i / 3][i % 3] - a); }
       for (int i = 0; i < 4; i++) { const double a = z[i / 2][i % 2]; w[i / 2][i % 2] = D1(a, y[i / 2][i % 2] - a); }
@@ -228,6 +228,7 @@ void joint_mean_adjoint(const Model &m, const double *d0, const double *d1, cons
     for (auto &v : I.G) for (T &t : v.x) seed(t); for (auto &g : I.g) for (auto &v : g) for (T &t : v.x) seed(t); for (auto &v : I.j) for (T &t : v.x) seed(t); for (auto &y : I.y) for (auto &v : y) for (T &t : v) seed(t); for (T &t : I.K) seed(t); for (auto &r : I.r) for (T &t : r) seed(t); for (T &t : I.arm) seed(t);
     V<T> S[4], Sj; T Sy[2][2], sum; V3 al[4], ca[4], ja; double ay[2][2], ya[2][2]; const V3 aj = field(m, j, x, a_, al); shear(m, j, x, a_, ay); joint_mean<T>(I, p, k, th, S, Sj, Sy);
     for (int i = 0; i < 12; i++) { const T &s = S[i / 3][i % 3]; sum += s * al[i / 3][i % 3]; ca[i / 3][i % 3] = s.v; } for (int i = 0; i < 3; i++) { sum += Sj[i] * aj[i]; ja[i] = Sj[i].v; } if (th) for (int i = 0; i < 4; i++) sum += Sy[i / 2][i % 2] * ay[i / 2][i % 2]; for (int i = 0; i < 4; i++) ya[i / 2][i % 2] = th ? Sy[i / 2][i % 2].v : 0.0;
+    for (int s = 0; s < 2; s++) if (k.own[s] != 0) { sum.d[50 + s] += sum.d[54 + s] * k.own[s] / (k.ad[s] * k.ad[s]); sum.d[54 + s] = 0; }      // there is = -own / A
     const double *D = sum.d; double at[11] = {}; at[8] = sum.v;
     for (int s = 0; s < 2; s++) { const Shell &Q = m.sh[j.patch[s]]; const bool gr = s && j.ground; const double sg = s ? -1 : 1; double *gw = Q.loc(A.w.data(), 1), *mv = at + 2 * s; V3 X[6], cX[2]; x[s].all(Q.P.data(), X); auto vec = [&](int at) { return V3(D[at], D[at + 1], D[at + 2]); };
       for (int a = 0; a < 2; a++) { const int i = 6 * s + 3 * a; cX[a] = vec(i) + vec(12 + i) + vec(24 + i); }

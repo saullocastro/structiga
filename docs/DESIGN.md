@@ -62,7 +62,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   matrices come from nested dual numbers. The penalty factors are functions of the geometry and the sections and are differentiated too.
 - **Interface**: a joint is points (u, v) on each patch, tangents and weights (`structiga.joints.Joint`). Whoever finds a curve, the finder here or the CAD kernel, fills these arrays. For trimmed
   patches nothing in the coupling changes.
-- **Penalty, no Nitsche**: measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor. Step 5 separated the factors along and across the shell.
+- **Penalty, no Nitsche** (until `iga_joint3`, see there): measured in `doc/source/structures.md`. The error is below 1e-4 at the default factor. Step 5 separated the factors along and across the shell.
 - **Fixed joint points** (step 3 added the motion): (u, v) do not change with the design. A blade that slides over a skin needs d(u, v)/dp from the geometry; the term to add is the derivative of the joint energy with
   respect to (u, v), which needs one more derivative of the functions.
 - **Threads**: strips of elements in two colours. The strips depend on the mesh only, so the results do not depend on the number of threads.
@@ -242,4 +242,19 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Outer normal of a trimmed curve**: from the quadrature points beside it. If they lie on both sides, the shell goes on.
 - **Energy-momentum scheme.** `F = g(mean) + c G`, `G_k = 2 sum_l dS_kl v_l(mean)`, with dS the change of the products of all vectors v at the point (jump and derivatives) and `c = (W1 - W0 - g . step) / |dS|^2`. g and G are gradients of functions that a rigid motion does not change, so they have no resultant and no moment about the mean state; the work is W1 - W0.
 - **Speed**: four points are recorded and swept side by side, the inputs that cannot matter are left out, and the zero rows of the functions at an edge are skipped.
-- **Not the default.** On a wing whose joints trim both shells, results scatter by about 1e-8 when the shape changes a little, which the penalty does not do. Differences then disagree with the derivatives by 1e-4 to 5e-4. The cause is not found. The scatter grows with the factor of the penalty of the cut elements.
+- **Not the default** at that time: on a wing whose joints trim both shells results scattered by 1e-8, see the next section.
+
+## Nitsche's method becomes the default (`iga_joint3`)
+- **The scatter of 1e-8 was rounding**, not geometry. Between two shapes 1e-13 apart the points, tangents, weights, charts and matrices agree to 5e-13, the compliance only to 4e-9. A single factor for cut elements (64 to 256) made joints up to 250 times stiffer than needed in the plane of a web, and a web that is
+  stiff and moves far with its skin turns that into rounding. Now the forces in the surface with the moments and the shear force have a factor each, from the polynomials that act there, not less than 8; and the solver refines with residuals in twice the precision. Scatter 6e-11; derivative against differences 1.2e-6 (1.2e-4 before, penalty 6e-7).
+- **Half the factor.** The reserve above the smallest factor with positive energy is 2, not 4. Coarse meshes become less stiff in every case; no negative eigenvalue for degrees 2 to 4, elements 10 times longer than wide, and thicknesses up to the size of the elements. Thick shells needed the stiffness along the normal
+  of bending alone (it was in series with that of the surface), and shells with shear a larger factor in elements that are short along the line.
+- **Factors in powers of two** have no derivative, but the results jump by about 1e-6 where a factor changes. These places lay at round proportions (thickness 0.2 of an element, elements twice as wide as long), where the difference of two designs then said nothing about the derivative. They are moved by 2^0.1.
+- **Mixed Newton for the whole joint**: the forces and the openings, linear from the last iteration, take the place of those of the displacements in the second derivatives. 9 iterations in place of 14.
+- **Second derivatives by a compiled list.** The forward sweep, the terms of second order and the backward sweep are one list of sums. It is made once from the structure of the record; multiples and numbers used once are folded away. A quarter of the time before. It must not use which numbers happen to be zero: then the rounding depends on what a
+  thread has done before. Products of four points at once, one half of the symmetric matrix.
+- **`coupling=None`** means Nitsche unless `penalty` is given: a factor that is asked for is never ignored without a word.
+- **Left out**: joints at which both shells go on, a method for the supports, a wider vector unit.
+- **Energy-momentum scheme in fast rotations: open.** At the mean of two states that are turned against each other by the angle phi the products of the vectors at a joint are too small by phi^2 / 4. `c G` corrects the work of these false strains, but its direction dS / |dS| changes with every iteration, and Newton's method fails (tumbling ring:
+  65 divided steps to 72 accepted ones, already in `iga_joint2`; none with penalties, whose energy depends on such products alone). A repair: take the mean after turning both states half way towards each other, `v* = C^-1 v_mean` with C from the turn at the point, and `F = C g(v*)`, which has no moment about the mean state either; it needs the
+  derivatives of the turn in the matrix and the adjoint. Until then the analysis warns and names `coupling="penalty"`.

@@ -20,6 +20,8 @@ SuperLU of SciPy remains for complex matrices (harmonic vibration) and where the
 
 ## Times
 
+These times belong to joints that are penalties (`coupling="penalty"`). With the default a tangent of a structure of flat strips takes 1.13 to 1.30 times as long, one of a single shell the same time (`docs/DESIGN.md`).
+
 Seconds for the whole task without making the model, and the largest memory of the process in GB. The tasks: `assembly`: internal force, {math}`K_0`, {math}`K_T`, {math}`K_G` and {math}`M`, twice each; `static`; five `frequencies`; `buckling`: static solution and five load factors; `nonlinear`: a path of four steps; `contact`: the same onto a round support, with automatic density; `gradient`: a buckling analysis, a static one, and the derivatives of the load factor and of the compliance by 10 or 1000 control values of a thickness field.
 
 | model, free unknowns | task | time, s | memory, GB |

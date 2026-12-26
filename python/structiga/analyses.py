@@ -4,14 +4,17 @@ import warnings
 import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
+from scipy.interpolate import BSpline
 from scipy.sparse.linalg import splu
 
+from . import _core
 from .section import _few
 from . import gradients as gr
 from . import condensed
 from .condensed import Lost, balance
 from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
+from .joints import _held
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
@@ -129,6 +132,20 @@ def _lu(A, bordered=False):
     return Factor(A, last=int(bordered))
 
 
+def _derivative_jump(U, q, u):
+    """Jump of the derivative of the order q of the functions of the degree q at the simple knot u; without the jump the knot is not there."""
+    m = len(U) - q - 1
+    at = np.unique(U)
+    j = int(np.argmin(np.abs(at - u)))
+    d = [BSpline(U, np.eye(m), q).derivative(q)((at[i] + at[i + 1]) / 2) for i in (j - 1, j)]
+    return (d[1] - d[0]) / np.abs(d[1] - d[0]).max()
+
+
+def _kernel(v):
+    """Matrix whose columns span the vectors q with v . q = 0."""
+    return la.null_space(v[None])
+
+
 def _count(k):
     if isinstance(k, (str, float)) or np.ndim(k) or k < 1:
         raise ValueError(f"k = {k!r}: a number of eigenvalues, at least 1, is needed")
@@ -167,6 +184,13 @@ class _Factor:
             if better:
                 q, r, e = new, r_new, e_new
             if not fast:
+                break
+        for _ in range(2 if e < 1e-8 else 0):                   # the residual in twice the precision takes the error of the solution, and not only its residual, down to rounding: small differences between two designs then remain
+            step = self.once(_core.residual(self.K.indptr, self.K.indices, self.K.data, q, b))
+            if not np.abs(step).max() < 1e-3 * np.abs(q).max(initial=0.0):
+                break
+            q = q + step
+            if np.abs(step).max() < 1e-13 * np.abs(q).max():
                 break
         return q, e
 
@@ -410,16 +434,30 @@ class Static:
         if np.abs(np.sum(T * across, 1) / L / np.linalg.norm(across, axis=1)).max() > 0.02:
             raise ValueError(f"edge {edge!r} of shell {i}: the parameter lines meet it more than one degree from a right angle, so that the moment would enter the force; use joint_results")
         M = R[:-1].T @ (R[:-1] * (w * L)[:, None])
-        c = np.linalg.solve(M, R[-1])
         direction = np.reshape(np.array(direction, float), 3)
         a, at, K = np.zeros(x.n), np.arange(self.shell.n)[self.shell._places(i)], x.calc_K0()
         d = self.d[at]
         # the edge moves without turning or bending across, so the moment does no work. The forces of the shell on the opening of a joint (Nitsche) act on as many rows as the functions reach
-        own = any(f is not None and shell in (a, b) for _, a, b, f in getattr(self.shell, "nitsche_joints", list)())
-        across = p.p if edge[0] == "u" else p.q
-        if own and p.P.shape[0 if edge[0] == "u" else 1] < 2 * across + 2:
-            raise ValueError(f"edge_force of shell {shell}: it has {p.P.shape[0 if edge[0] == 'u' else 1]} control points across the edge {edge!r}, and at least {2 * across + 2} are needed to separate the forces of a joint by Nitsche's method from those at the edge opposite: refine the shell, or use joint_results")
-        both = [(3 * n[:, None] + np.arange(3)) for n in (p.edge(edge, k) for k in range(across + 1 if own else 2))]
+        flux = [j for j in getattr(self.shell, "nitsche_joints", list)() if j[3] is not None and i in j[1:3]]
+        rows = (p.p if edge[0] == "u" else p.q) + 1 if any(j[3] == i for j in flux) else 2
+        both = [(3 * n[:, None] + np.arange(3)) for n in (p.edge(edge, k) for k in range(min(rows, p.P.shape[1 - along])))]
+        for l in self.shell._links if rows > 2 else ():         # another joint or support whose forces act on these rows too
+            for side in (0, 1) if l["b"] is not None else (0,):
+                y = np.asarray(l["uv"][side])
+                y = y + 1e-3 * (np.array([p.U[[0, -1]].mean(), p.V[[0, -1]].mean()]) - y)       # a little inside, where all functions of the elements differ from zero
+                if (l["a"], l["b"])[side] == i and np.abs(np.asarray(l["uv"][side])[:, 1 - along] - uv[0, 1 - along]).max() > 1e-9 and p.functions(y)[0][:, np.concatenate([n[:, 0] // 3 for n in both])].count_nonzero():
+                    raise ValueError(f"edge_force of shell {i}: it has {p.P.shape[1 - along]} control points across the edge {edge!r}, and at least {2 * rows} are needed to separate the forces of a joint by Nitsche's method "
+                                     "from those of another joint or support: refine the shell, or use joint_results")
+        # Nitsche's twisting moment ends in a single force at the ends of the line. An exact support there takes it, so its control point says nothing about the force per length; one knot less makes up for the missing equation
+        test, basis = np.eye(len(row)), np.eye(len(row))
+        held = [e for e in (0, -1) if flux and np.any(direction[_held(x)[row[e]]])]
+        for e in held:
+            if len(k) > 2:
+                u = k[1] if e == 0 else k[-2]
+                jump = _derivative_jump(U, q, u)
+                basis = basis @ _kernel(jump @ basis)
+                test = test[:, 1:] if e == 0 else test[:, :-1]
+        c = test @ np.linalg.solve((test.T @ M @ basis).T, basis.T @ R[-1])
         for n in both:
             a[n.ravel()] = np.outer(c, direction).ravel()
         bonds = self.shell._k.prescribed() if any(np.any(k["value"]) for k in getattr(self.shell, "_links", ())) else np.zeros(self.shell.n)
@@ -435,7 +473,7 @@ class Static:
         whole[at], l[at] = a, K @ a
         total = self._propagate(l - self.K @ whole) - gr.d_KT(self.shell, None, whole, self.d)
         part = gr.d_KT(x, None, a, d)
-        y = np.linalg.solve(M, sum(r[n] for n in both) @ direction)          # M changes with the length of the edge
+        y = basis @ np.linalg.solve(test.T @ M @ basis, test.T @ (sum(r[n] for n in both) @ direction))        # M changes with the length of the edge
         P = np.zeros((p.n, 3))
         P[row] = -dR.T @ (T * (w * (R[:-1] @ c) * (R[:-1] @ y) / L)[:, None])
         part._P = part._P + P.reshape(part._P.shape)
