@@ -166,7 +166,7 @@ def test_scordelis_lo(p, n, tol):
 
 
 def test_pinched_cylinder():
-    """Cylinder between rigid diaphragms: 1.8248e-5 under the load."""
+    """Cylinder between rigid diaphragms: 1.8248e-5 under the load, the usual value; the limit of thin shells is 1.82820e-5 (verification/problems/cylinder.py)."""
     s = si.Shell(quarter_roof(300, np.pi / 2, 300, 4, 24, 24), si.isotropic(3e6, .3, 3))
     s.fix("v1", "xz")
     for e in ("u0", "u1", "v0"):

@@ -51,7 +51,8 @@ def cantilever_rolled_up():
 
 @problem
 def slit_annulus():
-    """Sze, Liu and Lo 2004 (doi:10.1016/j.finel.2003.11.001): 17.528 with shell elements; 17.473 with a Kirchhoff-Love isogeometric code."""
+    """Sze, Liu and Lo 2004 (doi:10.1016/j.finel.2003.11.001): 17.528 with shell elements; 17.473 with a Kirchhoff-Love isogeometric code.
+    The warning about a jump is right: on these coarse meshes the path has a small limit point (4 elements: at the load factor 0.953), after which the load rises again."""
     def model(n, a, h, E):
         m = sc.Model(a=a)
         faces = []
