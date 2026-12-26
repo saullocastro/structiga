@@ -52,7 +52,7 @@ class Point:
         a = _place(uv)
         if len(a) != 1:
             raise ValueError(f"one point is needed, not {len(a)}")
-        self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), _vector(direction, "direction"), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
+        self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), np.array(_vector(direction, "direction")), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
 
     def _load(self, model):
         uv, i = model._spot(self.uv, self.shell, sided=False)

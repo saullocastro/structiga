@@ -11,22 +11,67 @@ EDGES = ("u0", "u1", "v0", "v1")
 _KERNELS = weakref.WeakKeyDictionary()                         # the kernel of a patch for single evaluations, with the arrays from which it was made
 
 
+class _Par(np.ndarray):
+    """Numbers of a load, with their derivatives with respect to design parameters. What is computed from them has none."""
+
+    rates = {}
+
+
+def _slopes_of(x, what):
+    """Derivatives of the numbers x, some of which may be a Value: {name: array}."""
+    r = {}
+    for i, v in enumerate(x):
+        if type(v).__name__ == "Expr":
+            raise ValueError(f"{what}: an expression of structCAD is given as si.cad.value(model, expression), which hands on its derivatives")
+        for n, s in getattr(v, "d", {}).items():
+            r.setdefault(n, np.zeros(len(x)))[i] += s
+    return r
+
+
+def _filled(x, what="load"):
+    """The three numbers that the kernel takes for a load, or more, with their derivatives."""
+    rates = getattr(x, "rates", None)
+    if rates is None:
+        x = [x] if np.ndim(x) == 0 else x
+        rates = {} if isinstance(x, np.ndarray) else _slopes_of(x, what)
+    full = lambda y: np.r_[np.asarray(y, float).ravel(), 0, 0][:max(3, np.size(y))]
+    v = full(x).view(_Par)
+    v.rates = {n: full(r) for n, r in rates.items()}
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"{what} {np.asarray(x, float)} is not finite")
+    return v
+
+
+def _elsewhere(x, what):
+    other = {"pressure": "PressurePoints(points), pressures", "force": "ForcePoints(points), forces"}.get(what)
+    return f"{what}: a function of the place is not possible here" + (f". Use add_transfer(si.transfer.{other}) with points on the shell and the values there" if other else "") if callable(x) else None
+
+
 def _vector(x, what):
-    """Three numbers, or a message that names the argument."""
+    """Three numbers with their derivatives, or a message that names the argument."""
+    if callable(x):
+        raise ValueError(_elsewhere(x, what))
+    x = [x] if np.ndim(x) == 0 else x if isinstance(x, np.ndarray) and x.dtype != object else list(x)
+    rates = {} if isinstance(x, np.ndarray) else _slopes_of(x, what)
     try:
         v = np.asarray(x, float)
     except (TypeError, ValueError):
         v = None
     if v is None or v.size != 3:
-        raise ValueError(f"{what} {x!r}: three numbers (x, y, z) are needed")
-    return v.reshape(3)
+        raise ValueError(f"{what} {x[0] if v is not None and v.size == 1 else x!r}: three numbers (x, y, z) are needed")
+    v = v.reshape(3).view(_Par)
+    v.rates = rates
+    return v
 
 
 def _number(x, what):
-    """One number, or a message that names the argument."""
+    """One number, a Value with its derivatives, or a message that names the argument."""
+    if callable(x):
+        raise ValueError(_elsewhere(x, what))
     if np.ndim(x) or isinstance(x, str):
         raise ValueError(f"{what} {x!r}: one number is needed")
-    return float(x)
+    _slopes_of([x], what)
+    return x if getattr(x, "d", None) else float(x)
 
 
 def _place(x, columns=None):

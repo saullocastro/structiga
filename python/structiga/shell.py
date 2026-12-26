@@ -8,7 +8,7 @@ from scipy.sparse.linalg import spsolve
 from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
-from .patch import EDGES, Patch, _number, _vector
+from .patch import EDGES, Patch, _filled, _number, _vector
 from .section import Laminate, Section, Value, _rates
 from .supports import Pole, Tilt
 from .varying import VaryingLaminate
@@ -341,10 +341,7 @@ class Shell(Model):
 
     # -- loads
     def _add(self, kind, where, par, uv=(0.0, 0.0)):
-        par = np.asarray(par, float).ravel()
-        if not np.all(np.isfinite(par)):
-            raise ValueError(f"load {par} is not finite")
-        self._loads.append((kind, where, par if len(par) > 3 else np.r_[par, 0, 0][:3], float(uv[0]), float(uv[1])))
+        self._loads.append((kind, where, _filled(par), float(uv[0]), float(uv[1])))
 
     @recorded
     def add_point_force(self, uv, force):
@@ -507,6 +504,8 @@ class Shell(Model):
         ----------
         .. [1] H. Ashley and G. Zartarian, "Piston theory - a new aerodynamic tool for the aeroelastician", *Journal of the Aeronautical Sciences* 23 (1956) 1109-1118. doi:10.2514/8.3740
         """
+        if getattr(slope, "d", None) or getattr(damping, "d", None):
+            raise ValueError("a flow has no derivatives by its factors: the critical factor of panel_flutter is in proportion to them; give float(slope)")
         s, size = np.reshape(np.array(direction, float), 3), np.linalg.norm(np.array(direction, float))
         if not (size > 0 and np.isfinite(size)):
             raise ValueError(f"direction {direction} of the flow: a vector that is not zero is needed")
@@ -539,6 +538,8 @@ class Shell(Model):
         """
         if not self._varies and self.section.heat is None:
             raise ValueError("the section does not know its thermal expansion: use alpha of isotropic, alpha1 and alpha2 of Ply, or heat of Section")
+        if not self._varies and not np.any(self.section.heat):
+            raise ValueError("the thermal expansion of the section is zero, so a temperature does nothing: give alpha to isotropic, or alpha1 and alpha2 to Ply")
         if not np.isfinite([change, slope]).all():
             raise ValueError(f"temperature {change} with the slope {slope} is not finite")
         add = lambda a, b: Value(a + b, {n: _rates(a).get(n, 0.0) + _rates(b).get(n, 0.0) for n in {**_rates(a), **_rates(b)}})

@@ -8,7 +8,7 @@ from . import _core
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _flat, _force, recorded, unrecorded
-from .patch import EDGES, _number, _place, _vector
+from .patch import EDGES, _filled, _number, _place, _vector
 from .shell import Shell
 
 _FUNCTIONS = weakref.WeakKeyDictionary()                       # the functions at the points of the joints of a model, see Structure._joint_functions
@@ -519,9 +519,7 @@ class Structure(Model):
             raise ValueError(f"{curve!r}: the structure has {len(self.shells)} shells")
         if curve.single != (kind == "point"):
             raise ValueError(f"{curve!r}: a force per length and a moment need a curve, forces at points need single points")
-        par = np.r_[np.array(par, float).ravel(), 0, 0][:3]
-        if not np.all(np.isfinite(par)):
-            raise ValueError(f"load {par} is not finite")
+        par = _filled(par)
         n = self._core.curve(curve.patch, curve.uv, curve.tangents, curve.weights, np.zeros((0, 2), np.int32) if curve.elements is None else curve.elements)
         self._curves.append((curve, n, kind, par))
         self._names = tuple(dict.fromkeys(self._names + curve.names))

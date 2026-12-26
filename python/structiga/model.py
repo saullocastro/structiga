@@ -29,9 +29,11 @@ FOLLOWING = "follower", "field follower", "piston", *TURNING                    
 
 def _force(f):
     """Three numbers of a force that turns with the shell."""
-    f = np.reshape(np.array(f, float), 3)
     if not np.any(f):
         raise ValueError("a force that turns with the shell must not be zero: it has no direction")
+    for n, r in getattr(f, "rates", {}).items():
+        if np.linalg.norm(np.cross(f, r)) > 1e-12 * np.linalg.norm(f) * np.linalg.norm(r):
+            raise ValueError(f"a force that turns with the shell can change its size with {n!r}, but not its direction")
     return f
 
 

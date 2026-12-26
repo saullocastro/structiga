@@ -603,6 +603,28 @@ def d_M(shell, a, b, rotary=None, d=None):
     return _get(shell, t, shell._ko.adjoint_mass(*args) if shell._ko else None)
 
 
+def _numbers(model):
+    """The loads whose numbers depend on design parameters: (shell, name, load of the kernel with the derivatives in the place of the numbers, the numbers)."""
+    for i, s in enumerate(model.shells):
+        for kind, where, par, u, v in s._loads:
+            for n, r in par.rates.items():
+                yield i, n, *(((i, "weight", where, r, u, v) if s._varies else (i, "surface", where, s.section.mass[0] * r, u, v)) if kind == "gravity" else (i, kind, where, r, u, v), par)
+    for c, k, kind, par in model._curves:
+        for n, r in par.rates.items():
+            yield c.patch, n, (c.patch, kind, "curve", r, float(k), 0.0), par
+
+
+def _by_numbers(model, g, *args):
+    """Add the derivatives by the numbers of the loads, in which the loads are linear."""
+    for i, n, l, par in _numbers(model):
+        size = 1.0
+        if l[1] in ("turned", "turned edge"):                   # these are in proportion to the size of the force, whose sign the kernel does not see in a rate
+            size, l = float(l[3] @ par / (par @ par)), (*l[:3], np.asarray(par), *l[4:])
+        x = g if model.shells[0] is model else g.shells[i]
+        x._own = _add(x._own, {n: size * model._k.load_adjoint([l], *args)[0]})
+    return g
+
+
 def d_fext(shell, a, d=None, v=None):
     """Derivative of ``a . fext(d)`` for all loads of the model.
 
@@ -620,13 +642,14 @@ def d_fext(shell, a, d=None, v=None):
     Returns
     -------
     ShapeGradient or StructureGradient
-        Loads per length, area and mass change with the size of the shell; forces at points move with the point.
+        Loads per length, area and mass change with the size of the shell; forces at points move with the point. Loads given as a :class:`structiga.Value` have the derivatives with respect to its parameters.
     """
     g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [], _flat(v))
     for t in shell._transfers:
         g = t.gradient(shell, _flat(a), _flat(d), g)
     if any(np.any(l["value"]) for l in shell._links):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
+    g = _by_numbers(shell, g, _flat(d), _flat(a), [], _flat(v))
     g.value += shell._nodal() @ _flat(a)
     if shell._heated():
         g = g + _temperature(shell, 0, d, _flat(a), [])
@@ -659,6 +682,7 @@ def d_KL(shell, d, a, b, v=None):
     g = _loads(shell, shell._load_list(), _flat(d), _flat(a), _flat(b), _flat(v))
     for t in shell._transfers:
         g = t.gradient(shell, _flat(a), _flat(d), g, _flat(b))
+    g = _by_numbers(shell, g, _flat(d), _flat(a), _flat(b), _flat(v))
     return g + _temperature(shell, 1, d, _flat(a), _flat(b)) if shell._heated() else g
 
 
@@ -845,5 +869,7 @@ def dfext_dp(shell, p, d=None):
     numpy.ndarray
         Shape (n,).
     """
-    f = shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p))
+    f = np.array(shell._k.dload(shell._load_list(), _flat(d), *_direction(shell, p)))
+    if any(n == p for _, n, *_ in _numbers(shell)):
+        raise ValueError(f"the numbers of a load depend on {p!r}: the direct form does not contain this, use d_fext")
     return f + shell._k.dfint(np.zeros(shell.n) if d is None else _flat(d), *_direction(shell, p), True) if shell._heated() else f

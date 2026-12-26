@@ -345,7 +345,7 @@ class Displacement(Compliance):
     """
 
     def __init__(self, uv, direction, shell=None):
-        self.uv, self.direction, self.shell = tuple(_place(uv)[0].tolist()), _vector(direction, "direction"), shell
+        self.uv, self.direction, self.shell = tuple(_place(uv)[0].tolist()), np.array(_vector(direction, "direction")), shell
 
     def _load(self, s):
         uv, i = s.shell._spot(self.uv, self.shell, sided=False)
