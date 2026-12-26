@@ -76,9 +76,9 @@ Measured on nine structures with all five kinds of result, degrees 2 and 3, two 
 | Supported plate | 0.73, 1.5, 2.3 | 0 of 20 |
 | Cantilever plate, singular corners | 0.88, 1.5, 4.0 | 0 of 20 |
 | Roof of Scordelis and Lo | 1.5, 1.8, 9.7 | 1 of 19 |
-| Folded plate, 90 degrees | 0.83, 1.4, 1.6 | 0 of 20 |
+| Folded plate, 90 degrees | 0.69, 1.4, 1.6 | 0 of 20 |
 | Panel with three blades | 0.86, 1.3, 2.3 | 0 of 20 |
-| Box beam | 1.0, 1.3, 2.2 | 0 of 18 |
+| Box beam | 1.1, 1.3, 2.2 | 0 of 19 |
 | Tube of two parts | 0.71, 1.9, 2.8 | 0 of 19 |
 | T-shaped cantilever, transverse shear | 0.93, 1.1, 2.5 | 0 of 13 |
 | L-shaped plate on supports, corner of 270 degrees | 0.36, 1.1, 3.7 | 1 of 19 |
