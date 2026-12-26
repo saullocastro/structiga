@@ -3,6 +3,7 @@ import contextlib
 import importlib
 
 import numpy as np
+import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
@@ -77,6 +78,18 @@ def _checked(A, B, e, V, tol=1e-7):
     return bool(np.all(size(a + b) <= np.maximum(tol * (size(a) + size(b)), 1e-14 * size(abs(A) @ np.abs(V)))))
 
 
+def _polished(f, K, B, V):
+    """Modes after one more step of the iteration with the block of all, and their quotients of Rayleigh -x'Kx / x'Bx. The factors f of K + shift B are used with refinement: without it the error of the solutions stays in the modes."""
+    Y = -(B @ V)                                                # not K V: with it the high modes, in which the errors are, would hardly fade
+    X = f.once(Y)
+    for _ in range(2):
+        X = X + f.once(Y - f.A @ X)
+    X = X / np.sqrt(np.sum(X * (K @ X), 0))
+    mu, W = la.eigh(-X.T @ (B @ X), X.T @ (K @ X))
+    o = np.argsort(np.where(mu > 0, -mu, np.inf))
+    return 1 / mu[o], X @ W[:, o]
+
+
 def frequencies(K, M, m):
     r"""The m lowest eigenvalues :math:`\omega^2` of :math:`K x = \omega^2 M x` and their modes.
 
@@ -92,6 +105,8 @@ def frequencies(K, M, m):
                 e, V = spla.eigsh(K, m + 1, M, 0.0, "LM", v0=np.random.default_rng(0).standard_normal(n), ncv=max(2 * m + 6, 24), OPinv=spla.LinearOperator((n, n), f.once, dtype=float))
                 o = np.argsort(e)
                 e, V = e[o], V[:, o]
+                if not _checked(K, -M, e, V):
+                    e, V = _polished(f, K, -M, V)
                 shift, below = _gap(e, max(m - 3, 1))
                 if shift is not None and _checked(K, -M, e, V) and Factor(K - shift * M, pivoting=False).negative == below:
                     V = V[:, :m]
@@ -138,6 +153,8 @@ def buckling(K, G, m, factor=None):
                     t, V = spla.eigsh(K, m + 1, -G, shift, "LA", v0=rng.standard_normal(n), ncv=max(2 * m + 6, 24), mode="buckling", OPinv=spla.LinearOperator((n, n), s.once, dtype=float))
                     o = np.argsort(np.where(t > 0, t, np.inf))
                     e, V = t[o], V[:, o]
+                    if np.all(e > 0) and not _checked(K, G, e, V):
+                        e, V = _polished(s, K, G, V)
                     if np.all(e > 0):
                         top, below = _gap(e, max(m - 3, 1))
                         if top is not None and _checked(K, G, e, V) and Factor(K + top * G, pivoting=False).negative == below:
