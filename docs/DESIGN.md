@@ -295,3 +295,6 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 ## Second audit (`audit_iga3`)
 - **Knots of fields in cut elements.** The derivative for a moving outline is the flow of the integrand over it, which is the derivative of the exact integral and not of the sum over the points. Both agree only if the rule is exact. A field with a kink inside a cut
   element broke this (derivatives wrong by up to 4 %), so cut elements are divided at the knots of fields on the parameters of the patch. Whole elements keep their points: these do not move.
+- **Jumps of the arc-length method.** The arch with exact clamps that "jumped" (`audit_iga2`, fault 9) did not: a continuation of its own with steps of 1/90 found all states on one smooth curve. A long step had cut a bend with a cosine of 0.85, and every step from its end
+  turned against it, however short. Taking accepted steps back as well was built and left out: at the corner of a nearly perfect shell the shorter steps cross the gap to the other curve without any turn. Instead the bend is resolved by states in between, only where a warning would come. The true jump was the first step.
+  The sign of a pivot shows it for the price of one factorisation for each path. The balance of the energy had never been active: `[0.0, 0.0]` is true in Python.
