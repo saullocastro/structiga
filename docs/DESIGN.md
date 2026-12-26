@@ -291,3 +291,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Copies in the kernel** (`_fixed.py`): attributes that the kernel has copied cannot be set and their arrays are read-only. Internal code takes `_loose()` copies.
 - **Exact clamp as the default.** The row of control points suppressed the membrane strain at the clamp, an error of the first order: 2 to 12 % in simple cases with coupling or tension. `"row"` stays for comparisons with beams that do not stretch.
 - **Rows of constraints along a joint** are counted by control points. Counting displacements made the choice between Nitsche's method and the penalty depend on coefficients of 1e-17.
+
+## Second audit (`audit_iga3`)
+- **Knots of fields in cut elements.** The derivative for a moving outline is the flow of the integrand over it, which is the derivative of the exact integral and not of the sum over the points. Both agree only if the rule is exact. A field with a kink inside a cut
+  element broke this (derivatives wrong by up to 4 %), so cut elements are divided at the knots of fields on the parameters of the patch. Whole elements keep their points: these do not move.
