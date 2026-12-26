@@ -1,4 +1,6 @@
 """Structures from shapes of structCAD: every face is a patch, trimmed or not, and every common edge is a joint."""
+import warnings
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -66,6 +68,17 @@ class _Part(Shell):
         whole = ~cut[e[0], e[1]]
         middle = np.stack([(a[:-1] + a[1:])[m] / 2 for a, m in zip((r.u, r.v), (i, j))], 1)
         return np.concatenate([uv[whole], middle]), np.r_[w[whole], area[n]], np.concatenate([np.zeros((whole.sum(), len(P.names))), rates[n]]), np.r_[w[whole], np.outer(np.diff(r.u), np.diff(r.v))[i, j]]
+
+
+def _directed(section):
+    """Whether the stiffness of a section changes when it is turned about the normal."""
+    if section.fields:
+        return True
+    c, s = np.cos(0.5), np.sin(0.5)
+    t = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])
+    t = np.block([[t, 0 * t], [0 * t, t]])
+    d = np.sqrt(np.diag(section.C))
+    return bool(np.abs((t.T @ section.C @ t - section.C) / d / d[:, None]).max() > 1e-6)
 
 
 def value(model, expr):
@@ -334,7 +347,7 @@ class CadStructure(Structure):
     shape : structcad.Shape
         Sheets that share their edges, see ``Shape.fragment``, or the faces of a solid.
     sections : Section or dict or callable
-        One section for all faces; or ``{tag: section}``, where the first tag of the dict that a face has counts; or a function ``rule(face)`` that returns the section. The values of the dict may be such
+        One section for all faces. Laminates need a `direction` in space, since the parameters u of the faces run as the CAD model has them; or ``{tag: section}``, where the first tag of the dict that a face has counts; or a function ``rule(face)`` that returns the section. The values of the dict may be such
         functions as well.
     elements : int or tuple or dict or list, optional
         Number of elements in every span between the knots of a face: one number, or one for u and one for v; or a dict of these by tag; or the knot lines of all faces, as in the attribute
@@ -411,6 +424,12 @@ class CadStructure(Structure):
             patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             chosen.append(section if isinstance(section, Section) else section(f))
+        for f, p, s in zip(self.faces, patches, chosen):
+            if s.direction is None and _directed(s):
+                a = p.functions([np.mean(p.U[[0, -1]]), np.mean(p.V[[0, -1]])])[1] @ p.P.reshape(-1, 3)
+                warnings.warn(f"the section of face {f.index} depends on the direction, but has none: its angle 0 follows the parameter u of the face, here ({', '.join(f'{x:.2g}' for x in np.ravel(a) / np.linalg.norm(a) + 0.0)}). "
+                              "Give the section a direction in space, as in Laminate(plies, direction=(1, 0, 0))", stacklevel=3)
+                break
         with unrecorded():
             self._build(patches, chosen, [theory] * len(patches), penalty, hinges)
 

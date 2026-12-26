@@ -469,7 +469,7 @@ def _laminate(plies, h, angle, offset, shear=True, stresses=True):
     return r
 
 
-def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None):
+def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None, direction=None):
     r"""Section of one isotropic material in plane stress.
 
     Parameters
@@ -490,6 +490,8 @@ def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None)
         Thermal expansion (per degree), 0 by default.
     limit : float, optional
         Allowed equivalent stress of von Mises, for the criteria of :mod:`structiga.strength`.
+    direction : array_like, optional
+        Direction 1 of the strains, resultants and stresses, as in :class:`Section`. By default that of increasing u, which in shapes from CAD can be any.
 
     Returns
     -------
@@ -508,4 +510,4 @@ def isotropic(E, nu, h, rho=0.0, h_name=None, offset=0.0, alpha=0.0, limit=None)
         raise ValueError(f"E = {E}, nu = {nu}, h = {h}: E and h must be positive and nu in (-1, 0.5]")
     dE, dnu = _rates(E), _rates(nu)
     G = Value(E / 2 / (1 + nu), {n: dE.get(n, 0.0) / 2 / (1 + nu) - dnu.get(n, 0.0) * E / 2 / (1 + nu)**2 for n in {**dE, **dnu}})
-    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=h_name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], offset=offset)
+    return Laminate([Ply(h, E, E, nu, G, G, G, rho=rho, h_name=h_name, alpha1=alpha, alpha2=alpha, strengths=None if limit is None else dict(limit=limit))], direction, offset=offset)

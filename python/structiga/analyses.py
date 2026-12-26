@@ -67,10 +67,27 @@ def _supported(model):
             for k in range(3):
                 c[k::4, 6 * p:6 * p + 6] += sign * q[:, k]
         G += c.T @ c
-    e = np.linalg.eigvalsh(G)
+    e, V = np.linalg.eigh(G)
     free = int(np.sum(e < 1e-13 * max(e[-1], 1e-300)))
     if free:
-        raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motions free")
+        raise ValueError(f"the supports {'and joints ' if m > 1 else ''}leave {free} rigid motion{'s' * (free > 1)} free: {_motions(V[:, :free], X0, L)}")
+
+
+def _motions(free, X0, L):
+    """Names of the rigid motions of the whole model in the space of the free ones; X0, L: origin and length of the coordinates of each shell."""
+    m, I = len(X0), np.eye(3)
+    out = lambda v: v - free @ (free.T @ v)
+    move = np.array([np.r_[I[k], 0, 0, 0] for k in range(3)])
+    T = np.tile(move, (1, m)).T
+    turn = np.array([np.concatenate([np.r_[np.cross(I[k], X0[p]), L[p] * I[k]] for p in range(m)]) for k in range(3)]).T
+    names = [f"translation along {c}" for k, c in enumerate("xyz") if np.linalg.norm(out(T[:, k])) < 1e-5 * m**0.5]
+    for k, c in enumerate("xyz"):                               # about an axis at any place
+        a = np.linalg.lstsq(out(T), out(turn[:, k]), rcond=1e-8)[0]
+        if np.linalg.norm(out(turn[:, k] - T @ a)) < 1e-5 * np.linalg.norm(turn[:, k]):
+            names.append(f"rotation about {c}")
+    if len(names) < free.shape[1]:
+        names.append("combined motions of the whole" if m == 1 else "motions of parts against each other, or combined ones")
+    return ", ".join(names)
 
 
 def _tilts(model, pairs):
@@ -1547,7 +1564,7 @@ class Nonlinear:
             warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
             raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
-                               "use method='arc_length_crisfield'" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
+                               f"use method='arc_length_crisfield'; if the load has no limit, let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
         if method in ("NR", "stabilized_NR"):
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "

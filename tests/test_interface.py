@@ -77,6 +77,24 @@ def test_results_of_a_structure():
         s.stresses(d, (.3, .5), shell=2)
 
 
+def test_direction_from_cad():
+    """The parameters of a CAD face run as the CAD model has them: fibres need a direction in space, isotropic sections do not."""
+    import structcad as sc
+    f = sc.Model().rect(1, 1)
+    ply = dict(h=1e-3, E1=1e11, E2=1e10, nu12=.3, G12=5e9, G13=5e9, G23=3e9)
+    with pytest.warns(UserWarning, match="Give the section a direction"):
+        si.Structure.from_shape(f, si.Laminate([si.Ply(**ply)]))
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        s = si.Structure.from_shape(f, si.Laminate([si.Ply(**ply)], direction=(1, 0, 0)))
+        t = si.Structure.from_shape(f, si.isotropic(1e10, .3, 1e-3, direction=(1, 0, 0)))
+    for x in s, t:                                                      # stretched along x
+        d = np.zeros((x.shells[0].patch.n, 3))
+        d[:, 0] = 1e-6 * x.shells[0].patch.P[..., 0].ravel()
+        assert np.allclose(x.strains(d.ravel(), (.3, .6), linear=True)[0][0, :3], (1e-6, 0, 0), atol=1e-14)
+
+
 def test_corners():
     """A corner is one control point, also of a refined model."""
     s = plate()

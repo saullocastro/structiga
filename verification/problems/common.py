@@ -19,17 +19,20 @@ PROBLEMS = {}
 class Problem:
     model: Any                       # function (n, **values) -> Shell or Structure
     values: dict                     # geometry, thickness and modulus, by the names of the parameters
-    goal: Any                        # a result of structiga.refinement
+    goal: Any                        # a result of structiga.refinement, whose error is estimated, or a function of the model
     references: tuple                # at least two (number, where it comes from), the first is the one to compare with
     meshes: tuple = (4, 8, 16)
     scale: Any = lambda r, v: r      # turns the result into the number of the reference
     tol: float = 1e-3                # on the finest mesh, relative
+    slope: float = 1e-3              # of the derivatives against differences
     agree: float = 2e-3              # of the references with each other
 
     def result(self, n, v):
         """Result and its derivatives by the names of the parameters."""
         m, g = self.model(n, **v), self.goal
-        if isinstance(g, rf.Displacement):
+        if callable(g):                                                 # any other result: a function that returns something with `value` and `parameters`
+            r = g(m)
+        elif isinstance(g, rf.Displacement):
             s = m.static()
             r = s.displacement_gradient(g.uv, g.direction, shell=g.shell)
         elif type(g) is rf.Compliance:
@@ -54,15 +57,15 @@ class Problem:
                 first = m, r, d, n
             rows.append(self.scale(r, v) / ref - 1)
         m, r, d, n = first
-        e = rf.estimate(m, self.goal)
+        e = None if callable(self.goal) else rf.estimate(m, self.goal)
         true = r / (1 + rows[0]) - r                                    # what has to be added to the result, as in Estimate.error
         slopes = {}
         for k in v:                                                     # the best of several steps, relative to the derivative
             q = [(self.result(n, {**v, k: v[k] * (1 + s)})[1] - self.result(n, {**v, k: v[k] * (1 - s)})[1]) / (2 * s * v[k]) for s in (1e-3, 1e-4)]
             slopes[k] = min(abs(x - d[k]) for x in q) / max(abs(d[k]), 1e-3 * abs(r / v[k]))
         spread = max(abs(x[0] / ref - 1) for x in self.references)
-        ok = abs(rows[-1]) < self.tol and spread < self.agree and max(slopes.values()) < 1e-3
-        return dict(ok=ok, value=ref * (1 + rows[-1]), reference=ref, spread=spread, errors=rows, estimate=float(e.error), margin=float(e.margin), true=float(true), slopes=slopes)
+        ok = abs(rows[-1]) < self.tol and spread < self.agree and max(slopes.values()) < self.slope
+        return dict(ok=ok, value=ref * (1 + rows[-1]), reference=ref, spread=spread, errors=rows, slopes=slopes, **(dict(estimate=float(e.error), margin=float(e.margin), true=float(true)) if e else {}))
 
 
 def problem(f):

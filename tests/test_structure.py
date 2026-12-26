@@ -195,7 +195,7 @@ def test_refusals():
     with pytest.raises(ValueError, match="patch 7"):
         st.join((0, "v0"), 7)
     st.join((0, "v1"), 1, rotation=False)
-    with pytest.raises(ValueError, match="1 rigid motions"):                      # a hinge
+    with pytest.raises(ValueError, match="1 rigid motion free: motions of parts"):                      # a hinge
         st.static()
     t.fix("v1", "y")
     st.static()

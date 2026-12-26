@@ -137,9 +137,10 @@ def hole_in_tension():
     """Stress beside the hole of a plate ten times as wide, where it is twice the applied one."""
     def model(n, a, h, E):
         m = sc.Model(a=a)
-        s = si.Structure.from_shape(m.rect(.5, .5) - m.disk(m["a"]), isotropic(E, h), size=.5 / n)
+        s = si.Structure.from_shape(m.rect(.5, .5) - m.disk(m["a"]), isotropic(E, h, direction=(1, 0, 0)), size=.5 / n)
         s.symmetry(lambda e: abs(e.midpoint[0]) < 1e-9, (1, 0, 0)), s.symmetry(lambda e: abs(e.midpoint[1]) < 1e-9, (0, 1, 0))
-        s.add_edge_force(lambda e: abs(e.midpoint[0] - .5) < 1e-9, (h, 0, 0))
+        s.add_edge_force(lambda e: abs(e.midpoint[0] - .5) < 1e-9, (.01, 0, 0))
+        s.fix((.5, .5, 0), "z")
         return s.refined((0, .05, 0), distance=.03)
     q, r = hole(), .05 / .06
-    return Problem(model, dict(a=.05, h=.01, E=1.), rf.PointResult(measures.stress("11"), (0, .12)), ((q(.06), "Airy's function, series"), ((2 + r**2 + 3 * r**4) / 2, "Kirsch, infinite plate")), agree=4e-2, tol=3e-3)
+    return Problem(model, dict(a=.05, h=.01, E=1.), rf.PointResult(measures.stress("11"), (.12, 1)), ((q(.06), "Airy's function, series"), ((2 + r**2 + 3 * r**4) / 2, "Kirsch, infinite plate")), agree=4e-2, meshes=(8, 16, 32), tol=1e-3)
