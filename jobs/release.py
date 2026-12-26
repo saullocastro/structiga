@@ -83,7 +83,7 @@ def check_dist(folder, v, everything):
             with zipfile.ZipFile(f) as z:
                 names = [n for n in z.namelist() if not n.endswith("/")]
             info = rf"{NAME}-{re.escape(v)}\.dist-info/"
-            allowed = rf"({NAME}/([^/]+\.(py|js|css|html)|_core\.[^/]+\.(so|pyd))|{info}(METADATA|WHEEL|RECORD|licenses/LICENSE|licenses/licenses/[^/]+\.txt|DELVEWHEEL)|{NAME}\.libs/(msvcp140[^/]*\.dll|\.load-order[^/]*))"      # the last ones: only on Windows, from delvewheel
+            allowed = rf"({NAME}/([^/]+\.(py|js|css|html)|_core\.[^/]+\.(so|pyd))|{info}(METADATA|WHEEL|RECORD|licenses/LICENSE|licenses/licenses/[^/]+\.txt|DELVEWHEEL|sboms/[^/]+)|{NAME}\.libs/(msvcp140[^/]*\.dll|\.load-order[^/]*))"      # the last ones: only on Windows, from delvewheel
             needed = [f"{NAME}-{v}.dist-info/licenses/LICENSE", f"{NAME}/__init__.py"]
             if sum(n.startswith(f"{NAME}/_core.") for n in names) != 1:
                 bad.append(f"{base}: not exactly one kernel")
