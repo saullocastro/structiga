@@ -1,4 +1,6 @@
 """Curves shared by patches: the interface for the points of a joint, and a finder for untrimmed patches."""
+import functools
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
@@ -629,6 +631,65 @@ def _flux(model):
                 best = min(best, (np.trace(s.section.C.reshape(6, 6)[3:, 3:]), -side))
         r.append(-best[1] if best[0] < np.inf else -1)
     return r
+
+
+def _turned(C, a):
+    """Stiffness in axes turned by the angle a."""
+    c, s = np.cos(a), np.sin(a)
+    T = np.array([[c * c, s * s, c * s], [s * s, c * c, -c * s], [-2 * c * s, 2 * c * s, c * c - s * s]])        # strains with the engineering shear
+    R = np.kron(np.eye(2), T)
+    return R.T @ C @ R
+
+
+@functools.lru_cache(4096)
+def _needed(C, p, q, size, along):
+    """Smallest factor of the penalty, in steps of 2^(1/2), for which an element of a laminate with a free edge at u = 1 has no negative energy together with the forces and the opening of a joint, whichever way the edge lies in the laminate."""
+    from .patch import Patch
+    from .section import Section
+    from .shell import Shell
+    from .structure import Structure
+    C, worst = np.frombuffer(C).reshape(6, 6), 2**-2.5
+    line = lambda n: [0.0] * (n + 1) + [1.0] * (n + 1)
+    plate = lambda x: Patch(1, 1, line(1), line(1), [[[x, 0, 0], [x, along, 0]], [[x + size, 0, 0], [x + size, along, 0]]]).refine((p, q), (1, 1))
+    for a in np.arange(8) * np.pi / 8:
+        D = _turned(C, a)
+        law = Section(D[:3, :3], D[:3, 3:], D[3:, 3:], 1.0)
+        k = Structure([Shell(plate(x), law) for x in (0.0, size)], coupling="nitsche")
+        k._factors = False
+        if k.nitsche_joints()[0][3] is None:
+            raise RuntimeError("the local problem of a joint has no forces of a side")
+        K = [k.calc_K0().toarray()]
+        k._core.joint_more(0, 2.0)
+        K.append(k.calc_K0().toarray() - K[0])
+        d = 1 / np.sqrt(np.diag(K[0]) + np.diag(K[1]))
+        K, P = (x * d * d[:, None] for x in K)
+        while worst < 1e6 and np.linalg.eigvalsh(K + (worst - 1) * P)[0] < -1e-11 * max(worst, 1.0):
+            worst *= 2**0.5
+    return worst
+
+
+def _more(model, j, side):
+    """Factor of the penalty of a joint with the forces of one side. The closed constant holds for shells whose membrane and bending do not work together and that are not much stiffer along one direction; it leaves a reserve of 4. Others can need more, a laminate far from
+    its reference surface a hundred times as much. Then the factor comes from the eigenvalues of one element, as large as the smallest at the joint, with the same reserve. It is a power of two, so that it has no derivative."""
+    l = model._links[j]
+    s, uv = model.shells[(l["a"], l["b"])[side]], l["uv"][side]
+    C = s.section.C.reshape(6, 6)
+    A, B, D = C[:3, :3], C[:3, 3:], C[3:, 3:]
+    spread = max(max(x[0, 0], x[1, 1], 2 * x[2, 2]) / (x[0, 0] + x[1, 1]) + np.abs(x[:2, 2]).max() / (x[0, 0] + x[1, 1]) for x in (A, D))
+    if np.abs(B).max() < 1e-9 * np.sqrt(np.abs(A).max() * np.abs(D).max()) and spread < 0.75:
+        return 1.0
+    P = s.patch
+    box = P.boxes[P.element_at(uv)]
+    J = [np.linalg.norm(P.functions(uv)[k] @ P.P.reshape(-1, 3), axis=1) * (box[:, 1 + k] - box[:, k - 1]) for k in (1, 2)]
+    across = int(np.ptp(uv[:, 0]) > np.ptp(uv[:, 1]))           # the edge lies along u or v
+    scale = np.sqrt(np.trace(D) / np.trace(A))                  # one number for all sizes of a laminate
+    step = lambda x: float(2.0**np.floor(np.log2(x / scale)))
+    unit = np.diag([1.0, 1, 1] + [1 / scale] * 3)
+    C = unit @ C @ unit / np.trace(A)
+    C = np.round(C / 1e-6) * 1e-6 + 2e-6 * np.eye(6)
+    p, q = (P.p, P.q)[across], (P.p, P.q)[1 - across]
+    n = max(_needed(C.tobytes(), p, q, step(J[across].min()), step(x)) for x in {J[1 - across].min(), J[1 - across].max()})
+    return float(max(1.0, 2.0**np.ceil(np.log2(4 * n) - 1e-9)))
 
 
 def _soft(model):

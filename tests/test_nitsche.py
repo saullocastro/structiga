@@ -217,3 +217,31 @@ def test_forces_of_the_joint():
         o = np.argsort(x)
         r.append([np.interp(.15, x[o], j["force"][o, 0]), np.interp(.25, x[o], j["force"][o, 2]), np.interp(.25, x[o], j["moment"][o])])
     assert np.all(np.abs(np.array(r[0]) / [-14.7, 3.08, 8.38e-4] - 1) < [.08, .02, .01]), r
+
+
+@pytest.mark.parametrize("p", [2, 3, 4])
+def test_constant_curvature_condition_and_arm(p):
+    """Constant curvatures and twist are exact over meshes that do not fit, the stiffness is better conditioned than with the penalty, and a half of a strip whose reference surface lies beside its middle, joined by an arm, is as good as one piece."""
+    import joint_checks as jc
+    assert jc.curvature(p, "nitsche") < 1e-13 < 1e-8 < jc.curvature(p, "penalty")
+    assert jc.condition(p, 4, "nitsche") < .5 * jc.condition(p, 4, "penalty")
+    exact = jc.arm(5, 12)
+    assert abs(jc.arm(p, 8, "nitsche") / exact - 1) < 2 * abs(jc.arm(p, 8) / exact - 1)
+
+
+@pytest.mark.parametrize("name", ["45, -45", "far away", "far and stiff"])
+def test_laminates(name):
+    """The energy of two free plates is not negative for any motion, for coupled laminates too, for which the closed constant of the penalty is too small."""
+    ply = lambda a, E1=500e9, E2=5e9: si.Ply(1e-3, E1, E2, .3, 2e9, 2e9, 2e9, angle=a, rho=1600.)
+    law = {"45, -45": si.Laminate([ply(45, 140e9, 10e9), ply(-45, 140e9, 10e9)]), "far away": si.Laminate([ply(0)] * 4, offset=.02), "far and stiff": si.Laminate([ply(45)] * 4, offset=.05)}[name]
+    low = []
+    for own in (True, False):
+        for p, n, up in ((2, (3, 1), 0.), (3, (1, 3), .3), (4, (2, 2), 0.)):
+            q = [si.Shell(flat((0, 0, 0), (.15, 0, 0), (0, .2, 0), p, n[0], n[0] + 1), law), si.Shell(flat((.15, 0, 0), (.15 - up / 3, 0, up / 3), (0, .2, 0), p, n[1], n[1] + 2), law)]
+            t = si.Structure(q, coupling="nitsche")
+            t._factors = own
+            K = t.calc_K0().toarray()
+            assert t.nitsche_joints()[0][3] is not None
+            d = np.sqrt(np.abs(np.diag(K)))
+            low.append((own, np.linalg.eigvalsh(K / np.outer(d, d))[0]))
+    assert min(x for own, x in low if own) > -1e-12 and min(x for own, x in low if not own) < -1e-3

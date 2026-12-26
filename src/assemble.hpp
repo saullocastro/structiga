@@ -179,7 +179,7 @@ struct Shell {
 // ---- joints ---- two sides with their points; consecutive points in the same pair of elements form a group
 // ground: side b is the reference surface of side a, which does not move: a support. single: the points are single points and not a curve. Q: projector on the directions that are coupled;
 // arm: lengths of the rigid arms along the directors; soft: 1 if the side may give way along its normal, 0 if shells behind it carry forces of that direction in their planes (joints.py, _soft); v: displacement prescribed at a support
-struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0, a[2], b[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; int leaf[2] = {-1, -1}; }; std::vector<Group> group; double a[2]; In law[2]; int flux = -1; In side; };      // flux: side whose forces and moments act on the opening (flux.hpp), or -1: penalty alone; side: outer normal of its edge at every point, +-1 times (r1, -r0). law: mean stiffnesses A, D, H of a side at every point, if its section varies
+struct Joint { int patch[2]; bool ground, single, plane = false; double Q[3][3], arm[2], soft[2] = {1, 1}; V3 v; struct Pt { JointPt g; double w; Rule::Pt u[2], v[2]; int k = 0, a[2], b[2]; }; struct Group { std::vector<int> id[2]; std::vector<Pt> pt; int leaf[2] = {-1, -1}; }; std::vector<Group> group; double a[2]; In law[2]; double more = 1; int flux = -1; In side; };      // flux: side whose forces and moments act on the opening (flux.hpp), or -1: penalty alone; side: outer normal of its edge at every point, +-1 times (r1, -r0). law: mean stiffnesses A, D, H of a side at every point, if its section varies
 
 // Sparsity by control points, with sorted columns. A row of a displacement or of a shear variable of a control point has first the displacements of all neighbours
 // (three each), then the shear variables (two each) of the neighbours in patches with transverse shear.
@@ -214,7 +214,7 @@ struct Model {
       k.a[i] = j.a[i]; k.ad[i] = 0.5 * (C[0][0] + C[1][1]); k.dd[i] = 0.5 * (C[3][3] + C[4][4]); k.arm[i] = j.arm[i]; } k.single = j.single; k.plane = j.plane; std::copy(&j.Q[0][0], &j.Q[0][0] + 9, &k.Q[0][0]);
     if (j.flux >= 0) { const int s = j.flux, o = 1 - s; const Shell &S = sh[j.patch[s]]; const double p = std::max(S.p, S.q), t = (p + 1) * (p + 1); double c = 0; for (int n = 1; n <= p; n++) c += (2 * n + 1.0) * n * n * (n + 1) * (n + 1);
       // the penalty that makes the sum positive, four times the largest quotient of the squares of a polynomial, or of its slope, at the end of an element and of its mean over the element
-      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = 2 * t; k.f[s] = j.soft[s] ? c / t : 1e300; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
+      for (int i = 0; i < 2; i++) if (k.a[i] != 0) k.a[i] = 2 * t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.ad[o] = k.dd[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
