@@ -7,9 +7,10 @@ import scipy.linalg as la
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from .sparse import Factor
+from .sparse import Factor, times
 
 DENSE = 400                                                     # smaller matrices are left to structsolve
+BLOCK = 4                                                       # vectors that go through the factors together: hardly dearer than one, and they need half as many steps
 
 
 class _AsSuperLU:
@@ -90,25 +91,71 @@ def _polished(f, K, B, V):
     return 1 / mu[o], X @ W[:, o]
 
 
+def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
+    r"""The m largest eigenvalues of :math:`K^{-1} B` and their vectors, by the method of Lanczos with blocks, or None and the vectors so far if `most` vectors do not suffice.
+
+    `solve` applies the inverse of K. K must be positive definite: the vectors are orthogonal in its product, each to all others. `start`: vectors to begin with, as the modes of a similar structure; random ones by default.
+    A vector is accepted if its residual in the norm of K is below `tol` of its eigenvalue, or below the rounding of the largest one. At the last step 1e-7 is enough: the callers check the residuals."""
+    n = K.shape[0]
+    W = solve(times(B, np.random.default_rng(0).standard_normal((n, BLOCK)))) if start is None else np.array(start, float)
+    Q, KQ, T, k, C = np.empty((n, most), order="F"), np.empty((n, most), order="F"), np.zeros((most, most)), 0, None
+    while True:
+        first = W
+        W = W - Q[:, :k] @ (KQ[:, :k].T @ W)
+        KW = times(K, W)                                        # B Q less its part along Q would do without rounding; with it the iteration comes to a halt before it is accurate
+        for _ in range(3):
+            c = Q[:, :k].T @ KW
+            W, KW = W - Q[:, :k] @ c, KW - KQ[:, :k] @ c
+            e, V = la.eigh(W.T @ KW)
+            keep = e > 1e-13 * e[-1]                            # vectors that are combinations of the others bring nothing
+            if not e[-1] > 0:
+                raise RuntimeError("the matrix is not positive definite")
+            R = V[:, keep] / np.sqrt(e[keep])
+            W, KW = W @ R, KW @ R
+            if e[keep][0] > 1e-4 * e[-1]:                       # else rounding was made larger by the division
+                break
+        if k:
+            C = KW.T @ first                                    # what is left of K^-1 B Q outside of Q
+            t, S = la.eigh(T[:k, :k])
+            o = np.argsort(-t)[:m]
+            rest = np.linalg.norm(C @ S[k - C.shape[1]:k][:, o], axis=0)
+            if k >= m and np.all(rest <= np.maximum((tol if k + W.shape[1] <= most else 1e-7) * np.abs(t[o]), 1e-14 * np.abs(t).max())):
+                return t[o], solve(times(B, Q[:, :k] @ S[:, o])) / t[o]      # one more step takes away what rounding left of the high modes, which K makes large in the residual
+        p = W.shape[1]
+        if k + p > most:
+            return None, Q[:, :k] @ S[:, o]
+        Q[:, k:k + p], KQ[:, k:k + p] = W, KW
+        BQ, k = times(B, W), k + p
+        T[:k, k - p:k] = Q[:, :k].T @ BQ
+        T[k - p:k, :k] = T[:k, k - p:k].T
+        W = solve(BQ)
+
+
 def frequencies(K, M, m):
     r"""The m lowest eigenvalues :math:`\omega^2` of :math:`K x = \omega^2 M x` and their modes.
 
     Notes
     -----
-    The method of Lanczos with the factors of K, that is with the shift zero, because the lowest values are wanted. The number of eigenvalues below a value between two results is the number of negative pivots of
-    :math:`K - \sigma M`: it shows that none is missing. If K is not positive definite, as for a shell without supports, or a check fails, structsolve takes over with its own strategies."""
+    The method of Lanczos with blocks of vectors [1]_ and the factors of K, that is with the shift zero, because the lowest values are wanted. The number of eigenvalues below a value between two results is the number of negative pivots of
+    :math:`K - \sigma M`: it shows that none is missing. If K is not positive definite, as for a shell without supports, or a check fails, structsolve takes over with its own strategies.
+
+    References
+    ----------
+    .. [1] R. G. Grimes, J. G. Lewis and H. D. Simon, "A shifted block Lanczos algorithm for solving sparse symmetric generalized eigenproblems", *SIAM Journal on Matrix Analysis and Applications* 15 (1994) 228-272. doi:10.1137/S0895479888151111
+    """
     n = K.shape[0]
     if n > DENSE and m < n // 10 and _symmetric(K) and _symmetric(M):
         try:
             f = Factor(K, pivoting=False)
             if f.negative == 0 and not f.fallback and f.smallest > 1e-11:
-                e, V = spla.eigsh(K, m + 1, M, 0.0, "LM", v0=np.random.default_rng(0).standard_normal(n), ncv=max(2 * m + 6, 24), OPinv=spla.LinearOperator((n, n), f.once, dtype=float))
-                o = np.argsort(e)
-                e, V = e[o], V[:, o]
+                t, V = _lanczos(f.once, K, M, m + 1, most=max(240, 12 * m))
+                if t is None:
+                    raise RuntimeError("no convergence")
+                e = 1 / t
                 if not _checked(K, -M, e, V):
                     e, V = _polished(f, K, -M, V)
                 shift, below = _gap(e, max(m - 3, 1))
-                if shift is not None and _checked(K, -M, e, V) and Factor(K - shift * M, pivoting=False).negative == below:
+                if shift is not None and _checked(K, -M, e, V) and Factor(K - shift * M, pivoting=False, like=f).negative == below:
                     V = V[:, :m]
                     return np.sum(V * (K @ V), 0) / np.sum(V * (M @ V), 0), V      # the quotients of Rayleigh have the square of the error of the modes
         except (RuntimeError, spla.ArpackError, ValueError):        # LinAlgError is a ValueError: numbers that are not finite, or a singular K whose rounding looks definite
@@ -133,31 +180,34 @@ def buckling(K, G, m, factor=None):
 
     Notes
     -----
-    Some steps of the method of Lanczos with the factors of K give an upper bound of the lowest load factor that is close to it. The shift :math:`\sigma` lies below. With :math:`\theta = \lambda / (\lambda - \sigma)` the
-    problem :math:`(K + \sigma G)^{-1} K x = \theta x` has the wanted load factors as its largest eigenvalues, far apart from each other. The matrix :math:`K + \sigma G` has as many negative pivots as there are load factors between 0 and
-    :math:`\sigma`, so two factorisations show that the results are the lowest ones and that none is missing."""
+    The method of Lanczos with blocks and the factors of K finds the largest eigenvalues :math:`1 / \lambda` of :math:`-K^{-1} G`; a static solution has these factors already. If the load factors are so close to each other that this takes too long, a
+    shift :math:`\sigma` just below the lowest one is used: with :math:`\theta = \lambda / (\lambda - \sigma)` the problem :math:`(K + \sigma G)^{-1} K x = \theta x` has the wanted load factors as its largest eigenvalues, far apart from each other.
+    The matrix :math:`K + \sigma G` has as many negative pivots as there are load factors between 0 and :math:`\sigma`. A factorisation between two of the results shows that they are the lowest ones and that none is missing."""
     n = K.shape[0]
     if n > DENSE and m < n // 10 and _symmetric(G):
         try:
             f = factor if factor is not None else Factor(K, pivoting=False)
-            rng = np.random.default_rng(0)
             if f.negative == 0 and not f.fallback:
-                rough = _largest(f.once, K, -G, rng.standard_normal(n), 30)
-                shift = 0.9 / rough if rough > 0 else None
-                for _ in range(4 if shift else 0):
-                    s = Factor(K + shift * G, pivoting=False)
-                    if s.negative == 0:
-                        break
-                    shift *= 0.7
-                if shift and s.negative == 0 and not s.fallback:
-                    t, V = spla.eigsh(K, m + 1, -G, shift, "LA", v0=rng.standard_normal(n), ncv=max(2 * m + 6, 24), mode="buckling", OPinv=spla.LinearOperator((n, n), s.once, dtype=float))
-                    o = np.argsort(np.where(t > 0, t, np.inf))
-                    e, V = t[o], V[:, o]
+                t, V = _lanczos(f.once, K, -G, m + 1, most=max(160, 12 * m))
+                if t is None:                                   # load factors close to each other: a shift just below them takes them apart, and the vectors so far are a good start
+                    mu = la.eigvalsh(V.T @ (-G @ V), V.T @ (K @ V))[-1]
+                    shift = 0.9 / mu if mu > 0 else None
+                    for _ in range(4 if shift else 0):
+                        s = Factor(K + shift * G, pivoting=False, like=f)
+                        if s.negative == 0:
+                            break
+                        shift *= 0.7
+                    if shift and s.negative == 0 and not s.fallback:
+                        t, V = _lanczos(s.once, sp.csr_matrix(K + shift * G), K, m + 1, V, most=max(400, 16 * m))
+                        e = None if t is None else shift * t / (t - 1)
+                else:
+                    e = 1 / t
+                if t is not None:
                     if np.all(e > 0) and not _checked(K, G, e, V):
-                        e, V = _polished(s, K, G, V)
+                        e, V = _polished(f, K, G, V)
                     if np.all(e > 0):
                         top, below = _gap(e, max(m - 3, 1))
-                        if top is not None and _checked(K, G, e, V) and Factor(K + top * G, pivoting=False).negative == below:
+                        if top is not None and _checked(K, G, e, V) and Factor(K + top * G, pivoting=False, like=f).negative == below:
                             V = V[:, :m]                        # the quotients of Rayleigh have the square of the error of the modes: the last digits that the shift has cost come back
                             return -np.sum(V * (K @ V), 0) / np.sum(V * (G @ V), 0), V
         except (RuntimeError, spla.ArpackError, ValueError):        # LinAlgError is a ValueError: numbers that are not finite, or a singular K whose rounding looks definite
@@ -165,24 +215,3 @@ def buckling(K, G, m, factor=None):
     from structsolve import lb
     with fast_solver():
         return lb(K, G, num_eigvalues=m, silent=True)
-
-
-def _largest(solve, K, B, x, steps):
-    """Largest Ritz value of inv(K) B in the product of K after some steps of Lanczos with full orthogonalisation: a lower bound of the largest eigenvalue."""
-    x = solve(K @ x)
-    X, a, b = [x / np.sqrt(x @ (K @ x))], [], []
-    KX = [K @ X[0]]
-    for i in range(steps):
-        y = solve(B @ X[i])
-        a.append(y @ KX[i])
-        Q, KQ = np.array(X), np.array(KX)
-        for _ in range(2):
-            y = y - Q.T @ (KQ @ y)
-        z = K @ y
-        b.append(np.sqrt(max(y @ z, 0.0)))
-        if b[-1] <= 1e-10 * max(np.abs(a)):
-            break
-        X.append(y / b[-1])
-        KX.append(z / b[-1])
-    T = np.diag(a) + np.diag(b[:len(a) - 1], 1) + np.diag(b[:len(a) - 1], -1)
-    return float(np.linalg.eigvalsh(T)[-1])

@@ -129,7 +129,7 @@ def _lu(A, bordered=False):
         if not np.all(np.isfinite(A.data)):
             raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
         return splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
-    return Factor(A, last=int(bordered))
+    return Factor(A, last=int(bordered), pivoting=bool(bordered))      # pivots help where the leading part is singular but the whole is not; without a border there is no such case, and symmetric factors take half the time
 
 
 def _derivative_jump(U, q, u):

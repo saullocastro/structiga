@@ -9,7 +9,7 @@ import scipy.sparse as sp
 import structiga as si
 from structiga import eigen, gradients
 from structiga.analyses import Nonlinear
-from structiga.sparse import Factor, _canonical, reduced
+from structiga.sparse import Factor, _canonical, reduced, times
 
 
 @pytest.fixture
@@ -165,3 +165,76 @@ def test_cost_of_the_default_joints():
                 best[k, i] = min(best[k, i], time.perf_counter() - t)
     ratio = best[:, 0] / best[:, 1]
     assert max(ratio) < 2.2, ratio
+
+
+def splines(n, m):
+    """A matrix with the pattern of cubic splines, n x n functions with m unknowns each: positive definite."""
+    band = lambda *v: sp.diags([x * np.ones(n - abs(k)) for k, x in zip(range(-3, 4), v)], range(-3, 4))
+    N, D = band(1, 120, 1191, 2416, 1191, 120, 1), band(-1, -24, -15, 80, -15, -24, -1)
+    A = sp.kron(D, N) + sp.kron(N, D) + sp.kron(N, N) / 100
+    return sp.csr_matrix(sp.kron(A, np.eye(m) + .2))
+
+
+@pytest.mark.parametrize("kind", ["symmetric", "unsymmetric", "bordered"])
+def test_large_fronts(kind, threads):
+    """Fronts that are divided into tiles: equal bits for any number of threads, several times because the threads meet differently, and small backward errors for A and A'. Right-hand sides go through the factors in groups of 1, 4 and 8."""
+    K, rng = splines(45, 3), np.random.default_rng(0)
+    n, r = K.shape[0], []
+    if kind == "unsymmetric":
+        K = sp.csr_matrix(K + 0.1 * sp.triu(K, 1))
+    elif kind == "bordered":
+        c = sp.csr_matrix(rng.standard_normal((n, 1)))
+        K = sp.csr_matrix(sp.bmat([[K, c], [c.T, None]]))
+    b = rng.standard_normal((K.shape[0], 11))
+    for t in (1, 2, 8, 3, 8, 8):
+        threads(t)
+        f = Factor(K, int(kind == "bordered"), kind == "bordered")
+        assert not f.fallback and f._pattern[0].work > 3e8
+        r.append([f.once(b).tobytes(), f.once(b, "T").tobytes(), f.once(b[:, :3]).tobytes(), f.once(b[:, 0]).tobytes(), times(K, b).tobytes()])
+    assert all(x == r[0] for x in r[1:])
+    for A, x in ((K, f.once(b)), (K.T, f.once(b, "T"))):
+        assert np.max(np.abs(A @ x - b) / (abs(A) @ np.abs(x) + np.abs(b))) < 1e-13
+    for m in range(1, 10):
+        assert np.allclose(f.once(b[:, :m]), f.once(b)[:, :m], rtol=1e-9, atol=1e-9 * np.abs(f.once(b)).max())
+    assert np.allclose(times(K, b), K @ b, rtol=1e-13)
+
+
+def test_order():
+    """The nested dissection against minimum degree, that of SuperLU: at most 1.3 times the entries, although this includes the zeros of the dense blocks. For splines the first version needed twice as many as minimum degree."""
+    from scipy.sparse.linalg import splu
+    K = sp.csc_matrix(splines(60, 2))
+    f = Factor(K, pivoting=False)
+    assert f._pattern[0].entries < 1.3 * splu(K, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0, options=dict(SymmetricMode=True)).L.nnz
+
+
+def test_order_of_another_matrix():
+    """The order of a similar matrix is taken if it suits, and a new one is made where it would be dear: membrane and bending that become coupled. What was solved before does not matter."""
+    A = splines(30, 1)
+    apart, more = sp.csr_matrix(sp.block_diag([A, A])), sp.csr_matrix(sp.bmat([[A, .1 * A], [.1 * A, A]]))
+    f, b = Factor(apart, pivoting=False), np.random.default_rng(0).standard_normal(1800)
+    same = sp.lil_matrix(apart)
+    same[0, 500] = same[500, 0] = 1.0
+    for B in (sp.csr_matrix(same), more):
+        g, own = Factor(B, pivoting=False, like=f), Factor(B, pivoting=False)
+        taken = np.array_equal(g._pattern[0].order, f._pattern[0].order)
+        assert g._pattern[0].work <= 1.15 * f._pattern[0].work or np.array_equal(g._pattern[0].order, own._pattern[0].order)
+        assert g._pattern[1] != own._pattern[1] and np.allclose(B @ g.solve(b), b, atol=1e-9)
+        assert B is more or taken
+
+
+def test_close_load_factors(monkeypatch):
+    """Load factors close to each other, where the iteration without a shift is too slow and one is made; and well apart, where the factors of K suffice and one factorisation is left, that of the check. Against dense algebra, without structsolve."""
+    m, made = 34, []
+    T = sp.diags([-np.ones(m - 1), 2 * np.ones(m), -np.ones(m - 1)], [-1, 0, 1])
+    K = sp.csr_matrix(sp.kron(T, sp.identity(m)) + sp.kron(sp.identity(m), T) + .01 * sp.identity(m * m))
+    first = Factor(K, pivoting=False)
+    init = Factor.__init__
+    monkeypatch.setattr(Factor, "__init__", lambda self, *a, **k: made.append(1) or init(self, *a, **k))
+    monkeypatch.setattr(eigen, "fast_solver", lambda: pytest.fail("structsolve was called"))
+    grown = sp.csr_matrix(sp.kron(sp.diags(np.linspace(1, 1.02, m)), sp.identity(m)))
+    for close, G in ((False, -sp.csr_matrix(sp.kron(sp.diags(np.linspace(0, 1, m)**4), sp.identity(m)))), (True, -sp.csr_matrix(sp.kron(T, sp.identity(m)))), (True, -sp.csr_matrix(grown @ K @ grown))):
+        made.clear()
+        lam, V = eigen.buckling(K, G, 6, first)
+        mu = la.eigvalsh(-G.toarray(), K.toarray())[::-1]
+        assert np.allclose(lam, 1 / mu[:6], rtol=1e-11) and np.abs(K @ V + (G @ V) * lam).max() < 1e-9 * np.abs(V).max()
+        assert len(made) > 1 if close else len(made) == 1

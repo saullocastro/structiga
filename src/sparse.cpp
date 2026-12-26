@@ -4,6 +4,7 @@
 // There is no pivoting outside of the last front. The caller has to look at the residual (python/structiga/sparse.py does).
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -105,10 +106,10 @@ public:
 struct Front { I first = 0, k = 0, parent = -1; L row = 0; I m = 0; std::vector<I> child; double work = 0; bool top = false; I group = -1; };      // columns first .. first + k - 1; rows below them: rows[row] ... (m - k of them)
 struct Symbolic {
   I n; VL p; VI a, perm, inv; std::vector<Front> F; VI rows, rel; bool border; L entries = 0; double work = 0; std::vector<std::vector<I>> groups;    // groups: subtrees of small fronts, each for one thread
-  Symbolic(py::array_t<L, py::array::c_style | py::array::forcecast> p_, py::array_t<I, py::array::c_style | py::array::forcecast> a_, I last, I threads) : n((I)p_.size() - 1), p(p_.data(), p_.data() + p_.size()), a(a_.data(), a_.data() + a_.size()), border(last > 0) {
-    py::gil_scoped_release nogil; if (n < 1 || last < 0 || last >= n) throw std::invalid_argument("size of the matrix"); Store::one().limit(0); build(last, threads); }
+  Symbolic(py::array_t<L, py::array::c_style | py::array::forcecast> p_, py::array_t<I, py::array::c_style | py::array::forcecast> a_, I last, I threads, const VI &given) : n((I)p_.size() - 1), p(p_.data(), p_.data() + p_.size()), a(a_.data(), a_.data() + a_.size()), border(last > 0) {
+    py::gil_scoped_release nogil; if (n < 1 || last < 0 || last >= n) throw std::invalid_argument("size of the matrix"); if (!given.empty()) { VI seen(n, 0); if ((I)given.size() != n) throw std::invalid_argument("an order of all unknowns is needed"); for (I j : given) if (j < 0 || j >= n || seen[j]++) throw std::invalid_argument("an order of all unknowns is needed"); } Store::one().limit(0); build(last, threads, given); }
 
-  void build(I last, I threads) {
+  void build(I last, I threads, const VI &given) {
     // columns with the same pattern are one node: the displacements of a control point
     std::vector<uint64_t> h(n, 0); for (I j = 0; j < n; j++) { uint64_t s = 0; for (L k = p[j]; k < p[j + 1]; k++) { uint64_t x = uint64_t(a[k]) + 0x9e3779b97f4a7c15ull; x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull; s += x ^ (x >> 27); } h[j] = s; }
     VI node(n, -1), head; std::vector<VI> member; auto same = [&](I i, I j) { return h[i] == h[j] && p[i + 1] - p[i] == p[j + 1] - p[j] && std::equal(a.begin() + p[i], a.begin() + p[i + 1], a.begin() + p[j]); };
@@ -117,7 +118,8 @@ struct Symbolic {
       node[j] = (I)head.size(); head.push_back(j); member.push_back({j}); for (L k = p[j]; k < p[j + 1]; k++) { const I i = a[k]; if (i > j && i < n - last && node[i] == -1 && same(i, j)) node[i] = node[j], member.back().push_back(i); } }
     order::Graph g; g.n = (I)head.size(); g.p.push_back(0); VI seen(g.n, -1);
     for (I v = 0; v < g.n; v++) { g.w.push_back((I)member[v].size()); seen[v] = v; for (L k = p[head[v]]; k < p[head[v] + 1]; k++) { const I u = a[k] < n - last ? node[a[k]] : -1; if (u >= 0 && seen[u] != v) seen[u] = v, g.a.push_back(u); } g.p.push_back((L)g.a.size()); }
-    order::closeness(g, threads); VI id(g.n), o(g.n); std::iota(id.begin(), id.end(), 0); if (g.n) order::dissect(g, g, id, o.data(), threads, 1);
+    VI id(g.n), o(g.n); std::iota(id.begin(), id.end(), 0);
+    if (given.empty()) { order::closeness(g, threads); if (g.n) order::dissect(g, g, id, o.data(), threads, 1); } else { VI at(g.n, n); for (I k = 0; k < n; k++) if (const I v = node[given[k]]; v >= 0 && at[v] == n) at[v] = k; o = id; std::sort(o.begin(), o.end(), [&](I x, I y) { return at[x] < at[y]; }); }
     // nodes in the new order; the late columns are one more node each
     std::vector<VI> N; for (I v : o) N.push_back(member[v]); for (I j : late) N.push_back({j}); for (I j = n - last; j < n; j++) N.push_back({j});
     const I m = (I)N.size(); VI at(n); for (I v = 0; v < m; v++) for (I j : N[v]) at[j] = v;
@@ -314,6 +316,9 @@ struct Numeric {
     for (I b = 0; b < nw; b++) for (I a = 0; a < nw; a++) { const double v = sym && a < b ? V[b + size_t(a) * nw] : V[a + size_t(b) * nw]; W[size_t(order[a]) * nw + order[b]] = v; } }
 };
 using Arr = py::array_t<double, py::array::c_style | py::array::forcecast>;
+// A V by rows for several vectors, which lie side by side in the rows of V
+FAST void times(I lo, I hi, const L *p, const I *a, const double *x, I c, const double *V, double *R) {
+  for (I i = lo; i < hi; i++) { double *r = R + size_t(i) * c; I w = 0; for (; w + 4 <= c; w += 4) { V4 s = {}; for (L k = p[i]; k < p[i + 1]; k++) s += *(const V4 *)(V + size_t(a[k]) * c + w) * x[k]; *(V4 *)(r + w) = s; } for (; w < c; w++) { double s = 0; for (L k = p[i]; k < p[i + 1]; k++) s += V[size_t(a[k]) * c + w] * x[k]; r[w] = s; } } }
 // b - A x by rows, summed in twice the precision: products and sums with their rounding errors (Ogita, Rump and Oishi)
 void residual(I n, const L *p, const I *a, const double *v, const double *x, const double *b, double *r) {
   auto high = [](double y) { const double c = 134217729.0 * y; return c - (c - y); };
@@ -343,10 +348,13 @@ void bind_sparse(py::module_ &m, int &(*threads)()) {
     const size_t room = 2 * a.size() + n; py::array_t<L> P(n + 1); py::array_t<I> A(room); Arr X(room), T(room); double most, apart; complete(n, p.data(), a.data(), x.data(), P.mutable_data(), A.mutable_data(), X.mutable_data(), T.mutable_data(), most, apart); return py::make_tuple(P, A, X, T, most, apart); });
   m.def("sparse_compare", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr x, bool transposed) { const I n = (I)p.size() - 1; if (n < 0 || p.at(n) != a.size() || a.size() != x.size()) throw std::invalid_argument("arrays of a sparse matrix that do not fit"); for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("row outside of the matrix");
     Arr t(transposed ? x.size() : 0); double most, apart; const bool same = compare(n, p.data(), a.data(), x.data(), transposed ? t.mutable_data() : nullptr, most, apart); return py::make_tuple(same, most, apart, t); });
+  m.def("sparse_times", [threads](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr x, Arr V) { const I n = (I)p.size() - 1; if (n < 0 || V.ndim() != 2 || V.shape(0) != n || a.size() != x.size() || p.data()[n] != a.size()) throw std::invalid_argument("sparse_times: a square matrix by rows and vectors in columns are needed");
+    for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("sparse_times: a column outside of the matrix"); const I c = (I)V.shape(1), part = 1024, size = threads(); Arr R({(py::ssize_t)n, (py::ssize_t)c}); const L *q = p.data(); const I *b = a.data(); const double *y = x.data(), *v = V.data(); double *r = R.mutable_data();
+    { py::gil_scoped_release nogil; Team T(q[n] * c < 200000 ? 1 : size); T.loop((n + part - 1) / part, [&](I k) { times(k * part, std::min(n, (k + 1) * part), q, b, y, c, v, r); }); } return R; });
   m.def("residual", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr v, Arr x, Arr b) { const py::ssize_t n = p.size() - 1; if (n < 0 || x.size() != n || b.size() != n || a.size() != v.size() || p.data()[n] != a.size()) throw std::invalid_argument("residual: a square matrix by rows and two vectors are needed");
     for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("residual: a column outside of the matrix"); py::array_t<double> r(n); residual((I)n, p.data(), a.data(), v.data(), x.data(), b.data(), r.mutable_data()); return r; });
   py::class_<Symbolic, std::shared_ptr<Symbolic>>(m, "SparsePattern")
-    .def(py::init([threads](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, I last) { return std::make_shared<Symbolic>(p, a, last, threads()); }))
+    .def(py::init([threads](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, I last, const VI &order) { return std::make_shared<Symbolic>(p, a, last, threads(), order); }), py::arg("p"), py::arg("a"), py::arg("last"), py::arg("order") = VI())
     .def_readonly("entries", &Symbolic::entries).def_readonly("work", &Symbolic::work).def_property_readonly("fronts", [](const Symbolic &s) { return s.F.size(); }).def_property_readonly("order", [](const Symbolic &s) { return py::array_t<I>(s.n, s.perm.data()); });
   py::class_<Numeric>(m, "SparseFactor")
     .def(py::init([threads](std::shared_ptr<Symbolic> s, Arr a, py::object t, bool pivot) { Arr b; if (!t.is_none()) b = t.cast<Arr>(); if ((size_t)a.size() != s->a.size() || (!t.is_none() && b.size() != a.size())) throw std::invalid_argument("the matrix does not have this pattern");
