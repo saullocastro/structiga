@@ -1,0 +1,6 @@
+Parts of the C++ runtime of the compiler go into the wheels, unchanged:
+
+Linux: libstdc++ and libgcc, linked statically. GPL-3.0 with the GCC Runtime Library Exception 3.1, https://www.gnu.org/licenses/gcc-exception-3.1.html,
+which permits this under the licence of structiga.
+
+Windows: msvcp140.dll of the Microsoft Visual C++ Redistributable, Copyright (c) Microsoft Corporation, distributed under the licence terms of Visual Studio.
