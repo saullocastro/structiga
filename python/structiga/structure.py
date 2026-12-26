@@ -167,7 +167,7 @@ class Structure(Model):
             return self._core.joint_flux(j, -1, [], [], 0.0, 0.0, 0, [], no)
         side = f["side"]
         out, back = l["outer"][side], l["outer"][1 - side]
-        self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"], no if f["ext"] is None else f["ext"])
+        self._core.joint_flux(j, side, out, np.ones(len(out)) if back is None else back, f["smooth"], 2 * self.penalty, f["other"], [] if f["per"] is None else f["per"].ravel(), no if f["ext"] is None else f["ext"])
         if self._factors:
             self._core.joint_more(j, _more(self, j, side))
         for k, p in enumerate((l["a"], l["b"])):

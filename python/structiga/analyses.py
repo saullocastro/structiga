@@ -6,6 +6,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _core
 from .section import _few
 from . import gradients as gr
 from . import condensed
@@ -167,6 +168,13 @@ class _Factor:
             if better:
                 q, r, e = new, r_new, e_new
             if not fast:
+                break
+        for _ in range(2 if e < 1e-8 else 0):                   # the residual in twice the precision takes the error of the solution, and not only its residual, down to rounding: small differences between two designs then remain
+            step = self.once(_core.residual(self.K.indptr, self.K.indices, self.K.data, q, b))
+            if not np.abs(step).max() < 1e-3 * np.abs(q).max(initial=0.0):
+                break
+            q = q + step
+            if np.abs(step).max() < 1e-13 * np.abs(q).max():
                 break
         return q, e
 

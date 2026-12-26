@@ -36,7 +36,7 @@ struct Wide { int nen; const int *id; double R[15][MAXN]; const Shell *S; const 
 int flux_size(const Joint &, const Joint::Group &g) { return (int)(g.id[0].size() + g.id[1].size() + g.ext.size()); }
 void Model::joint_flux(int j, int side, const In &n, const In &back, double smooth, double kz, int other, const In &per, const IArr &ext) {
   Joint &J = joint.at(j); size_t c = 0; for (auto &g : J.group) c += g.pt.size();
-  if (side >= 0 && (n.size() != c || back.size() != c || side > 1 || J.ground || J.single || (!per.empty() && per.size() != c) || (ext.size() && (size_t)ext.size() != 2 * c))) throw std::invalid_argument("joint: a flux needs a side and " + std::to_string(c) + " normals");
+  if (side >= 0 && (n.size() != c || back.size() != c || side > 1 || J.ground || J.single || (!per.empty() && per.size() != 2 * c) || (ext.size() && (size_t)ext.size() != 2 * c))) throw std::invalid_argument("joint: a flux needs a side and " + std::to_string(c) + " normals");
   J.flux = side; J.side = n; J.back = back; J.smooth = smooth; J.kz = kz; J.other = other; J.per = per; J.ext = ext.size() > 0; J.table[0].clear(); J.table[1].clear();
   for (auto &g : J.group) { g.ext.clear(); if (J.ext) { const int k = g.pt[0].k; g.ea = ext.at(k, 0); g.eb = ext.at(k, 1); sh[J.patch[side]].ids(g.ea, g.eb, g.ext); } }
   ready = false; }

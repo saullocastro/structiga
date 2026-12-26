@@ -223,9 +223,16 @@ struct Numeric {
     for (I b = 0; b < nw; b++) for (I a = 0; a < nw; a++) { const double v = sym && a < b ? V[b + size_t(a) * nw] : V[a + size_t(b) * nw]; W[size_t(order[a]) * nw + order[b]] = v; } }
 };
 using Arr = py::array_t<double, py::array::c_style | py::array::forcecast>;
+// b - A x by rows, summed in twice the precision: products and sums with their rounding errors (Ogita, Rump and Oishi)
+void residual(I n, const L *p, const I *a, const double *v, const double *x, const double *b, double *r) {
+  auto high = [](double y) { const double c = 134217729.0 * y; return c - (c - y); };
+  for (I i = 0; i < n; i++) { double s = b[i], e = 0; for (L k = p[i]; k < p[i + 1]; k++) { const double y = -v[k], z = x[a[k]], q = y * z, yh = high(y), yl = y - yh, zh = high(z), zl = z - zh, t = s + q, u = t - s; e += ((yh * zh - q) + yh * zl + yl * zh) + yl * zl + ((s - (t - u)) + (q - u)); s = t; } r[i] = s + e; } }
+
 }  // namespace
 
 void bind_sparse(py::module_ &m, int &(*threads)()) {
+  m.def("residual", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr v, Arr x, Arr b) { const py::ssize_t n = p.size() - 1; if (n < 0 || x.size() != n || b.size() != n || a.size() != v.size() || p.data()[n] != a.size()) throw std::invalid_argument("residual: a square matrix by rows and two vectors are needed");
+    for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("residual: a column outside of the matrix"); py::array_t<double> r(n); residual((I)n, p.data(), a.data(), v.data(), x.data(), b.data(), r.mutable_data()); return r; });
   py::class_<Symbolic, std::shared_ptr<Symbolic>>(m, "SparsePattern")
     .def(py::init([threads](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, I last) { return std::make_shared<Symbolic>(p, a, last, threads()); }))
     .def_readonly("entries", &Symbolic::entries).def_readonly("work", &Symbolic::work).def_property_readonly("fronts", [](const Symbolic &s) { return s.F.size(); }).def_property_readonly("order", [](const Symbolic &s) { return py::array_t<I>(s.n, s.perm.data()); });

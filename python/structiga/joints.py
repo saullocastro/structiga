@@ -622,11 +622,17 @@ def _legendre(x, p):
     return V.legvander(x, p), np.stack([V.legval(x, V.legder(np.eye(p + 1)[k])) if k else np.zeros(len(x)) for k in range(p + 1)], 1)
 
 
+FORCE = 8.0                                                     # factor of the penalty in the surface for elements that are cut, of any degree
+
+
 def _support(shell, uv, r, w, el=None):
-    """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need.
+    """Where a trimmed shell takes its forces at the points of a joint: elements (m, 2), and the factors of the penalty that these need, (m, 2): for forces in the surface and moments, and for the shear force from the moments.
 
     In an element of which little is left, the forces at the edge are not bounded by the energy. They are then taken from the polynomials of an element beside it, continued to the edge: exact for polynomials, and the bound depends on
-    the distance and not on the cut. The element itself is taken if its quotient of edge and area is below a bound for the degree, else the first of its neighbours for which it is, else the best one; the quotient is the largest eigenvalue for the polynomials of the degree of the patch."""
+    the distance and not on the cut. The element itself is taken if its quotient of edge and area is below a bound for the degree, else the first of its neighbours for which it is, else the best one; the quotient is the largest eigenvalue for the polynomials of the degree of the patch.
+
+    The quotient of the slopes, for the shear force, grows far faster with a cut than that of the values. One factor for both made the joint up to a hundred times too stiff in the surface of a web, and the rounding of that stiffness times a
+    large common displacement of both sides was all that was left of small differences between two designs."""
     P, (q, a) = shell.patch, shell.points[:2]
     K = [np.unique(k) for k in (P.U, P.V)]
     n, deg = [len(k) - 1 for k in K], (P.p, P.q)
@@ -659,7 +665,8 @@ def _support(shell, uv, r, w, el=None):
     k = k.ravel()
     place = np.stack([joint // n[1], joint % n[1]], 1)
     mean = lambda x: np.bincount(k, x) / np.bincount(k)
-    best, which, bound = np.full(len(joint), np.inf), place.copy(), 2.0**(p + 3)
+    bound = np.array([FORCE, 2.0**(p + 3)])
+    best, which = np.full((len(joint), 2), np.inf), place.copy()
     inside = np.isin(flat(own), np.unique(np.concatenate([(np.clip(place[:, 0] + i, 0, n[0] - 1)) * n[1] + np.clip(place[:, 1] + j, 0, n[1] - 1) for i in (-1, 0, 1) for j in (-1, 0, 1)])))
     q, a, own = q[inside], a[inside], own[inside]
     cells, num = np.unique(flat(own), return_inverse=True)
@@ -679,9 +686,10 @@ def _support(shell, uv, r, w, el=None):
         val, vec = np.linalg.eigh(N)
         T = vec / np.sqrt(np.maximum(val, 1e-14))[:, None, :] * s[:, :, None]
         top = lambda E: np.linalg.eigvalsh(T.transpose(0, 2, 1) @ E[ok] @ T)[:, -1]
-        f = np.full(len(joint), np.inf)
-        f[ok] = np.maximum(top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c)
-        new = f < (best if i == j == 0 else np.where(best > bound, best, 0.0))      # a neighbour only if the element itself, or the one before, does not do
+        f = np.full((len(joint), 2), np.inf)
+        f[ok] = np.stack([top(E) * mean(h)[ok] / t, top(S) * mean(h)[ok]**3 / c], 1)
+        now, least = np.max(f / bound, 1), np.max(best / bound, 1)
+        new = now < (least if i == j == 0 else np.where(least > 1, least, 0.0))     # a neighbour only if the element itself, or the one before, does not do
         best[new], which[new] = f[new], e[new]
     if not np.all(np.isfinite(best)):
         return None

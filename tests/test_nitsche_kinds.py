@@ -41,7 +41,7 @@ def model(kind):
         n = len(l["X"])
         e = np.zeros((n, 2), np.int32)
         e[:, 1] = np.where(l["uv"][c["side"]][:, 1] < .5, 0, 1)
-        k.joint_flux(0, c["side"], l["outer"][c["side"]], np.ones(n), c["smooth"], 2e3, c["other"], np.where(e[:, 1] > 0, 4., 1.), e if c["side"] == 0 else np.c_[0 * e[:, 0] + 1, e[:, 1]])
+        k.joint_flux(0, c["side"], l["outer"][c["side"]], np.ones(n), c["smooth"], 2e3, c["other"], np.where(e[:, 1:] > 0, [4., 9.], 1.).ravel(), e if c["side"] == 0 else np.c_[0 * e[:, 0] + 1, e[:, 1]])
     q._heated()
     return q
 
