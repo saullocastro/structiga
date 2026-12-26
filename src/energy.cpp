@@ -115,7 +115,7 @@ py::tuple adjoint(const Model &m, int kind, const In &d_, const In &a_, const In
       x.add_shear(ky, gsh); s.weights(x, ky, s.shear(Dd), y, gw); s.weights(x, ka, s.shear(Da), ay, gw); if (b) s.weights(x, kb, s.shear(Db), by, gw); if (c) s.weights(x, kc, s.shear(Dc), gy, gw);
     }, [](auto &) {}); });
   for (auto &J : jobs) if (J.own) { const Shell &s = m.sh[J.patch]; Own &o = own[J.index]; auto to = [](const In &x, double *y) { for (size_t i = 0; i < x.size(); i++) y[i] += x[i]; }; to(o.P, s.loc(A.P.data())); to(o.w, s.loc(A.w.data(), 1)); to(o.d, s.loc(A.d.data())); to(o.y, s.shear(A.d.data())); }
-  if (!heat) joint_adjoint(m, kind, Dd, Da, Db, A, false, Dc); else flux_adjoint(m, kind, Dd, Da, Db, Dc, A, 0, true);
+  if (!heat) joint_adjoint(m, kind, Dd, Da, Db, A, false, Dc); else flux_adjoint(m, kind, Dd, Da, Db, Dc, A, true);
   return A.get(); }
 
 In dfint(const Model &m, const In &d_, const In &dP_, const In &dw_, bool heat) {

@@ -338,7 +338,7 @@ void flux_only(const Model &m, const FluxTask &t, double *dat);      // these al
 void flux_fint(const Model &m, const double *d, double *f, bool heat = false);
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat = false);
 std::vector<double> flux_state(const Model &m, int joint, const double *d);      // at every point of a joint: force on the jump u_a - u_b, moment on the opening, energy, per dt
-void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, size_t start, bool heat = false);
+void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, bool heat = false);
 // a force along the step from d0 to d1 that keeps momentum, angular momentum and energy (energy-momentum scheme)
 void flux_mean_fint(const Model &m, const double *d0, const double *d1, double *f, bool heat = false);
 void flux_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a, Adj &A, double *first, size_t start, bool heat = false);
