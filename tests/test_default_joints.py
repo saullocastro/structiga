@@ -84,7 +84,6 @@ def compare(values, start, g, name, x, h, tol):
     d, a = slope(values, x, h), np.array([q.parameters.get(name, 0.0) for q in g])
     size = np.maximum(np.abs(a), 1e-2 * np.abs(start / x))
     e = np.abs(d - a) / size
-    print(name, ["%.1e" % q for q in e])
     assert np.all(e < tol), (name, e)
 
 
@@ -137,3 +136,26 @@ def test_strength(name, x):
     assert any(j[3] is not None for j in s.nitsche_joints())
     r = s.static().strength(st.tsai_wu(), shell=0)
     compare(lambda y: np.array([strength.ribbed(coupling=None, **{name: y}).static().strength(st.tsai_wu(), shell=0).bound]), np.array([r.bound]), [r.gradient()], name, x, 2e-4, 1e-3)
+
+
+def test_path_goes_back_after_a_jump(monkeypatch):
+    """A long step of the arc-length method that turns sharply is taken again with half the length: the path of a clamped arch does not jump, and the criterion of the user sees all accepted states."""
+    from shapes import roof
+    from structiga.analyses import Nonlinear
+    s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
+    s.clamp("u0"), s.clamp("u1")
+    s.add_surface_force((0, 0, -400.))
+    seen = []
+    stop = lambda an: seen.append(len(an.increments)) or len(an.increments) >= 12
+    o = dict(initialInc=1., maxInc=1e30, maxArcLength=1e30, final_load_factor=None, stop_criterion=stop, line_search=True, relTOL=1e-6)
+    r = s.nonlinear("arc_length_crisfield", **o)
+    d = np.vstack([0 * r.d[:1], r.d])
+    v = np.diff(d, axis=0)
+    c = np.sum(v[1:] * v[:-1], 1) / np.linalg.norm(v[1:], axis=1) / np.linalg.norm(v[:-1], axis=1)
+    assert r.returns > 0 and c.min() > .8 and seen == list(range(1, 13))
+    assert max(r.residual(i) for i in range(12)) < 1e-4
+    monkeypatch.setattr(Nonlinear, "BACK", 0)
+    o["stop_criterion"] = lambda an: len(an.increments) >= 12
+    q = s.nonlinear("arc_length_crisfield", **o)
+    v = np.diff(np.vstack([0 * q.d[:1], q.d]), axis=0)
+    assert (np.sum(v[1:] * v[:-1], 1) / np.linalg.norm(v[1:], axis=1) / np.linalg.norm(v[:-1], axis=1)).min() < .8

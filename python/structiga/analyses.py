@@ -1323,6 +1323,8 @@ class Nonlinear:
         Displacements of the control points of the converged steps, shape (n_steps, n).
     tangents : int
         Number of tangent matrices that were assembled.
+    returns : int
+        How often an arc-length step was taken back and repeated with half the length, because it turned sharply against the last one: a long step can end on another branch. Not counted in paths with contact, which are not checked, and in load control.
     analysis : structsolve.Analysis
         The object that ran the analysis.
 
@@ -1594,10 +1596,13 @@ class Nonlinear:
             an.minInc = float((options or {}).get("minInc", 1e-6 * size))
         for x in slides:
             x.accept(np.zeros(shell.n), 0 * x.slip0)
-        opt = options or {}
+        opt = self._options = options or {}
         with fast_solver():
             if not (method == "NR" and start is None and shell._contacts and Z.shape[1] > condensed.MANY and not shell.follower and an.absTOL is None and set(opt) <= {"initialInc", "maxInc", "minInc", "relTOL", "line_search"} and self._condensed(an, mixed)):
-                an.static(NLgeom=True, silent=True)
+                if method.startswith("arc_length") and not shell._contacts and not self._bodies:
+                    self._followed(an, method.removeprefix("arc_length_"), start, full, Z, d0, ref)
+                else:
+                    an.static(NLgeom=True, silent=True)
         for x in slides:
             x.release()
         if start is not None:                                   # the state itself is the first of the path
@@ -1617,6 +1622,75 @@ class Nonlinear:
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
+
+    TURN, OPEN, BACK = 0.8, 0.3, 5                              # cosine between steps, energy left over, and how often a step is halved
+
+    def _followed(self, an, method, start, full, Z, d0, ref):
+        """Arc-length path that goes back where a step leaves it: a long step can end on another branch. Such a step turns sharply against the last one; on a smooth path the angle falls with the length of the step, so the step is repeated with half
+        the length until it does. A path with a real corner is accepted after some halvings. The energy is a second sign for dead loads: its change must be the work by the trapezoidal rule. It misses branches that lie close to each other,
+        and the sign of the determinant changes at every branch point that is passed rightly, so it is not asked."""
+        s, user = self.shell, an.stop_criterion
+        dead = not s.follower and not np.any(d0) and not any(getattr(x, "_temperature", None) for x in getattr(s, "shells", [s]))
+        q0, l0 = (np.zeros(Z.shape[1]), 0.0) if start is None else (np.array(start[0]), float(start[1]))
+        C, L, first = [q0], [l0], None if start is None else (np.array(start[2]), float(start[3]))        # accepted states, and the step before the first of them
+        self.returns, tries, state = 0, 0, {}
+        u = None
+
+        def steps(c, l):
+            last = (C[-1] - C[-2], L[-1] - L[-2]) if len(C) > 1 else first
+            return last, (c - C[-1], l - L[-1])
+
+        def left(c, l):
+            last, (dc, dl) = steps(c, l)
+            if last is not None:                                # of displacements, not of the free unknowns, whose scale is arbitrary
+                a, b = Z @ dc, Z @ last[0]
+                if a @ b < self.TURN * np.linalg.norm(a) * np.linalg.norm(b):
+                    return True
+            if not dead or last is None:
+                return False
+            work = 0.5 * (l + L[-1]) * (ref @ (Z @ dc))
+            return abs(s.energy(full(c, l)) - s.energy(full(C[-1], L[-1])) - work) > self.OPEN * abs(work)
+
+        def stop(an):
+            nonlocal tries
+            c, l = np.array(an.cs[-1]), float(an.increments[-1])
+            if tries < self.BACK and left(c, l):
+                state["bad"] = c, l
+                return True
+            tries = 0
+            C.append(c), L.append(l)
+            if user is None:
+                return False
+            own, an.cs, an.increments = (an.cs, an.increments), C[1:], L[1:]
+            try:
+                return user(an)
+            finally:
+                an.cs, an.increments = own
+        an.stop_criterion = stop
+        begin, limit = an.initialInc, None
+        try:
+            while True:
+                state.clear()
+                n = len(C)
+                an.static(NLgeom=True, silent=True)
+                if "bad" not in state:                          # the solver may add the state at the last load factor without asking
+                    C[n:], L[n:] = [np.array(c) for c in an.cs], [float(l) for l in an.increments]
+                    break
+                tries, self.returns = tries + 1, self.returns + 1
+                last, (dc, dl) = steps(*state["bad"])
+                if u is None:
+                    K = s.calc_K0()
+                    u = _lu(Z.T @ K @ Z).solve(Z.T @ (ref - K @ d0))
+                    limit = float((self._options or {}).get("maxInc", 1e30))
+                if last is None:                                # the first step of all
+                    begin = an.initialInc = begin / 2
+                    continue
+                size = lambda x, y: float(np.sqrt(x @ x / (u @ u) + y**2))
+                an.restart_state = dict(method=method, c=C[-1], lbd=L[-1], dc_last=last[0], dlbd_last=float(last[1]), arc_length=size(dc, dl) / 2, arc_length_last=size(*last), max_arc_length_inc=max(limit, size(*last)),
+                                        total_arc_length=0.0, s_tan_prev=1.0, dq_first=None, dq_prev=None, gdc_sign=1.0, ctrl_sign=1.0, switches_left=0, step_num=2)
+        finally:
+            an.stop_criterion = user
+        an.cs, an.increments = C[1:], L[1:]
 
     def _bare_tangent(self, d, before):
         return self.shell._csr(self.shell._k.tangent(d, [] if before is None else before))

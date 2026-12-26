@@ -42,7 +42,7 @@ def model(name, size, contact=False, field=None):
         t = si.SplineField("t", np.full(field, float(getattr(t["skin"], "value", t["skin"]))), chart=si.PlaneChart((0, 0, 0), (1, 0, 0), (0, 1, 0)), domain=((-.001, size_[0] + .001), (-.001, size_[1] + .001)))
         ply = si.Ply(t, E1=cs.E, E2=cs.E, nu12=cs.NU, G12=cs.E / 2 / (1 + cs.NU), G13=cs.E / 2 / (1 + cs.NU), G23=cs.E / 2 / (1 + cs.NU), rho=cs.RHO)
         sec["skin"] = si.Laminate([ply], direction=(1, 0, 0) if name != "wing" else (0, 1, 0))
-    s = si.Structure.from_shape(shape, sec, size=h)
+    s = si.Structure.from_shape(shape, sec, size=h, coupling=os.environ.get("SPEED_COUPLING"))
     if name == "wing":
         s.fix(near(1, 0.)), s.add_edge_force(near(1, 2.), (0, 0, 300.)), s.add_pressure("rib", 800.)
     elif contact:                                               # a pressure pushes the panel onto a round support
@@ -114,6 +114,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("what", choices=["run", "one", "table"]), p.add_argument("words", nargs="*")
     p.add_argument("--threads", type=int, default=4), p.add_argument("--package", default=os.path.join(HERE, "..", "python")), p.add_argument("--out"), p.add_argument("--limit", type=float, default=280)
+    p.add_argument("--coupling", choices=["nitsche", "penalty"]), p.add_argument("--repeat", type=int, default=1, help="the shortest time of so many runs")
     a = p.parse_args()
     if a.what == "one":
         return one(a.words[0], a.threads)
@@ -135,8 +136,11 @@ def main():
     old["machine"] = dict(machine(), threads=a.threads)
     for c in cases:
         env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.abspath(a.package)] + [q for q in [os.environ.get("PYTHONPATH")] if q]), OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        if a.coupling:
+            env["SPEED_COUPLING"] = a.coupling
         try:
-            r = subprocess.run([sys.executable, os.path.abspath(__file__), "one", c, "--threads", str(a.threads)], env=env, capture_output=True, text=True, timeout=a.limit)
+            r = [subprocess.run([sys.executable, os.path.abspath(__file__), "one", c, "--threads", str(a.threads)], env=env, capture_output=True, text=True, timeout=a.limit) for _ in range(a.repeat)]
+            r = min(r, key=lambda q: next((json.loads(l[7:])["seconds"] for l in q.stdout.splitlines() if l.startswith("RESULT ")), float("inf")))
             line = [l for l in r.stdout.splitlines() if l.startswith("RESULT ")]
             old[c] = json.loads(line[0][7:]) if line else dict(error="failed", text=r.stderr[-300:])
         except subprocess.TimeoutExpired:
