@@ -122,3 +122,16 @@ def test_koiter_with_rigid_arms():
     a, b = pb.Koiter(one, 1, 1.), pb.Koiter(two, 1, 1.)
     assert np.isclose(two.buckling(1).values[0] / one.buckling(1).values[0] - 1, (np.pi * e)**2 * (.4 + np.sin(.4 * np.pi) / np.pi), rtol=2e-2)
     assert np.isclose(a.b, np.pi**2 / 8, rtol=1e-3) and np.isclose(b.b, a.b, rtol=5e-3)
+
+
+@pytest.mark.parametrize("p, angle", [(2, 0.), (3, np.pi / 2)])
+def test_order_of_the_shells(p, angle):
+    """Of two sides that are equally stiff the one with the larger elements gives the forces of the joint, whichever comes first. The order used to decide, and changed results by up to 3e-3 on coarse meshes."""
+    def make(turn):
+        q = [si.Shell(flat((0, 0, 0), (.4, 0, 0), (0, 1, 0), p, 2, 3), si.isotropic(E, NU, .01, 2700.)), si.Shell(flat((.4, 0, 0), (.5 * np.cos(angle), 0, .5 * np.sin(angle)), (0, 1, 0), p, 4, 6), si.isotropic(E, NU, .01, 2700.))]
+        for s in q:
+            s.fix("v0", "xz"), s.fix("v1", "xz"), s.add_pressure(1e3)
+        q[0].fix("u0"), q[1].fix("u1", "z")
+        s = si.Structure(q[::-1] if turn else q)
+        return np.array([s.static().compliance, *s.frequencies(2).values])
+    assert np.allclose(make(True), make(False), rtol=1e-8)

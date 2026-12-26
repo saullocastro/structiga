@@ -171,8 +171,9 @@ it has derivatives. Moments and membrane forces beside the joint come from `resu
 ## Before the first analysis
 
 - Edges that miss each other by more than the tolerance, 1e-6 of the size of the two patches, are not joined. If they are closer than 1e-4 of that size, a warning says so.
-- The order of the shells decides which of several shells at one line gives its forces, so another order is another discretisation. In 30 random structures of up to six shells the difference was always far below the error of the mesh,
-  and it vanishes with it. Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.
+- Of two shells at a joint the softer one gives its forces, and of equally stiff ones the one with the larger elements: errors were 4 to 14 % smaller than with the other side (`verification/joint_sides.py`). Only between elements
+  whose sizes differ by less than a tenth the order of the shells decides; another order is then another discretisation, whose difference vanishes with the error of the mesh.
+  Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.
 - Contacts and transferred loads belong to the structure: a shell that is a member refuses them. Loads, supports and temperatures are given to the shells.
 - The kernel works with copies of the control points and sections. They are read-only: a changed design is a new model, or one made by `with_fields` or `imperfect`.
 

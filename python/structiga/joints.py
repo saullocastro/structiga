@@ -766,8 +766,10 @@ def _flux(model):
             if cut is None or _stiff(model, j, side) is None:
                 continue
             C = shells[t.p]._stiffness_at(t.uv[len(t.uv) // 2])
-            key = (cut, np.trace(C[3:, 3:]), -side)
-            if best is None or cut < best[0][0] or (cut == best[0][0] and key[1] < 1.001 * best[0][1]):      # of equal sides always the second one, whatever the rounding
+            key = (cut, np.trace(C[3:, 3:]), -side, _coarse(shells[t.p], t.uv[len(t.uv) // 2]))
+            soft = 2.0 if best is None else key[1] / best[0][1]
+            equal = 1 / 1.001 <= soft < 1.001                   # as stiff: the one with the larger elements, whose errors were 4 to 14 % smaller (`verification/joint_sides.py`); of equal ones always the second, whatever the rounding
+            if best is None or cut < best[0][0] or (cut == best[0][0] and (key[3] > best[0][3] / 1.1 if equal else soft < 1)):
                 more = _support(shells[t.p], t.uv, l["tangents_of"][side], l["weights"], None if l["elements"] is None else l["elements"][side]) if cut else (None, _short(shells[t.p], t.uv, l["tangents_of"][side]))
                 if more is not None:
                     best = key, more
@@ -790,6 +792,15 @@ def _flux(model):
                 done.append(w)
         r.append({"side": side, "smooth": smooth, "other": other, "ext": ext, "per": per})
     return r
+
+
+def _coarse(shell, uv):
+    """Size of the element at a point, the root of its area on the surface."""
+    P, uv = shell.patch, np.reshape(uv, (1, 2))
+    lo, hi = np.split(P.boxes[P.element_at(uv)[0]], 2)
+    F = P.functions(uv)
+    A = [(F[k] @ P.P.reshape(-1, 3))[0] for k in (1, 2)]
+    return float(np.sqrt(np.linalg.norm(np.cross(*A)) * np.prod(hi - lo)))
 
 
 def _turned(C, a):
