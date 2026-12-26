@@ -65,6 +65,8 @@ class VaryingLaminate(Laminate):
         self.plies = list(plies)
         if not self.plies or not all(isinstance(p, Ply) for p in self.plies):
             raise ValueError("a laminate needs a list of Ply")
+        if any(p._material for p in self.plies):
+            raise ValueError("a laminate with fields: constants of the material as design parameters are possible only in laminates that do not vary")
         self.offset, self.names, self._d = offset, (), []
         self._parts = [_constant(_named(x, r)) for p in self.plies for x, r in ((p.h, p._dh), (p.angle, p._dangle))] + [_constant(offset)]
         self.fields = {}

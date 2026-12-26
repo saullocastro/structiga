@@ -15,7 +15,7 @@ There are wheels for Linux, macOS and Windows. From the sources, `pip install .`
 pip install structiga[cad]
 ```
 
-A first check: this prints 0.0191, the deflection of the end of a steel strip, close to {math}`F L^3 / (3 E I) = 0.0190` of beam theory.
+A first check: this prints 0.0188, the deflection of the end of a steel strip. Beam theory gives {math}`F L^3 / (3 E I) = 0.0190`; the clamp also holds the width of the strip, which makes it 1 % stiffer.
 
 ```python
 import structiga as si

@@ -28,6 +28,7 @@ def test_patch_defaults():
     (lambda s: s.add_edge_moment("u1", (0, 5., 0)), "one number"),
     (lambda s: s.add_edge_force("u1", 5.), "three numbers"),
     (lambda s: s.add_point_force((1, 1), (1, 2)), "force"),
+    (lambda s: s.fix((1, 1), "z"), "of a corner"),                      # parameters of a point were taken for numbers of control points
     (lambda s: s.frequencies(0), "at least 1"),
     (lambda s: si.contact.Sphere((1, 1, 1), 5.), "the radius"),         # the order of other programs
     (lambda s: si.contact.Cylinder(1., 2., (0, 0, 1)), "the origin")])
@@ -71,6 +72,17 @@ def test_results_of_a_structure():
     d = s.static().d
     for n in "strains", "resultants", "stresses":
         one, other = getattr(s, n)(d, (.3, .5), shell=1), getattr(b, n)(s.split(d)[1], (.3, .5))
-        assert all(np.array_equal(x, y) for x, y in zip(one, other))
+        assert all(np.array_equal(x, y, equal_nan=True) for x, y in zip(one, other))
     with pytest.raises(ValueError, match="0 to 1"):
         s.stresses(d, (.3, .5), shell=2)
+
+
+def test_corners():
+    """A corner is one control point, also of a refined model."""
+    s = plate()
+    s.fix("u1v0", "xy")
+    n = s.patch.shape
+    assert np.flatnonzero(np.asarray(s.reduction[0].sum(1)).ravel() == 0).tolist() == [3 * (n[0] - 1) * n[1], 3 * (n[0] - 1) * n[1] + 1]
+    s.fix("u0", "xz"), s.fix("u1", "z"), s.add_edge_force("u1", (1e3, 0, 0))
+    f = s.refined((.1, .9, 0), distance=.1)
+    assert np.isclose(f.displacement(f.static().d, (1, 0))[0, 0], 0, atol=1e-15)

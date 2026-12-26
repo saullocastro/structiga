@@ -604,14 +604,26 @@ class Shell(Model):
         self._contacts.append(c)
 
     # -- supports
+    def _control_points(self, where):
+        if isinstance(where, str):
+            if where[:2] in EDGES[:2] and where[2:] in EDGES[2:]:
+                if self.trimmed and self.outline is not None:
+                    raise ValueError(f"the corner {where!r} of a trimmed patch: hold a vertex of a structure from a CAD shape, or single points by a Curve")
+                return np.intersect1d(self.patch.edge(where[:2]), self.patch.edge(where[2:]))
+            return self.patch.edge(where)
+        pts = np.atleast_1d(where)
+        if isinstance(where, tuple) or pts.dtype.kind not in "iu" or pts.ndim != 1:
+            raise ValueError(f"{where!r}: the name of an edge ('u0'), of a corner ('u0v1'), or a list of numbers of control points is needed. Other points are held by Structure.add_support with a Curve")
+        return pts
+
     @recorded
     def fix(self, where, directions="xyz", value=0.0):
         """Fix or prescribe displacements of control points.
 
         Parameters
         ----------
-        where : str, int or array_like
-            Name of an edge, or numbers of control points.
+        where : str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
         directions : str, optional
             Any of the letters x, y, z; all by default.
         value : float, optional
@@ -622,12 +634,12 @@ class Shell(Model):
         ValueError
             If a direction, an edge or a control point does not exist.
         """
-        pts = self.patch.edge(where) if isinstance(where, str) else np.atleast_1d(where)
+        pts = self._control_points(where)
         if set(directions) - set("xyz") or not directions:
             raise ValueError(f"directions {directions!r}: use the letters x, y, z")
         if pts.min() < 0 or pts.max() >= self.patch.n:
             raise ValueError(f"control points {pts.min()} to {pts.max()}: the patch has 0 to {self.patch.n - 1}")
-        if isinstance(where, str):
+        if isinstance(where, str) and where in EDGES:
             self._held.append(where)
         dofs = (3 * pts[:, None] + ["xyz".index(c) for c in directions]).ravel()
         self.constrain(sp.csr_matrix((np.ones(len(dofs)), (np.arange(len(dofs)), dofs)), shape=(len(dofs), self.n)), np.full(len(dofs), float(value)))
@@ -638,8 +650,8 @@ class Shell(Model):
 
         Parameters
         ----------
-        where : str, int or array_like
-            Name of an edge, or numbers of control points.
+        where : str, int or list of int
+            Name of an edge; of a corner, as ``"u0v1"``; or numbers of control points.
         directions : str, optional
             The letters u, v for the components :math:`\gamma_1, \gamma_2` along the parameter lines; both by default.
 
@@ -655,7 +667,7 @@ class Shell(Model):
         """
         if self.theory != "shear":
             raise ValueError("a thin shell has no transverse shear strains to hold")
-        pts = self.patch.edge(where) if isinstance(where, str) else np.atleast_1d(where)
+        pts = self._control_points(where)
         if set(directions) - set("uv") or not directions:
             raise ValueError(f"directions {directions!r}: use the letters u, v")
         if pts.min() < 0 or pts.max() >= self.patch.n:
