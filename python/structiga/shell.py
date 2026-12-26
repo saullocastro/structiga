@@ -608,6 +608,7 @@ class Shell(Model):
             self._names = tuple(dict.fromkeys(self._names + tuple(n for r in c.rates.values() for n in r) + (() if c.body is None or c.body.loose is None else c.body.loose.names)))
         else:
             c = Contact(self, 0, body, density)
+        self._alone("add_contact({}, body)")
         self._contacts.append(c)
 
     # -- supports
@@ -691,8 +692,8 @@ class Shell(Model):
         edge : str
             ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``.
         method : str, optional
-            ``"row"``, the default of thin shells: fix the edge and the next row of control points. ``"exact"``, the default and only one with transverse shear: fix the edge
-            and only the motion of the next row that turns the tangent plane or, with transverse shear, the director.
+            ``"exact"``, the default: fix the edge and only the motion of the next row of control points that turns the tangent plane or, with transverse shear, the director. ``"row"``, for thin shells
+            only: fix the edge and the whole next row.
 
         Raises
         ------
@@ -702,14 +703,15 @@ class Shell(Model):
         Notes
         -----
         On a fixed edge, the derivative across the edge depends only on the second row of control points. Fixing that row also suppresses the strain
-        across the edge on the edge itself, an error that vanishes with the size of the elements. The exact condition is :math:`a_1 \cdot A_3 = 0` along
+        across the edge on the edge itself, an error of the first order in the size of the elements: a strip pulled along its axis is 1.9 % too stiff with 8 cubic elements, a section with an offset of half its thickness
+        6 % in bending. Only flat plates in bending with a section without coupling do not notice it. The exact condition is :math:`a_1 \cdot A_3 = 0` along
         the edge, with :math:`a_1` across the edge, imposed at the Greville points; it is linear also for large displacements of the rest.
 
         With transverse shear the director is held and not the normal: :math:`a_1 \cdot A_3 = \gamma_1` and :math:`\gamma_2 = 0`. The surface meets a clamp at the angle of the
         shear strain, as a beam of Timoshenko does. The coefficients of the exact conditions depend on the geometry, which all gradients contain.
         """
         shear = self.theory == "shear"
-        method = method or ("exact" if shear else "row")
+        method = method or "exact"
         if method not in ("row", "exact") or (shear and method == "row"):
             raise ValueError(f"method {method!r}: use " + ("'exact' with transverse shear, since fixing the row would hold the normal" if shear and method == "row" else "'row' or 'exact'"))
         self.fix(edge)

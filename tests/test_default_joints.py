@@ -143,7 +143,7 @@ def test_path_goes_back_after_a_jump(monkeypatch):
     from shapes import roof
     from structiga.analyses import Nonlinear
     s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
-    s.clamp("u0"), s.clamp("u1")
+    s.clamp("u0", "row"), s.clamp("u1", "row")                 # with the exact clamp, five halvings are not enough for this very long step
     s.add_surface_force((0, 0, -400.))
     seen = []
     stop = lambda an: seen.append(len(an.increments)) or len(an.increments) >= 12

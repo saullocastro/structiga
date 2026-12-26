@@ -740,7 +740,8 @@ def _free(model, S, F, by, j, side):
     on = np.repeat(np.asarray(abs(s.patch.functions(t.uv)[0]).max(0).todense()).ravel() > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
     rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
     rows = [i[i < len(on)] for i in rows]                       # those of displacements, not of shear strains
-    if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
+    # control points and not displacements are counted: a coefficient of a clamp across the end that is zero or only rounding must not decide
+    if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]] // 3)) > 0.7 * on.sum() / 3:
         return None
     return int(not whole)
 

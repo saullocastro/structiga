@@ -137,6 +137,10 @@ class Structure(Model):
             raise ValueError("a shell is in the list twice")
         if joints not in ("auto", "none"):
             raise ValueError(f"joints {joints!r}: use 'auto' or 'none'")
+        for i, s in enumerate(shells):                          # what a structure does not read from its shells must not be lost in silence
+            if s._contacts or s._transfers:
+                raise ValueError(f"shell {i} has a contact or a transferred load of its own, which a structure does not take over: add them to the structure, with add_contact({i}, ...) or add_transfer(..., shells={i})")
+            s.__dict__["_member"] = i
         self._core, self._soft = _core.Model(), None          # kernel, and the state of the model for which its joints are up to date
         for i, s in enumerate(shells):
             s._into(self._core)

@@ -140,11 +140,11 @@ def test_trimmed_gradients(theory, criterion):
 NEWTON = dict(relTOL=1e-10, maxNumIter=60, too_slow_TOL=-1e9)
 
 
-def strip(h=.01, L=1., n=10, load=.25, heat=0.):
+def strip(h=.01, L=1., n=10, load=.25, heat=0., clamp=None):
     """Clamped strip bent by a force across its end, beyond the linear range."""
     p = dict(Q, strengths=dict(Xt=1500., Xc=1500., Yt=40., Yc=246., S12=68.))
     s = si.Shell(rect(L, .05, 3, n, 1), si.Laminate([si.Ply(si.Value(h / 3, {"h": 1 / 3}), angle=a, **p) for a in (0., 90., 0.)], (1, 0, 0)))
-    s.clamp("u0"), s.fix(np.arange(s.patch.n), "y"), s.add_edge_force("u1", (0, 0, load * .01**3 * 181e3))
+    s.clamp("u0", clamp), s.fix(np.arange(s.patch.n), "y"), s.add_edge_force("u1", (0, 0, load * .01**3 * 181e3))
     if heat:
         s.add_temperature(heat)
     return s
@@ -160,7 +160,9 @@ def test_first_failure_on_a_path(how, heat):
     q = strip(heat=heat).nonlinear(**NEWTON, initialInc=r.load_factor / 4, maxInc=r.load_factor / 4, final_load_factor=r.load_factor).strength(c)
     assert np.isclose(q.index if how == "largest" else q.bound, 1, rtol=1e-7)
     if how == "largest" and not heat:
-        assert np.isclose(r.load_factor / strip().static().strength(c).reserve_factor, .12856099 / .11262555, rtol=1e-6)     # the arm of the force gets shorter
+        # the arm of the force gets shorter; the reference is a strip that does not stretch, so its clamp must hold the strain across the edge too, which the moment times the curvature causes in the shell
+        a, b = strip(clamp="row").nonlinear(**NEWTON, initialInc=.25, maxInc=.25).first_failure(c, how).load_factor, strip(clamp="row").static().strength(c).reserve_factor
+        assert np.isclose(a / b, .12856099 / .11262555, rtol=1e-6)
     e = [(f(.01 + t).load_factor - f(.01 - t).load_factor) / 2 / t for t in (1e-4, 5e-5)]
     assert np.isclose((4 * e[1] - e[0]) / 3, r.gradient().parameters["h"], rtol=1e-5)
 

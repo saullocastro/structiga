@@ -109,6 +109,11 @@ class Model(Fixed):
     def _chosen(self, method, key, x):
         return x
 
+    def _alone(self, use):
+        i = self.__dict__.get("_member")
+        if i is not None:
+            raise ValueError(f"this is shell {i} of a structure, which would not see this: use its method " + use.format(i))
+
     def _start_outline(self):
         """Kernel with the points of the moving outlines, for the terms of the gradients that belong to them."""
         self._ko = None
@@ -492,6 +497,7 @@ class Model(Fixed):
         use = list(range(len(self.shells))) if shells is None else [int(i) for i in np.atleast_1d(shells)]
         if not use or min(use) < 0 or max(use) >= len(self.shells):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
+        self._alone("add_transfer(source, values, shells={})")
         self._transfers.append(source._bind(self, use, values))
 
     # -- constraints
