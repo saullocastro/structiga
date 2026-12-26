@@ -93,9 +93,7 @@ divided into 2 x 2 patches with four different meshes (`verification/convergence
 | 4, 3540 | 3.8e-3 | 3.8e-4 | 3.8e-5 | 3.6e-6 | -1.3e-6 |
 
 The error falls like {math}`1/\alpha`. Large factors make coarse meshes too stiff at the joint, because sides with different functions can then
-follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. A Nitsche term would remove the part {math}`1/\alpha`,
-but it needs the forces of the shell at the joint, thus third derivatives of the displacements, and their derivatives for finite rotations and for the
-gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.
+follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. Joints with `coupling="nitsche"`, described below, do not have this error.
 
 Whatever the factor, the error of the penalty is of the first order in the size of the elements. {func}`structiga.refinement.joint_error` gives it, see [](refinement.md).
 
@@ -134,7 +132,7 @@ it has derivatives. Moments and membrane forces beside the joint come from `resu
 In the nonlinear analysis shells may touch rigid bodies or each other. Without friction:
 
 ```python
-s.add_contact(0, si.contact.Cylinder((0, 0, -1), (0, 1, 0), 1.0))      # shell 0 and a rigid body
+s.add_contact(0, si.contact.Cylinder(1.0, (0, 0, -1), (0, 1, 0)))      # shell 0 and a rigid body
 s.add_contact([1, 2], 0)                                               # shells 1 and 2 above or below shell 0
 path = s.nonlinear(initialInc=0.1)
 s.contact_results(path.d[-1])                                          # pressures, gaps and forces
@@ -170,11 +168,11 @@ change of the design crosses such kinks.
 A body may move on a given way: its displacement and its turn are functions of the time in `quasistatic` and `transient`, and of the load factor in `nonlinear`. In `transient` it may also fly freely, with a mass and an inertia:
 
 ```python
-punch = si.contact.Sphere((0.5, 0.5, 0.11), 0.1).moving(lambda t: (0, 0, -0.02 * t), turn=lambda t: (0, 0, 0.3 * t))
+punch = si.contact.Sphere(0.1, (0.5, 0.5, 0.11)).moving(lambda t: (0, 0, -0.02 * t), turn=lambda t: (0, 0, 0.3 * t))
 s.add_contact(punch, friction=0.1)
 path = s.quasistatic((0, 1))                                           # the way against the force: path.contact_results(1.0)[0]["force"]
 
-ball = si.contact.Sphere((0.5, 0.5, 0.02), si.Value(0.01, {"R": 1})).free(mass=si.Value(0.03, {"m": 1}), velocity=(0, 0, si.Value(-5.0, {"v": -1})))
+ball = si.contact.Sphere(si.Value(0.01, {"R": 1}), (0.5, 0.5, 0.02)).free(mass=si.Value(0.03, {"m": 1}), velocity=(0, 0, si.Value(-5.0, {"v": -1})))
 panel.add_contact(ball)
 hit = panel.transient(times, step=1e-5)
 hit.bodies[0]["velocity"], hit.momentum(), hit.energies()              # with those of the ball

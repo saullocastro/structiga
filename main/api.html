@@ -583,20 +583,20 @@
 <h2>Model<a class="headerlink" href="#model" title="Link to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.Patch">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.</span></span><span class="sig-name descname"><span class="pre">Patch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">V</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">w</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dP</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.</span></span><span class="sig-name descname"><span class="pre">Patch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">control</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">degree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">knots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(None,</span> <span class="pre">None)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">dP</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch" title="Link to this definition">#</a></dt>
 <dd><p>Untrimmed NURBS surface, with derivatives of its control points with respect to design parameters.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>p, q</strong><span class="classifier">int</span></dt><dd><p>Degrees along u and v, 1 to 15. The shell element needs at least 2 (<a class="reference internal" href="#structiga.Patch.refine" title="structiga.Patch.refine"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refine()</span></code></a>).</p>
+<dt><strong>control</strong><span class="classifier">array_like</span></dt><dd><p>Control points, shape (nu, nv, 3) (length). The first index runs along u.</p>
 </dd>
-<dt><strong>U, V</strong><span class="classifier">array_like</span></dt><dd><p>Clamped knots, <code class="docutils literal notranslate"><span class="pre">nu</span> <span class="pre">+</span> <span class="pre">p</span> <span class="pre">+</span> <span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">nv</span> <span class="pre">+</span> <span class="pre">q</span> <span class="pre">+</span> <span class="pre">1</span></code> values.</p>
+<dt><strong>degree</strong><span class="classifier">int or (int, int)</span></dt><dd><p>Degrees along u and v, 1 to 15. The shell element needs at least 2 (<a class="reference internal" href="#structiga.Patch.refine" title="structiga.Patch.refine"><code class="xref py py-meth docutils literal notranslate"><span class="pre">refine()</span></code></a>).</p>
 </dd>
-<dt><strong>P</strong><span class="classifier">array_like</span></dt><dd><p>Control points, shape (nu, nv, 3) (length).</p>
+<dt><strong>knots</strong><span class="classifier">(array_like, array_like), optional</span></dt><dd><p>Clamped knots along u and v, <code class="docutils literal notranslate"><span class="pre">nu</span> <span class="pre">+</span> <span class="pre">p</span> <span class="pre">+</span> <span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">nv</span> <span class="pre">+</span> <span class="pre">q</span> <span class="pre">+</span> <span class="pre">1</span></code> values. By default, or for None in the place of one of them, equal divisions from 0 to 1.</p>
 </dd>
-<dt><strong>w</strong><span class="classifier">array_like, optional</span></dt><dd><p>Positive weights, shape (nu, nv). All 1 by default.</p>
+<dt><strong>weights</strong><span class="classifier">array_like, optional</span></dt><dd><p>Positive weights, shape (nu, nv). All 1 by default.</p>
 </dd>
-<dt><strong>dP, dw</strong><span class="classifier">array_like, optional</span></dt><dd><p>Derivatives of <span class="math notranslate nohighlight">\(P\)</span> and <span class="math notranslate nohighlight">\(w\)</span> with respect to the design parameters, shapes (n_params, nu, nv, 3) and (n_params, nu, nv).
+<dt><strong>dP, dw</strong><span class="classifier">array_like, optional</span></dt><dd><p>Derivatives of the control points and the weights with respect to the design parameters, shapes (n_params, nu, nv, 3) and (n_params, nu, nv).
 No parameters by default.</p>
 </dd>
 <dt><strong>names</strong><span class="classifier">sequence of str, optional</span></dt><dd><p>Names of the parameters.</p>
@@ -605,6 +605,12 @@ No parameters by default.</p>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
+<dt><strong>P, w</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Control points, shape (nu, nv, 3), and weights, shape (nu, nv).</p>
+</dd>
+<dt><strong>p, q</strong><span class="classifier">int</span></dt><dd><p>Degrees along u and v.</p>
+</dd>
+<dt><strong>U, V</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Knots along u and v.</p>
+</dd>
 <dt><strong>T</strong><span class="classifier">scipy.sparse.csr_matrix</span></dt><dd><p>Refinement matrix from the control points of <span class="math notranslate nohighlight">\(base\)</span> to those of this patch, in homogeneous coordinates.</p>
 </dd>
 <dt><strong>base</strong><span class="classifier">Patch</span></dt><dd><p>The patch from which this one was refined; the patch itself if it was not refined.</p>
@@ -642,7 +648,7 @@ No parameters by default.</p>
 </div>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="n">elements</span><span class="o">=</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">area</span><span class="p">(),</span> <span class="mi">12</span><span class="p">)</span>
 <span class="go">((7, 5), 2.0)</span>
@@ -697,8 +703,8 @@ No parameters by default.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="structiga.Patch.centres">
-<span class="sig-name descname"><span class="pre">centres</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch.centres" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.Patch.centers">
+<span class="sig-name descname"><span class="pre">centers</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch.centers" title="Link to this definition">#</a></dt>
 <dd><p>One natural point for every control point: the means of the inner knots of its function (Greville).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
@@ -853,14 +859,14 @@ No parameters by default.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Patch.refine">
-<span class="sig-name descname"><span class="pre">refine</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">degree</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1,</span> <span class="pre">1)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">knots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">((),</span> <span class="pre">())</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch.refine" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">refine</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">degree</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">knots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">((),</span> <span class="pre">())</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Patch.refine" title="Link to this definition">#</a></dt>
 <dd><p>Raise the degrees and insert knots without changing the surface.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>degree</strong><span class="classifier">tuple of int, optional</span></dt><dd><p>New degrees, not smaller than the present ones. Unchanged by default.</p>
+<dt><strong>degree</strong><span class="classifier">int or (int, int), optional</span></dt><dd><p>New degrees along u and v, not smaller than the present ones. Unchanged by default.</p>
 </dd>
-<dt><strong>elements</strong><span class="classifier">tuple of int, optional</span></dt><dd><p>Number of equal parts into which every element is divided along u and v.</p>
+<dt><strong>elements</strong><span class="classifier">int or (int, int), optional</span></dt><dd><p>Number of equal parts into which every element is divided along u and v. 1 by default.</p>
 </dd>
 <dt><strong>knots</strong><span class="classifier">tuple of array_like, optional</span></dt><dd><p>Further knots to insert along u and v; a value given twice is inserted twice.</p>
 </dd>
@@ -1102,6 +1108,48 @@ degree per unit of length along the normal (second column), shape (6, 2). Needed
 <p>with <span class="math notranslate nohighlight">\(z\)</span> along the normal <span class="math notranslate nohighlight">\(X_{,u} \times X_{,v}\)</span>. Constant <span class="math notranslate nohighlight">\(A, B, D\)</span> between the Green strains and the second Piola-Kirchhoff
 resultants (St. Venant-Kirchhoff) hold for small strains with rotations of any size. Matrices of classical laminate theory can be used as they are, if
 the plies are counted along the same normal.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.Section.A">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">A</span></span><a class="headerlink" href="#structiga.Section.A" title="Link to this definition">#</a></dt>
+<dd><p>Membrane stiffness.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>numpy.ndarray</dt><dd><p>Shape (3, 3) (force per length), in the material axes of the section.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.Section.B">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">B</span></span><a class="headerlink" href="#structiga.Section.B" title="Link to this definition">#</a></dt>
+<dd><p>Coupling of membrane forces and curvatures.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>numpy.ndarray</dt><dd><p>Shape (3, 3) (force), in the material axes of the section.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="structiga.Section.D">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">D</span></span><a class="headerlink" href="#structiga.Section.D" title="Link to this definition">#</a></dt>
+<dd><p>Bending stiffness.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>numpy.ndarray</dt><dd><p>Shape (3, 3) (force times length), in the material axes of the section.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Section.vary">
 <span class="sig-name descname"><span class="pre">vary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dA</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dB</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dD</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dmass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dshear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dheat</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Section.vary" title="Link to this definition">#</a></dt>
@@ -1147,19 +1195,19 @@ the plies are counted along the same normal.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>h</strong><span class="classifier">float, Value or Field</span></dt><dd><p>Thickness (length). A <a class="reference internal" href="#structiga.fields.Field" title="structiga.fields.Field"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.Field</span></code></a> changes over the shell.</p>
 </dd>
-<dt><strong>E1, E2</strong><span class="classifier">float</span></dt><dd><p>Young’s moduli along and across the fibres (force per area).</p>
+<dt><strong>E1, E2</strong><span class="classifier">float or Value</span></dt><dd><p>Young’s moduli along and across the fibres (force per area). These and the other constants of the material can be a <code class="xref py py-class docutils literal notranslate"><span class="pre">Value</span></code>: gradients then contain the derivatives with respect to its parameters.</p>
 </dd>
-<dt><strong>nu12</strong><span class="classifier">float</span></dt><dd><p>Poisson’s ratio, the contraction along 2 for a stress along 1.</p>
+<dt><strong>nu12</strong><span class="classifier">float or Value</span></dt><dd><p>Poisson’s ratio, the contraction along 2 for a stress along 1.</p>
 </dd>
-<dt><strong>G12, G13, G23</strong><span class="classifier">float</span></dt><dd><p>Shear moduli in the plane and across the thickness.</p>
+<dt><strong>G12, G13, G23</strong><span class="classifier">float or Value</span></dt><dd><p>Shear moduli in the plane and across the thickness.</p>
 </dd>
 <dt><strong>angle</strong><span class="classifier">float, Value or Field, optional</span></dt><dd><p>Angle from the material direction of the section to the fibres (degrees), counterclockwise about the normal. 0 by default.</p>
 </dd>
-<dt><strong>rho</strong><span class="classifier">float, optional</span></dt><dd><p>Density (mass per volume), 0 by default.</p>
+<dt><strong>rho</strong><span class="classifier">float or Value, optional</span></dt><dd><p>Density (mass per volume), 0 by default.</p>
 </dd>
 <dt><strong>h_name, angle_name</strong><span class="classifier">str, optional</span></dt><dd><p>Names of the thickness and of the angle as design parameters. Plies with the same name change together. Derivatives with respect to angles are per degree.</p>
 </dd>
-<dt><strong>alpha1, alpha2</strong><span class="classifier">float, optional</span></dt><dd><p>Thermal expansion along and across the fibres (per degree), 0 by default.</p>
+<dt><strong>alpha1, alpha2</strong><span class="classifier">float or Value, optional</span></dt><dd><p>Thermal expansion along and across the fibres (per degree), 0 by default.</p>
 </dd>
 <dt><strong>strengths</strong><span class="classifier">dict, optional</span></dt><dd><p>Strengths of the material, which the criteria of <a class="reference internal" href="#module-structiga.strength" title="structiga.strength"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.strength</span></code></a> use if they are not given others: <code class="docutils literal notranslate"><span class="pre">Xt,</span> <span class="pre">Xc,</span> <span class="pre">Yt,</span> <span class="pre">Yc,</span> <span class="pre">S12,</span> <span class="pre">S13,</span> <span class="pre">S23</span></code>; or <code class="docutils literal notranslate"><span class="pre">limit</span></code> for the allowed equivalent stress of an isotropic material.</p>
 </dd>
@@ -1281,26 +1329,28 @@ not a number.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="structiga.isotropic">
-<span class="sig-prename descclassname"><span class="pre">structiga.</span></span><span class="sig-name descname"><span class="pre">isotropic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.isotropic" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">structiga.</span></span><span class="sig-name descname"><span class="pre">isotropic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rho</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.isotropic" title="Link to this definition">#</a></dt>
 <dd><p>Section of one isotropic material in plane stress.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>E</strong><span class="classifier">float</span></dt><dd><p>Young’s modulus (force per area).</p>
+<dt><strong>E</strong><span class="classifier">float or Value</span></dt><dd><p>Young’s modulus (force per area). It, <span class="math notranslate nohighlight">\(nu\)</span>, <span class="math notranslate nohighlight">\(rho\)</span> and <span class="math notranslate nohighlight">\(alpha\)</span> can be a <code class="xref py py-class docutils literal notranslate"><span class="pre">Value</span></code>: gradients then contain the derivatives with respect to its parameters.</p>
 </dd>
-<dt><strong>nu</strong><span class="classifier">float</span></dt><dd><p>Poisson’s ratio.</p>
+<dt><strong>nu</strong><span class="classifier">float or Value</span></dt><dd><p>Poisson’s ratio.</p>
 </dd>
 <dt><strong>h</strong><span class="classifier">float, Value or Field</span></dt><dd><p>Thickness (length).</p>
 </dd>
-<dt><strong>rho</strong><span class="classifier">float, optional</span></dt><dd><p>Density (mass per volume), 0 by default.</p>
+<dt><strong>rho</strong><span class="classifier">float or Value, optional</span></dt><dd><p>Density (mass per volume), 0 by default.</p>
 </dd>
-<dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.</p>
+<dt><strong>h_name</strong><span class="classifier">str, optional</span></dt><dd><p>Name of the thickness as a design parameter: gradients then contain the derivative with respect to it.</p>
 </dd>
 <dt><strong>offset</strong><span class="classifier">float or Value, optional</span></dt><dd><p>Distance from the reference surface to the middle of the thickness, as in <a class="reference internal" href="#structiga.Laminate" title="structiga.Laminate"><code class="xref py py-class docutils literal notranslate"><span class="pre">Laminate</span></code></a>; 0 by default.</p>
 </dd>
-<dt><strong>alpha</strong><span class="classifier">float, optional</span></dt><dd><p>Thermal expansion (per degree), 0 by default.</p>
+<dt><strong>alpha</strong><span class="classifier">float or Value, optional</span></dt><dd><p>Thermal expansion (per degree), 0 by default.</p>
 </dd>
 <dt><strong>limit</strong><span class="classifier">float, optional</span></dt><dd><p>Allowed equivalent stress of von Mises, for the criteria of <a class="reference internal" href="#module-structiga.strength" title="structiga.strength"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.strength</span></code></a>.</p>
+</dd>
+<dt><strong>direction</strong><span class="classifier">array_like, optional</span></dt><dd><p>Direction 1 of the strains, resultants and stresses, as in <a class="reference internal" href="#structiga.Section" title="structiga.Section"><code class="xref py py-class docutils literal notranslate"><span class="pre">Section</span></code></a>. By default that of increasing u, which in shapes from CAD can be any.</p>
 </dd>
 </dl>
 </dd>
@@ -1347,7 +1397,7 @@ not a number.</p>
 <dl class="simple">
 <dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">Shell.section_at</span></code></dt><dd><p>The laminate at given points.</p>
 </dd>
-<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">Shell.fibre_curvature</span></code></dt><dd><p>Curvature of the steered paths.</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">Shell.fiber_curvature</span></code></dt><dd><p>Curvature of the steered paths.</p>
 </dd>
 <dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.model.Model.with_fields</span></code></dt><dd><p>The same model with other control values.</p>
 </dd>
@@ -1598,7 +1648,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 </div>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">shell</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">plate</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="n">elements</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">)),</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="n">E</span><span class="o">=</span><span class="mf">70e9</span><span class="p">,</span> <span class="n">nu</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.01</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"u0"</span><span class="p">,</span> <span class="s2">"u1"</span><span class="p">,</span> <span class="s2">"v0"</span><span class="p">,</span> <span class="s2">"v1"</span><span class="p">):</span>
 <span class="gp">... </span>    <span class="n">shell</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="s2">"z"</span><span class="p">)</span>
@@ -1651,8 +1701,8 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="structiga.Shell.fibre_curvature">
-<span class="sig-name descname"><span class="pre">fibre_curvature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.fibre_curvature" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.Shell.fiber_curvature">
+<span class="sig-name descname"><span class="pre">fiber_curvature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.fiber_curvature" title="Link to this definition">#</a></dt>
 <dd><p>Curvature of the fibre paths of a ply in the surface.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1661,7 +1711,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 </dd>
 <dt><strong>uv</strong><span class="classifier">array_like, optional</span></dt><dd><p>Points, shape (m, 2). By default all quadrature points.</p>
 </dd>
-<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fibre_curvature" title="structiga.measures.fibre_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fibre_curvature()</span></code></a>.</p>
+<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fiber_curvature" title="structiga.measures.fiber_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fiber_curvature()</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -1675,7 +1725,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <dl class="simple">
-<dt><a class="reference internal" href="#structiga.Shell.fibre_curvature_gradient" title="structiga.Shell.fibre_curvature_gradient"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fibre_curvature_gradient</span></code></a></dt><dd><p>Their smooth maximum with derivatives.</p>
+<dt><a class="reference internal" href="#structiga.Shell.fiber_curvature_gradient" title="structiga.Shell.fiber_curvature_gradient"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fiber_curvature_gradient</span></code></a></dt><dd><p>Their smooth maximum with derivatives.</p>
 </dd>
 </dl>
 </div>
@@ -1683,14 +1733,14 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_point_force">
-<span class="sig-name descname"><span class="pre">add_point_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">F</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_point_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_point_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_point_force" title="Link to this definition">#</a></dt>
 <dd><p>Force of constant direction at a point.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
 </dd>
-<dt><strong>F</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
 </dd>
 </dl>
 </dd>
@@ -1705,14 +1755,14 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_edge_force">
-<span class="sig-name descname"><span class="pre">add_edge_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edge</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_edge_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_edge_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edge</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_edge_force" title="Link to this definition">#</a></dt>
 <dd><p>Force along an edge, of constant direction or turning with the shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
 </dd>
-<dt><strong>f</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, shape (3,).</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the force turns with the shell. False by default.</p>
 </dd>
@@ -1735,14 +1785,14 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_edge_moment">
-<span class="sig-name descname"><span class="pre">add_edge_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edge</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_edge_moment" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_edge_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">edge</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moment</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_edge_moment" title="Link to this definition">#</a></dt>
 <dd><p>Moment about an edge that turns with the shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
 </dd>
-<dt><strong>m</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the increasing parameter along the edge.</p>
+<dt><strong>moment</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the increasing parameter along the edge.</p>
 </dd>
 </dl>
 </dd>
@@ -1754,12 +1804,12 @@ depends on the displacements and brings a load stiffness, which is not symmetric
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_surface_force">
-<span class="sig-name descname"><span class="pre">add_surface_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_surface_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_surface_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_surface_force" title="Link to this definition">#</a></dt>
 <dd><p>Force on the whole surface, of constant direction or turning with the shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>f</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference area, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference area, shape (3,).</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the force turns with the shell, see <a class="reference internal" href="#structiga.Shell.add_edge_force" title="structiga.Shell.add_edge_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_edge_force()</span></code></a>. False by default.</p>
 </dd>
@@ -1776,12 +1826,12 @@ depends on the displacements and brings a load stiffness, which is not symmetric
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_gravity">
-<span class="sig-name descname"><span class="pre">add_gravity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_gravity" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_gravity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">acceleration</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_gravity" title="Link to this definition">#</a></dt>
 <dd><p>Weight.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>g</strong><span class="classifier">array_like</span></dt><dd><p>Acceleration, shape (3,), multiplied by the mass per area of the section.</p>
+<dt><strong>acceleration</strong><span class="classifier">array_like</span></dt><dd><p>Acceleration, shape (3,), multiplied by the mass per area of the section.</p>
 </dd>
 </dl>
 </dd>
@@ -1796,12 +1846,12 @@ depends on the displacements and brings a load stiffness, which is not symmetric
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.add_pressure">
-<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_pressure" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pressure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.add_pressure" title="Link to this definition">#</a></dt>
 <dd><p>Pressure, positive along the normal <span class="math notranslate nohighlight">\(X_{,u} \times X_{,v}\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>p</strong><span class="classifier">float</span></dt><dd><p>Pressure.</p>
+<dt><strong>pressure</strong><span class="classifier">float</span></dt><dd><p>Pressure.</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the pressure acts on the deformed surface, along its normal. By default on the reference surface.</p>
 </dd>
@@ -1938,7 +1988,7 @@ support where the contact is narrower than an element; the model then keeps the 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, int or array_like</span></dt><dd><p>Name of an edge, or numbers of control points.</p>
+<dt><strong>where</strong><span class="classifier">str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; or numbers of control points.</p>
 </dd>
 <dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>Any of the letters x, y, z; all by default.</p>
 </dd>
@@ -1962,7 +2012,7 @@ support where the contact is narrower than an element; the model then keeps the 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, int or array_like</span></dt><dd><p>Name of an edge, or numbers of control points.</p>
+<dt><strong>where</strong><span class="classifier">str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; or numbers of control points.</p>
 </dd>
 <dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>The letters u, v for the components <span class="math notranslate nohighlight">\(\gamma_1, \gamma_2\)</span> along the parameter lines; both by default.</p>
 </dd>
@@ -2620,8 +2670,8 @@ ones.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="structiga.Shell.fibre_curvature_gradient">
-<span class="sig-name descname"><span class="pre">fibre_curvature_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">how</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pnorm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.fibre_curvature_gradient" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.Shell.fiber_curvature_gradient">
+<span class="sig-name descname"><span class="pre">fiber_curvature_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">how</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pnorm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.fiber_curvature_gradient" title="Link to this definition">#</a></dt>
 <dd><p>Largest curvature of the fibre paths of a ply, as a smooth maximum, and its derivatives.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -2634,7 +2684,7 @@ ones.</p>
 </dd>
 <dt><strong>how, parameter</strong><span class="classifier">optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.analyses.Static.measure_gradient" title="structiga.analyses.Static.measure_gradient"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.analyses.Static.measure_gradient()</span></code></a>.</p>
 </dd>
-<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fibre_curvature" title="structiga.measures.fibre_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fibre_curvature()</span></code></a>.</p>
+<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fiber_curvature" title="structiga.measures.fiber_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fiber_curvature()</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -2654,7 +2704,7 @@ ones.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <dl class="simple">
-<dt><a class="reference internal" href="#structiga.measures.fibre_curvature" title="structiga.measures.fibre_curvature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.measures.fibre_curvature</span></code></a></dt><dd><p>The formulas.</p>
+<dt><a class="reference internal" href="#structiga.measures.fiber_curvature" title="structiga.measures.fiber_curvature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.measures.fiber_curvature</span></code></a></dt><dd><p>The formulas.</p>
 </dd>
 </dl>
 </div>
@@ -2984,7 +3034,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <a class="reference internal" href="#structiga.LocalPatch" title="structiga.LocalPatch"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.LocalPatch</span></code></a>; it divides some neighbours in addition.</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="s2">"u0"</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">add_point_force</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
@@ -3199,11 +3249,9 @@ doi:10.1016/j.cma.2018.08.038</p>
 <p class="rubric">Examples</p>
 <p>An angle section of two strips, clamped at one end:</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">flat</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">:</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[</span><span class="n">a</span><span class="p">,</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">])],</span> <span class="p">[(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span>
-<span class="gp">... </span>    <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">2</span><span class="p">])]])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">section</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="n">E</span><span class="o">=</span><span class="mf">70e9</span><span class="p">,</span> <span class="n">nu</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.002</span><span class="p">,</span> <span class="n">rho</span><span class="o">=</span><span class="mi">2700</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">flange</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">flat</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span> <span class="n">section</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">web</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">flat</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">section</span><span class="p">)</span>      <span class="c1"># another mesh</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">flange</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span> <span class="n">section</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">web</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">section</span><span class="p">)</span>      <span class="c1"># another mesh</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">angle</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="p">([</span><span class="n">flange</span><span class="p">,</span> <span class="n">web</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">angle</span><span class="o">.</span><span class="n">joints</span>
 <span class="go">[Joint(patches (0, 1), 64 points)]</span>
@@ -3428,14 +3476,14 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.add_curve_force">
-<span class="sig-name descname"><span class="pre">add_curve_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">curve</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_curve_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_curve_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">curve</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_curve_force" title="Link to this definition">#</a></dt>
 <dd><p>Force along a curve, of constant direction or turning with the shell, or of constant direction at single points.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>curve</strong><span class="classifier">structiga.joints.Curve</span></dt><dd><p>Points on the patch of a shell.</p>
 </dd>
-<dt><strong>f</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, or at every single point the force, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, or at every single point the force, shape (3,).</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the force turns with the shell, see <a class="reference internal" href="#structiga.Shell.add_edge_force" title="structiga.Shell.add_edge_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Shell.add_edge_force()</span></code></a>. False by default.</p>
 </dd>
@@ -3452,14 +3500,14 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.add_curve_moment">
-<span class="sig-name descname"><span class="pre">add_curve_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">curve</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_curve_moment" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_curve_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">curve</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moment</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.add_curve_moment" title="Link to this definition">#</a></dt>
 <dd><p>Moment about a curve that turns with the shell, see <code class="docutils literal notranslate"><span class="pre">Shell.add_edge_moment</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>curve</strong><span class="classifier">structiga.joints.Curve</span></dt><dd><p>Points on the patch of a shell.</p>
 </dd>
-<dt><strong>m</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the tangents.</p>
+<dt><strong>moment</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the tangents.</p>
 </dd>
 </dl>
 </dd>
@@ -3510,6 +3558,106 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>numpy.ndarray</dt><dd><p>Shape (m, 3).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.strains">
+<span class="sig-name descname"><span class="pre">strains</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.strains" title="Link to this definition">#</a></dt>
+<dd><p>Strains and axes of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.strains</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
+</dd>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+</dd>
+<dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple or numpy.ndarray</dt><dd><p>As from <code class="docutils literal notranslate"><span class="pre">Shell.strains</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.resultants">
+<span class="sig-name descname"><span class="pre">resultants</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.resultants" title="Link to this definition">#</a></dt>
+<dd><p>Forces and moments per length of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.resultants</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
+</dd>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+</dd>
+<dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
+</dd>
+<dt><strong>load_factor</strong><span class="classifier">float, optional</span></dt><dd><p>Factor of the temperature that belongs to <span class="math notranslate nohighlight">\(d\)</span>, 1 by default.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple or numpy.ndarray</dt><dd><p>As from <code class="docutils literal notranslate"><span class="pre">Shell.resultants</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.stresses">
+<span class="sig-name descname"><span class="pre">stresses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.stresses" title="Link to this definition">#</a></dt>
+<dd><p>Stresses in the plies of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.stresses</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
+</dd>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+</dd>
+<dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
+</dd>
+<dt><strong>load_factor</strong><span class="classifier">float, optional</span></dt><dd><p>Factor of the temperature that belongs to <span class="math notranslate nohighlight">\(d\)</span>, 1 by default.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple or numpy.ndarray</dt><dd><p>As from <code class="docutils literal notranslate"><span class="pre">Shell.stresses</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
 </dd>
 </dl>
 </dd>
@@ -3908,8 +4056,8 @@ ones.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="structiga.Structure.fibre_curvature_gradient">
-<span class="sig-name descname"><span class="pre">fibre_curvature_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">how</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pnorm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.fibre_curvature_gradient" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.Structure.fiber_curvature_gradient">
+<span class="sig-name descname"><span class="pre">fiber_curvature_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">how</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pnorm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.fiber_curvature_gradient" title="Link to this definition">#</a></dt>
 <dd><p>Largest curvature of the fibre paths of a ply, as a smooth maximum, and its derivatives.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -3922,7 +4070,7 @@ ones.</p>
 </dd>
 <dt><strong>how, parameter</strong><span class="classifier">optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.analyses.Static.measure_gradient" title="structiga.analyses.Static.measure_gradient"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.analyses.Static.measure_gradient()</span></code></a>.</p>
 </dd>
-<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fibre_curvature" title="structiga.measures.fibre_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fibre_curvature()</span></code></a>.</p>
+<dt><strong>kind</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;curvature&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;divergence&quot;</span></code>, see <a class="reference internal" href="#structiga.measures.fiber_curvature" title="structiga.measures.fiber_curvature"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.measures.fiber_curvature()</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -3942,7 +4090,7 @@ ones.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <dl class="simple">
-<dt><a class="reference internal" href="#structiga.measures.fibre_curvature" title="structiga.measures.fibre_curvature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.measures.fibre_curvature</span></code></a></dt><dd><p>The formulas.</p>
+<dt><a class="reference internal" href="#structiga.measures.fiber_curvature" title="structiga.measures.fiber_curvature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.measures.fiber_curvature</span></code></a></dt><dd><p>The formulas.</p>
 </dd>
 </dl>
 </div>
@@ -4258,7 +4406,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <a class="reference internal" href="#structiga.LocalPatch" title="structiga.LocalPatch"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.LocalPatch</span></code></a>; it divides some neighbours in addition.</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="s2">"u0"</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">add_point_force</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
@@ -4401,7 +4549,7 @@ frequency.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>shape</strong><span class="classifier">structcad.Shape</span></dt><dd><p>Sheets that share their edges, see <code class="docutils literal notranslate"><span class="pre">Shape.fragment</span></code>, or the faces of a solid.</p>
 </dd>
-<dt><strong>sections</strong><span class="classifier">Section or dict or callable</span></dt><dd><p>One section for all faces; or <code class="docutils literal notranslate"><span class="pre">{tag:</span> <span class="pre">section}</span></code>, where the first tag of the dict that a face has counts; or a function <code class="docutils literal notranslate"><span class="pre">rule(face)</span></code> that returns the section. The values of the dict may be such
+<dt><strong>sections</strong><span class="classifier">Section or dict or callable</span></dt><dd><p>One section for all faces. Laminates need a <span class="math notranslate nohighlight">\(direction\)</span> in space, since the parameters u of the faces run as the CAD model has them; or <code class="docutils literal notranslate"><span class="pre">{tag:</span> <span class="pre">section}</span></code>, where the first tag of the dict that a face has counts; or a function <code class="docutils literal notranslate"><span class="pre">rule(face)</span></code> that returns the section. The values of the dict may be such
 functions as well.</p>
 </dd>
 <dt><strong>elements</strong><span class="classifier">int or tuple or dict or list, optional</span></dt><dd><p>Number of elements in every span between the knots of a face: one number, or one for u and one for v; or a dict of these by tag; or the knot lines of all faces, as in the attribute
@@ -4585,14 +4733,14 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_edge_force">
-<span class="sig-name descname"><span class="pre">add_edge_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_edge_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_edge_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_edge_force" title="Link to this definition">#</a></dt>
 <dd><p>Force along edges, of constant direction or turning with the shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>where</strong><span class="classifier">str, tuple, callable, list or structcad.api.Edge</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>.</p>
 </dd>
-<dt><strong>f</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, shape (3,).</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the force turns with the shell, see <a class="reference internal" href="#structiga.Shell.add_edge_force" title="structiga.Shell.add_edge_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Shell.add_edge_force()</span></code></a>. False by default.</p>
 </dd>
@@ -4603,14 +4751,14 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_edge_moment">
-<span class="sig-name descname"><span class="pre">add_edge_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_edge_moment" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_edge_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moment</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_edge_moment" title="Link to this definition">#</a></dt>
 <dd><p>Moment about edges that turns with the shell, see <code class="docutils literal notranslate"><span class="pre">Shell.add_edge_moment</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>where</strong><span class="classifier">str, tuple, callable, list or structcad.api.Edge</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>.</p>
 </dd>
-<dt><strong>m</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the edge in structCAD.</p>
+<dt><strong>moment</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the edge in structCAD.</p>
 </dd>
 </dl>
 </dd>
@@ -4619,14 +4767,14 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_point_force">
-<span class="sig-name descname"><span class="pre">add_point_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">F</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_point_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_point_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_point_force" title="Link to this definition">#</a></dt>
 <dd><p>Force of constant direction at a vertex.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>where</strong><span class="classifier">structcad.api.Vertex or tuple</span></dt><dd><p>Vertex, or its position (x, y, z).</p>
 </dd>
-<dt><strong>F</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
 </dd>
 </dl>
 </dd>
@@ -4641,14 +4789,14 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_surface_force">
-<span class="sig-name descname"><span class="pre">add_surface_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_surface_force" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_surface_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_surface_force" title="Link to this definition">#</a></dt>
 <dd><p>Force on faces, of constant direction or turning with the shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>where</strong><span class="classifier">str, callable, structcad.api.Face or list</span></dt><dd><p>Faces as in <a class="reference internal" href="#structiga.cad.CadStructure.shells_at" title="structiga.cad.CadStructure.shells_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">shells_at()</span></code></a>.</p>
 </dd>
-<dt><strong>f</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference area, shape (3,).</p>
+<dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference area, shape (3,).</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, the force turns with the shell, see <a class="reference internal" href="#structiga.Shell.add_edge_force" title="structiga.Shell.add_edge_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Shell.add_edge_force()</span></code></a>. False by default.</p>
 </dd>
@@ -4659,14 +4807,14 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_pressure">
-<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_pressure" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pressure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_pressure" title="Link to this definition">#</a></dt>
 <dd><p>Pressure on faces, positive along the normal of the face.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>where</strong><span class="classifier">str, callable, structcad.api.Face or list</span></dt><dd><p>Faces as in <a class="reference internal" href="#structiga.cad.CadStructure.shells_at" title="structiga.cad.CadStructure.shells_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">shells_at()</span></code></a>.</p>
 </dd>
-<dt><strong>p</strong><span class="classifier">float</span></dt><dd><p>Pressure.</p>
+<dt><strong>pressure</strong><span class="classifier">float</span></dt><dd><p>Pressure.</p>
 </dd>
 <dt><strong>follower</strong><span class="classifier">bool, optional</span></dt><dd><p>Whether it acts on the deformed surface. False by default.</p>
 </dd>
@@ -4699,12 +4847,12 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_gravity">
-<span class="sig-name descname"><span class="pre">add_gravity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_gravity" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_gravity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">acceleration</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_gravity" title="Link to this definition">#</a></dt>
 <dd><p>Weight of all faces.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>g</strong><span class="classifier">array_like</span></dt><dd><p>Acceleration, shape (3,).</p>
+<dt><strong>acceleration</strong><span class="classifier">array_like</span></dt><dd><p>Acceleration, shape (3,).</p>
 </dd>
 </dl>
 </dd>
@@ -4930,7 +5078,7 @@ the field. Along a coordinate with ends, the first and the last control value ar
 <span class="gp">&gt;&gt;&gt; </span><span class="n">theta</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">SplineField</span><span class="p">(</span><span class="s2">"theta"</span><span class="p">,</span> <span class="p">[</span><span class="mf">45.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">45.0</span><span class="p">],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">ply</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">E1</span><span class="o">=</span><span class="mf">181e9</span><span class="p">,</span> <span class="n">E2</span><span class="o">=</span><span class="mf">10.27e9</span><span class="p">,</span> <span class="n">nu12</span><span class="o">=</span><span class="mf">.28</span><span class="p">,</span> <span class="n">G12</span><span class="o">=</span><span class="mf">7.17e9</span><span class="p">,</span> <span class="n">G13</span><span class="o">=</span><span class="mf">7.17e9</span><span class="p">,</span> <span class="n">G23</span><span class="o">=</span><span class="mf">7.17e9</span><span class="p">,</span> <span class="n">rho</span><span class="o">=</span><span class="mi">1600</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Laminate</span><span class="p">([</span><span class="n">si</span><span class="o">.</span><span class="n">Ply</span><span class="p">(</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">angle</span><span class="o">=</span><span class="n">a</span><span class="p">,</span> <span class="o">**</span><span class="n">ply</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="p">(</span><span class="n">theta</span><span class="p">,</span> <span class="o">-</span><span class="n">theta</span><span class="p">,</span> <span class="o">-</span><span class="n">theta</span><span class="p">,</span> <span class="n">theta</span><span class="p">)])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">shell</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">plate</span><span class="p">,</span> <span class="n">s</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">shell</span><span class="o">.</span><span class="n">section_at</span><span class="p">([(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">.5</span><span class="p">),</span> <span class="p">(</span><span class="mf">.25</span><span class="p">,</span> <span class="mf">.5</span><span class="p">),</span> <span class="p">(</span><span class="mf">.5</span><span class="p">,</span> <span class="mf">.5</span><span class="p">)])</span><span class="o">.</span><span class="n">angle</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <span class="go">[45.0, 22.5, 0.0]</span>
@@ -5317,12 +5465,12 @@ derivatives with respect to control points, weights and design parameters.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="structiga.measures.von_mises">
-<span class="sig-prename descclassname"><span class="pre">structiga.measures.</span></span><span class="sig-name descname"><span class="pre">von_mises</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.measures.von_mises" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">structiga.measures.</span></span><span class="sig-name descname"><span class="pre">von_mises</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.measures.von_mises" title="Link to this definition">#</a></dt>
 <dd><p>Equivalent stress of von Mises in all plies, divided by a limit.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>limit</strong><span class="classifier">float, optional</span></dt><dd><p>Allowed stress, 1 by default: then the measure is the stress itself.</p>
+<dt><strong>limit</strong><span class="classifier">float, optional</span></dt><dd><p>Allowed stress. By default the limits of the plies, as in <code class="docutils literal notranslate"><span class="pre">isotropic(...,</span> <span class="pre">limit=)</span></code>. With 1 the measure is the stress itself.</p>
 </dd>
 </dl>
 </dd>
@@ -5334,7 +5482,7 @@ derivatives with respect to control points, weights and design parameters.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the limit is not positive.</p>
+<dt>ValueError</dt><dd><p>If the limit is not positive, or, when the measure is evaluated, no ply of a shell has one.</p>
 </dd>
 </dl>
 </dd>
@@ -5407,8 +5555,8 @@ derivatives with respect to control points, weights and design parameters.</p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="structiga.measures.fibre_curvature">
-<span class="sig-prename descclassname"><span class="pre">structiga.measures.</span></span><span class="sig-name descname"><span class="pre">fibre_curvature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.measures.fibre_curvature" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.measures.fiber_curvature">
+<span class="sig-prename descclassname"><span class="pre">structiga.measures.</span></span><span class="sig-name descname"><span class="pre">fiber_curvature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ply</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'curvature'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.measures.fiber_curvature" title="Link to this definition">#</a></dt>
 <dd><p>Curvature of the fibre paths of a ply, or how fast they run apart. It belongs to the laminate, not to a load.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -5421,7 +5569,7 @@ derivatives with respect to control points, weights and design parameters.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>Measure</dt><dd><p>Signed values, one over a length. <code class="docutils literal notranslate"><span class="pre">Shell.fibre_curvature</span></code> and <code class="docutils literal notranslate"><span class="pre">fibre_curvature_gradient</span></code> use it; it can also take the place of a stress.</p>
+<dt>Measure</dt><dd><p>Signed values, one over a length. <code class="docutils literal notranslate"><span class="pre">Shell.fiber_curvature</span></code> and <code class="docutils literal notranslate"><span class="pre">fiber_curvature_gradient</span></code> use it; it can also take the place of a stress.</p>
 </dd>
 </dl>
 </dd>
@@ -6284,12 +6432,12 @@ piece between the points.</p>
 flattening of a ball after Hertz is not contained, so the force of a very short impact on a thick plate is too large.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.contact.Plane">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Plane</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">point</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normal</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Plane" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Plane</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">1.0)</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Plane" title="Link to this definition">#</a></dt>
 <dd><p>Rigid half space.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>point, normal</strong><span class="classifier">sequence of float or structiga.Value</span></dt><dd><p>A point on the surface and the direction out of the body, towards the shell. Numbers with derivatives, as from <code class="docutils literal notranslate"><span class="pre">structiga.cad.value</span></code>, give the gradients with respect to their parameters.</p>
+<dt><strong>origin, normal</strong><span class="classifier">sequence of float or structiga.Value</span></dt><dd><p>A point on the surface and the direction out of the body, towards the shell. The plane z = 0 with the shell above it by default. Numbers with derivatives, as from <code class="docutils literal notranslate"><span class="pre">structiga.cad.value</span></code>, give the gradients with respect to their parameters.</p>
 </dd>
 </dl>
 </dd>
@@ -6418,14 +6566,14 @@ flattening of a ball after Hertz is not contained, so the force of a very short 
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.contact.Sphere">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Sphere</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">center</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">radius</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Sphere" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Sphere</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">radius</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">center</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Sphere" title="Link to this definition">#</a></dt>
 <dd><p>Rigid sphere, or with <span class="math notranslate nohighlight">\(inside\)</span> the space around a spherical hole.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>center</strong><span class="classifier">sequence of float or structiga.Value</span></dt><dd><p>Centre.</p>
-</dd>
 <dt><strong>radius</strong><span class="classifier">float or structiga.Value</span></dt><dd><p>Radius.</p>
+</dd>
+<dt><strong>center</strong><span class="classifier">sequence of float or structiga.Value, optional</span></dt><dd><p>Center, (0, 0, 0) by default.</p>
 </dd>
 <dt><strong>inside</strong><span class="classifier">bool, optional</span></dt><dd><p>True if the shell lies inside the sphere.</p>
 </dd>
@@ -6442,14 +6590,14 @@ flattening of a ball after Hertz is not contained, so the force of a very short 
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.contact.Cylinder">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Cylinder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">point</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">radius</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Cylinder" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.contact.</span></span><span class="sig-name descname"><span class="pre">Cylinder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">radius</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.contact.Cylinder" title="Link to this definition">#</a></dt>
 <dd><p>Rigid cylinder without ends, or with <span class="math notranslate nohighlight">\(inside\)</span> the space around a bore.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>point, axis</strong><span class="classifier">sequence of float or structiga.Value</span></dt><dd><p>A point of the axis and its direction.</p>
-</dd>
 <dt><strong>radius</strong><span class="classifier">float or structiga.Value</span></dt><dd><p>Radius.</p>
+</dd>
+<dt><strong>origin, axis</strong><span class="classifier">sequence of float or structiga.Value, optional</span></dt><dd><p>A point of the axis and its direction. The axis z by default.</p>
 </dd>
 <dt><strong>inside</strong><span class="classifier">bool, optional</span></dt><dd><p>True if the shell lies inside.</p>
 </dd>
@@ -6649,7 +6797,7 @@ way. The densities change by factors: designs next to each other can get differe
 <p>In these axes the inertia J is constant and the equations are</p>
 <div class="math notranslate nohighlight">
 \[m \ddot u = F + f_c, \qquad J \dot\omega + \omega \times J \omega = R^T m_c ,\]</div>
-<p>with the force <span class="math notranslate nohighlight">\(f_c\)</span> and the moment <span class="math notranslate nohighlight">\(m_c\)</span> of the contacts, the opposites of those on the shells with the same line of action. The generalised-alpha scheme takes <span class="math notranslate nohighlight">\(\Theta, \omega, \dot\omega\)</span> for the displacement, velocity and
+<p>with the force <span class="math notranslate nohighlight">\(f_c\)</span> and the moment <span class="math notranslate nohighlight">\(m_c\)</span> of the contacts, the opposites of those on the shells with the same line of action. The generalized-alpha scheme takes <span class="math notranslate nohighlight">\(\Theta, \omega, \dot\omega\)</span> for the displacement, velocity and
 acceleration: for one step this is its form for rotations, of the second order and without singular angles. Shells and bodies are solved together.</p>
 </section>
 <dl class="py class">
@@ -6758,7 +6906,7 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 </div>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">t</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">split</span><span class="p">([</span><span class="mi">0</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">leaves</span><span class="p">),</span> <span class="n">t</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">area</span><span class="p">(),</span> <span class="mi">12</span><span class="p">)</span>
 <span class="go">(76, 133, 2.0)</span>
@@ -6816,8 +6964,8 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="structiga.LocalPatch.centres">
-<span class="sig-name descname"><span class="pre">centres</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.LocalPatch.centres" title="Link to this definition">#</a></dt>
+<dt class="sig sig-object py" id="structiga.LocalPatch.centers">
+<span class="sig-name descname"><span class="pre">centers</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.LocalPatch.centers" title="Link to this definition">#</a></dt>
 <dd><p>One natural point for every control point: the means of the inner knots of its function (Greville).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
@@ -6832,7 +6980,7 @@ finer ones, and the stiffness matrix is singular. So elements without material a
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.LocalPatch.greville">
 <span class="sig-name descname"><span class="pre">greville</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.LocalPatch.greville" title="Link to this definition">#</a></dt>
-<dd><p>Refused: the control points have no rows and columns. <a class="reference internal" href="#structiga.LocalPatch.centres" title="structiga.LocalPatch.centres"><code class="xref py py-meth docutils literal notranslate"><span class="pre">centres()</span></code></a> gives one point for every function.</p>
+<dd><p>Refused: the control points have no rows and columns. <a class="reference internal" href="#structiga.LocalPatch.centers" title="structiga.LocalPatch.centers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">centers()</span></code></a> gives one point for every function.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -7058,7 +7206,7 @@ the stiffness of the joints alone and <span class="math notranslate nohighlight"
 </div>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">P</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="s2">"u0"</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">(</span><span class="s2">"u1"</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
@@ -7223,7 +7371,7 @@ contained. That by the penalty of the joints is, see <a class="reference interna
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured, for example <code class="docutils literal notranslate"><span class="pre">measures.von_mises()</span></code> or <code class="docutils literal notranslate"><span class="pre">measures.moment(1)</span></code>.</p>
+<dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured, for example <code class="docutils literal notranslate"><span class="pre">measures.von_mises(1.0)</span></code> or <code class="docutils literal notranslate"><span class="pre">measures.moment(1)</span></code>.</p>
 </dd>
 <dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
 </dd>
@@ -7725,7 +7873,7 @@ matrix, and the results are those of the group as if it were repeated.</p>
 <dd class="field-even"><dl class="simple">
 <dt><strong>values</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Angular frequencies (radians per time), in increasing order.</p>
 </dd>
-<dt><strong>modes</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Modes in the columns, shape (n, k), with <code class="docutils literal notranslate"><span class="pre">phi'</span> <span class="pre">M</span> <span class="pre">phi</span> <span class="pre">=</span> <span class="pre">1</span></code>.</p>
+<dt><strong>modes</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Modes in the columns, shape (n, k), with <code class="docutils literal notranslate"><span class="pre">phi'</span> <span class="pre">M</span> <span class="pre">phi</span> <span class="pre">=</span> <span class="pre">1</span></code>. The first component larger than half of the largest one is positive.</p>
 </dd>
 </dl>
 </dd>
@@ -7763,7 +7911,7 @@ for a step of a nonlinear path. The frequency vanishes at a buckling or limit lo
 <dd class="field-even"><dl class="simple">
 <dt><strong>values</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Factors of the loads: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.</p>
 </dd>
-<dt><strong>modes</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Modes in the columns, shape (n, k), with <code class="docutils literal notranslate"><span class="pre">phi'</span> <span class="pre">K</span> <span class="pre">phi</span> <span class="pre">=</span> <span class="pre">1</span></code>.</p>
+<dt><strong>modes</strong><span class="classifier">numpy.ndarray</span></dt><dd><p>Modes in the columns, shape (n, k), with <code class="docutils literal notranslate"><span class="pre">phi'</span> <span class="pre">K</span> <span class="pre">phi</span> <span class="pre">=</span> <span class="pre">1</span></code>. The first component larger than half of the largest one is positive; an imperfection with the other sign can be the worse one.</p>
 </dd>
 <dt><strong>prebuckling</strong><span class="classifier">Static</span></dt><dd><p>Linear solution for the loads.</p>
 </dd>
@@ -8562,7 +8710,7 @@ raises the critical factor of flat panels only a little, but that of structures 
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.dynamics.Transient">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.dynamics.</span></span><span class="sig-name descname"><span class="pre">Transient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">times</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheme</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'generalised-alpha'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dissipation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">damping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">impulse</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lumped</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">memory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.dynamics.Transient" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.dynamics.</span></span><span class="sig-name descname"><span class="pre">Transient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">times</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheme</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'generalized-alpha'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dissipation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">damping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">impulse</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lumped</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">memory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.dynamics.Transient" title="Link to this definition">#</a></dt>
 <dd><p>Response in time. Made by <code class="docutils literal notranslate"><span class="pre">transient</span></code> of the models.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -8578,9 +8726,9 @@ one transferred load (<a class="reference internal" href="#module-structiga.tran
 </dd>
 <dt><strong>tolerance</strong><span class="classifier">float, optional</span></dt><dd><p>Estimated error of the displacements in one step, relative to the largest displacement so far.</p>
 </dd>
-<dt><strong>scheme</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;generalised-alpha&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;energy-momentum&quot;</span></code>.</p>
+<dt><strong>scheme</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;generalized-alpha&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;energy-momentum&quot;</span></code>.</p>
 </dd>
-<dt><strong>dissipation</strong><span class="classifier">float, optional</span></dt><dd><p>Ratio <span class="math notranslate nohighlight">\(\rho\)</span> between 0 and 1 by which a step of the generalised-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.</p>
+<dt><strong>dissipation</strong><span class="classifier">float, optional</span></dt><dd><p>Ratio <span class="math notranslate nohighlight">\(\rho\)</span> between 0 and 1 by which a step of the generalized-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.</p>
 </dd>
 <dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping forces: a times the mass, and b times the stiffness of the material. For large rotations the second acts on the rates of the strains, so that a rigid motion is not damped.</p>
 </dd>
@@ -9978,14 +10126,12 @@ Every amplitude has its own path: a continuation from one critical point to the 
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.postbuckling.Knockdown">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.postbuckling.</span></span><span class="sig-name descname"><span class="pre">Knockdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amplitudes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.postbuckling.Knockdown" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.postbuckling.</span></span><span class="sig-name descname"><span class="pre">Knockdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amplitudes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.postbuckling.Knockdown" title="Link to this definition">#</a></dt>
 <dd><p>Load-carrying capacity against the amplitude of an imperfection.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>amplitudes, reference, points, models</strong><span class="classifier">object</span></dt><dd><p>The attributes below.</p>
-</dd>
-<dt><strong>name</strong><span class="classifier">str</span></dt><dd><p>Name of the amplitude as a design parameter.</p>
 </dd>
 </dl>
 </dd>
@@ -11144,7 +11290,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.n"><code class="docutils literal notranslate"><span class="pre">Patch.n</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.boxes"><code class="docutils literal notranslate"><span class="pre">Patch.boxes</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.element_at"><code class="docutils literal notranslate"><span class="pre">Patch.element_at()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.centres"><code class="docutils literal notranslate"><span class="pre">Patch.centres()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.centers"><code class="docutils literal notranslate"><span class="pre">Patch.centers()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.split"><code class="docutils literal notranslate"><span class="pre">Patch.split()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.functions"><code class="docutils literal notranslate"><span class="pre">Patch.functions()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Patch.evaluate"><code class="docutils literal notranslate"><span class="pre">Patch.evaluate()</span></code></a></li>
@@ -11161,6 +11307,9 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Section"><code class="docutils literal notranslate"><span class="pre">Section</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Section.A"><code class="docutils literal notranslate"><span class="pre">Section.A</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Section.B"><code class="docutils literal notranslate"><span class="pre">Section.B</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Section.D"><code class="docutils literal notranslate"><span class="pre">Section.D</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Section.vary"><code class="docutils literal notranslate"><span class="pre">Section.vary()</span></code></a></li>
 </ul>
 </li>
@@ -11184,7 +11333,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell"><code class="docutils literal notranslate"><span class="pre">Shell</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.points"><code class="docutils literal notranslate"><span class="pre">Shell.points</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.section_at"><code class="docutils literal notranslate"><span class="pre">Shell.section_at()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.fibre_curvature"><code class="docutils literal notranslate"><span class="pre">Shell.fibre_curvature()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.fiber_curvature"><code class="docutils literal notranslate"><span class="pre">Shell.fiber_curvature()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.add_point_force"><code class="docutils literal notranslate"><span class="pre">Shell.add_point_force()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.add_edge_force"><code class="docutils literal notranslate"><span class="pre">Shell.add_edge_force()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.add_edge_moment"><code class="docutils literal notranslate"><span class="pre">Shell.add_edge_moment()</span></code></a></li>
@@ -11221,7 +11370,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.constrain"><code class="docutils literal notranslate"><span class="pre">Shell.constrain()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.contact_results"><code class="docutils literal notranslate"><span class="pre">Shell.contact_results()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.divided"><code class="docutils literal notranslate"><span class="pre">Shell.divided()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.fibre_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Shell.fibre_curvature_gradient()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.fiber_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Shell.fiber_curvature_gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.flutter"><code class="docutils literal notranslate"><span class="pre">Shell.flutter()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.follower"><code class="docutils literal notranslate"><span class="pre">Shell.follower</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.frequencies"><code class="docutils literal notranslate"><span class="pre">Shell.frequencies()</span></code></a></li>
@@ -11254,6 +11403,9 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.add_curve_moment"><code class="docutils literal notranslate"><span class="pre">Structure.add_curve_moment()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.split"><code class="docutils literal notranslate"><span class="pre">Structure.split()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.displacement"><code class="docutils literal notranslate"><span class="pre">Structure.displacement()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.strains"><code class="docutils literal notranslate"><span class="pre">Structure.strains()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.resultants"><code class="docutils literal notranslate"><span class="pre">Structure.resultants()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.stresses"><code class="docutils literal notranslate"><span class="pre">Structure.stresses()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.joint_results"><code class="docutils literal notranslate"><span class="pre">Structure.joint_results()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.support_results"><code class="docutils literal notranslate"><span class="pre">Structure.support_results()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.energy"><code class="docutils literal notranslate"><span class="pre">Structure.energy()</span></code></a></li>
@@ -11270,7 +11422,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.constrain"><code class="docutils literal notranslate"><span class="pre">Structure.constrain()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.contact_results"><code class="docutils literal notranslate"><span class="pre">Structure.contact_results()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.divided"><code class="docutils literal notranslate"><span class="pre">Structure.divided()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.fibre_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Structure.fibre_curvature_gradient()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.fiber_curvature_gradient"><code class="docutils literal notranslate"><span class="pre">Structure.fiber_curvature_gradient()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.flutter"><code class="docutils literal notranslate"><span class="pre">Structure.flutter()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.follower"><code class="docutils literal notranslate"><span class="pre">Structure.follower</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.frequencies"><code class="docutils literal notranslate"><span class="pre">Structure.frequencies()</span></code></a></li>
@@ -11345,7 +11497,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.von_mises"><code class="docutils literal notranslate"><span class="pre">von_mises()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.interlaminar"><code class="docutils literal notranslate"><span class="pre">interlaminar()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.delamination"><code class="docutils literal notranslate"><span class="pre">delamination()</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.fibre_curvature"><code class="docutils literal notranslate"><span class="pre">fibre_curvature()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.fiber_curvature"><code class="docutils literal notranslate"><span class="pre">fiber_curvature()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.smooth_maximum"><code class="docutils literal notranslate"><span class="pre">smooth_maximum()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.FailureIndex"><code class="docutils literal notranslate"><span class="pre">FailureIndex</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.measures.Measure"><code class="docutils literal notranslate"><span class="pre">Measure</span></code></a><ul class="nav section-nav flex-column">
@@ -11411,7 +11563,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.boxes"><code class="docutils literal notranslate"><span class="pre">LocalPatch.boxes</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.functions"><code class="docutils literal notranslate"><span class="pre">LocalPatch.functions()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.element_at"><code class="docutils literal notranslate"><span class="pre">LocalPatch.element_at()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.centres"><code class="docutils literal notranslate"><span class="pre">LocalPatch.centres()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.centers"><code class="docutils literal notranslate"><span class="pre">LocalPatch.centers()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.greville"><code class="docutils literal notranslate"><span class="pre">LocalPatch.greville()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.edge"><code class="docutils literal notranslate"><span class="pre">LocalPatch.edge()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.LocalPatch.as_tensor"><code class="docutils literal notranslate"><span class="pre">LocalPatch.as_tensor()</span></code></a></li>

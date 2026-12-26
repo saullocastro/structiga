@@ -27,13 +27,13 @@ g.parameters, g.loads, run.load_times
 
 The motion starts at rest, at a loaded state or at given displacements and velocities. Loads of the model itself, like the compression here, act all the time. Without `step` the size of the steps follows from an estimate of the error.
 
-**Two schemes.** The *generalised-alpha* scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The *energy-momentum* scheme
+**Two schemes.** The *generalized-alpha* scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The *energy-momentum* scheme
 (`scheme="energy-momentum"`) keeps the momentum, the angular momentum and the energy of a free shell to rounding with steps of any size, thin shells included. It does not damp fast vibrations and refuses contact.
 
 | Bent piece of a tube thrown with a spin and a blow | momentum, angular momentum | energy |
 |---|---|---|
 | energy-momentum | within 1e-12 | within 1e-12 |
-| generalised-alpha | momentum within 1e-11 | falls by 3 % with 80 steps |
+| generalized-alpha | momentum within 1e-11 | falls by 3 % with 80 steps |
 
 **Damping** has a part proportional to the mass and one proportional to the strain rates, `damping=(a, b)`. The second follows the rotation of the shell, so a rigid motion is not damped. **Lumped mass** is possible for thin and for thick shells. It has the total of the consistent mass and is less accurate.
 
@@ -42,7 +42,7 @@ The motion starts at rest, at a loaded state or at given displacements and veloc
 **Gradients** come from the adjoint equations of the discrete steps, solved from the end to the start. The states in between are kept or, if they need too much memory (`memory=`), computed again from those that are kept, with the same bits. The derivative is that for fixed steps: give the steps of one result to the next in an optimisation or a
 comparison, `step=run.steps`. A largest value over time has no derivative where two times are equal, so bounds over time are p-norms, KS functions, means and integrals.
 
-Contacts with large sliding and friction work with the generalised-alpha scheme, and their gradients too; `energies()` then contains the energy lost by friction. Rigid bodies may move on a given way or fly freely with a mass, for impacts, see [Structures](structures.md) and the [impact on a panel](notebooks/impact_on_panel). Refused with a message: the energy-momentum scheme with contact, rotary inertia with large displacements, prescribed displacements that are not constant.
+Contacts with large sliding and friction work with the generalized-alpha scheme, and their gradients too; `energies()` then contains the energy lost by friction. Rigid bodies may move on a given way or fly freely with a mass, for impacts, see [Structures](structures.md) and the [impact on a panel](notebooks/impact_on_panel). Refused with a message: the energy-momentum scheme with contact, rotary inertia with large displacements, prescribed displacements that are not constant.
 
 ## Harmonic loads
 

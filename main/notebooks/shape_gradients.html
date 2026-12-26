@@ -712,23 +712,23 @@ central difference of the complete chain: new CAD model, new patch, new analysis
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d compliance / d radius                           0.01224083       0.01224083   relative difference 3.0e-09
 d compliance / d angle                          3.684299e-05     3.684299e-05   relative difference 4.6e-08
+d compliance / d length                           0.01996848       0.01996848   relative difference 2.0e-09
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d compliance / d length                           0.01996848       0.01996848   relative difference 2.0e-09
-d lowest frequency / d radius                      -53.38947        -53.38947   relative difference 2.0e-08
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d radius                      -53.38947        -53.38947   relative difference 1.9e-08
+d lowest frequency / d angle                        1.086593         1.086593   relative difference 1.8e-08
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d angle                        1.086593         1.086593   relative difference 2.0e-08
-d lowest frequency / d length                      -184.1292        -184.1292   relative difference 3.7e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d length                      -184.1292        -184.1292   relative difference 4.1e-09
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d radius                -95.05678        -95.05678   relative difference 3.4e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d radius                -95.05678        -95.05678   relative difference 3.3e-09
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d angle                -0.1888036       -0.1888036   relative difference 3.9e-08
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d length                -77.96631        -77.96631   relative difference 4.0e-09
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest buckling factor / d length                -77.96631        -77.96631   relative difference 4.4e-09
 d mass / d radius                                    16.9646          16.9646   relative difference 2.2e-13
 d mass / d angle                                   0.2827433        0.2827433   relative difference 1.7e-13
 d mass / d length                                   11.30973         11.30973   relative difference 1.2e-13
@@ -743,7 +743,7 @@ d mass / d length                                   11.30973         11.30973   
 change of the shape do exist: when the plate grows in x, <span class="math notranslate nohighlight">\(\omega = c\,(m^2 / a^2 + n^2)\)</span> falls with <span class="math notranslate nohighlight">\(2 c\, m^2\)</span>, so by <span class="math notranslate nohighlight">\(2c\)</span> or <span class="math notranslate nohighlight">\(8c\)</span>.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">square</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]])</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">square</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
 <span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">square</span><span class="p">,</span> <span class="n">section</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">edge</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"u0"</span><span class="p">,</span> <span class="s2">"u1"</span><span class="p">,</span> <span class="s2">"v0"</span><span class="p">,</span> <span class="s2">"v1"</span><span class="p">):</span>
     <span class="n">plate</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="s2">"z"</span><span class="p">)</span>
@@ -778,7 +778,7 @@ a free-form design model: the same surface with 5 x 5 control points. <code clas
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">cylinder</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="o">.</span><span class="n">from_face</span><span class="p">(</span><span class="n">panel</span><span class="p">()</span><span class="o">.</span><span class="n">faces</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="n">elements</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
-<span class="n">design</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="n">cylinder</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">q</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">U</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">V</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>      <span class="c1"># its control points are the variables</span>
+<span class="n">design</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">(</span><span class="n">cylinder</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="p">(</span><span class="n">cylinder</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">q</span><span class="p">),</span> <span class="p">(</span><span class="n">cylinder</span><span class="o">.</span><span class="n">U</span><span class="p">,</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">V</span><span class="p">),</span> <span class="n">cylinder</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>      <span class="c1"># its control points are the variables</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">analyse</span><span class="p">(</span><span class="n">design</span><span class="p">):</span>
@@ -834,9 +834,9 @@ a free-form design model: the same surface with 5 x 5 control points. <code clas
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling factor 100.76883934339787 -&gt; 100.79541264430821
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling factor 100.76883934332572 -&gt; 100.79541264442025
 gain                                               0.0265733       0.02656564   relative difference 2.9e-04
-area of the new face in structCAD                   1.570797         1.570797   relative difference 2.8e-16
+area of the new face in structCAD                   1.570797         1.570797   relative difference 1.4e-16
 </pre></div>
 </div>
 </div>

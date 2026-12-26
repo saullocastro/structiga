@@ -1,13 +1,32 @@
 # Installation
 
-structiga needs Python 3.9 or later, NumPy and SciPy, and a C++17 compiler to build its kernel:
+structiga needs Python 3.10 or later. NumPy, SciPy and [structsolve](https://github.com/saullocastro/structsolve) are installed with it:
 
 ```
-pip install .
+pip install structiga
 ```
 
-The analyses use [structsolve](https://github.com/saullocastro/structsolve). [structCAD](https://github.com/saullocastro/structCAD) is needed only for
-{meth}`structiga.Structure.from_shape`, {meth}`structiga.Patch.from_face` and {meth}`structiga.Patch.to_structcad`. Without them, matrices, forces and their derivatives are still available.
+There are wheels for Linux, macOS and Windows. From the sources, `pip install .` builds the kernel and needs a C++17 compiler: GCC 9 or later, Clang, or on Windows the toolset ClangCL of Visual Studio. The environment variable `CXX` selects it.
 
-For development, `jobs/dev_build.sh` builds the extension in place (`CXX` and `PYTHON` select compiler and interpreter), `jobs/run_tests.sh`
-runs all tests, `make -C doc check` checks the docstrings and runs their examples, and `make -C doc html` builds these pages.
+[structCAD](https://github.com/saullocastro/structCAD) makes the geometry. It is needed only for
+{meth}`structiga.Structure.from_shape`, {meth}`structiga.Patch.from_face` and {meth}`structiga.Patch.to_structcad`; without it, patches come from arrays and all analyses work:
+
+```
+pip install structiga[cad]
+```
+
+A first check: this prints 0.0188, the deflection of the end of a steel strip. Beam theory gives {math}`F L^3 / (3 E I) = 0.0190`; the clamp also holds the width of the strip, which makes it 1 % stiffer.
+
+```python
+import structiga as si
+
+strip = si.Patch([[(0, 0, 0), (0, 0.05, 0)], [(1, 0, 0), (1, 0.05, 0)]], degree=1).refine(degree=3, elements=(8, 2))
+shell = si.Shell(strip, si.isotropic(E=210e9, nu=0.3, h=0.01, rho=7850))
+shell.clamp("u0")
+shell.add_edge_force("u1", (0, 0, 1000))                     # force per length: 50 N in all
+d = shell.static().d
+print(shell.displacement(d, (1, 0.5))[0, 2].round(4))      # one row for each point
+```
+
+For development, `jobs/dev_build.sh` builds the extension in place, `jobs/run_tests.sh`
+runs all tests (`CXX` and `PYTHON` select compiler and interpreter), `make -C doc check` checks the docstrings and runs their examples, and `make -C doc html` builds these pages.

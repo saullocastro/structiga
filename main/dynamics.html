@@ -622,7 +622,7 @@
 </pre></div>
 </div>
 <p>The motion starts at rest, at a loaded state or at given displacements and velocities. Loads of the model itself, like the compression here, act all the time. Without <code class="docutils literal notranslate"><span class="pre">step</span></code> the size of the steps follows from an estimate of the error.</p>
-<p><strong>Two schemes.</strong> The <em>generalised-alpha</em> scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The <em>energy-momentum</em> scheme
+<p><strong>Two schemes.</strong> The <em>generalized-alpha</em> scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The <em>energy-momentum</em> scheme
 (<code class="docutils literal notranslate"><span class="pre">scheme=&quot;energy-momentum&quot;</span></code>) keeps the momentum, the angular momentum and the energy of a free shell to rounding with steps of any size, thin shells included. It does not damp fast vibrations and refuses contact.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -636,7 +636,7 @@
 <td><p>within 1e-12</p></td>
 <td><p>within 1e-12</p></td>
 </tr>
-<tr class="row-odd"><td><p>generalised-alpha</p></td>
+<tr class="row-odd"><td><p>generalized-alpha</p></td>
 <td><p>momentum within 1e-11</p></td>
 <td><p>falls by 3 % with 80 steps</p></td>
 </tr>
@@ -647,7 +647,7 @@
 <p><strong>A step</strong> starts either from the last state or from the one predicted by velocity and acceleration, whichever leaves the smaller unbalanced force. For a thin stiffened panel under a blast the predicted state stretches the skin; with the choice the number of iterations falls to less than half.</p>
 <p><strong>Gradients</strong> come from the adjoint equations of the discrete steps, solved from the end to the start. The states in between are kept or, if they need too much memory (<code class="docutils literal notranslate"><span class="pre">memory=</span></code>), computed again from those that are kept, with the same bits. The derivative is that for fixed steps: give the steps of one result to the next in an optimisation or a
 comparison, <code class="docutils literal notranslate"><span class="pre">step=run.steps</span></code>. A largest value over time has no derivative where two times are equal, so bounds over time are p-norms, KS functions, means and integrals.</p>
-<p>Contacts with large sliding and friction work with the generalised-alpha scheme, and their gradients too; <code class="docutils literal notranslate"><span class="pre">energies()</span></code> then contains the energy lost by friction. Rigid bodies may move on a given way or fly freely with a mass, for impacts, see <a class="reference internal" href="structures.html"><span class="std std-doc">Structures</span></a> and the <a class="reference internal" href="notebooks/impact_on_panel.html"><span class="doc std std-doc">impact on a panel</span></a>. Refused with a message: the energy-momentum scheme with contact, rotary inertia with large displacements, prescribed displacements that are not constant.</p>
+<p>Contacts with large sliding and friction work with the generalized-alpha scheme, and their gradients too; <code class="docutils literal notranslate"><span class="pre">energies()</span></code> then contains the energy lost by friction. Rigid bodies may move on a given way or fly freely with a mass, for impacts, see <a class="reference internal" href="structures.html"><span class="std std-doc">Structures</span></a> and the <a class="reference internal" href="notebooks/impact_on_panel.html"><span class="doc std std-doc">impact on a panel</span></a>. Refused with a message: the energy-momentum scheme with contact, rotary inertia with large displacements, prescribed displacements that are not constant.</p>
 </section>
 <section id="harmonic-loads">
 <h2>Harmonic loads<a class="headerlink" href="#harmonic-loads" title="Link to this heading">#</a></h2>

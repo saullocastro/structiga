@@ -7,8 +7,8 @@ Newton's method, orders of convergence, and all gradients against central differ
 | Problem | structiga | Reference |
 |---|---|---|
 | Scordelis-Lo roof, deflection of the free edge | 0.30059 | 0.3024 (deep shell theory, includes other terms) |
-| Pinched cylinder, deflection under the load | 1.8249e-5 | 1.8248e-5 |
-| Pinched hemisphere, linear | 0.0935 | 0.0924 and 0.094 in the literature |
+| Pinched cylinder, deflection under the load, 48 x 48 elements of degree 4 | 1.8274e-5, rising | 1.82820e-5 (Fourier series); the usual 1.8248e-5 is not the limit of thin shells |
+| Pinched hemisphere, linear | 0.09350 | 0.09352 (Fourier series, shell of revolution); 0.093 and 0.094 in the literature |
 | Cylinder between diaphragms, R/h = 20, frequencies n = 2, 3 | 0.12111, 0.12998 | 0.121249, 0.129881 (three-dimensional) |
 | [0/90] plate, frequencies | within 4e-6 | Navier solution |
 | Slit ring, lifted end, points A, B | 13.833, 17.468 | 13.835, 17.473 (Kirchhoff-Love, PENGoLINS) |
@@ -16,12 +16,15 @@ Newton's method, orders of convergence, and all gradients against central differ
 | Hinged roof, h = 12.7, limits / 3000 | 0.7415, 0.1703 | 0.7421, 0.1729 (S4R, Sze et al.); 0.7425, 0.1706 (structfea) |
 | Hinged roof, h = 6.35, limits / 3000 | 0.1948, -0.1284 | 0.1953, -0.1288 (S4R, Sze et al.) |
 
+`verification/problems/run.py` solves thirty problems with the public interface only: plates, laminates, a sandwich, shells, a tank, large displacements, contact, flutter, a stiffened panel and a box. Each has two references that do not depend on each other, most of them computed there from
+series, polynomials or differential equations. It prints the errors on several meshes, the estimated error over the true one, and the largest deviation of the derivatives with respect to a length, a thickness and a modulus from differences.
+
 Structures of several patches, with different meshes on the two sides of each joint:
 
 | Problem | structiga | Reference |
 |---|---|---|
 | Scordelis-Lo roof, 2 x 2 patches | error 5e-5 | 0.300592, one patch |
-| Pinched cylinder, 2 x 2 patches | 1.8252e-5 | 1.8248e-5; one patch 1.8249e-5 |
+| Pinched cylinder, 2 x 2 patches | 1.8252e-5 | one patch of the same size 1.8249e-5; limit 1.82820e-5 |
 | Slit ring, 4 patches, points A, B | 13.812, 17.448 | 13.833, 17.468, one patch |
 | Box beam, twist | 0.9995 | Bredt with the torsion of the walls = 1 |
 | Box beam and T beam, bending | 0.9992, 1.0050 | beam with shear of the web = 1; T beam: without shear, whose share is 0.0055 |
@@ -127,17 +130,7 @@ Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory
 by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the axis shortens by {math}`(h k)^2/12`, and the end stays
 0.0055 away from the clamp for {math}`L = 12`, {math}`h = 0.1`. The test compares with this closed solution, not with the ideal circle.
 
-The times below are those of the first version of the assembly; [](speed.md) has the present ones for whole analyses.
-
-Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from `verification/timing.py`: {math}`f_{int}` 0.07 s, {math}`K` 0.74 s,
-{math}`K_G` 0.95 s, {math}`M` 0.38 s, {math}`a^T (\partial K/\partial P)\, b` for all control points 0.45 s, the same for {math}`K_G` 0.75 s, {math}`\partial K/\partial p` for one parameter 1.0 s. With three threads
-all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
-
-The same mesh with transverse shear has 53045 unknowns: {math}`f_{int}` 0.10 s, {math}`K` 1.9 s, {math}`K_G` 2.6 s, {math}`M` 0.70 s, {math}`a^T (\partial K/\partial P)\, b` 0.64 s, the same for
-{math}`K_G` 1.1 s, {math}`\partial K/\partial p` 2.6 s. With the Greville points {math}`K` takes 0.22 s.
-
-The wing box with 36699 unknowns (`verification/trimmed.py times`): the model from the CAD shape with all derivatives 0.54 s, {math}`K` with the rule for the joints 0.89 s (0.62 s when repeated), {math}`K_G` 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
-{math}`a^T (\partial K/\partial p)\, b` for all six parameters 0.38 s.
+Times: [](speed.md).
 
 ## Why structiga and Quad4 differ for the panel with three blades
 
@@ -151,7 +144,7 @@ The buckling loads of the shortened panel had the limits 72 036 N (structiga, th
 | Quad4, 20 x 18, 40 x 36, 80 x 72, 160 x 144 elements | 78 770, 74 386, 73 392, 73 065 |
 
 - **Transverse shear** makes 0.5 % here and 0.7 % in the panel with free blades (structiga with shear: 71 521 N). It is large for such thin plates because the free edge of a blade twists: thin theory overrates the torsional stiffness of a strip of the width b by about {math}`0.63\, h / b`, 6 % for these blades. Shear theory has this term.
-- **The turning of a director along a joint** is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. How three-dimensional elasticity decides was not examined.
+- **The turning of a director along a joint** is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. Three-dimensional elasticity is on the side of the condition: `verification/director_3d.py`, see [Structures](structures.md).
 - The geometric stiffness of Quad4, which leaves out displacements in the plane, makes 0.004 %.
 
 The exact values come from polynomials of degree 16 in every strip and from the exponential of the differential equations, equal to 1e-11 or better; the plate also from the closed formula.

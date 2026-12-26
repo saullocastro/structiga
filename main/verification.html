@@ -594,13 +594,13 @@ Newton’s method, orders of convergence, and all gradients against central diff
 <td><p>0.30059</p></td>
 <td><p>0.3024 (deep shell theory, includes other terms)</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pinched cylinder, deflection under the load</p></td>
-<td><p>1.8249e-5</p></td>
-<td><p>1.8248e-5</p></td>
+<tr class="row-odd"><td><p>Pinched cylinder, deflection under the load, 48 x 48 elements of degree 4</p></td>
+<td><p>1.8274e-5, rising</p></td>
+<td><p>1.82820e-5 (Fourier series); the usual 1.8248e-5 is not the limit of thin shells</p></td>
 </tr>
 <tr class="row-even"><td><p>Pinched hemisphere, linear</p></td>
-<td><p>0.0935</p></td>
-<td><p>0.0924 and 0.094 in the literature</p></td>
+<td><p>0.09350</p></td>
+<td><p>0.09352 (Fourier series, shell of revolution); 0.093 and 0.094 in the literature</p></td>
 </tr>
 <tr class="row-odd"><td><p>Cylinder between diaphragms, R/h = 20, frequencies n = 2, 3</p></td>
 <td><p>0.12111, 0.12998</p></td>
@@ -629,6 +629,8 @@ Newton’s method, orders of convergence, and all gradients against central diff
 </tbody>
 </table>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">verification/problems/run.py</span></code> solves thirty problems with the public interface only: plates, laminates, a sandwich, shells, a tank, large displacements, contact, flutter, a stiffened panel and a box. Each has two references that do not depend on each other, most of them computed there from
+series, polynomials or differential equations. It prints the errors on several meshes, the estimated error over the true one, and the largest deviation of the derivatives with respect to a length, a thickness and a modulus from differences.</p>
 <p>Structures of several patches, with different meshes on the two sides of each joint:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -644,7 +646,7 @@ Newton’s method, orders of convergence, and all gradients against central diff
 </tr>
 <tr class="row-odd"><td><p>Pinched cylinder, 2 x 2 patches</p></td>
 <td><p>1.8252e-5</p></td>
-<td><p>1.8248e-5; one patch 1.8249e-5</p></td>
+<td><p>one patch of the same size 1.8249e-5; limit 1.82820e-5</p></td>
 </tr>
 <tr class="row-even"><td><p>Slit ring, 4 patches, points A, B</p></td>
 <td><p>13.812, 17.448</p></td>
@@ -1021,14 +1023,7 @@ hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of 
 <p>Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
 by the moment <span class="math notranslate nohighlight">\(2 \pi EI/L\)</span> does not close exactly with Green strains: the axis shortens by <span class="math notranslate nohighlight">\((h k)^2/12\)</span>, and the end stays
 0.0055 away from the clamp for <span class="math notranslate nohighlight">\(L = 12\)</span>, <span class="math notranslate nohighlight">\(h = 0.1\)</span>. The test compares with this closed solution, not with the ideal circle.</p>
-<p>The times below are those of the first version of the assembly; <a class="reference internal" href="speed.html"><span class="std std-doc">Speed</span></a> has the present ones for whole analyses.</p>
-<p>Times on one core of an AMD EPYC 9354P for degree 3, 100 x 100 elements and 31827 unknowns, from <code class="docutils literal notranslate"><span class="pre">verification/timing.py</span></code>: <span class="math notranslate nohighlight">\(f_{int}\)</span> 0.07 s, <span class="math notranslate nohighlight">\(K\)</span> 0.74 s,
-<span class="math notranslate nohighlight">\(K_G\)</span> 0.95 s, <span class="math notranslate nohighlight">\(M\)</span> 0.38 s, <span class="math notranslate nohighlight">\(a^T (\partial K/\partial P)\, b\)</span> for all control points 0.45 s, the same for <span class="math notranslate nohighlight">\(K_G\)</span> 0.75 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> for one parameter 1.0 s. With three threads
-all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.</p>
-<p>The same mesh with transverse shear has 53045 unknowns: <span class="math notranslate nohighlight">\(f_{int}\)</span> 0.10 s, <span class="math notranslate nohighlight">\(K\)</span> 1.9 s, <span class="math notranslate nohighlight">\(K_G\)</span> 2.6 s, <span class="math notranslate nohighlight">\(M\)</span> 0.70 s, <span class="math notranslate nohighlight">\(a^T (\partial K/\partial P)\, b\)</span> 0.64 s, the same for
-<span class="math notranslate nohighlight">\(K_G\)</span> 1.1 s, <span class="math notranslate nohighlight">\(\partial K/\partial p\)</span> 2.6 s. With the Greville points <span class="math notranslate nohighlight">\(K\)</span> takes 0.22 s.</p>
-<p>The wing box with 36699 unknowns (<code class="docutils literal notranslate"><span class="pre">verification/trimmed.py</span> <span class="pre">times</span></code>): the model from the CAD shape with all derivatives 0.54 s, <span class="math notranslate nohighlight">\(K\)</span> with the rule for the joints 0.89 s (0.62 s when repeated), <span class="math notranslate nohighlight">\(K_G\)</span> 0.81 s, linear equations with the estimate of the accuracy 1.5 s,
-<span class="math notranslate nohighlight">\(a^T (\partial K/\partial p)\, b\)</span> for all six parameters 0.38 s.</p>
+<p>Times: <a class="reference internal" href="speed.html"><span class="std std-doc">Speed</span></a>.</p>
 <section id="why-structiga-and-quad4-differ-for-the-panel-with-three-blades">
 <h2>Why structiga and Quad4 differ for the panel with three blades<a class="headerlink" href="#why-structiga-and-quad4-differ-for-the-panel-with-three-blades" title="Link to this heading">#</a></h2>
 <p>The buckling loads of the shortened panel had the limits 72 036 N (structiga, thin) and 71 356 N (Quad4), 0.9 % apart. The panel with diaphragms at its ends has an exact solution in both theories (<code class="docutils literal notranslate"><span class="pre">verification/strips.py</span> <span class="pre">theories</span></code> and <code class="docutils literal notranslate"><span class="pre">quad4</span></code>):</p>
@@ -1056,7 +1051,7 @@ all these times are 2.5 to 2.7 times shorter, with eight threads 4.5 to 6 times.
 </div>
 <ul class="simple">
 <li><p><strong>Transverse shear</strong> makes 0.5 % here and 0.7 % in the panel with free blades (structiga with shear: 71 521 N). It is large for such thin plates because the free edge of a blade twists: thin theory overrates the torsional stiffness of a strip of the width b by about <span class="math notranslate nohighlight">\(0.63\, h / b\)</span>, 6 % for these blades. Shear theory has this term.</p></li>
-<li><p><strong>The turning of a director along a joint</strong> is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. How three-dimensional elasticity decides was not examined.</p></li>
+<li><p><strong>The turning of a director along a joint</strong> is the likely cause of the remaining 0.2 %. In structiga each shell holds the director of the other one by its stiffness in its plane. In Quad4 only a drilling stiffness does. Its values pass 73 061 N with a slope that does not end there, towards the case without the condition. On meshes graded towards the corners Quad4 falls as well: 72 171, 71 578, 71 355 N. Three-dimensional elasticity is on the side of the condition: <code class="docutils literal notranslate"><span class="pre">verification/director_3d.py</span></code>, see <a class="reference internal" href="structures.html"><span class="std std-doc">Structures</span></a>.</p></li>
 <li><p>The geometric stiffness of Quad4, which leaves out displacements in the plane, makes 0.004 %.</p></li>
 </ul>
 <p>The exact values come from polynomials of degree 16 in every strip and from the exponential of the differential equations, equal to 1e-11 or better; the plate also from the closed formula.</p>
