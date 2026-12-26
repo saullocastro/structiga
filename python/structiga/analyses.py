@@ -11,6 +11,7 @@ from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
+from .patch import EDGES
 from .sparse import Factor
 
 
@@ -308,6 +309,97 @@ class Static:
             Derivative of ``direction . u(uv)``.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
+
+    def edge_force(self, edge, t, direction, shell=0, gradient=False):
+        r"""Force per length that a shell receives through one of its edges from the joints and penalty supports there, recovered from equilibrium.
+
+        Parameters
+        ----------
+        edge : str
+            ``"u0"``, ``"u1"``, ``"v0"`` or ``"v1"``: a whole side of an untrimmed patch without local refinement.
+        t : float
+            Place on the edge: the parameter that runs along it.
+        direction : array_like
+            Vector, shape (3,); the result is its product with the force per length.
+        shell : int, optional
+            Number of the shell in a structure.
+        gradient : bool, optional
+            If True, a gradient whose `value` is the force. False by default: the number alone.
+
+        Returns
+        -------
+        float or structiga.gradients.ShapeGradient
+            The force per length, or its derivative.
+
+        Raises
+        ------
+        ValueError
+                If the edge is not a whole side, the parameter lines do not cross it at a right angle, or the gradient is asked for a rational patch or a section that varies.
+
+        See Also
+        --------
+        Structure.joint_results : Force and moment at the points of a joint, from its opening.
+        measure_gradient : Derivatives of stresses, membrane forces and moments per length at points of the shells, also on the line of a joint.
+
+        Notes
+        -----
+        The joints give nodal forces r to the first two rows of control points at the edge, added so that the moment does no work. The force per length q is the combination of the functions of the edge with the
+        same nodal forces, :math:`\\int R_i\\, q\\, dL = r_i`. Since the functions have the sum 1 and contain the straight lines, resultant and moment of q are exact: they balance the loads of a shell that hangs at this edge alone, to
+        rounding. This is the total force, for thin shells with the derivative of the twisting moment along the edge as in Kirchhoff's edge force. Reactions of exact supports (``fix``) at the ends of the edge are not contained. Several shells that meet at the
+        line have forces with the sum of the loads on it.
+        """
+        x, i = self.shell.shells[shell], int(shell)
+        p = x.patch
+        if not isinstance(edge, str) or edge not in EDGES or x.outline is not None or hasattr(p, "_leaf") or len(p.edge(edge)) != p.P.shape[1 if edge[0] == "u" else 0]:
+            raise ValueError(f"edge {edge!r} of shell {i}: a whole side u0, u1, v0 or v1 of an untrimmed patch without local refinement is needed")
+        row, along = p.edge(edge), 1 if edge[0] == "u" else 0
+        U, q = (p.U, p.V)[along], (p.p, p.q)[along]
+        k = np.unique(U)
+        if not k[0] <= t <= k[-1]:
+            raise ValueError(f"t = {t} is outside the edge, which goes from {k[0]} to {k[-1]}")
+        g, w = np.polynomial.legendre.leggauss(q + 2)
+        s = (k[:-1, None] + np.diff(k)[:, None] * (g + 1) / 2).ravel()
+        w = (np.diff(k)[:, None] * w / 2).ravel()
+        uv = np.empty((len(s) + 1, 2))
+        uv[:, 1 - along], uv[:, along] = ((p.U, p.V)[1 - along][0 if edge[1] == "0" else -1]), np.r_[s, t]
+        F = p.functions(uv)
+        R, dR = F[0].tocsr()[:, row].toarray(), F[1 + along].tocsr()[:-1, row].toarray()
+        T = dR @ p.P.reshape(-1, 3)[row]
+        L = np.linalg.norm(T, axis=1)
+        across = F[2 - along].tocsr()[:-1] @ p.P.reshape(-1, 3)
+        if np.abs(np.sum(T * across, 1) / L / np.linalg.norm(across, axis=1)).max() > 0.02:
+            raise ValueError(f"edge {edge!r} of shell {i}: the parameter lines meet it more than one degree from a right angle, so that the moment would enter the force; use joint_results")
+        M = R[:-1].T @ (R[:-1] * (w * L)[:, None])
+        c = np.linalg.solve(M, R[-1])
+        direction = np.reshape(np.array(direction, float), 3)
+        a, at, K = np.zeros(x.n), np.arange(self.shell.n)[self.shell._places(i)], x.calc_K0()
+        d = self.d[at]
+        both = [(3 * n[:, None] + np.arange(3)) for n in (row, p.edge(edge, 1))]
+        for n in both:                                          # the second row as well: the edge moves without turning across, so the moment does no work
+            a[n.ravel()] = np.outer(c, direction).ravel()
+        bonds = self.shell._k.prescribed() if any(np.any(k["value"]) for k in getattr(self.shell, "_links", ())) else np.zeros(self.shell.n)
+        r = K @ d - (self.K @ self.d - bonds)[at]               # of the forces inside the shell those that joints have to balance
+        value = float(a @ r)
+        if not gradient:
+            return value
+        if x._varies or np.ptp(p.w) > 1e-14 * np.abs(p.w).max():
+            raise ValueError(f"the derivative of the force at an edge of shell {i} needs a section that does not vary and a patch that is not rational")
+        if np.any(bonds):
+            raise ValueError("no derivative of the force at an edge with prescribed displacements of penalty supports")
+        whole, l = np.zeros(self.shell.n), np.zeros(self.shell.n)
+        whole[at], l[at] = a, K @ a
+        total = self._propagate(l - self.K @ whole) - gr.d_KT(self.shell, None, whole, self.d)
+        part = gr.d_KT(x, None, a, d)
+        y = np.linalg.solve(M, (r[both[0]] + r[both[1]]) @ direction)          # M changes with the length of the edge
+        P = np.zeros((p.n, 3))
+        P[row] = -dR.T @ (T * (w * (R[:-1] @ c) * (R[:-1] @ y) / L)[:, None])
+        part._P = part._P + P.reshape(part._P.shape)
+        if hasattr(total, "shells"):
+            total.shells[i] = total.shells[i] + part
+        else:
+            total = total + part
+        total.value = value
+        return total
 
     def measure_value(self, measure, uv=None, shell=None, how="pnorm", parameter=None):
         """Value of :meth:`measure_gradient` alone, without the solution of an adjoint equation.

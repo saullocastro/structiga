@@ -411,6 +411,47 @@ class StrengthBound(Compliance):
         return f"bound of {self.criterion!r}"
 
 
+class PointResult(StrengthBound):
+    """A stress, strain, force or moment per length, or a failure index at one point, linear analysis.
+
+    Parameters
+    ----------
+    measure : structiga.measures.Measure
+        What is measured, for example ``measures.von_mises()`` or ``measures.moment(1)``.
+    uv : tuple of float
+        Parameters of the point.
+    shell : int, optional
+        Number of the shell.
+
+    Notes
+    -----
+    A measure with several places at a point, such as the faces of the plies, gives the largest of them on the first mesh, and the same place on the finer one. At a corner or under a force at a point stresses can have no limit; then the estimates do
+    not fall with the elements. Stresses on the line of a joint are those of the side `shell`.
+    """
+
+    def __init__(self, measure, uv, shell=0):
+        self.measure, self.uv, self.shell, self._place = measure, np.reshape(np.array(uv, float), (1, 2)), int(shell), None
+
+    def _start(self, s):
+        self._place = int(np.argmax(self._evaluate(s.shell, s.d, None)))
+
+    def _evaluate(self, model, d, slope):
+        from .analyses import _factors
+        x, back = self.measure._at(model.shells[self.shell], d[model._places(self.shell)], self.uv, True, 1.0)
+        v, dv = self.measure._value(x)
+        if slope is None:
+            return np.ravel(v)
+        if not slope:
+            return float(np.ravel(v)[self._place])
+        l, one = np.zeros(model.n), np.zeros(v.size)
+        one[self._place] = 1
+        l[model._places(self.shell)] = back(_factors(one.reshape(v.shape), dv)).d
+        return l
+
+    def __repr__(self):
+        return f"{self.measure!r} at {tuple(self.uv[0].tolist())} of shell {self.shell}"
+
+
 class BucklingLoad:
     """Load factor of linear buckling.
 
@@ -448,9 +489,14 @@ class Estimate:
     value : float
         The result of the model.
     error : float
-        Result of the finer model less `value`, with its sign.
+        `corrected` less `value`, with its sign.
     corrected : float
-        The result of the finer model.
+        The result of the finer model, without the error by the penalty of its joints (:func:`joint_error`).
+    margin : float
+        A cautious figure for the distance to the exact result: twice the size of `error`, or more where the errors by the elements and by the penalty of the joints cancel, then the larger of the two. Measured on nine structures, see
+        the page "Local refinement and error estimates".
+    joints : float
+        The part of `error` that comes from the penalty of the joints of the model, :func:`joint_error`.
     indicators : list of numpy.ndarray
         For every shell the share of every element in the error, not negative.
     unknowns, fine_unknowns : int
@@ -472,17 +518,22 @@ class Estimate:
     residual times its coefficient. These terms are given to the elements in the support of the function. The functions have the sum 1, so no derivatives and no jumps of forces are needed, and joints and supports are contained.
 
     **This is not a bound.** It is the distance to the finer model. If the error falls by the factor q with halved elements, the estimate is the share 1 - 1/q of the true error: nearly all of it for smooth solutions, a half for an error
-    of the first order, as at re-entrant corners. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory and the penalty of the joints at a given size are not
-    contained; the change of the penalty with the size is.
+    of the first order. At re-entrant corners the order can be lower: a third was measured for a supported plate with a corner of 270 degrees. :attr:`margin` is twice the estimate for this reason. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory is not
+    contained. That by the penalty of the joints is, see :func:`joint_error`.
 
     References
     ----------
     .. [1] R. Becker and R. Rannacher, "An optimal control approach to a posteriori error estimation in finite element methods", *Acta Numerica* 10 (2001) 1-102. doi:10.1017/S0962492901000010
     """
 
-    def __init__(self, model, finer, goal, value, corrected, indicators):
+    def __init__(self, model, finer, goal, value, corrected, indicators, joints=0.0):
         self.model, self.finer, self.goal, self.value, self.corrected, self.indicators = model, finer, goal, float(value), float(corrected), indicators
         self.error, self.unknowns, self.fine_unknowns = self.corrected - self.value, model.n, finer.n
+        self.joints = float(joints)
+        self.margin = self._margin(2.0)
+
+    def _margin(self, safety):
+        return max(safety * abs(self.error), abs(self.joints), abs(self.error - self.joints))
 
     def __repr__(self):
         return f"Estimate({self.goal!r} = {self.value:.6g}, error {self.error:.2g}, {self.unknowns} unknowns)"
@@ -541,6 +592,77 @@ def _shares(model, fine, terms):
     return r
 
 
+def _bonds(model):
+    """Stiffness and prescribed forces of the joints and penalty supports alone: the kernel adds them to the shells, whose matrices are known."""
+    if not getattr(model, "_links", None):
+        return None
+    K = [sp.coo_matrix(s.calc_K0()) for s in model.shells]
+    at = [np.asarray(model._places(i)) for i in range(len(K))]
+    S = sp.coo_matrix((np.concatenate([k.data for k in K]), (np.concatenate([a[k.row] for a, k in zip(at, K)]), np.concatenate([a[k.col] for a, k in zip(at, K)]))), shape=(model.n, model.n))
+    p = model._k.prescribed() if any(np.any(l["value"]) for l in model._links) else np.zeros(model.n)
+    return sp.csr_matrix(model.calc_K0() - S.tocsr()), p
+
+
+def joint_error(model, goal, state=None):
+    r"""Error of a result by the penalty of the joints and supports, on the mesh as it is.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model, without contacts.
+    goal : Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency
+        The result.
+    state : object, optional
+        The result of ``model.static()``, ``model.buckling()`` or ``model.frequencies()``, if it is there already.
+
+    Returns
+    -------
+    float
+        What has to be added to the result; 0 without joints.
+
+    Notes
+    -----
+    A joint with the stiffness :math:`k = \alpha D / h` opens by its force divided by k. For smooth solutions this is an error of the first order in h whatever the degree, about :math:`h / (\alpha L)`, and the elements have the order 2 (p - 1). Let :math:`K_j` be
+    the stiffness of the joints alone and :math:`f_j` their forces from prescribed displacements. A step of the method of multipliers applies the forces of the joints once more as loads. Its effect on a result with the adjoint state z is, to the first order,
+
+    .. math::
+
+        \delta J = -z \cdot (K_j d - f_j), \qquad \delta \omega^2 = \phi^T K_j \phi \ \text{for}\ \phi^T M \phi = 1, \qquad \delta \lambda = \phi^T K_j \phi + \lambda\, \phi^T K_G(\delta d)\, \phi \ \text{for}\ \phi^T K_G \phi = -1 .
+
+    The rest is of the second order in :math:`1 / \alpha`. The price is one or two products with matrices and one solution with known factors. :func:`estimate` contains this on the finer mesh.
+    """
+    if isinstance(goal, (Frequency, BucklingLoad)):
+        i, sway = goal.number, isinstance(goal, Frequency)
+        s = state or (model.frequencies(i + 1) if sway else model.buckling(i + 1))
+        if sway:
+            return _joint_shift(model, s.modes[:, i], float(s.values[i]), model.calc_M(s.rotary), None)
+        if s._left is not None:
+            raise ValueError("the loads that follow the shell are not conservative: no estimate for this buckling load")
+        load = lambda u: model.calc_KG(u, s._with)
+        return _joint_shift(model, s.modes[:, i], float(s.values[i]), model.calc_KL() - load(s.prebuckling.d) if model.follower else -load(s.prebuckling.d), (s.prebuckling, load))
+    s = state or goal._solve(model)
+    if isinstance(goal, StrengthBound):
+        goal._start(s)
+    return _joint_change(model, goal, s)
+
+
+def _joint_change(model, goal, s):
+    b = _bonds(model)
+    return 0.0 if b is None else -float(s.adjoint(goal._dual(s, s.d)) @ (b[0] @ s.d - b[1]))
+
+
+def _joint_shift(model, v, x, B, stress):
+    """Change of the frequency x, or of the load factor x with the solution before the buckling and the function for the geometric stiffness in `stress`. K v = x B v or x^2 B v."""
+    b = _bonds(model)
+    if b is None:
+        return 0.0
+    e, n = v @ (b[0] @ v), v @ (B @ v)
+    if stress is None:
+        return float(np.sqrt(x * x + e / n) - x)
+    t, load = stress
+    return float((e - x * (v @ (load(t.adjoint(b[0] @ t.d - b[1])) @ v))) / n)
+
+
 def _solve(Z):
     from .analyses import _lu
     return _lu(Z.T @ Z).solve
@@ -553,7 +675,7 @@ def estimate(model, goal, state=None):
     ----------
     model : Shell or Structure
         The model, without contacts.
-    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+    goal : Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency
         The result.
     state : object, optional
         The result of ``model.static()``, ``model.buckling()`` or ``model.frequencies()``, if it is there already.
@@ -586,7 +708,7 @@ def estimate(model, goal, state=None):
     d = E @ s.d
     z, y = s.adjoint(goal._dual(s, s.d)), t.adjoint(goal._dual(t, d))
     terms = (Z.T @ (t.f - t.K @ d)) * free(y - E @ z)
-    return Estimate(model, fine, goal, goal._value(s), goal._value(t), _shares(model, fine, terms))
+    return Estimate(model, fine, goal, goal._value(s), goal._value(t) + _joint_change(fine, goal, t), _shares(model, fine, terms), _joint_change(model, goal, s))
 
 
 def _eigenvalue(model, fine, goal, state, E, Z, free):
@@ -615,11 +737,18 @@ def _eigenvalue(model, fine, goal, state, E, Z, free):
         if abs(mu - last) < 1e-11 * abs(mu):
             break
     w = Z @ q
+    # the iteration stays near the coarse mode; the finer model may have another mode below, which the coarse one was too stiff to show
+    found = fine.frequencies(i + 1, s.rotary) if sway else fine.buckling(i + 1, s._with)
+    low = found.values[i]**2 if sway else found.values[i]
+    if abs(mu - low) > 1e-6 * abs(low):
+        mu, w = low, found.modes[:, i]
+        w = w / np.sqrt(abs(w @ (A @ w)))
     v = v / np.sqrt(abs(v @ (A @ v)))
     w = w * np.sign(w @ (A @ v))
     # in terms of the change of the eigenvalue: lam (w - v) . (A + lam B) v for modes with v . A v = 1
     if sway:
         new = float(np.sqrt(mu))
+        new += _joint_shift(fine, w, new, -B, None)
         terms = 0.5 * value * (Z.T @ (A @ v + lam * (B @ v))) * free(w - v)
     else:
         new = float(mu)
@@ -628,8 +757,9 @@ def _eigenvalue(model, fine, goal, state, E, Z, free):
         l = lam**2 * gr.d_KG(fine, t.d, w, w, s._with).d        # and by the stresses before the buckling
         m = s.modes[:, i] / np.sqrt(abs(s.modes[:, i] @ (s.prebuckling.K @ s.modes[:, i])))
         z = s.prebuckling.adjoint(lam**2 * gr.d_KG(model, s.prebuckling.d, m, m, s._with).d)
+        new += _joint_shift(fine, w, new, -B, (t, lambda u: fine.calc_KG(u, s._with)))
         terms = terms + np.abs((Z.T @ (t.f - t.K @ u)) * free(t.adjoint(l) - E @ z))
-    return Estimate(model, fine, goal, value, new, _shares(model, fine, terms))
+    return Estimate(model, fine, goal, value, new, _shares(model, fine, terms), joint_error(model, goal, s))
 
 
 class Adapted:
@@ -661,7 +791,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     ----------
     model : Shell or Structure
         The model to start from. Its mesh must see the solution roughly: a buckle must span at least two elements.
-    goal : Compliance, Displacement, StrengthBound, BucklingLoad or Frequency
+    goal : Compliance, Displacement, PointResult, StrengthBound, BucklingLoad or Frequency
         The result.
     tolerance : float
         Relative error of the result.
@@ -672,7 +802,7 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     unknowns : int, optional
         No mesh with more unknowns than this is made.
     safety : float, optional
-        The estimate times this number is compared with the tolerance. 2 is right for an error that halves with the elements, the slowest that is common.
+        The estimate times this number is compared with the tolerance, as in the `margin` of :class:`Estimate`. 2 is right for an error that halves with the elements, the slowest that is common.
 
     Returns
     -------
@@ -709,17 +839,29 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     """
     if not tolerance > 0 or not safety >= 1 or not 0 < share <= 1:
         raise ValueError(f"tolerance {tolerance}, safety {safety}, share {share}: the tolerance must be positive, the safety at least 1, the share between 0 and 1")
-    history = []
+    history, e = [], None
     while True:
-        e = estimate(model, goal)
+        try:
+            e = estimate(model, goal)
+        except ValueError as err:                               # at a singular place the levels run out: the last estimate stands
+            if e is None or "levels over" not in str(err):
+                raise
+            model = e.model
+            warnings.warn(f"{goal!r}: the elements at a singular place cannot be divided further, the tolerance {tolerance:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
+            return Adapted(e, history, False)
         history.append((model.n, e.value, e.error))
-        if safety * abs(e.error) <= tolerance * abs(e.corrected):
+        if e._margin(safety) <= tolerance * abs(e.corrected):
             return Adapted(e, history, True)
         more = e.elements(share)
         if len(history) < most and more:
-            new = rebuilt(model, [s._divided(more[i]) if i in more else s.patch for i, s in enumerate(model.shells)])
-            if new.n <= unknowns:
+            try:
+                new = rebuilt(model, [s._divided(more[i]) if i in more else s.patch for i, s in enumerate(model.shells)])
+            except ValueError as err:
+                if "levels over" not in str(err):
+                    raise
+                new = None
+            if new is not None and new.n <= unknowns:
                 model = new
                 continue
-        warnings.warn(f"{goal!r}: the estimated error is {abs(e.error / e.corrected):.2g}, the tolerance {tolerance:g} with the safety {safety:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
+        warnings.warn(f"{goal!r}: the estimated error is {abs(e.error / e.corrected):.2g} (by the joints {abs(e.joints / e.corrected):.2g}), the tolerance {tolerance:g} with the safety {safety:g} is not reached with {model.n} unknowns and {len(history)} meshes", RuntimeWarning, stacklevel=2)
         return Adapted(e, history, False)

@@ -70,6 +70,7 @@ The soft spring must not lie in the way of forces that another shell carries in 
 
 - shells that continue each other are joined directly, the others to the first shell;
 - a side is soft along its normal only if every shell connected behind it continues it. Otherwise it has the stiffness of the plane in all directions;
+- the same holds if the line runs into a support of this shell that the others lack: a blade that ends at the supported edge of a skin hands its reaction over there. Before this rule a panel of quadratic elements was 17 % too soft instead of 6 % too stiff; cubic ones changed by 0.4 %;
 - the same holds if only this shell is supported there while others hang at it, or if a force acts on it that the others carry in their planes.
 
 `add_edge_force` of a CAD structure puts the force on the shell that carries it best in its plane. A coarse wing box with degree 2 (elements of 0.1 for a chord of 1) is 0.6 % off the converged work.
@@ -95,6 +96,14 @@ The error falls like {math}`1/\alpha`. Large factors make coarse meshes too stif
 follow each other only by not deforming. The default of 1000 leaves less than 1e-4 here. A Nitsche term would remove the part {math}`1/\alpha`,
 but it needs the forces of the shell at the joint, thus third derivatives of the displacements, and their derivatives for finite rotations and for the
 gradients. It was not built, because the separate factors along and across the shell already reach the accuracy of the mesh.
+
+Whatever the factor, the error of the penalty is of the first order in the size of the elements. {func}`structiga.refinement.joint_error` gives it, see [](refinement.md).
+
+## Forces through a joint
+
+{meth}`~structiga.Structure.joint_results` gives force and moment per length at the points of a joint, from its opening. {meth}`static().edge_force <structiga.analyses.Static.edge_force>` recovers the force from the equilibrium of the shell at the joint; it is more accurate, its resultant balances the loads to rounding, and
+it has derivatives. Moments and membrane forces beside the joint come from `resultants`, their derivatives from `measure_gradient`. Supported plate, divided into 12 and 24 cubic elements, against the closed solution: force 9e-3 and 1.2e-4, moment from the joint 2e-2 and 2.7e-3, moment from
+`resultants` 3.3e-3 and 8.5e-4 (`tests/test_edge_force.py`).
 
 ## Contact
 

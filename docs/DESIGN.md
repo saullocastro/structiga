@@ -181,6 +181,14 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Knot lines along one direction** use the refinement of whole patches; the transfer is the product of two matrices of polar forms.
 - **Left out**: friction with a coefficient that depends on the speed, contact of rigid bodies with each other, their deformation after Hertz, derivatives by a given way, opponents with varying thickness, contact in linear analyses, an energy-conserving scheme.
 
+## How the accuracy was examined (`iga_accuracy`)
+- **Joints stay with the penalty, and its error is removed afterwards.** One step of the method of multipliers, to the first order in 1 / alpha, needs only the stiffness of the joints and known vectors. A larger factor locks meshes that do not fit; a Nitsche term needs third derivatives in every kind of analysis. Results themselves keep the penalty, so
+  no gradient changes.
+- **Estimates solve the eigenvalue problem of the finer mesh.** The first version iterated from the coarse mode and found the finer version of that mode, not the lowest one. For coarse meshes of tubes and boxes it gave a hundredth of the error.
+- **`margin` separates elements and joints**, because their errors have opposite signs and can cancel on one mesh and not on the next.
+- **Forces at an edge** come from the nodal forces of two rows of control points, so that the moment does no work, and from the joints alone: the reactions of supports at the ends of the line would spread along it.
+- **Left out**: `edge_force` for trimmed and locally refined edges and moments by the same way; estimates for nonlinear paths.
+
 ## How the speed was gained (`iga_speed`)
 - **An own sparse solver.** SuperLU took 80 to 95 % of large analyses: one thread, minimum degree, small blocks. CHOLMOD, MUMPS or PARDISO would be new dependencies with licences or sizes that do not fit a small package. `src/sparse.cpp` and
   `src/order.hpp` are about 400 lines: nested dissection by multilevel separators, multifrontal LDL' or LDU, tiles for the threads.

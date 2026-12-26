@@ -63,22 +63,58 @@ a = rf.adapt(panel, rf.BucklingLoad(), tolerance=1e-3)          # refines until 
 a.model, a.reached, a.history
 ```
 
-Results are {class}`~structiga.refinement.Compliance`, {class}`~structiga.refinement.Displacement`, {class}`~structiga.refinement.StrengthBound`, {class}`~structiga.refinement.BucklingLoad` and {class}`~structiga.refinement.Frequency`. The model is solved once more with all elements halved, about four times the unknowns. The residual
+Results are {class}`~structiga.refinement.Compliance`, {class}`~structiga.refinement.Displacement`, {class}`~structiga.refinement.PointResult` (stress, force or moment per length at a point), {class}`~structiga.refinement.StrengthBound`,
+{class}`~structiga.refinement.BucklingLoad` and {class}`~structiga.refinement.Frequency`. The model is solved once more with all elements halved, about four times the unknowns. The residual
 of the coarse solution on this mesh, weighted with the adjoint state of the result, says which elements cause the error. The equations are in {class}`~structiga.refinement.Estimate`.
 
-Estimate over true error, against closed solutions (for the strength against meshes eight times as fine, for the plate held at one side against degree 4 extrapolated):
+`error` has a sign and is the distance to the finer model without the error of its joints. `margin` is the cautious figure to quote: twice `error`, or more where the errors of elements and joints cancel. `adapt` compares it with the tolerance.
 
-| Case | p = 2 | p = 3 |
+Measured on nine structures with all five kinds of result, degrees 2 and 3, two meshes each (`verification/estimates.py`). The references are graded meshes of degree 4. Cases in which the reference is not at least 20 times better than the result are left out:
+
+| Structure | `margin` / true error, smallest, median, largest | outside of 0.5 to 5 |
 |---|---|---|
-| Frequency and buckling load of a supported plate | 0.75 to 0.76 | 0.94 |
-| Deflection under a single force | 0.59 to 0.70 | 0.75 to 0.91 |
-| Work of a plate held at one side, singular corners | 0.66 to 0.69 | 0.64 to 0.67 |
-| Bound of the failure index, 8 and 16 elements | 0.75, 0.88 | 0.79, 1.25 |
-| The same, 4 elements | -2.0 | 0.73 |
+| Supported plate | 0.73, 1.5, 2.3 | 0 of 20 |
+| Cantilever plate, singular corners | 1.2, 1.4, 3.7 | 0 of 18 |
+| Roof of Scordelis and Lo | 1.5, 1.8, 9.7 | 1 of 19 |
+| Folded plate, 90 degrees | 0.89, 1.4, 3.8 | 0 of 18 |
+| Panel with three blades | 0.87, 1.3, 2.3 | 0 of 20 |
+| Box beam | 1.0, 1.2, 2.2 | 0 of 17 |
+| Tube of two parts | 0.72, 1.9, 2.8 | 0 of 19 |
+| T-shaped cantilever, transverse shear | 0.92, 1.1, 2.5 | 0 of 13 |
+| L-shaped plate on supports, corner of 270 degrees | 0.39, 0.93, 9.3 | 4 of 20 |
 
-**The estimate is not a bound.** It is the distance to the finer mesh, which is the share {math}`1 - 1/q` of the error if halved elements divide the error by q. So it is always somewhat too small, half of the error where the convergence is of the first order; the factor `safety=2` of `adapt` is meant for that. It fails if
-neither mesh sees the solution: the row with 4 elements has even the wrong sign. The bound of the failure index is estimated at fixed points, so a peak between them is not seen. At re-entrant corners and under single forces stresses have no limit, and no mesh is fine enough: leave these places out with `away_from`. The errors of the shell theory
+So the margin is a good figure, but **it is not a bound**. The largest ratios belong to stresses at a point on very coarse meshes. At the supported corner of 270 degrees the error falls only with {math}`h^{2/3}`, and the estimate sees a third of it; there `adapt` with the tolerance 5e-3 stopped at true errors
+of 7e-3 to 1.3e-2 for three of five results. On the other structures, the results that `adapt` reported as reached had true errors within the tolerance, but for one: 1.1e-3 instead of 1e-3 for the buckling load of the box. With singular corners a tolerance of 1e-3 often needs more than 12 000 unknowns, and `adapt` says so.
+At the rim of a hole of a tenth of the width it gives 3.0858 with the estimated error 8e-5, against 3.08609 from Airy's series.
+
+The estimate fails if neither mesh sees the solution. The bound of the failure index is estimated at fixed points, so a peak between them is not seen. At re-entrant corners and under single forces stresses have no limit, and no mesh is fine enough: leave these places out with `away_from`. The errors of the shell theory
 are not contained.
+
+## The order of convergence, and what spoils it
+
+For smooth solutions, thin shells of degree p have errors of the order {math}`2 (p - 1)` in frequencies, buckling loads and compliances. `verification/strips.py` has exact solutions for plates that meet at 0, 30, 90 and 120 degrees, a blade, a T, a hat and a panel with three blades. Two things spoil the order:
+
+**The penalty of the joints.** Its error is only of the first order in h, about 1e-4 on usual meshes, whatever the degree and the angle. {func}`~structiga.refinement.joint_error` gives it on the same mesh for the price of a product or two, and the order returns. Relative errors for two plates at 90 degrees, 4, 8 and 16 elements across a plate:
+
+| Degree 3 | as computed | with `joint_error` added |
+|---|---|---|
+| buckling | 1.2e-4, -3.7e-5, -2.2e-5 | 3.0e-4, 9.9e-6, 5.9e-7 |
+| frequency | -9.7e-5, -5.4e-5, -2.7e-5 | 1.3e-5, 7.3e-7, 4.3e-8 |
+| compliance | 2.7e-4, 2.2e-4, 1.2e-4 | -2.2e-4, -1.3e-5, -8.3e-7 |
+
+With degree 4 the errors end at some 1e-9, the second order in the penalty.
+
+**Singular corners.** A blade with a free end that stops at the supported edge of a skin makes the error halve with the elements, for every degree and penalty. Graded meshes help, but only if they are graded along all three directions, along the blade, across the skin and up the blade (`verification/corner_panel.py`, degree 4):
+
+| Mesh of the panel | Unknowns | Load, N | Error |
+|---|---|---|---|
+| uniform, 16 x 24 | 2 910 | 72 128 | 1.3e-3 |
+| uniform, 32 x 48 | 8 506 | 72 082 | 6.4e-4 |
+| 16 x 24, halved 3 and 2 times at the corners | 5 178 | 72 055 | 2.7e-4 |
+| halved 5 and 4 times | 7 570 | 72 041 | 6e-5 |
+| halved 9 and 8 times | 13 650 | 72 036 | |
+
+`refined("corners", levels=4)` does the same with fewer elements.
 
 ## What is refused
 

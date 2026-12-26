@@ -127,12 +127,12 @@ In `steered_panel` the optimiser stops after 35 steps before it has converged, s
 ## Against flat shell elements at equal accuracy
 
 The panel with three blades of `tests/test_structure_linear.py` (0.5 x 0.45 m, skin 2 mm, blades 30 x 3 mm), shortened until it buckles. The other tool is the four-node element Quad4 of structfea, version 0.12.4. Made by
-`verification/speed_structfea.py`, 4 threads. The error is that against the limit of the same tool, from its three finest meshes. This matters: the limits are 72 036 N here and 71 356 N for Quad4, 0.9 % apart. Quad4 has transverse shear and a
-drilling stiffness, structiga is here the theory of thin shells. How much of the difference belongs to the theories was not separated, so errors below 1 % say how well a tool approaches its own limit, not which load is right.
+`verification/speed_structfea.py`, 4 threads. The error is that against the limit of the same tool, from its three finest meshes. The limits differ, 72 036 N here and 71 356 N for Quad4, because of the
+theories, see [](verification.md): with transverse shear structiga gives 71 521 N.
 
 | tool | free unknowns | buckling load, N | error | matrices, s | solution, s | with SuperLU and structsolve, s |
 |---|---:|---:|---:|---:|---:|---:|
-| structiga, degree 4 | 1 402 | 72 293 | 3.6e-3 | | 0.19 in all | |
+| structiga, degree 4 | 1 402 | 72 296 | 3.6e-3 | | 0.19 in all | |
 | | 3 018 | 72 136 | 1.4e-3 | | 0.48 in all | |
 | | 8 650 | 72 084 | 6.6e-4 | | 1.5 in all | |
 | | 28 554 | 72 058 | 3.1e-4 | | 5.8 in all | |
@@ -142,4 +142,4 @@ drilling stiffness, structiga is here the theory of thin shells. How much of the
 | | 173 874 | 71 565 | 2.9e-3 | 4.0 | 6.5 | not run |
 
 For an error of 0.3 to 0.4 % structiga needs 1 402 unknowns and 0.19 s, Quad4 173 874 unknowns and 10.5 s, although Quad4 got the faster solver of structiga here. At equal numbers of unknowns Quad4 is the faster one: its matrices have fewer
-entries in a row. The loop over the elements of Quad4 is written in Python in this comparison. The convergence of structiga is only of first order in this example (the error halves with the size of the elements), so its lead shrinks when more digits are wanted.
+entries in a row. The loop over the elements of Quad4 is written in Python in this comparison. The error of structiga only halves with the size of the elements here, because of the singular corners at the free ends of the blades. Meshes graded towards them remove this, see [](refinement.md).

@@ -530,6 +530,24 @@ def _seats(model):
             if t.p in held:
                 R = abs(model.shells[t.p].patch.functions(t.uv)[0])
                 t.held = np.diag((R @ (~held[t.p]).astype(float)).max(0) < 1e-9).astype(float)
+    supports = [(s[0], l["Q"]) for s, l in zip(S, model._links) if len(s) == 1]
+    for link in S:                                              # directions held at both ends of the line, by a support that it runs into
+        for t in link:
+            t.ends = []
+            if len(t.uv) < 2 or t.single:
+                continue
+            P = model.shells[t.p].patch
+            for a, b in ((0, 1), (-1, -2)):
+                uv = np.clip(2 * t.uv[a] - t.uv[b], [P.U[0], P.V[0]], [P.U[-1], P.V[-1]])[None]
+                Q = np.zeros((3, 3))
+                if t.p in held:
+                    Q += np.diag((abs(P.functions(uv)[0]) @ (~held[t.p]).astype(float)).max(0) < 1e-9).astype(float)
+                x = P.evaluate(uv)[0]
+                for o, q in supports:
+                    if o.p == t.p and np.linalg.norm(o.X - x, axis=1).min() < 2 * max(o.step, 1e-9 * np.abs(x).max()):
+                        Q += q
+                e, V = np.linalg.eigh(Q)
+                t.ends.append((x, t.n[a], V[:, e > 1e-9] @ V[:, e > 1e-9].T))
     F = [(_Seat(model.shells, c.patch, c.uv, kind == "point"), par) for c, _, kind, par in model._curves if kind != "moment"]
     for i, s in enumerate(model.shells):
         for kind, where, par, u, v in s._loads:
@@ -541,6 +559,17 @@ def _seats(model):
     return S, F
 
 
+def _hangs(t, o):
+    """Whether the line runs into a support that holds the shell of the seat t along its normal and not that of o."""
+    for x, n, Q in t.ends:
+        if n @ Q @ n > 0.01 and o.ends:
+            R = min(o.ends, key=lambda e: np.sum((e[0] - x)**2))[2]
+            q = Q @ n
+            if np.linalg.norm(q - R @ q) > 0.01 * np.linalg.norm(q):
+                return True
+    return False
+
+
 def _soft(model):
     r"""For every joint and support the sides that may give way along their normals, as pairs of 0 and 1.
 
@@ -549,7 +578,8 @@ def _soft(model):
 
     - every shell connected to it, not counting the joint itself, continues it;
     - a support behind it is not needed by shells at the other side that would load it across the shell: they have their own supports;
-    - no force across the shell acts there that shells at the other side carry in their planes.
+    - no force across the shell acts there that shells at the other side carry in their planes;
+    - the line does not run into a support of the side across its surface that the shells at the other side lack: a blade that ends at the supported edge of a skin hands its reaction over there, in the last elements of the joint.
     """
     links = model._links
     if not links:
@@ -613,6 +643,8 @@ def _soft(model):
                 ok = all(alone(t, rest, held[p]) for p in behind if p in held)
                 if ok and any(not t.along(seat[p]) for p in rest):
                     ok = not any(f.p in behind and seat[f.p].meets(f) and np.abs(t.n @ x).max() > 0.01 * np.linalg.norm(x) for f, x in F)
+                if ok:
+                    ok = not any(_hangs(t, seat[p]) for p in rest if not t.along(seat[p]))
             out.append(float(ok))
         r.append(tuple(out))
     return r

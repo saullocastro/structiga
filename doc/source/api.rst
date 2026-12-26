@@ -155,6 +155,7 @@ Local refinement
    :members:
 
 .. autofunction:: structiga.refinement.estimate
+.. autofunction:: structiga.refinement.joint_error
 .. autofunction:: structiga.refinement.adapt
 .. autofunction:: structiga.refinement.transfer
 
@@ -166,6 +167,7 @@ Local refinement
 .. autoclass:: structiga.refinement.Compliance
 
 .. autoclass:: structiga.refinement.Displacement
+.. autoclass:: structiga.refinement.PointResult
 
 .. autoclass:: structiga.refinement.StrengthBound
 
