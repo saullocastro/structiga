@@ -109,6 +109,20 @@ def test_limit_of_the_section():
         t.static().strength(measures.von_mises())
 
 
+def test_sign_of_modes(monkeypatch):
+    """The sign of a mode does not depend on the solver: it decides which imperfection `knockdown` applies."""
+    from structiga import analyses
+    s = plate()
+    s.clamp("u0"), s.add_edge_force("u1", (-1., 0, 0))
+    solve = analyses.buckling, analyses.frequencies
+    one = s.buckling(3).modes, s.frequencies(3).modes
+    for name, f in zip(("buckling", "frequencies"), solve):
+        monkeypatch.setattr(analyses, name, lambda *a, f=f, **k: (lambda v, x, *r: (v, -x, *r))(*f(*a, **k)))
+    assert all(np.array_equal(a, b) for a, b in zip(one, (s.buckling(3).modes, s.frequencies(3).modes)))
+    for x in one:
+        assert all(v[np.argmax(np.abs(v) > .5 * np.abs(v).max())] > 0 for v in x.T)
+
+
 def test_corners():
     """A corner is one control point, also of a refined model."""
     s = plate()

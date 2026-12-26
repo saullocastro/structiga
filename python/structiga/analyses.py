@@ -183,7 +183,14 @@ class _Factor:
 
 
 def _modes(shell, V):
-    return shell.reduction[0] @ V
+    """Modes for all unknowns. Their sign is free, but an imperfection in the shape of a mode is not the same with the other sign, so it is chosen: the first
+    component that is larger than half of the largest one is positive. Equal components of a symmetric mode, whose order is a matter of rounding, do not change this."""
+    X = np.asarray(shell.reduction[0] @ V)
+    if np.iscomplexobj(X) or not X.size:
+        return X
+    size = np.abs(X)
+    first = np.argmax(size > 0.5 * size.max(0), 0)
+    return X * np.where(X[first, np.arange(X.shape[1])] < 0, -1.0, 1.0)
 
 
 class Static:
@@ -1054,7 +1061,7 @@ class Frequencies(Eigenvalues):
     values : numpy.ndarray
         Angular frequencies (radians per time), in increasing order.
     modes : numpy.ndarray
-        Modes in the columns, shape (n, k), with ``phi' M phi = 1``.
+        Modes in the columns, shape (n, k), with ``phi' M phi = 1``. The first component larger than half of the largest one is positive.
 
     Raises
     ------
@@ -1159,7 +1166,7 @@ class Buckling(Eigenvalues):
     values : numpy.ndarray
         Factors of the loads: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.
     modes : numpy.ndarray
-        Modes in the columns, shape (n, k), with ``phi' K phi = 1``.
+        Modes in the columns, shape (n, k), with ``phi' K phi = 1``. The first component larger than half of the largest one is positive; an imperfection with the other sign can be the worse one.
     prebuckling : Static
         Linear solution for the loads.
 
