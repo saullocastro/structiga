@@ -5,10 +5,10 @@ How long the analyses take on models of the size of design work, where the time 
 ## What takes the time
 
 A linear analysis has three parts: the matrices of the elements, the factorisation of the reduced stiffness {math}`Z^T K Z`, and solutions with the factors. A shell with {math}`n` free unknowns costs {math}`O(n)` for the first,
-{math}`O(n^{3/2})` for the second and {math}`O(n \log n)` for each of the third, so the factorisation decides for large models. A buckling analysis needs three factorisations, one of vibrations two, a nonlinear path one for each iteration.
+{math}`O(n^{3/2})` for the second and {math}`O(n \log n)` for each of the third, so the factorisation decides for large models. A buckling analysis needs two factorisations, as does one of vibrations, a nonlinear path one for each iteration.
 
-- **Factorisation** ({class}`structiga.sparse.Factor`): multifrontal, in the order of a nested dissection, with dense blocks that fit the caches. The order is kept for matrices with the same pattern, so Newton's method pays for it once.
-- **Eigenvalues** ({mod}`structiga.eigen`): Lanczos iterations near a shift just below the lowest value. The number of negative pivots of a last factorisation proves that no eigenvalue was missed; without this proof structsolve takes over.
+- **Factorisation** ({class}`structiga.sparse.Factor`): multifrontal, in the order of a nested dissection. Large dense blocks are divided into tiles, which the threads take as soon as they are ready. The order is kept for matrices with the same pattern, so Newton's method pays for it once. Memory of the size of the last factors is kept for the next factorisation.
+- **Eigenvalues** ({mod}`structiga.eigen`): the method of Lanczos with four vectors at a time, which go through the factors together. Buckling uses the factors of the static solution; only load factors that are very close to each other need a shift and one more factorisation. The number of negative pivots of a last factorisation proves that no eigenvalue was missed; without this proof structsolve takes over.
 - **Matrices, forces and gradients**: the operations at a point are recorded once and then followed for four points at a time; the points of an element are multiplied as one dense block. Surfaces and joints use all threads.
 - **Number of variables**: one evaluation gives the derivatives for all variables, so 1000 variables cost as much as 10. The terms of a gradient are added before they are led back through the laminate.
 - **Contacts** with automatic density: when points are added, each state of a path under load control is corrected where it is. The path is followed again only if that fails.

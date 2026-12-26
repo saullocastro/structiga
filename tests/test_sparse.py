@@ -238,3 +238,29 @@ def test_close_load_factors(monkeypatch):
         mu = la.eigvalsh(-G.toarray(), K.toarray())[::-1]
         assert np.allclose(lam, 1 / mu[:6], rtol=1e-11) and np.abs(K @ V + (G @ V) * lam).max() < 1e-9 * np.abs(V).max()
         assert len(made) > 1 if close else len(made) == 1
+
+
+def test_modes_as_accurate_as_arpack(threads):
+    """Residuals of all modes of a thin panel with a cutout against those of ARPACK with the same factors. They are at the rounding of K V, so each may differ; their mean may not be larger by more than half. Without the last steps of the iteration it was four times as large.
+    The products with the vectors have equal bits for any number of threads."""
+    import scipy.sparse.linalg as spla
+    from structiga import _core
+    shape, t = cs.panel()
+    s = si.Structure.from_shape(shape, {k: si.isotropic(cs.E, cs.NU, float(getattr(x, "value", x)), cs.RHO) for k, x in t.items()}, size=.012)
+    s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9)
+    Z = s.reduction[0]
+    K, M = reduced(Z, s.calc_K0()), reduced(Z, s.calc_M())
+    n, f = K.shape[0], Factor(K, pivoting=False)
+
+    def size(lam, V):
+        r = np.linalg.norm(K @ V - (M @ V) * lam, axis=0) / np.linalg.norm(K @ V, axis=0)
+        return np.exp(np.log(r).mean())
+    old = spla.eigsh(K, 13, M, 0.0, v0=np.random.default_rng(0).standard_normal(n), ncv=32, OPinv=spla.LinearOperator((n, n), f.once, dtype=float))
+    new = eigen.frequencies(K, M, 13)
+    assert np.allclose(np.sort(old[0]), np.sort(new[0]), rtol=1e-7) and size(*new) < 1.5 * size(*old)
+    r, W = [], np.random.default_rng(1).standard_normal((n, 5))
+    for k in (1, 8):
+        threads(k)
+        c = _core.project(new[1].copy(), 11, W)
+        r.append([x.tobytes() for x in (c, _core.project(new[1].copy(), 11, W, c), _core.residual(K.indptr, K.indices, K.data, W[:, 0].copy(), W[:, 1].copy()), eigen.frequencies(K, M, 5)[1])])
+    assert r[0] == r[1] and np.allclose(c, new[1][:, :11].T @ W, rtol=1e-9, atol=1e-9 * np.abs(c).max())
