@@ -154,6 +154,7 @@ Penalties stay in these places; `Structure.nitsche_joints()` says which joints k
 
 - the displacements of supports: the last row shows what they cost;
 - where two shells both go on over the line. There the mesh sets the error, not the penalty: smooth functions cannot follow the jump of the forces. Penalty factors of 1e3 and 1e5 give the same error, for a plate and a blade that cross 6.6e-4 at degree 4 with 16 elements, and 3.4e-7 if both are divided at the line. Divide them;
+- the rotation at a support that holds two shells at one line, or that leaves the displacement along the normal free (the normal could then tilt along the line);
 - beside a support or load of the shell's own along the line, beside a pole, and for elements about a thousand times narrower than the shell is thick. There the error of the first order is left.
 
 `edge_force` needs some more control points across a shell at such a joint, and says so if they are missing.
