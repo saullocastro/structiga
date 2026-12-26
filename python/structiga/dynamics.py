@@ -17,6 +17,7 @@ from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
+from .sparse import reduced
 
 __all__ = ["Bound", "Point", "Transient"]
 
@@ -603,7 +604,7 @@ class Transient:
                 raise _Step("the forces are not finite")
             if key is not None:                                 # a linear system: its factors depend on the size of the step and the factor of a flow alone
                 if key not in self._eq.kept:
-                    self._eq.kept = {**dict(list(self._eq.kept.items())[-3:]), key: _lu(Z.T @ matrix() @ Z)}
+                    self._eq.kept = {**dict(list(self._eq.kept.items())[-3:]), key: _lu(reduced(Z, matrix()))}
                 lu = self._eq.kept[key]
             elif lu is None or last > 1e-3:                     # close to the solution the last factors are good enough
                 lu = None
@@ -611,17 +612,17 @@ class Transient:
                     with self.model._without_contacts():
                         K = matrix()
                     try:
-                        lu = condensed.Condensed(sp.csr_matrix(Z.T @ K @ Z), Z, self.model._contacts)
+                        lu = condensed.Condensed(reduced(Z, K), Z, self.model._contacts)
                     except condensed.Lost:
                         zone = False
                 if lu is None:
-                    lu = _lu(Z.T @ matrix() @ Z)
+                    lu = _lu(reduced(Z, matrix()))
             previous, x = d, None
             if zone:
                 try:
                     x = Z @ lu.step(d, -(Z.T @ r))
                 except (condensed.Lost, ValueError):            # the common way goes on from here
-                    zone, lu = False, _lu(Z.T @ matrix() @ Z)
+                    zone, lu = False, _lu(reduced(Z, matrix()))
             if x is None:
                 x = -(Z @ lu.solve(Z.T @ r))
             d = d + x

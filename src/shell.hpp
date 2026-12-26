@@ -20,13 +20,14 @@
 
 namespace iga {
 
-struct Material {
-  double C[6][6];                // [A B; B D] in the frame f1, f2 (the rotation by a constant angle is done before)
-  double S[2][2];                // transverse shear stiffness in the same frame
-  double heat[6] = {};           // forces and moments of the temperature, in the same frame: N = C e - heat
+template <class N> struct MaterialOf {      // N: symbols in the programs of energy.cpp
+  N C[6][6];                     // [A B; B D] in the frame f1, f2 (the rotation by a constant angle is done before)
+  N S[2][2];                     // transverse shear stiffness in the same frame
+  N heat[6] = {};                // forces and moments of the temperature, in the same frame: N = C e - heat
   bool vec = false;              // f1: projection of m on the surface, or along A1
-  V3 m;
+  V<N> m;
 };
+using Material = MaterialOf<double>;
 
 template <class T> struct Forms { T q[6]; V<T> a3; T j, i; };
 template <class T> inline Forms<T> forms(const V<T> *g) {
@@ -43,7 +44,7 @@ template <class T> inline void forms_t(const V<T> *g, const Forms<T> &F, const T
 
 // local frame f1, f2, a3 and the components c[i][al] = f_i . A^al
 template <class T> struct Frame { V<T> f1, f2, h; T hi, c[2][2]; };
-template <class T> inline Frame<T> frame(const V<T> *G, const Forms<T> &F, const Material &M) {
+template <class T, class W> inline Frame<T> frame(const V<T> *G, const Forms<T> &F, const MaterialOf<W> &M) {
   Frame<T> R; const V<T> m(M.m); R.h = M.vec ? m - F.a3 * dot(m, F.a3) : G[0]; R.hi = inv(sqrt(dot(R.h, R.h))); R.f1 = R.h * R.hi; R.f2 = cross(F.a3, R.f1);
   const T a = dot(G[0], R.f1), b = dot(G[0], R.f2), c = dot(G[1], R.f1), d = dot(G[1], R.f2);      // the determinant is J
   R.c[0][0] = d * F.i; R.c[0][1] = -(b * F.i); R.c[1][0] = -(c * F.i); R.c[1][1] = a * F.i; return R; }
@@ -51,7 +52,7 @@ template <class T> inline void turn(const T c[2][2], T t[3][3]) {
   for (int i = 0; i < 2; i++) { t[i][0] = c[i][0] * c[i][0]; t[i][1] = c[i][1] * c[i][1]; t[i][2] = c[i][0] * c[i][1]; }
   t[2][0] = c[0][0] * c[1][0] * 2.0; t[2][1] = c[0][1] * c[1][1] * 2.0; t[2][2] = c[0][0] * c[1][1] + c[0][1] * c[1][0]; }
 
-template <class T> inline void stiffness(const T t[3][3], const T &J, const Material &M, T Ch[6][6]) {
+template <class T, class W> inline void stiffness(const T t[3][3], const T &J, const MaterialOf<W> &M, T Ch[6][6]) {
   for (int a = 0; a < 2; a++) for (int b = a; b < 2; b++) { T H[3][3];
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { H[i][l] = T(0.0); for (int k = 0; k < 3; k++) H[i][l] += t[k][l] * M.C[3 * a + i][3 * b + k]; H[i][l] = H[i][l] * J; }
     for (int i = 0; i < 3; i++) for (int l = 0; l < 3; l++) { T s(0.0); for (int k = 0; k < 3; k++) s += t[k][i] * H[k][l]; Ch[3 * a + i][3 * b + l] = s; if (a != b) Ch[3 * b + l][3 * a + i] = s; } } }
@@ -81,7 +82,7 @@ template <class T> inline void strain_t(const V<T> *g, const Forms<T> &f, const 
 // first derivatives of the energy with respect to G, g, y, and to C (6 x 6, symmetric) and S (2 x 2); y, SG and SC may be null.
 // `more`: strains that are added to those of g, and Sm: the derivatives with respect to them. With `given` the function is not the energy but given . (strains in the frame f1, f2: 6, then the 2 of the shear).
 // With `heat` it is the density heat . strains, linear in the strains: the work of the temperature. SC then has the derivatives with respect to the six numbers
-template <class T> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr, const T *more = nullptr, T *Sm = nullptr, const double *heat = nullptr) {
+template <class T, class W> inline void gradient(const V<T> *G, const V<T> *g, const T (*y)[2], const MaterialOf<W> &M, V<T> *SG, V<T> *Sg, T (*Sy)[2], T *SC = nullptr, T *SS = nullptr, const double *given = nullptr, const T *more = nullptr, T *Sm = nullptr, const W *heat = nullptr) {
   const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], s[6], l[6], n[6], N[6], ls[2], ns[2]; V<T> v; turn(R.c, t); strain(F, g, f, y, s, v); if (more) for (int i = 0; i < 6; i++) s[i] += more[i];
   const T area = given ? T(1.0) : F.j;
   if (given) for (int i = 0; i < 6; i++) n[i] = T(given[i]);
@@ -114,7 +115,7 @@ template <class T> inline V<T> v0(const V<T> *g, const T *mm) { return (g[2] * m
 // second derivatives of the energy with respect to g (N = 15) and y (N = 21, the last six in the order y, y_1, y_2), symmetric: material part E' Ch E,
 // and forces times second derivatives of q. The forces belong to the strains of g and y, or to the strains sm if they are given (Newton with mixed
 // integration points, see energy.cpp). With `heat` the forces are these, there is no stiffness C, and only the second part is left
-template <int N, class T> inline void hessian(const V<T> *G, const V<T> *g, const T (*y)[2], const Material &M, T H[N][N], const T *sm = nullptr, const double *heat = nullptr) {
+template <int N, class T, class W> inline void hessian(const V<T> *G, const V<T> *g, const T (*y)[2], const MaterialOf<W> &M, T H[N][N], const T *sm = nullptr, const W *heat = nullptr) {
   const Forms<T> F = forms(G), f = forms(g); const Frame<T> R = frame(G, F, M); T t[3][3], Ch[6][6], n[6], s[6], E[6][15], CE[6][15]; turn(R.c, t); if (heat) for (auto &r : Ch) for (T &c : r) c = T(0.0); else stiffness(t, F.j, M, Ch);
   V<T> v; if (N <= 15) y = nullptr; strain(F, g, f, y, s, v);
   for (int i = 0; i < 6; i++) { n[i] = T(0.0); for (int k = 0; k < 6; k++) n[i] += Ch[i][k] * (sm ? sm[k] : s[k]); if (heat) for (int k = 0; k < 3; k++) n[i] += t[k][i % 3] * (heat[i / 3 * 3 + k]) * F.j; }

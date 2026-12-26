@@ -22,7 +22,7 @@ References
 import numpy as np
 import scipy.sparse as sp
 
-from .sparse import Factor
+from .sparse import Factor, reduced
 
 __all__ = []
 
@@ -188,7 +188,7 @@ def balance(model, Z, d, out, tangent, ahead=None, keep=None, most=30):
     total, tangents, kept, last, before, slow = np.zeros(Z.shape[1]), 0, keep.pop("zone", None), np.inf, None, 0
     if ahead is not None and np.any(ahead):                     # the change of the supports belongs to the first step, or it would stretch the elements next to them alone
         K = tangent(d, None)
-        zone = Condensed(sp.csr_matrix(Z.T @ K @ Z), Z, model._contacts)
+        zone = Condensed(reduced(Z, K), Z, model._contacts)
         g = zone._force(d)
         r = out(d)[0] + g - Z.T @ (K @ ahead)
         before, d, tangents = d, d + ahead, 1
@@ -213,7 +213,7 @@ def balance(model, Z, d, out, tangent, ahead=None, keep=None, most=30):
         if kept is None or (e > 0.2 * last and not end):
             K = tangent(d, before)
             kept = None                                         # two factorisations at a time need the memory twice
-            kept = Condensed(sp.csr_matrix(Z.T @ K @ Z), Z, model._contacts)
+            kept = Condensed(reduced(Z, K), Z, model._contacts)
             tangents += 1
         try:
             x = kept.step(d, r, 1e-6 * np.linalg.norm(r) / max(e, 1.0))

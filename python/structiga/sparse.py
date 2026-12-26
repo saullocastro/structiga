@@ -24,30 +24,36 @@ def _symbolic(A, last):
 
 def _canonical(A):
     """Columns with sorted rows, a symmetric pattern and a complete diagonal, and the entries of the transposed matrix in the same places, or None for a symmetric one."""
-    A = sp.csc_matrix(A)
-    if not A.has_sorted_indices or not A.has_canonical_format:
-        A = A.copy()
-        A.sum_duplicates()
-    T = A.T.tocsc()
-    same = np.array_equal(A.indptr, T.indptr) and np.array_equal(A.indices, T.indices)
-    if not same or np.count_nonzero(A.indices == np.repeat(np.arange(A.shape[0]), np.diff(A.indptr))) < A.shape[0]:
-        one = sp.csc_matrix((np.ones(A.nnz), A.indices, A.indptr), A.shape)
-        full = one + one.T + sp.identity(A.shape[0], format="csc")
-        full.sort_indices()
-        full.data[:] = 0
-        A = _spread(A, full)
-        T = A.T.tocsc()
-    scale = abs(A.data).max(initial=0.0)
-    return A, None if abs(A.data - T.data).max(initial=0.0) <= 1e-13 * scale else T.data
+    turned = A.format == "csr" and A.has_canonical_format      # its arrays are those of the transposed matrix in columns: one pass turns them
+    if turned:
+        A = sp.csc_matrix((A.data, A.indices, A.indptr), A.shape[::-1])
+    else:
+        A = sp.csc_matrix(A)
+        if not A.has_canonical_format:
+            A = A.copy()
+            A.sum_duplicates()
+    same, scale, apart, T = _core.sparse_compare(A.indptr, A.indices, A.data, turned)
+    if not same:
+        p, a, x, T, scale, apart = _core.sparse_complete(A.indptr, A.indices, A.data)
+        A, T = sp.csc_matrix((x[:p[-1]], a[:p[-1]], p), A.shape), T[:p[-1]]
+    symmetric = apart <= 1e-13 * scale
+    if turned:
+        A, T = sp.csc_matrix((T, A.indices, A.indptr), A.shape), A.data
+    elif same and not symmetric:
+        T = _core.sparse_compare(A.indptr, A.indices, A.data, True)[3]
+    return A, None if symmetric else T
 
 
-def _spread(A, full):
-    """The entries of A in the larger pattern of `full`."""
-    n = A.shape[0]
-    column = lambda M: np.repeat(np.arange(n, dtype=np.int64), np.diff(M.indptr)) * n + M.indices
-    data = np.zeros(full.nnz)
-    data[np.searchsorted(column(full), column(A))] = A.data
-    return sp.csc_matrix((data, full.indices, full.indptr), A.shape)
+def reduced(Z, K):
+    """The product Z' K Z in rows. If Z only selects unknowns and scales them, as without constraints, it is a copy."""
+    Z, K = sp.csr_matrix(Z), sp.csr_matrix(K)
+    first, count = Z.indptr[:-1], np.diff(Z.indptr)
+    if K.nnz >= 2**31 or count.max(initial=0) > 1 or np.bincount(Z.indices, minlength=1).max() > 1:
+        return sp.csr_matrix(Z.T @ K @ Z)
+    to, z = np.full(Z.shape[0], -1, np.int32), np.zeros(Z.shape[0])
+    on = count > 0
+    to[on], z[on] = Z.indices[first[on]], Z.data[first[on]]
+    return sp.csr_matrix(_core.sparse_select(K.indptr, K.indices, K.data, to, z, Z.shape[1]), shape=(Z.shape[1],) * 2)
 
 
 class Factor:

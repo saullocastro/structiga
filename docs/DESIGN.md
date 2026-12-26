@@ -208,7 +208,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **structsolve gets the factorisation by exchange of its functions `splu` and `spsolve`** for the time of one analysis (`eigen.fast_solver`). An option of structsolve for a solver from outside would be cleaner.
 - **"arch=haswell" is true for one family of processors only.** All others, AMD as well, ran the loops without AVX. The kernel now asks for "avx2"; "fma" is not reported by older versions of libgcc.
 - **Sum factorisation was not built.** With the dense products the arithmetic is no longer the larger part of the assembly for degrees 2 to 5; the energy at the points and the way into the sparse matrix are.
-- **Left out**: complex matrices (still SuperLU), the product Z' K Z in the kernel, threads in contacts and in the evaluation of stresses.
+- **Left out**: complex matrices (still SuperLU), threads in contacts and in the evaluation of stresses.
 
 ## Joints without the error of the penalty (`iga_joints`)
 - **Nitsche with the forces of one side**, chosen on paper. A mortar with condensed unknowns has no slave functions on trimmed edges, makes chains of slaves where lines cross, and its conditions for angles and arms are nonlinear in large
@@ -219,6 +219,18 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **One side, not a mean**: with three shells on a line the forces of two are not equal. The side must be a leaf among all joints of the line; the first version chose it joint by joint, and the blade converged at first order.
 - **Stiffness of the stresses**: the product of strain, turn and opening may count once only; the sum over the three permutations must give the third derivative of the energy.
 - **Left out**: transverse shear, varying sections, two trimmed sides (the local quotient in cut elements), supports, a mean force for the energy-momentum scheme.
+
+## The default joints and the assembly made faster (`iga_speed3`)
+- **Operations at a point are recorded once and followed for four points at a time** (`src/program.hpp`). The functions of the joints and shells are templates. Run once with a symbol as the number they give a list of operations: equal ones are found by their hash, products with zero or one vanish, and what no result needs is dropped.
+  The list is followed with vectors of four points. A tape inside the symbols gives the derivatives, so there is still one description of the mechanics and no derivative by hand. A program depends on the kind of the joint and on the shear, not on the model; a few dozen are kept.
+- **The program loop is compiled without fused products and sums.** Only some products of a list join their sums, so with fused instructions (Intel, ARM) equal terms of two states were rounded differently, and the force at zero displacement was 1e-15 in place of zero.
+- **One program and one product for a side**: penalties and Nitsche's terms enter one small matrix at a point. Before, each had its own product with the functions.
+- **Functions at the joints are kept in the model**, with their derivatives up to the fourth. They change with control points and weights, not with displacements. Those of the surfaces are not kept: they take more memory than the time is worth.
+- **Zeros at a point are left out of the products.** In flat panels 41 % of the entries of the stiffness are exact zeros, since membrane and bending do not meet.
+- **What did not scale with the threads** was the serial rest: the joints, zeroing and adding into the arrays, the comparison of the matrix with its transposed one, and Z' K Z by SciPy. All run in the kernel now, in parallel where the order of sums permits. The factorisation is limited by its last fronts, whose columns depend on each other.
+- **Z' K Z is a selection** if the constraints only choose and scale unknowns, as with clamps. Then it takes one pass. Hinges and rigid parts still take the product of SciPy.
+- **Tried without gain**: other orders of the operations of a program, fewer page faults in the factorisation.
+- **Left out**: the change of the forces with the design (`dfint`) still goes point by point; an analysis rarely needs it.
 
 ## Contact on large models, and the joints again (`iga_contact3`)
 - **The contact in full, the shell linear** (`structiga/condensed.py`). Counting showed that the springs that became stiffer failed at a step of the trimmed panel after 46 factorisations, and that the whole path was then followed again. Now every step of Newton's method for the shell contains the contact with its true

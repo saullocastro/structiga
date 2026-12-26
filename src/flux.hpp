@@ -104,12 +104,12 @@ INLINE Pack sqrt(Pack a) { for (double &x : a.v) x = std::sqrt(x); return a; }
 // X: reference, x: displacement (derivatives to the third; the values of X are not used), y: shear strains (value, _1, _2, _11, _22, _12). xu, yu: the state of the stresses. C: material of both sides and its derivatives _1, _2.
 // With heat the forces are those of a temperature, C[.][.][0] its six resultants. r: chart tangents, e: arms, side, back: +-1, the outer normals of side s and of the other; h: size of the element of side 1 - s in the chart
 constexpr int NX = 90, NY = 36, NIN = NX + NY;                          // places of the inputs x (30 for each set) and y (12)
-template <class S> struct FluxIn { V<S> X[3][10], x[3][10], u[3][10]; S y[3][6][2], yu[3][6][2], r[2][2], e[2], C[2][3][6][6]; S side, back, h[2]; bool stress = false, arms = false, heat = false; const S *mix = nullptr; };
+template <class S> struct FluxIn { V<S> X[3][10], x[3][10], u[3][10]; S y[3][6][2], yu[3][6][2], r[2][2], e[2], C[2][3][6][6]; S side, back, h[2], kz; bool stress = false, arms = false, heat = false; const S *mix = nullptr; };
 // mix: six forces and six openings that take the place of those of x, while their derivatives stay: Newton's method with these as unknowns of their own (see joint_hessian)
 // What does not change with the numbers. smooth: +-1 if the normals of the sides are equal or opposite, 0 if any shells on the line meet at an angle: then each director is held along the curve (z = 0) by itself.
-// other: side 1 - s has a director of its own that must be held in this way: 1 if the shell goes on over the line (by a penalty alone), 2 if it ends there (its moment acts too); kz: factor of the penalty
+// other: side 1 - s has a director of its own that must be held in this way: 1 if the shell goes on over the line (by a penalty alone), 2 if it ends there (its moment acts too); kz (FluxIn): factor of its penalty
 // ground: side 1 - s is the shell at rest, a support, and the moment about the line acts alone
-struct FluxLaw { const Material *M[2]; int s, from; bool thick[2], varies[2]; double smooth, kz; int other; bool ground; };      
+struct FluxLaw { const Material *M[2]; int s, from; bool thick[2], varies[2]; double smooth; int other; bool ground; };      
 template <class S> struct FluxOut { S f[6], o[6], k; };                 // forces and openings that belong together, the sixth for the director of the other side; k: its penalty
 
 // forces N on the strains (times the area), and the derivatives of the energy with respect to x_1, x_2 and x_11, x_22, x_12
@@ -171,7 +171,7 @@ template <class S> inline S far(const FluxIn<S> &I, const FluxLaw &L, const S *g
 template <class S> inline FluxOut<S> flux(const FluxIn<S> &I, const FluxLaw &L) {
   FluxOut<S> O; own<S>(I, L, nullptr, false, O.f); openings(I, L, I.x, I.y, O.o); O.f[5] = L.other > 1 ? far<S>(I, L, nullptr, false) : S(0.0); O.k = S(0.0);
   if (L.other && !I.heat) { const int w = 1 - L.s; const V<S> n = cross(I.X[w][1], I.X[w][2]), t = I.X[w][1] * I.r[w][0] + I.X[w][2] * I.r[w][1]; const S a = I.r[w][1] * I.h[0], b = I.r[w][0] * I.h[1];      // L kz D / h, h = J / L (..)^(1/2)
-    O.k = dot(t, t) * inv(sqrt(dot(n, n) * (a * a + b * b))) * (I.C[w][0][3][3] + I.C[w][0][4][4]) * (0.5 * L.kz); }
+    O.k = dot(t, t) * inv(sqrt(dot(n, n) * (a * a + b * b))) * (I.C[w][0][3][3] + I.C[w][0][4][4]) * (I.kz * 0.5); }
   return O; }
 
 template <class S> inline S work(const S *f, const S *o, bool other) { S w = f[0] * o[0]; for (int i = 1; i < (other ? 6 : 5); i++) w += f[i] * o[i]; return -w; }

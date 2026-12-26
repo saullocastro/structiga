@@ -1,5 +1,6 @@
 // Assembly over the elements of the patches and over the joints between them
 #pragma once
+#include <functional>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -36,8 +37,10 @@ FAST static void add_btHb(int nen, int na, int ca, int nb, int cb, const double 
 struct Point {                                                         // a quadrature point: functions and their derivatives 1, _1, _2, _11, _22, _12
   int nen, job = 0, k = 0; const int *id; double t[2] = {0, 0}, w, R[6][MAXN]; double u, v; const double *r[6]; const double *E = nullptr;      // E: extraction matrix of a locally refined element
   V3 at(int k, const double *f) const { V3 s; if (f) for (int i = 0; i < nen; i++) { const double *q = f + 3 * id[i]; s += V3(q[0], q[1], q[2]) * R[k][i]; } return s; }
-  void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { for (int k = 0; k < n; k++) g[k] = at(k0 + k, f); }
-  void add(const V3 *c, double *f, int k0, int n) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += w * R[k0 + k][i] * c[k][a]; }
+  void all(const double *f, V3 *g, int k0 = 0, int n = 6) const { if (!f) { std::fill(g, g + n, V3()); return; } double q[MAXN][4], o[6][4]; for (int i = 0; i < nen; i++) { const double *a = f + 3 * id[i]; q[i][0] = a[0]; q[i][1] = a[1]; q[i][2] = a[2]; q[i][3] = 0; }
+    const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < n; k++) { S[k] = R[k0 + k]; hi[k] = nen; } dense::gather(S, lo, hi, n, q, o); for (int k = 0; k < n; k++) g[k] = V3(o[k][0], o[k][1], o[k][2]); }
+  void add(const V3 *c, double *f, int k0, int n) const { double q[MAXN][4], o[6][4]; std::fill(&q[0][0], &q[0][0] + 4 * nen, 0.0); const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < n; k++) { S[k] = R[k0 + k]; hi[k] = nen; for (int a = 0; a < 4; a++) o[k][a] = a < 3 ? w * c[k][a] : 0.0; }
+    dense::scatter(S, lo, hi, n, o, q); for (int i = 0; i < nen; i++) for (int a = 0; a < 3; a++) f[3 * id[i] + a] += q[i][a]; }
   // shear strains (two components) and their derivatives _1, _2
   void shear(const double *f, double (*y)[2], int n = 3) const { for (int k = 0; k < n; k++) for (int a = 0; a < 2; a++) { double s = 0; if (f) for (int i = 0; i < nen; i++) s += R[k][i] * f[2 * id[i] + a]; y[k][a] = s; } }
   void add_shear(const double (*c)[2], double *f, int n = 3) const { for (int k = 0; k < n; k++) for (int i = 0; i < nen; i++) for (int a = 0; a < 2; a++) f[2 * id[i] + a] += w * R[k][i] * c[k][a]; }
@@ -66,6 +69,9 @@ template <class F> void run(const std::vector<Job> &J, F f) {
     std::atomic<int> next(0); auto work = [&] { for (int k; (k = next++) < (int)L.size();) try { f(*L[k]); } catch (...) { err[L[k]->index] = std::current_exception(); } };
     const int n = std::min(threads(), (int)L.size()); std::vector<std::thread> T; for (int i = 1; i < n; i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
   for (auto &e : err) if (e) std::rethrow_exception(e); }              // the first one in the order of the mesh
+
+// f(0) to f(n - 1), in any order: only for parts that share nothing
+template <class F> void side_by_side(int n, F f) { std::atomic<int> next(0); auto work = [&] { for (int k; (k = next++) < n;) f(k); }; std::vector<std::thread> T; for (int i = 1; i < std::min(threads(), n); i++) T.emplace_back(work); work(); for (auto &t : T) t.join(); }
 
 // Laminates that vary over the shell: a row of numbers for every quadrature point, in the order of the points
 //   21 of [A B; B D] (upper triangle, row by row), 3 of the shear stiffness (11, 12, 22), 3 moments of the density, 6 resultants of the temperature.
@@ -166,9 +172,11 @@ struct Shell {
   void weights(const Point &x, const double (*c)[2], const double *f, const double (*v)[2], double *gw, int n = 3) const { weights(x, 2, *c, 0, n, f, *v, 3, gw); }
   void weights(const Point &x, int nc, const double *c, int k0, int n, const double *f, const double *v, int nv, double *gw) const {      // nc components; v has nv of the six derivatives
     if (!f) return;
-    for (int i = 0; i < x.nen; i++) { double s = 0; const double *fi = f + nc * x.id[i];
-      for (int a = 0; a < nc; a++) { double e[6] = {0, 0, 0, 0, 0, 0}, t[6]; for (int k = 0; k < nv; k++) e[k] = v[nc * k + a]; prod(x, i, e, t); for (int k = 0; k < n; k++) s += c[nc * k + a] * (x.R[k0 + k][i] * fi[a] - t[k0 + k]); }
-      gw[x.id[i]] += x.w * s / w[x.id[i]]; } }
+    // the first nc columns multiply the values of the field, the last one is what does not depend on the function: derivatives of R f for the point values v
+    static const int terms[6][4][2] = {{{0, 0}}, {{1, 0}, {0, 1}}, {{2, 0}, {0, 2}}, {{3, 0}, {1, 1}, {0, 3}}, {{4, 0}, {2, 2}, {0, 4}}, {{5, 0}, {1, 2}, {2, 1}, {0, 5}}}, many[6] = {1, 2, 2, 3, 3, 4}; double q[6][4] = {}, u[MAXN][4]; std::fill(&u[0][0], &u[0][0] + 4 * x.nen, 0.0);
+    for (int k = k0; k < k0 + n; k++) for (int a = 0; a < nc; a++) { const double g = c[nc * (k - k0) + a]; q[k][a] = g; for (int t = 0; t < many[k]; t++) { const int *to = terms[k][t]; if (to[1] < nv) q[to[0]][3] -= g * (k > 2 && k < 5 && t == 1 ? 2.0 : 1.0) * v[nc * to[1] + a]; } }
+    const double *S[6]; int lo[6] = {}, hi[6]; for (int k = 0; k < 6; k++) { S[k] = x.R[k]; hi[k] = k < k0 + n ? x.nen : 0; } dense::scatter(S, lo, hi, 6, q, u);
+    for (int i = 0; i < x.nen; i++) { const double *fi = f + nc * x.id[i]; double s = u[i][3]; for (int a = 0; a < nc; a++) s += u[i][a] * fi[a]; gw[x.id[i]] += x.w * s / w[x.id[i]]; } }
   // change of the derivatives k0 .. of a field with nc components when its values change by df (may be null) and the functions by dR
   void change(const Point &x, const double dR[6][MAXN], int nc, const double *f, const double *df, int k0, int n, double *r) const {
     for (int k = 0; k < n; k++) for (int a = 0; a < nc; a++) { double s = 0; for (int i = 0; i < x.nen; i++) { const int m = nc * x.id[i] + a; if (df) s += x.R[k0 + k][i] * df[m]; if (f) s += dR[k0 + k][i] * f[m]; } r[nc * k + a] = s; } }
@@ -192,15 +200,22 @@ struct Layout {
   int before(int I, int k) const { return sh[ptr[I] + I + k]; }
   int find(int I, int J) const { return int(std::lower_bound(col.begin() + ptr[I], col.begin() + ptr[I + 1], J) - (col.begin() + ptr[I])); } };
 
+// Four points of an element side by side for a program (program.hpp): copies of the functions, and the numbers N of each point. use(points, count, numbers) is called for each four, and for the rest at the end of an element
+template <class N> struct Four { Point x[4]; N s[4]; int n = 0; Four() { for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k]; } static Four &room() { static thread_local std::unique_ptr<Four> f; if (!f) f.reset(new Four); f->n = 0; return *f; }
+  N &take(const Point &p) { Point &q = x[n]; q.nen = p.nen; q.job = p.job; q.k = p.k; q.id = p.id; q.t[0] = p.t[0]; q.t[1] = p.t[1]; q.w = p.w; q.u = p.u; q.v = p.v; q.E = p.E; for (int k = 0; k < 6; k++) std::copy(p.R[k], p.R[k] + p.nen, q.R[k]); return s[n++]; }
+  void numbers(const double **b) const { for (int l = 0; l < 4; l++) b[l] = reinterpret_cast<const double *>(&s[std::min(l, n - 1)]); } };
+// fill of Model::assemble in steps: matrix = start(shell) once for a strip of elements, read(shell, point, numbers), and matrix(numbers of four points, H, dH), which gives the matrices of the four points, one after the other
+template <class N, class R, class M> struct ByFour { using Numbers = N; R read; M start; }; template <class N, class R, class M> ByFour<N, R, M> by_four(R r, M m) { return {r, m}; } template <class T> struct IsByFour : std::false_type {}; template <class N, class R, class M> struct IsByFour<ByFour<N, R, M>> : std::true_type {};
+
 struct Model {
   std::vector<Shell> sh; std::vector<Joint> joint; std::vector<Curve> curves; bool keep = false; int nn = 0, nd = 0; bool thick = false;      // nd: unknowns, 3 nn displacements and then the shear variables
-  mutable Layout lay; mutable bool ready = false;
+  mutable Layout lay; mutable bool ready = false; mutable std::shared_ptr<const struct Kept> kept;      // kept: functions at the points of the joints, see flux.cpp
   int add(int p, int q, Knots U, Knots V, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts) { sh.emplace_back(p, q, U, V, w, P, gu, gv, pts); sh.back().off = nn; nn += sh.back().nn; number(); return (int)sh.size() - 1; }
   // a locally refined patch: knots of all levels, lines, and of every leaf (level, element i, j of the level, first functions a, b), functions and matrices one after the other
   int add_local(int p, int q, const std::vector<Knots> &U, const std::vector<Knots> &V, const Knots &lx, const Knots &ly, const IArr &leaf, const IArr &count_, const IArr &ids_, const IArr &plain_, const Arr &E_, In w, In P, const std::pair<In, In> &gu, const std::pair<In, In> &gv, const std::vector<In> &pts);      // joint.cpp
   void material(int i, const In &C, const In &S, const In &m) { sh.at(i).material(C, S, m); number(); }
   // the same model with other control points: joints, supports and curves keep their places (u, v)
-  Model moved(const In &dP) const { Model m = *this; if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
+  Model moved(const In &dP) const { Model m = *this; m.kept.reset(); if ((int)dP.size() != 3 * nn) throw std::invalid_argument("moved: " + std::to_string(dP.size()) + " values, expected " + std::to_string(3 * nn)); for (auto &s : m.sh) for (int i = 0; i < 3 * s.nn; i++) s.P[i] += dP[3 * s.off + i]; return m; }
   void table(int i, const In &t) { Shell &s = sh.at(i); if ((int)t.size() != LAW * s.points()) throw std::invalid_argument("table of the section with " + std::to_string(t.size()) + " numbers for " + std::to_string(s.points()) + " points"); s.table = t; }
   double warm = 0;                                                     // factor of the temperature in the forces of the joints that are given back
   bool penalty_only = false;                                           // matrices without the joints that use the forces of a side
@@ -208,7 +223,7 @@ struct Model {
   void joint_table(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * LAW * n) throw std::invalid_argument("joint: table of a section of the wrong size"); J.table[side] = t; }
   void joint_law(int j, int side, const In &t) { Joint &J = joint.at(j); size_t n = 0; for (auto &g : J.group) n += g.pt.size(); if (t.size() != 3 * n) throw std::invalid_argument("joint: stiffnesses for " + std::to_string(t.size() / 3) + " of " + std::to_string(n) + " points"); J.law[side] = t; }
   void heat(int i, const In &n) { for (int k = 0; k < 6; k++) sh.at(i).mat.heat[k] = n.at(k); }
-  void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; }
+  void number() { nd = 3 * nn; thick = false; for (auto &s : sh) { s.soff = nd; if (s.thick) { nd += 2 * s.nn; thick = true; } } ready = false; kept.reset(); }
   // el: elements (i, j) of the points, or empty: found from (u, v). They matter on knot lines
   void join(int a, int b, const Arr &uva, const Arr &uvb, const Arr &ra, const Arr &rb, const In &w, double ad, double ar, const IArr &ela, const IArr &elb, const In &arm, const In &Q, bool ground, bool single, const In &v, bool plane, const Arr &grow);      // joint.cpp; grow: factors of the sizes of the elements, (n, 2) or empty
   int curve(int patch, const Arr &uv, const Arr &r, const In &w, const IArr &el);
@@ -223,12 +238,14 @@ struct Model {
       if (k.a[0] != 0) k.a[0] = t * j.more; k.f[s] = j.soft[s] ? c / t : 1e300; k.is[0] = k.is[1] = 0; k.own[s] = j.soft[s] ? 1 : j.stiff; k.is[s] = -k.own[s] / k.ad[s]; k.ad[o] = 1e300; k.f[o] = 1; }
     return k; }
   std::vector<Job> surface(bool blocks = false) const { std::vector<Job> J; for (int i = 0; i < (int)sh.size(); i++) (blocks ? make_blocks : make_jobs_)(J, i, sh[i].ru, sh[i].rv, sh[i].list.start.empty() ? nullptr : &sh[i].list); return J; }
+  // the factors at a point, where they vary along the joint; k0: factors()
+  void law_at(const Joint &j, const JointK &k0, const Joint::Pt &p, JointK &k) const {
+    if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; k.a[1] = k0.a[1] * q[0]; if (!j.ground) { k.a[0] = k0.a[0] * q[0]; k.f[j.flux] = k0.f[j.flux] * (q[1] / q[0]); } }
+    for (int s = 0; s < 2; s++) if (!j.law[s].empty() && (j.flux < 0 || j.flux == s || j.ground)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; if (!(s && j.ground && j.flux >= 0)) k.dd[s] = t[1]; if (k0.own[s] != 0) k.is[s] = -k0.own[s] / t[0]; else if (k0.is[s] != 0) k.is[s] = 1 / t[2]; } }
   // point(joint, group, point data, functions of the sides), then group(joint, group)
   template <class F> void joint_group(const Joint &j, JointK &k, const Joint::Group &g, Point *x, F point) const {
     for (int s = 0; s < 2; s++) { x[s].nen = (int)g.id[s].size(); x[s].id = g.id[s].data(); x[s].E = sh[j.patch[s]].extraction(g.leaf[s]); }
-    const double a[2] = {k.a[0], k.a[1]}, f = k.f[std::max(j.flux, 0)]; for (auto &p : g.pt) { if (!j.per.empty()) { const double *q = &j.per[2 * p.k]; k.a[1] = a[1] * q[0]; if (!j.ground) { k.a[0] = a[0] * q[0]; k.f[j.flux] = f * (q[1] / q[0]); } } for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w;
-        if (!j.law[s].empty() && (j.flux < 0 || j.flux == s || j.ground)) { const double *t = &j.law[s][3 * p.k]; k.ad[s] = t[0]; if (!(s && j.ground && j.flux >= 0)) k.dd[s] = t[1]; if (k.own[s] != 0) k.is[s] = -k.own[s] / t[0]; else if (k.is[s] != 0) k.is[s] = 1 / t[2]; } }
-      point(j, k, p.g, x); } k.a[0] = a[0]; k.a[1] = a[1]; if (j.flux >= 0) k.f[j.flux] = f; }
+    const JointK k0 = k; for (auto &p : g.pt) { for (int s = 0; s < 2; s++) { sh[j.patch[s]].basis2(p.u[s], p.v[s], x[s]); x[s].w = p.w; } law_at(j, k0, p, k); point(j, k, p.g, x); } k = k0; }
   template <class F, class G> void joints(F point, G end) const {
     Point x[2]; for (auto &y : x) for (int k = 0; k < 6; k++) y.r[k] = y.R[k];
     for (auto &j : joint) { JointK k = factors(j); for (auto &g : j.group) { joint_group(j, k, g, x, [&](const Joint &j, const JointK &k, const JointPt &p, const Point *x) { point(j, k, p, x); }); end(j, g); } } }
@@ -262,14 +279,14 @@ struct Model {
         for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) { d[a * row + q + b] += A[(2 * a + b) * n]; e[b * row + pos + a] += Kt ? Kt[(6 * n * j + i) + (3 * b + a) * n] : B[(2 * a + b) * n]; }
         for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) e[a * row + q + b] += K[(up ? 2 * a + b : 2 * b + a) * n]; } } }
   py::tuple csr(py::array_t<double> data) const {
-    py::array_t<int> ind(lay.nnz), ptr(nd + 1); int *I = ind.mutable_data(), *t = ptr.mutable_data(); long long k = 0; int r = 0; t[0] = 0; std::vector<int> sc(nn, -1);
+    py::array_t<int> ind(lay.nnz), ptr(nd + 1); { int *I = ind.mutable_data(), *t = ptr.mutable_data(); std::vector<int> sc(nn, -1); py::gil_scoped_release nogil;
     for (auto &s : sh) if (s.thick) for (int i = 0; i < s.nn; i++) sc[s.off + i] = s.soff + 2 * i;
-    for (int part = 0; part < 2; part++) for (int i = 0; i < nn; i++) for (int a = 0; a < (part ? (sc[i] < 0 ? 0 : 2) : 3); a++) {
+    const int part = 512, parts = (nn + part - 1) / part; t[nd] = (int)lay.nnz;
+    side_by_side(parts, [&](int q) { for (int i = q * part; i < std::min(nn, (q + 1) * part); i++) for (int shear = 0; shear < (sc[i] < 0 ? 1 : 2); shear++) for (int a = 0; a < (shear ? 2 : 3); a++) { long long k = (shear ? lay.sbase[i] : lay.base[i]) + (long long)a * lay.row(i); t[shear ? sc[i] + a : 3 * i + a] = (int)k;
       for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) for (int b = 0; b < 3; b++) I[k++] = 3 * lay.col[c] + b;
-      for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) if (sc[lay.col[c]] >= 0) for (int b = 0; b < 2; b++) I[k++] = sc[lay.col[c]] + b;
-      t[++r] = (int)k; }
+      for (int c = lay.ptr[i]; c < lay.ptr[i + 1]; c++) if (sc[lay.col[c]] >= 0) for (int b = 0; b < 2; b++) I[k++] = sc[lay.col[c]] + b; } }); }
     return py::make_tuple(data, ind, ptr); }
-  py::array_t<double> zeros() const { layout(); py::array_t<double> d(lay.nnz); std::fill(d.mutable_data(), d.mutable_data() + lay.nnz, 0.0); return d; }
+  py::array_t<double> zeros() const { layout(); py::array_t<double> d(lay.nnz); double *p = d.mutable_data(); py::gil_scoped_release nogil; const long long part = 1 << 18, n = (lay.nnz + part - 1) / part; side_by_side((int)n, [&](int k) { std::fill(p + k * part, p + std::min(lay.nnz, (k + 1) * part), 0.0); }); return d; }
 
   // data += matrices of the elements. fill(shell, x, H, dH) gives the matrix for the derivatives k0 .. k0 + nb - 1 of the displacements and, in patches with
   // shear, the first ny of 1, _1, _2 of the shear variables: N x N, N = 3 nb + 2 ny. With dw the element matrix is R' dH R + dR' H R + R' H dR, otherwise R' H R
@@ -280,16 +297,19 @@ struct Model {
       auto shear = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, m, 2, h + 3 * nb, N, a + k0, b, false, Ks.data());
         if (!sym) add_btHb(n, m, 2, nb, 3, h + 3 * nb * N, N, a, b + k0, false, Kt.data()); add_btHb(n, m, 2, m, 2, h + 3 * nb * (N + 1), N, a, b, half, Ky.data()); };
       auto add = [&](const double *h, const double *const *a, const double *const *b, bool half) { add_btHb(n, nb, 3, nb, 3, h, N, a + k0, b + k0, half, Ke.data()); if (m) shear(h, a, b, half); };
-      s.loop(job, [&](const Point &x) { n = x.nen;
-        fill(s, x, H.data(), dH.data()); for (double &h : H) h *= x.w;
-        if (!dw) { if (!open) { B.start(n, sym); open = true; } if (B.r + nb > dense::Batch::ROWS) product(B, Ke.data()); rows_of_point(B, nb, H.data(), N, x.r + k0); if (m) shear(H.data(), x.r, x.r, sym); return; }
-        for (double &h : dH) h *= x.w;
+      auto one = [&](const Point &x, double *H, double *dH) { n = x.nen; for (int k = 0; k < N * N; k++) H[k] *= x.w;
+        if (!dw) { if (!open) { B.start(n, sym); open = true; } if (B.r + nb > dense::Batch::ROWS) product(B, Ke.data()); rows_of_point(B, nb, H, N, x.r + k0); if (m) shear(H, x.r, x.r, sym); return; }
+        for (int k = 0; k < N * N; k++) dH[k] *= x.w;
         const double *r[6]; s.dbasis(x, dw, dR); for (int k = 0; k < 6; k++) r[k] = dR[k];
-        add(dH.data(), x.r, x.r, false); add(H.data(), r, x.r, false); add(H.data(), x.r, r, false);
-      }, [&](const std::vector<int> &id) { if (open) { product(B, Ke.data()); mirror(B, Ke.data()); open = false; }
+        add(dH, x.r, x.r, false); add(H, r, x.r, false); add(H, x.r, r, false); };
+      std::function<void()> rest; auto points = [&](auto point) { s.loop(job, point, [&](const std::vector<int> &id) { if (rest) rest(); if (open) { product(B, Ke.data()); mirror(B, Ke.data()); open = false; }
         if (job.own && keep) { Piece q; q.id = id; q.e.assign(Ke.begin(), Ke.begin() + 9 * n * n); if (m) { q.s.assign(Ks.begin(), Ks.begin() + 6 * n * n); q.y.assign(Ky.begin(), Ky.begin() + 4 * n * n); q.t = Kt; } apart[job.index].push_back(std::move(q)); }
-        else scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); });
-    for (auto &job : J) for (auto &q : apart[job.index]) scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); }
+        else scatter(s, id, Ke.data(), m ? Ks.data() : nullptr, Ky.data(), sym && !dw, dat, Kt.empty() ? nullptr : Kt.data()); std::fill(Ke.begin(), Ke.begin() + 9 * n * n, 0.0); if (m) { std::fill(Ks.begin(), Ks.begin() + 6 * n * n, 0.0); std::fill(Kt.begin(), Kt.end(), 0.0); std::fill(Ky.begin(), Ky.begin() + 4 * n * n, 0.0); } }); };
+      if constexpr (IsByFour<F>::value) { auto &Q = Four<typename F::Numbers>::room(); H.resize(4 * N * N); dH.resize(4 * N * N); const auto matrix = fill.start(s); rest = [&] { if (!Q.n) return; const double *b[4]; Q.numbers(b); matrix(b, H.data(), dH.data()); for (int l = 0; l < Q.n; l++) one(Q.x[l], &H[l * N * N], &dH[l * N * N]); Q.n = 0; };
+        points([&](const Point &x) { fill.read(s, x, Q.take(x)); if (Q.n == 4) rest(); }); }
+      else points([&](const Point &x) { fill(s, x, H.data(), dH.data()); one(x, H.data(), dH.data()); }); });
+    // the elements of a patch have no row of another one, so the patches are independent
+    side_by_side((int)sh.size(), [&](int p) { for (auto &job : J) if (job.patch == p) for (auto &q : apart[job.index]) { scatter(sh[job.patch], q.id, q.e.data(), q.s.empty() ? nullptr : q.s.data(), q.y.data(), sym && !dw_, dat, q.t.empty() ? nullptr : q.t.data()); q = Piece(); } }); }
 };
 
 inline const double *ptr(const In &a, int n, const char *what, bool optional = false) {
@@ -328,14 +348,15 @@ py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c
 void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 // flux.cpp: the part of the forces of a side. kind: 0 tangent at d; 1 its derivative; 2 geometric stiffness along d, of the stresses only (stress) or complete; 3 its derivative
 struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; bool heat = false; const double *mean = nullptr, *d1 = nullptr, *previous = nullptr; bool fast = false; };      // previous: displacements of the last iteration, for the mixed method. mean: begin of the step to d1 (energy-momentum scheme), fast: see mean_matrix
-struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
+struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n, bool thick = true); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
 int flux_size(const Joint &j, const Joint::Group &g);      // number of functions of both sides and of the element of the forces
 void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K);
+void joint_block(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, const JointK &law, int part, Mats &K);      // part: 1 penalty, 2 forces of a side
 void flux_only(const Model &m, const FluxTask &t, double *dat);      // these alone, into the matrix of the model
 void flux_fint(const Model &m, const double *d, double *f, bool heat = false);
 void flux_dfint(const Model &m, const double *d, const double *dP, const double *dw, double *f, bool heat = false);
 std::vector<double> flux_state(const Model &m, int joint, const double *d);      // at every point of a joint: force on the jump u_a - u_b, moment on the opening, energy, per dt
-void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, size_t start, bool heat = false);
+void flux_adjoint(const Model &m, int kind, const double *d, const double *a, const double *b, const double *c, Adj &A, bool heat = false);
 // a force along the step from d0 to d1 that keeps momentum, angular momentum and energy (energy-momentum scheme)
 void flux_mean_fint(const Model &m, const double *d0, const double *d1, double *f, bool heat = false);
 void flux_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a, Adj &A, double *first, size_t start, bool heat = false);
