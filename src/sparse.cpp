@@ -230,7 +230,22 @@ void residual(I n, const L *p, const I *a, const double *v, const double *x, con
 
 }  // namespace
 
+// A matrix in columns with sorted rows: whether its pattern is symmetric with a complete diagonal, and then the largest entry and the largest difference to the transposed matrix, whose entries go to `t` if it is not null.
+// One pass: the entries of row j are met in the order of the columns, so each row has a pointer to its next entry
+static bool compare(I n, const L *p, const I *a, const double *x, double *t, double &most, double &apart) {
+  VL next(p, p + n); most = apart = 0; for (I j = 0; j < n; j++) { bool diagonal = false; for (L k = p[j]; k < p[j + 1]; k++) { const I i = a[k]; const L q = next[i]++; if (q >= p[i + 1] || a[q] != j) return false; diagonal = diagonal || i == j; const double u = std::fabs(x[k]), v = std::fabs(x[k] - x[q]); most = u > most ? u : most; apart = v > apart ? v : apart; if (t) t[k] = x[q]; } if (!diagonal) return false; } return true; }
+
+// the matrix with zeros where only the transposed one has an entry, and on the diagonal
+static void complete(I n, const L *p, const I *a, const double *x, VL &P, VI &A, std::vector<double> &X) {
+  VL q(n + 1, 0); VI b(p[n]); for (L k = 0; k < p[n]; k++) q[a[k] + 1]++; for (I j = 0; j < n; j++) q[j + 1] += q[j]; { VL at(q.begin(), q.end() - 1); for (I j = 0; j < n; j++) for (L k = p[j]; k < p[j + 1]; k++) b[at[a[k]]++] = j; }
+  P.assign(1, 0); A.clear(); X.clear(); A.reserve(p[n] + n); X.reserve(p[n] + n);
+  for (I j = 0; j < n; j++) { L k = p[j], l = q[j]; bool diagonal = false; for (;;) { I i = n; if (k < p[j + 1]) i = a[k]; if (l < q[j + 1]) i = std::min(i, b[l]); if (!diagonal) i = std::min(i, j); if (i == n) break; diagonal = diagonal || i == j; A.push_back(i); X.push_back(k < p[j + 1] && a[k] == i ? x[k++] : 0.0); if (l < q[j + 1] && b[l] == i) l++; } P.push_back((L)A.size()); } }
+
 void bind_sparse(py::module_ &m, int &(*threads)()) {
+  m.def("sparse_complete", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr x) { const I n = (I)p.size() - 1; if (n < 0 || p.at(n) != a.size() || a.size() != x.size()) throw std::invalid_argument("arrays of a sparse matrix that do not fit"); for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("row outside of the matrix");
+    VL P; VI A; std::vector<double> X; complete(n, p.data(), a.data(), x.data(), P, A, X); return py::make_tuple(py::array_t<L>(P.size(), P.data()), py::array_t<I>(A.size(), A.data()), Arr(X.size(), X.data())); });
+  m.def("sparse_compare", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr x, bool transposed) { const I n = (I)p.size() - 1; if (n < 0 || p.at(n) != a.size() || a.size() != x.size()) throw std::invalid_argument("arrays of a sparse matrix that do not fit"); for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("row outside of the matrix");
+    Arr t(transposed ? x.size() : 0); double most, apart; const bool same = compare(n, p.data(), a.data(), x.data(), transposed ? t.mutable_data() : nullptr, most, apart); return py::make_tuple(same, most, apart, t); });
   m.def("residual", [](py::array_t<L, py::array::c_style | py::array::forcecast> p, py::array_t<I, py::array::c_style | py::array::forcecast> a, Arr v, Arr x, Arr b) { const py::ssize_t n = p.size() - 1; if (n < 0 || x.size() != n || b.size() != n || a.size() != v.size() || p.data()[n] != a.size()) throw std::invalid_argument("residual: a square matrix by rows and two vectors are needed");
     for (py::ssize_t k = 0; k < a.size(); k++) if (a.data()[k] < 0 || a.data()[k] >= n) throw std::invalid_argument("residual: a column outside of the matrix"); py::array_t<double> r(n); residual((I)n, p.data(), a.data(), v.data(), x.data(), b.data(), r.mutable_data()); return r; });
   py::class_<Symbolic, std::shared_ptr<Symbolic>>(m, "SparsePattern")

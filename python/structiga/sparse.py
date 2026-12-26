@@ -28,26 +28,12 @@ def _canonical(A):
     if not A.has_sorted_indices or not A.has_canonical_format:
         A = A.copy()
         A.sum_duplicates()
-    T = A.T.tocsc()
-    same = np.array_equal(A.indptr, T.indptr) and np.array_equal(A.indices, T.indices)
-    if not same or np.count_nonzero(A.indices == np.repeat(np.arange(A.shape[0]), np.diff(A.indptr))) < A.shape[0]:
-        one = sp.csc_matrix((np.ones(A.nnz), A.indices, A.indptr), A.shape)
-        full = one + one.T + sp.identity(A.shape[0], format="csc")
-        full.sort_indices()
-        full.data[:] = 0
-        A = _spread(A, full)
-        T = A.T.tocsc()
-    scale = abs(A.data).max(initial=0.0)
-    return A, None if abs(A.data - T.data).max(initial=0.0) <= 1e-13 * scale else T.data
-
-
-def _spread(A, full):
-    """The entries of A in the larger pattern of `full`."""
-    n = A.shape[0]
-    column = lambda M: np.repeat(np.arange(n, dtype=np.int64), np.diff(M.indptr)) * n + M.indices
-    data = np.zeros(full.nnz)
-    data[np.searchsorted(column(full), column(A))] = A.data
-    return sp.csc_matrix((data, full.indices, full.indptr), A.shape)
+    same, scale, apart, _ = _core.sparse_compare(A.indptr, A.indices, A.data, False)
+    if not same:
+        p, a, x = _core.sparse_complete(A.indptr, A.indices, A.data)
+        A = sp.csc_matrix((x, a, p), A.shape)
+        _, scale, apart, _ = _core.sparse_compare(A.indptr, A.indices, A.data, False)
+    return A, None if apart <= 1e-13 * scale else _core.sparse_compare(A.indptr, A.indices, A.data, True)[3]
 
 
 class Factor:
