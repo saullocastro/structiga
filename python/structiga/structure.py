@@ -44,7 +44,7 @@ class Structure(Model):
     coupling : str, optional
         ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Other joints, joints with a factor of their own, and all supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
         buckling loads on coarse meshes too high. See Notes.
 
     Attributes
@@ -478,7 +478,8 @@ class Structure(Model):
 
             \Pi = \frac12 \int \left\{ q^T K_d\, q + \frac{\alpha \bar D}{h} \left[ (c - 1)^2 + s^2 \right] \right\} dL, \qquad q = Q (u - \lambda u_0),
 
-        with the projector :math:`Q` on the directions that are held. In a plane of symmetry only :math:`s^2` is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
+        with the projector :math:`Q` on the directions that are held. By default (`coupling` of the structure, no `penalty` given) the moment of the shell :math:`m_b` works on the rotation as well, :math:`-\int m_b\, s\, dL`,
+        and the factor of the rotation is the smallest that keeps the energy positive: a clamp then has no error of the first order. In a plane of symmetry only :math:`s^2` is in the brackets: the first term would hold the turn of the normal in the plane as well, with an energy of the
         fourth order that linear analyses do not show. A single point has the stiffness :math:`\alpha \bar A`. The place of the curve on the patch may depend on the design.
         """
         if not isinstance(curve, Curve):

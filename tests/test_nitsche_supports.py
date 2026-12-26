@@ -64,3 +64,15 @@ def test_design():
     assert g == pytest.approx(6 * q.compliance / .4637, rel=1e-3)
     d = [around(lambda a: disc(4, 6, a).static().compliance, .4637, 1., h) for h in (1e-4, 4e-5, 2e-5)]
     assert g == pytest.approx(np.median(d), rel=1e-5), d
+
+
+def test_locally_refined():
+    """Cut elements of locally refined patches take the forces of a joint from an element beside them, which can be of another level."""
+    from test_nitsche_orders import exact, plate
+    s = plate(4, 4).refined("joints", levels=1)
+    assert all(j[3] is not None for j in s.nitsche_joints()) and any(type(q.patch).__name__ == "LocalPatch" for q in s.shells)
+    assert abs(s.static().compliance / exact("thin") - 1) < 1e-4          # -2.7e-5; the penalty leaves 1.8e-4 and, on finer meshes, falls with the first order only
+    k, r = s._k, np.random.default_rng(4)
+    d, a = (x * r.standard_normal(s.n) for x in (1e-4, 1.))
+    x, y = s._csr(k.tangent(d, [])) @ a, around(lambda x: np.asarray(k.fint(x)), d, a, 1e-7)
+    assert np.abs(x - y).max() < 1e-6 * np.abs(x).max()

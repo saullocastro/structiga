@@ -640,14 +640,12 @@ def _support(shell, uv, r, w, el=None):
     The quotient of the slopes, for the shear force, grows far faster with a cut than that of the values. One factor for both made the joint up to a hundred times too stiff in the surface of a web, and the rounding of that stiffness times a
     large common displacement of both sides was all that was left of small differences between two designs."""
     P, (q, a) = shell.patch, shell.points[:2]
-    K = [np.unique(k) for k in (P.U, P.V)]
-    n, deg = [len(k) - 1 for k in K], (P.p, P.q)
-    find = lambda x: np.stack([np.clip(np.searchsorted(k, x[:, c], "right") - 1, 0, m - 1) for c, (k, m) in enumerate(zip(K, n))], 1)
-    mult = [np.searchsorted(U, k[:-1], "right") - 1 - p for U, k, p in zip((P.U, P.V), K, deg)]        # first function of every element
+    deg, box, local = (P.p, P.q), P.boxes, type(P).__name__ == "LocalPatch"
+    lo, side = box[:, :2], box[:, 2:] - box[:, :2]              # corners and sizes of the elements
 
     def base(x, e):                                             # polynomials of the elements e, with their slopes
-        B = [_legendre((2 * x[:, c] - K[c][e[:, c]] - K[c][e[:, c] + 1]) / (K[c][e[:, c] + 1] - K[c][e[:, c]]), deg[c]) for c in (0, 1)]
-        f = [2 / (K[c][e[:, c] + 1] - K[c][e[:, c]]) for c in (0, 1)]
+        B = [_legendre(2 * (x[:, c] - lo[e, c]) / side[e, c] - 1, deg[c]) for c in (0, 1)]
+        f = [2 / side[e, c] for c in (0, 1)]
         out = lambda x, y: (x[:, :, None] * y[:, None, :]).reshape(len(x), -1)
         return out(B[0][0], B[1][0]), out(B[0][1], B[1][0]) * f[0][:, None], out(B[0][0], B[1][1]) * f[1][:, None]
 
@@ -661,32 +659,36 @@ def _support(shell, uv, r, w, el=None):
     A = np.stack([F[1] @ P.P.reshape(-1, 3), F[2] @ P.P.reshape(-1, 3)], 1)
     g = A @ A.transpose(0, 2, 1)
     J, L = np.sqrt(np.linalg.det(g)), np.sqrt(np.einsum("mi,mij,mj->m", r, g, r))
-    here = find(uv) if el is None else np.asarray(el)
-    size = np.stack([K[c][here[:, c] + 1] - K[c][here[:, c]] for c in (0, 1)], 1)
+    here = P.element_at(uv) if el is None or local else np.asarray(el) @ [len(np.unique(P.V)) - 1, 1]
+    size = side[here]
     h = J / L * np.hypot(r[:, 1] * size[:, 0], r[:, 0] * size[:, 1])
     p = max(deg)
     t, c = (p + 1)**2, sum((2 * k + 1) * k * k * (k + 1)**2 for k in range(1, p + 1))
-    flat, own = lambda e: e[:, 0] * n[1] + e[:, 1], find(q)
-    joint, k = np.unique(flat(here), return_inverse=True)       # elements at the joint; k: the number of that of every point
+    own = P.element_at(q)
+    joint, k = np.unique(here, return_inverse=True)       # elements at the joint; k: the number of that of every point
     k = k.ravel()
-    place = np.stack([joint // n[1], joint % n[1]], 1)
+    beside, end = {}, box[:, 2:].max(0)                         # the element beside each one in every direction, at the middle of the side or at the corner; -1: none
+    for i, j in ((i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)):
+        x = lo[joint] + side[joint] * (0.5 + 0.501 * np.array([i, j]))
+        ok = np.all((x >= lo.min(0)) & (x <= end), 1)
+        beside[i, j] = np.where(ok, P.element_at(np.clip(x, lo.min(0), end)), -1)
     mean = lambda x: np.bincount(k, x) / np.bincount(k)
     bound = np.array([FORCE, 2.0**(p + 3)])
-    best, which = np.full((len(joint), 2), np.inf), place.copy()
-    inside = np.isin(flat(own), np.unique(np.concatenate([(np.clip(place[:, 0] + i, 0, n[0] - 1)) * n[1] + np.clip(place[:, 1] + j, 0, n[1] - 1) for i in (-1, 0, 1) for j in (-1, 0, 1)])))
+    best, which = np.full((len(joint), 2), np.inf), joint.copy()
+    inside = np.isin(own, np.concatenate(list(beside.values())))
     q, a, own = q[inside], a[inside], own[inside]
-    cells, num = np.unique(flat(own), return_inverse=True)
+    cells, num = np.unique(own, return_inverse=True)
     M = total(num.ravel(), len(cells), base(q, own)[0], a)
     G = np.linalg.inv(g)
     for i, j in sorted(((i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)), key=lambda x: abs(x[0]) + abs(x[1])):
-        e = place + (i, j)
-        ok = (e[:, 0] >= 0) & (e[:, 0] < n[0]) & (e[:, 1] >= 0) & (e[:, 1] < n[1]) & np.isin(flat(e), cells)
+        e = beside[i, j]
+        ok = np.isin(e, cells)
         if not ok.any():
             continue
-        B, Bu, Bv = base(uv, np.clip(e, 0, np.array(n) - 1)[k])
+        B, Bu, Bv = base(uv, np.maximum(e, 0)[k])
         E = total(k, len(joint), B, w * L)
         S = sum(total(k, len(joint), b1 + b2, w * L * G[:, x, y] / 2) - total(k, len(joint), b1 - b2, w * L * G[:, x, y] / 2) for x, y, b1, b2 in ((0, 0, Bu, Bu), (1, 1, Bv, Bv), (0, 1, Bu, Bv), (1, 0, Bv, Bu))) / 2
-        N = M[np.searchsorted(cells, flat(e)[ok])] * mean(J)[ok][:, None, None]
+        N = M[np.searchsorted(cells, e[ok])] * mean(J)[ok][:, None, None]
         s = 1 / np.sqrt(np.einsum("mii->mi", N) + 1e-300)
         N = N * s[:, :, None] * s[:, None, :]
         val, vec = np.linalg.eigh(N)
@@ -700,7 +702,10 @@ def _support(shell, uv, r, w, el=None):
     if not np.all(np.isfinite(best)):
         return None
     factor = np.where(best <= bound, bound, 4.0**np.ceil(np.log2(np.maximum(best, 1.0)) / 2))      # one number for nearly all shapes, so that results do not jump when a design changes a little
-    return np.stack([mult[0][which[k, 0]], mult[1][which[k, 1]]], 1).astype(np.int32), factor[k]
+    if local:                                                   # the kernel knows the functions of a leaf by its number
+        return np.stack([which[k], 0 * k], 1).astype(np.int32), factor[k]
+    first = [np.searchsorted(U, lo[which[k], c], "right") - 1 - p for c, (U, p) in enumerate(zip((P.U, P.V), deg))]
+    return np.stack(first, 1).astype(np.int32), factor[k]
 
 
 def _free(model, S, F, by, j, side):
@@ -710,8 +715,6 @@ def _free(model, S, F, by, j, side):
     if l["outer"][side] is None or (len(S[j]) == 2 and np.any(t.held > S[j][1 - side].held)):
         return None                                             # a support holds the rotation with the moment alone, which does not mind what else holds the displacements
     whole = _whole(s, t.uv)
-    if not whole and type(s.patch).__name__ == "LocalPatch":
-        return None
     ground = len(S[j]) == 1
     if any(i != j and t.meets(o) and not (ground and len(S[i]) == 1 and not model._links[i]["rotation"]) for i, o in by[t.p]) or (not ground and any(o.p == t.p and t.meets(o) for o, _ in F)):
         return None

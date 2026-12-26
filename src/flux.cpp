@@ -16,8 +16,8 @@ struct Wide { int nen; const int *id; double R[15][MAXN]; const Shell *S; const 
     for (int k = 0; k < 5; k++) { std::fill(N[k], N[k] + 16, 0.0); if (k > p) continue; double a[16], b[16]; std::copy(T[p - k], T[p - k] + p - k + 1, a); for (int d = p - k + 1; d <= p; d++) { up(d, a, b, true); std::copy(b, b + d + 1, a); } std::copy(a, a + p + 1, N[k]); } }
   int lo[15], hi[15];                                                     // outside of these the functions of a row are zero
   // side: 0 and 1, or 2 for the element from which the forces come
-  void set(const Shell &s, const Joint::Group &g, int set, int side, const Joint::Pt &p, int n) { const std::vector<int> &ids = set == 2 ? g.ext : g.id[side]; S = &s; id = ids.data(); nen = (int)ids.size(); E = set == 2 ? nullptr : s.extraction(g.leaf[side]); double A[5][16], B[5][16];
-    const int l = s.local ? s.local->leaf[g.leaf[side]].level : 0, a = set == 2 ? g.ea : p.a[side], b = set == 2 ? g.eb : p.b[side]; line(s.local ? s.local->U[l] : s.U, s.p, a + s.p, p.u[side].u, A); line(s.local ? s.local->W[l] : s.W, s.q, b + s.q, p.v[side].u, B); const int m = (s.p + 1) * (s.q + 1); double W[15] = {};
+  void set(const Shell &s, const Joint::Group &g, int set, int side, const Joint::Pt &p, int n) { const std::vector<int> &ids = set == 2 ? g.ext : g.id[side]; S = &s; id = ids.data(); nen = (int)ids.size(); const int leaf = set == 2 ? g.ea : g.leaf[side]; E = s.local ? s.extraction(leaf) : nullptr; double A[5][16], B[5][16];
+    const bool own = set < 2; const int l = s.local ? s.local->leaf[leaf].level : 0, a = own ? p.a[side] : s.local ? s.local->leaf[leaf].a : g.ea, b = own ? p.b[side] : s.local ? s.local->leaf[leaf].b : g.eb; line(s.local ? s.local->U[l] : s.U, s.p, a + s.p, p.u[side].u, A); line(s.local ? s.local->W[l] : s.W, s.q, b + s.q, p.v[side].u, B); const int m = (s.p + 1) * (s.q + 1); double W[15] = {};
     for (int k = 0; k < n; k++) { double t[MAXN]; for (int i = 0, c = 0; i <= s.p; i++) for (int j = 0; j <= s.q; j++, c++) t[c] = A[KU[k]][i] * B[KV[k]][j];
       for (int f = 0; f < nen; f++) { double r = 0; if (E) for (int c = 0; c < m; c++) r += E[m * f + c] * t[c]; else r = t[f]; W[k] += R[k][f] = r * s.w[id[f]]; } }
     const double i = 1 / W[0]; for (int f = 0; f < nen; f++) for (int k = 0; k < n; k++) R[k][f] = (R[k][f] - rest(k, [&](int a) { return R[a][f]; }, [&](int b) { return W[b]; })) * i;
@@ -38,7 +38,7 @@ void Model::joint_flux(int j, int side, const In &n, const In &back, double smoo
   Joint &J = joint.at(j); size_t c = 0; for (auto &g : J.group) c += g.pt.size();
   if (side >= 0 && (n.size() != c || back.size() != c || side > (J.ground ? 0 : 1) || J.single || (!per.empty() && per.size() != 2 * c) || (ext.size() && (size_t)ext.size() != 2 * c))) throw std::invalid_argument("joint: a flux needs a side and " + std::to_string(c) + " normals");
   J.flux = side; J.side = n; J.back = back; J.smooth = smooth; J.kz = kz; J.other = other; J.per = per; J.ext = ext.size() > 0; J.table[0].clear(); J.table[1].clear();
-  for (auto &g : J.group) { g.ext.clear(); if (J.ext) { const int k = g.pt[0].k; g.ea = ext.at(k, 0); g.eb = ext.at(k, 1); sh[J.patch[side]].ids(g.ea, g.eb, g.ext); } }
+  for (auto &g : J.group) { g.ext.clear(); if (J.ext) { const int k = g.pt[0].k; g.ea = ext.at(k, 0); g.eb = ext.at(k, 1); const Shell &S = sh[J.patch[side]]; if (!S.local) S.ids(g.ea, g.eb, g.ext); else { if (g.ea < 0 || g.ea >= (int)S.local->leaf.size()) throw std::invalid_argument("joint: no such leaf"); g.ext = S.local->leaf[g.ea].id; } } }
   ready = false; }
 
 template <class F> static void visit(const Model &m, F point) { size_t n = 0; for (auto &j : m.joint) for (auto &g : j.group) for (auto &p : g.pt) { if (j.flux >= 0) point(j, g, p, n); n++; } }
