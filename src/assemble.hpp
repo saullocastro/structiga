@@ -325,7 +325,7 @@ py::tuple strains_adjoint(const Model &m, int patch, const Arr &uv, const Arr &c
 // joint.cpp: the same for the joints, added to the results of the patches
 void joint_fint(const Model &m, const double *d, double *f, bool prescribed = false);
 // flux.cpp: the part of the forces of a side. kind: 0 tangent at d; 1 its derivative; 2 geometric stiffness along d, of the stresses only (stress) or complete; 3 its derivative
-struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; bool heat = false; const double *mean = nullptr, *d1 = nullptr, *previous = nullptr; };      // previous: displacements of the last iteration, for the mixed method. mean: begin of the step to d1 whose mean state is d (energy-momentum scheme)
+struct FluxTask { int kind; const double *d, *dP, *dw, *dd; bool stress; bool heat = false; const double *mean = nullptr, *d1 = nullptr, *previous = nullptr; bool fast = false; };      // previous: displacements of the last iteration, for the mixed method. mean: begin of the step to d1 (energy-momentum scheme), fast: see mean_matrix
 struct Mats { std::vector<double> e, s, t, y; bool on = false, full = false; void start(int n); void add(const double *H, const struct Both &a, const struct Both &b, bool thick); };      // full: not symmetric, t is the block of the shear variables with the displacements
 int flux_size(const Joint &j, const Joint::Group &g);      // number of functions of both sides and of the element of the forces
 void flux_matrix(const Model &m, const FluxTask &t, const Joint &j, const Joint::Group &g, Mats &K);
@@ -347,7 +347,7 @@ void joint_mean_tangent(const Model &m, const double *d0, const double *d1, doub
 void joint_mean_adjoint(const Model &m, const double *d0, const double *d1, const double *a, Adj &A, double *first);
 // motion.cpp
 In mean_fint(const Model &m, const In &d0, const In &d1, double w0, double w1, bool heat);
-py::tuple mean_tangent(const Model &m, const In &d0, const In &d1, double w0, double w1, bool heat);
+py::tuple mean_tangent(const Model &m, const In &d0, const In &d1, double w0, double w1, bool heat, bool fast);
 py::tuple mean_adjoint(const Model &m, const In &d0, const In &d1, const In &a, double w0, double w1, bool heat);
 In rate_fint(const Model &m, const In &d, const In &v);
 py::tuple rate_tangent(const Model &m, const In &d, const In &v, bool by_d);

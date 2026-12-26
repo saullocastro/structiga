@@ -179,15 +179,15 @@ class _Large:
     def mean_resist(self, d, e, h):
         return np.array(self.model._k.mean_fint(d, e, *self._mean(h), False)) + self.a / h * (self.M @ (e - d))
 
-    def mean_stiffness(self, f, d, e, h):
+    def mean_stiffness(self, f, d, e, h, fast=False):
         m, v, k = (d + e) / 2, (e - d) / h, self.model
-        K = k._csr(k._k.mean_tangent(d, e, *self._mean(h), False)) + self.a / h * self.M
+        K = k._csr(k._k.mean_tangent(d, e, *self._mean(h), False, fast)) + self.a / h * self.M
         for c, x in zip(self.cases, f):
             if c.follower:
                 k = c.model
                 K = K - x * (0.5 * k.calc_KL(m, v) + k.calc_CL(m) / h)
                 if k._heated():
-                    K = K + x * (0.5 * k._csr(k._k.tangent(m, [], True)) - k._csr(k._k.mean_tangent(d, e, 0.5, 0.5, True)))
+                    K = K + x * (0.5 * k._csr(k._k.tangent(m, [], True)) - k._csr(k._k.mean_tangent(d, e, 0.5, 0.5, True, fast)))
         return K
 
     def mean_collect(self, f, d, e, h, a, x):
@@ -577,7 +577,7 @@ class Transient:
 
         def equations(d, previous):
             r = eq.M @ (2 / h**2 * (d - d0) - 2 / h * v0) + eq.mean_resist(d0, d, h) - eq.mean_loads(f, d0, d, h)
-            return r, lambda: eq.mean_stiffness(f, d0, d, h) + 2 / h**2 * eq.M
+            return r, lambda: eq.mean_stiffness(f, d0, d, h, fast=True) + 2 / h**2 * eq.M
         d = self._newton(d0, d0 + h * v0, equations)
         v = 2 / h * (d - d0) - v0
         return d, v, (v - v0) / h
@@ -800,9 +800,6 @@ class Transient:
                 ts.append(end), self._f.append(f), self._keep(n, y)
             kept.append(y)
         self.steps = np.array(ts)
-        # the mean of two turned states strains a joint falsely, and the correction for the energy changes its direction with every iteration: most steps are divided then
-        if self._keeps and self.refused > 10 and self.refused > .3 * len(ts) and any(j[3] is not None for j in getattr(self.model, "nitsche_joints", list)()):
-            warnings.warn(f"{self.refused} steps were divided. Joints that act with the forces of one side can hinder the energy-momentum scheme in fast rotations: coupling='penalty' in the structure may take far fewer steps", RuntimeWarning, stacklevel=2)
         self._release()
         self._store(kept)
 

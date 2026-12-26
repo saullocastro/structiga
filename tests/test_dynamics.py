@@ -131,7 +131,7 @@ def test_tumbling_cylinder():
     .. [1] Y. Guo, M. Pan, X. Wei, F. Luo, F. Sun and M. Ruess, "Implicit dynamic buckling analysis of thin-shell isogeometric structures considering geometric imperfections", International Journal for Numerical Methods in Engineering 124 (2023) 1055-1088. doi:10.1002/nme.7150"""
     from tumbling_cylinder import E, FORCES, H, NU, R, RHO, T, pulse
 
-    def ring(p, n, m, coupling="penalty"):
+    def ring(p, n, m, coupling=None):
         s = si.Structure([si.Shell(net(2, 1, [[(x, y, w * z, w) for z in (-H / 2, H / 2)] for x, y, w in arc(R, k * np.pi / 2, (k + 1) * np.pi / 2)]).refine((p, p), (n, m)), si.isotropic(E, NU, T, RHO)) for k in range(4)], coupling=coupling)
         for k, f in FORCES.items():
             s.shells[k].add_edge_force("u0", 4 / 3 * np.array(f, float))
@@ -140,9 +140,11 @@ def test_tumbling_cylinder():
     r = s.transient([0, .83, 1, 1.25], loads=[(s, pulse)], step=.02, scheme=EM)
     e, x = r.energies(), r.value(Point((0, .5), (1, 0, 0)), 1.25) + R
     assert np.allclose(e["strain"][1:], [93.6144, 73.6262, 4.3224], rtol=0, atol=2.) and np.allclose(e["total"][2:], 438.6603, rtol=2e-3) and np.isclose(x, 7.6675, atol=.04), (e, x)
-    with pytest.warns(RuntimeWarning, match="coupling='penalty'"):                # the limit of joints with the forces of one side, see docs/DESIGN.md
-        s = ring(3, 4, 1, "nitsche")
-        s.transient([0, .5], loads=[(s, pulse)], step=.02, scheme=EM)
+    assert s.nitsche_joints()[0][3] is not None and np.isclose(e["total"][3], e["total"][2], rtol=1e-10)
+    # the turn of a step must not strain the joints: no step is divided, and Newton's method needs as many iterations as with penalties
+    q = [ring(3, 4, 1, c) for c in (None, "penalty")]
+    q = [x.transient([0, .5], loads=[(x, pulse)], step=.02, scheme=EM) for x in q]
+    assert r.refused == q[0].refused == q[1].refused == 0 and q[0].iterations < 1.1 * q[1].iterations + 5
     # what the forces give: their integrals over the time are 10 / 3 H (F1 + ...), and the moments about the axis
     p = r.momentum()[0]
     assert np.allclose(p[2:], 10 / 3 * H * np.sum(list(FORCES.values()), 0), atol=2e-2)

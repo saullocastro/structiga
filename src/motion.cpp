@@ -34,14 +34,14 @@ In mean_fint(const Model &m, const In &d0_, const In &d1_, double w0, double w1,
   if (!heat) joint_mean_fint(m, d0, d1, f.data()); flux_mean_fint(m, d0, d1, f.data(), heat);
   return f; }
 
-// its derivative with respect to d1, not symmetric
-py::tuple mean_tangent(const Model &m, const In &d0_, const In &d1_, double w0, double w1, bool heat) {
+// its derivative with respect to d1, not symmetric. fast: that of the joints nearly, for Newton's method
+py::tuple mean_tangent(const Model &m, const In &d0_, const In &d1_, double w0, double w1, bool heat, bool fast) {
   const double *d0 = ptr(d0_, m.nd, "d0"), *d1 = ptr(d1_, m.nd, "d1"); auto data = m.zeros(); double *dat = data.mutable_data();
   m.assemble(m.surface(true), dat, 5, 1, 3, false, [&](const Shell &s, const Point &x, double *H, double *) { Two q; const Material &M = s.law(x); q.set(s, x, d0, d1, w0, w1, M); double e[6], N[6]; const int n = s.thick ? 21 : 15; if (heat) q.heat(M.heat, N); else { q.mean(e); q.apply(e, N); }
     for (int i = 0; i < n; i++) { V3 a[5], Mb[5], out[5]; double z[3][2] = {}, yb[3][2] = {}, B[6]; (i < 15 ? a[i / 3][i % 3] : z[(i - 15) / 2][(i - 15) % 2]) = 1; const Strains E = strains_of(q.M, a, q.shear(z)); const V3 tb = back(q.M, a, E, N, Mb); q.apply(E.e, B); q.split(1, heat ? nullptr : B, Mb, tb, out, yb);
       if (s.thick && !heat && (i == 15 || i == 16)) { double r[2]; q.slide(M, z[0], r); for (int k = 0; k < 2; k++) yb[0][k] += w1 * r[k]; }
       for (int k = 0; k < 15; k++) H[i * n + k] = out[k / 3][k % 3]; if (s.thick) for (int k = 0; k < 6; k++) H[i * n + 15 + k] = yb[k / 2][k % 2]; } });
-  if (!heat) joint_mean_tangent(m, d0, d1, dat); { In mid(m.nd); for (int i = 0; i < m.nd; i++) mid[i] = 0.5 * (d0[i] + d1[i]); flux_only(m, {0, mid.data(), nullptr, nullptr, nullptr, false, heat, d0, d1}, dat); }
+  if (!heat) joint_mean_tangent(m, d0, d1, dat); flux_only(m, {0, d1, nullptr, nullptr, nullptr, false, heat, d0, d1, nullptr, fast}, dat);
   return m.csr(data); }
 
 static V3 raise_flat(const V3 *G, const Forms<double> &F, const double *y) { return cross(G[1] * y[0] - G[0] * y[1], F.a3) * F.i; }      // y_al a^al
