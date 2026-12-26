@@ -163,7 +163,7 @@ def test_path_goes_back_after_a_jump(monkeypatch):
 
 def test_first_step_and_bends_of_a_path(monkeypatch, recwarn):
     """A flat arch with exact clamps. Its first limit load is a third of the load; a first step as long as the whole load used to end on a far part of the path, without a word. From there a later step cuts a bend: the five halvings
-    did not help, since the bend lies in the step before, and the warning of a jump was a false alarm. The energy was never asked, because a temperature of [0, 0] was taken for one."""
+    did not help, since the bend lies in the step before, and the warning of a jump was a false alarm."""
     from shapes import roof
     from structiga.analyses import Nonlinear
     s = si.Shell(roof(10., .4, 1., 3, 12, 1), si.isotropic(1e7, .0, .1))
@@ -182,5 +182,3 @@ def test_first_step_and_bends_of_a_path(monkeypatch, recwarn):
     q = [np.zeros(Z.shape[1]), *(Z.T @ x for x in r.d)]
     l, f, k = [0., *r.load_factors], s.calc_fext(), int(c.argmin()) + 1
     assert r._bends(Z, f, d0, q[k - 1:k + 3], l[k - 1:k + 3]) and not r._bends(Z, f, d0, [q[0], q[1], q[7], q[2]], [l[0], l[1], l[7], l[2]])
-    monkeypatch.setattr(Nonlinear, "OPEN", -1.)
-    assert path(3, .05, .05).returns > 0

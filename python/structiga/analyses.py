@@ -1623,13 +1623,13 @@ class Nonlinear:
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
 
-    TURN, OPEN, BACK = 0.8, 0.3, 5                              # cosine between steps, energy left over, and how often a step is halved
+    TURN, BACK = 0.8, 5                                         # cosine between steps, and how often a step is halved
 
     def _followed(self, an, method, start, full, Z, d0, ref):
         """Arc-length path that goes back where a step leaves it: a long step can end on another branch. Such a step turns sharply against the last one; on a smooth path the angle falls with the length of the step, so the step is repeated with half
         the length until it does. If no halving helps, the turn lies in the last accepted step: `_bends` looks whether that step cut a bend, and there is a warning if it did not. A first step that passes a critical point is halved as well: there is no step
-        before it that could tell a jump. The energy is a second sign for dead loads: its change must be the work by the trapezoidal rule. It misses branches that lie close to each other,
-        and the sign of the determinant changes at every branch point that is passed rightly, so it is not asked."""
+        before it that could tell a jump. The sign of the determinant is not asked:
+        it changes at every branch point that is passed rightly."""
         s, user = self.shell, an.stop_criterion
         dead = not s.follower and not np.any(d0) and not any(x._heated() for x in s.shells)
         q0, l0 = (np.zeros(Z.shape[1]), 0.0) if start is None else (np.array(start[0]), float(start[1]))
@@ -1649,10 +1649,7 @@ class Nonlinear:
                 a, b = Z @ dc, Z @ last[0]
                 if a @ b < self.TURN * np.linalg.norm(a) * np.linalg.norm(b):
                     return True
-            if not dead or last is None:
-                return False
-            work = 0.5 * (l + L[-1]) * (ref @ (Z @ dc))
-            return abs(s.energy(full(c, l)) - s.energy(full(C[-1], L[-1])) - work) > self.OPEN * abs(work)
+            return False
 
         def stop(an):
             nonlocal tries
