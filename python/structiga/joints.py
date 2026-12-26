@@ -581,6 +581,40 @@ def _hangs(t, o):
     return False
 
 
+def _flux(model):
+    """For every link the side whose forces act on the opening (Nitsche), or -1 for the penalty alone.
+
+    The forces of a side are those of the joint only if nothing else takes or brings forces there: the shell ends at the line, is in no other joint on it, has no support that the other side lacks, no load along the line and no
+    temperature. Of two such sides the one that is softer in bending is taken: its penalty is the smaller one."""
+    links, shells = model._links, model.shells
+    if not any(l.get("outer") for l in links):
+        return [-1] * len(links)
+    S, F = _seats(model)
+    by = {}
+    for j, s in enumerate(S):
+        for t in s:
+            by.setdefault(t.p, []).append((j, t))
+    r = []
+    for j, l in enumerate(links):
+        best = (np.inf, -1)
+        if l.get("outer") and all(shells[t.p].theory == "thin" and not shells[t.p]._varies for t in S[j]):
+            for side, t in enumerate(S[j]):
+                s = shells[t.p]
+                if l["outer"][side] is None or s._hot or np.any(t.held > S[j][1 - side].held):
+                    continue
+                if any(i != j and t.meets(o) for i, o in by[t.p]) or any(o.p == t.p and t.meets(o) for o, _ in F):
+                    continue
+                if any(k == "moment" and t.meets(_Seat(shells, t.p, _Line(s.patch, w).uv(np.linspace(_Line(s.patch, w).a, _Line(s.patch, w).b, 65)))) for k, w, *_ in s._loads if w != "surface"):
+                    continue
+                on = np.repeat(abs(s.patch.functions(t.uv)[0]).max(0) > 1e-12, 3)      # rows of a clamp or a plane of symmetry along the line, not across its end
+                rows = [C.indices[C.indptr[i]:C.indptr[i + 1]] for C in map(sp.csr_matrix, s._rows) for i in np.flatnonzero(np.diff(C.indptr) > 1)]
+                if rows and len(np.unique(np.concatenate(rows)[on[np.concatenate(rows)]])) > 0.5 * on.sum() / 3:
+                    continue
+                best = min(best, (np.trace(s.section.C.reshape(6, 6)[3:, 3:]), -side))
+        r.append(-best[1] if best[0] < np.inf else -1)
+    return r
+
+
 def _soft(model):
     r"""For every joint and support the sides that may give way along their normals, as pairs of 0 and 1.
 

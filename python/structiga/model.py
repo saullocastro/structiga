@@ -124,7 +124,7 @@ class Model:
 
     def _state(self):
         """Numbers that change when a joint, a support or a load is added: the joints depend on them."""
-        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads)))
+        return len(self._links), len(self._curves), len(self._rows), *(n for s in self.shells for n in (len(s._rows), len(s._loads), s._hot))
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""

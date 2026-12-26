@@ -5,7 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _core
-from .joints import Curve, Joint, _Line, _normals, _outer, _size, _soft, _tree, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _outer, _flux, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _force, recorded, unrecorded
 from .patch import EDGES
 from .shell import Shell
@@ -147,6 +147,8 @@ class Structure(Model):
         if self._soft != self._state():
             for j, (a, b) in enumerate(_soft(self)):
                 self._core.soften(j, a, b)
+            for j, side in enumerate(_flux(self)):
+                self._core.joint_flux(j, side, [] if side < 0 else self._links[j]["outer"][side])
             self._soft = self._state()
         return self._core
 
@@ -297,25 +299,17 @@ class Structure(Model):
         if gap > tol:
             raise ValueError(f"{joint!r}: the points of the patches are {gap:.3g} apart, the tolerance is {tol:.3g}")
         ends = [_outer(self.shells[p].patch, uv, r) for p, uv, r in zip(joint.patches, joint.uv, joint.tangents)]
-        for i, k, side in self._pairs(joint, ends, displacement and rotation and penalty is None):
+        nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
+        # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
+        c = next((i for i, e in enumerate(ends) if e is None), 0)
+        pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])
+        for i, k in pairs:
             s = [i, k]
             el = [np.zeros((0, 2), np.int32)] * 2 if joint.elements is None else list(joint.elements[s])
             self._core.join(joint.patches[i], joint.patches[k], joint.uv[i], joint.uv[k], joint.tangents[i], joint.tangents[k], joint.weights, f * displacement, f * rotation, *el, joint.arms[s], [], False, False, [], False, self._grow([joint.patches[i], joint.patches[k]], [joint.uv[i], joint.uv[k]], joint.d_uv[s]))
             self._link(joint=len(self.joints), side=k, X=X[0], a=joint.patches[i], b=joint.patches[k], uv=joint.uv[s], tangents=joint.tangents[i], Q=np.eye(3) * bool(displacement), rotation=bool(rotation), arms=joint.arms[s],
-                       names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False)
-            if side is not None:
-                self._core.joint_flux(len(self._links) - 1, side, ends[s[side]])
+                       names=joint.names, D=joint._pair(i, k), value=np.zeros(3), single=False, outer=[ends[i], ends[k]] if nitsche else None)
         self.joints.append(joint)
-
-    def _pairs(self, joint, ends, whole):
-        """Pairs of shells (i, k) that a joint couples, with the side, 0 or 1, whose forces act on the opening, or None for the penalty alone."""
-        shells = [self.shells[p] for p in joint.patches]
-        inside = [i for i, e in enumerate(ends) if e is None]
-        if self.coupling == "nitsche" and whole and len(inside) < 2 and all(s.theory == "thin" and not s._varies for s in shells):
-            # all are joined to one, the shell that goes on or the stiffest; every other one ends here and gives its own forces
-            c = inside[0] if inside else int(np.argmax([np.trace(np.asarray(s.section.C).reshape(6, 6)[3:, 3:]) for s in shells]))
-            return [(c, k, 1) for k in range(len(shells)) if k != c]
-        return [(i, k, None) for i, k in _tree([_normals(s.patch, uv) for s, uv in zip(shells, joint.uv)])]
 
     def _stiffen(self, j):
         """Stiffnesses of the laminates that vary at the points of a joint or support, for its factors."""
