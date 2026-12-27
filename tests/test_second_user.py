@@ -79,3 +79,60 @@ def test_numbers_of_another_design_are_refused():
     dC = (frame(0.401, new).static().compliance - frame(0.399, new).static().compliance) / 2e-3
     assert abs(frame(0.4, new).static().compliance_gradient().parameters["H"] / dC - 1) < 1e-4
     assert s.static().compliance > C
+
+
+def _two_halves(turned=True):
+    """A plate of two halves; the normals of extruded lines are opposite if they are drawn from opposite edges."""
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    left = m.line((0, 0, 0), (0, 1, 0)).extrude((0.5, 0, 0)).tag("left")
+    right = (m.line((1, 0, 0), (1, 1, 0)).extrude((-0.5, 0, 0)) if turned else m.line((0.5, 0, 0), (0.5, 1, 0)).extrude((0.5, 0, 0))).tag("right")
+    s = si.Structure.from_shape(m.fragment([left, right]), si.isotropic(70e9, 0.3, 0.01, alpha=1e-5), size=0.12)
+    s.fix(lambda e: min(abs(e.midpoint[0]), abs(e.midpoint[0] - 1), abs(e.midpoint[1]), abs(e.midpoint[1] - 1)) < 1e-9)
+    return s
+
+
+def _middle(s):
+    return s.displacement(s.static().d, (0.5, 0.5, 0), shell="left")[0, 2]
+
+
+def test_pressures_that_push_against_each_other(recwarn):
+    exact = 0.00406235 * 1e3 / (70e9 * 1e-6 / 12 / 0.91)         # Timoshenko
+    one = _two_halves(False)
+    one.add_pressure(lambda f: True, 1e3)
+    assert not recwarn.list and abs(abs(_middle(one)) / exact - 1) < 1e-3
+    with pytest.warns(UserWarning, match="opposite to those.*along="):
+        s = _two_halves()
+        s.add_pressure(lambda f: True, 1e3)
+    assert abs(_middle(s)) < 1e-4 * exact
+    recwarn.clear()
+    for p in (1e3, lambda x: 1e3 + 0 * x[:, 0], si.Value(1e3, {"p": 1}), si.FunctionField(lambda x, p: p + 0 * x[:, 0], p=1e3)):
+        s = _two_halves()
+        s.add_pressure(lambda f: True, p, along=(0.1, 0, -1))
+        assert abs(_middle(s) / -exact - 1) < 1e-3
+    s = _two_halves()
+    s.add_pressure("left", 1e3)                                  # one face alone has nothing against it
+    assert not recwarn.list
+    with pytest.raises(ValueError, match="a vector"):
+        s.add_pressure("left", 1.0, along=2)
+    with pytest.warns(UserWarning, match="slope of the temperature"):
+        s.add_temperature(lambda f: True, 0.0, 10.0)
+    with pytest.warns(UserWarning, match="transferred pressure"):
+        s.add_transfer(si.transfer.PressurePoints([(0, 0, 0), (1, 0, 0), (0, 1, 0)]), [1e3] * 3)
+    with pytest.warns(UserWarning, match="plies and the offset"):
+        si.Structure.from_shape(s.shape, si.isotropic(70e9, 0.3, 0.01, offset=0.005), size=0.2)
+
+
+def test_pressure_follows_the_normals_of_a_solid(recwarn):
+    """Three pairs of sides of a cube under inner pressure move alike, outwards; the shell of the bottom has its normal inside."""
+    sc = pytest.importorskip("structcad")
+    s = si.Structure.from_shape(sc.Model().box(1, 1, 1), si.isotropic(70e9, 0.3, 0.01), size=0.25)
+    s.fix((0, 0, 0)), s.fix((1, 0, 0), "yz"), s.fix((0, 1, 0), "z")
+    s.add_pressure(lambda f: True, 1e3)
+    assert not recwarn.list
+    r = s.static()
+    u = [np.dot(s.displacement(r.d, np.array(X, float))[0] - 0.0, n) for X, n in (((.5, .5, 0), (0, 0, -1)), ((.5, .5, 1), (0, 0, 1)), ((.5, 0, .5), (0, -1, 0)), ((0, .5, .5), (-1, 0, 0)))]
+    assert min(u) > 0 and np.ptp(u) < 2e-2 * max(u)
+    with pytest.raises(ValueError, match="one side of this vector"):
+        t = si.Structure.from_shape(sc.Model().cylinder(1, 1), si.isotropic(70e9, 0.3, 0.01), size=0.5)
+        t.add_pressure(lambda f: True, 1.0, along=(1, 0, 0))

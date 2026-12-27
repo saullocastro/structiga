@@ -100,7 +100,7 @@ def recorded(f):
             return f(self, *args, **kwargs)
         for x in (*args, *kwargs.values()):
             for y in (x if isinstance(x, (tuple, list)) else (x,)):
-                self._same_design(getattr(y, "at", None), f"{f.__name__}: a number")
+                self._same_design(getattr(y, "_design", None), f"{f.__name__}: a number")
         with unrecorded():
             r = f(self, *args, **kwargs)
         self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
@@ -139,6 +139,9 @@ class Model(Fixed):
 
     Derived classes set `shells` (the shells, one or more), `_first` (the number of the first control point of each), `n` and the kernel `_k`.
     """
+
+    def _transferred(self, source, shells):
+        """Look at the normals of the shells that take a pressure; only a structure from CAD does."""
 
     def _same_design(self, at, what):
         """Whether numbers belong to the design of the model; only a structure from CAD knows, see there."""
@@ -739,6 +742,7 @@ class Model(Fixed):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
         _plain(values, "a transferred load", "; structiga.transfer.d_values gives the derivatives by all of them")
         self._alone("add_transfer(source, values, shells={})")
+        self._transferred(source, use)
         self._transfers.append(source._bind(self, use, values))
 
     # -- at points

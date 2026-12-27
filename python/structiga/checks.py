@@ -59,7 +59,7 @@ def _wanted():
 
 
 def _recovered(s, d, linear):
-    """At the quadrature points of a shell: areas, twice the densities of the strain energy, and those of the difference to a smooth field."""
+    """At the quadrature points of a shell: areas, twice the densities of the strain energy with that of a held temperature, and those of the difference to a smooth field."""
     (uv, w), P = s.points, s.patch
     R, X = P.functions(uv), P.P.reshape(-1, 3)
     N, J, e = R[0], w * np.linalg.norm(np.cross(R[1] @ X, R[2] @ X), axis=1), s.strains(d, uv, linear)[0]
@@ -78,7 +78,13 @@ def _recovered(s, d, linear):
         work = lambda y: np.einsum("ij,ijk,ik->i", y[:, :6], c.C, y[:, :6]) + (np.einsum("ij,ijk,ik->i", y[:, 6:], c.shear, y[:, 6:]) if y.shape[1] == 8 else 0.0)
     else:
         work = lambda y: np.einsum("ij,jk,ik->i", y, s._stiffness, y)
-    return J, work(e), work(N @ x - e)
+    heat = 0.0
+    if any(float(t) for t in s._temperature):                   # energy of the held temperature: a heated plate between rigid walls has stresses but no strains, and rounding would be compared with rounding
+        T = np.array(s._temperature, float)
+        n = s._laws[0].heat @ T if s._varies else s._heat()[0]
+        C = s._laws[0].C if s._varies else np.asarray(s.section.C)[:6, :6]
+        heat = np.einsum("...i,...i->...", n, np.linalg.solve(C, n[..., None])[..., 0])
+    return J, work(e) + heat, work(N @ x - e)
 
 
 def roughness(model, d, linear=True):
