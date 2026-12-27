@@ -42,6 +42,37 @@ Model
 
 .. autofunction:: structiga.shell.greville_rule
 
+Loads given by functions or totals
+----------------------------------
+
+.. automodule:: structiga.placed
+
+Warnings
+--------
+
+.. automodule:: structiga.checks
+
+.. autoexception:: structiga.AccuracyWarning
+
+.. autofunction:: structiga.checks.roughness
+
+.. autofunction:: structiga.checks.softness
+
+.. autofunction:: structiga.checks.look
+
+.. autofunction:: structiga.checks.quiet
+
+Files and pictures
+------------------
+
+.. automodule:: structiga.view
+
+.. autoclass:: structiga.view.Shown
+   :members:
+
+.. autoclass:: structiga.view.Grid
+   :members:
+
 Fields for laminates that vary
 ------------------------------
 

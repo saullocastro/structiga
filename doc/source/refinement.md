@@ -53,6 +53,8 @@ hundred: 8e-5 against 1.8e-2 for the deflection of a supported square on 16 elem
 
 ## How large is the error?
 
+Who does not ask gets a warning, {class}`structiga.AccuracyWarning`, if the strains change so much from element to element that the result is wrong by more than about 1.5 %, or the largest stress by more than about 5 %. It is a cheap look at the solution, see {mod}`structiga.checks`. Silence is no proof. The estimate below solves again on a finer mesh and is one.
+
 ```python
 from structiga import refinement as rf
 

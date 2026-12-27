@@ -307,3 +307,13 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - The numbers of a load are a `patch._Par`: three numbers and `rates`, their derivatives by name. Loads are linear in them, so `gradients._by_numbers` adds the work of the load with the rates in the place of the numbers. Forces that turn are only homogeneous, so only their size may depend on the design.
 - Curves of loads have numbers of the kernel, which `without_loads` does not start again: look them up by number, not by position.
 - Names that users guess are refused with the right one (`_fixed.spelled` for keywords, `_fixed.pointing` for members of results, `model._WORDS` for methods). Add a word there when a user meets it; no aliases.
+
+## Loads by functions, springs, warnings, files
+
+- `placed.py`: loads with other numbers at every point are bound like the transferred ones (`_Bound`): pressures go to the kernel as values at the quadrature points, dead forces are vectors made in Python, with their gradients there. A shell in a structure keeps its own; `Structure._carried` binds them again to the numbers of the structure. Edge loads are told to `joints._seats`, since forces along a joint decide how it is coupled.
+- A spring is a support by penalty at one point whose laminate is replaced by `placed.Law`: the way of varying laminates to hand stiffnesses to a joint makes the penalty equal to the given number, so all analyses, damping and gradients have it without new terms in the kernel. A point mass is a sparse matrix added in `calc_M`, `d_M`, `mass`, `d_mass` and in the weight.
+- `supports.Along` is another `Tilt`: rows at the Greville points with a direction that depends on the geometry. Trimmed rims are refused: exact rows there would lock, and the kernel has one projector per support.
+- Hard or soft: the default stays soft, since it is what a wall does and what was there. The estimate is the stiffness of the edge layer times the square of the turn; against solutions with both supports it is right within a third.
+- The estimate of the mesh is that of Zienkiewicz and Zhu with a few steps of conjugate gradients. It runs once per size of mesh and kind of result, not above 40 000 unknowns, and not where the warning is switched off.
+- `how="integral"` on locally refined trimmed shells: only cut elements need the fine rule, because only their points move. The lines of the smallest elements through the whole patch gave some 1e7 points.
+

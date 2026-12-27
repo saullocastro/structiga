@@ -650,6 +650,8 @@ def _converged(shell, values, f, tol=1e-9, most=8):
     left. values(uv, X) gives the values at places with the points X in space.
 
     The derivative of the integral is that of its sum only as far as the sum is the integral, because the points in cut elements move with the outline."""
+    if hasattr(shell.patch, "leaves"):
+        return _converged_locally(shell, values, f, tol, most)
     lines = shell._lines
     parts, last = [np.ones(len(x) - 1, int) for x in lines], None
     size = [len(p) for p in parts]
@@ -667,6 +669,31 @@ def _converged(shell, values, f, tol=1e-9, most=8):
             return uv, w, outline, J, v, float(error)
         more = change > 0.1 * tol * each.sum() / np.sqrt(each.size)
         parts, last = [np.where(more.any(1 - k), 2 * p, p) for k, p in enumerate(parts)], each
+
+
+def _converged_locally(shell, values, f, tol, most):
+    """The same for a locally refined patch. The lines of its small elements, drawn through the whole patch, would give millions of points. Only the points in cut elements move, so only these need the integral; the points of whole elements are those of the stiffness."""
+    last, n, whole, X0 = None, 1, None, shell.patch.P.reshape(-1, 3)
+    for n, degree in [(1, 20)] + [(k, 30) for k in (1, 2, 4, 8) if k <= most]:
+        key = shell.patch, shell._spline, n, degree
+        kept = shell.__dict__.setdefault("_cut_rules", {})
+        if key not in kept:
+            uv, w, own, outline, fixed = shell.finer_cut(n, degree)
+            uv, w, m = np.concatenate([uv, shell.points[0][fixed]]), np.r_[w, shell.points[1][fixed]], len(own)
+            R = shell.patch.functions(uv)
+            kept.clear()                                        # one at a time: a rule can have some 1e5 points
+            kept[key] = uv, w, own, outline, m, np.linalg.norm(np.cross(R[1] @ X0, R[2] @ X0), axis=1), R[0] @ X0
+        uv, w, own, outline, m, J, X = kept[key]
+        v = values(uv, X)
+        each = w * J * (1 + np.sum(f(v), 1))
+        total, each = each.sum(), np.bincount(own, each[:m], len(shell.patch.leaves))
+        if not np.isfinite(total):
+            return uv, w, outline, J, v, np.inf
+        error = np.inf if last is None else float(np.abs(each - last).sum() / total)
+        last = each
+        if error < tol or len(uv) > 400_000:
+            break
+    return uv, w, outline, J, v, error
 
 
 def _integral(model, measure, d, use, how, p, linear, only=False, load=1.0):

@@ -9,11 +9,16 @@ Three complete tasks with their checks, and short ways for things that most mode
 | a result at a point in space | `s.displacement(d, (x, y, z))`; the same for stresses, resultants, gradients and estimates. At a joint stresses need `shell="skin"` |
 | a rib or a skin that `fragment` has cut into several faces | `s.shells_at("skin")` gives the numbers of all; do not count on `shell=0` |
 | several edges of a `Shell` | `s.clamp(["u0", "u1"])` |
-| a total force F on an edge whose length b is a design parameter | force per length `(0, 0, si.cad.value(m, F / m["b"]))`: gradients then know that it changes. The number `F / b` alone is a constant for them |
-| a pressure that changes over the surface, a load around an edge | {class}`structiga.transfer.PressurePoints`, {class}`structiga.transfer.ForcePoints` |
+| a total force on an edge, also if its length depends on the design | `s.add_edge_force(edge, (0, 0, -1000), total=True)`: spread evenly over all given edges |
+| a pressure or a force that changes from place to place | a function of the positions in the place of the number: `s.add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `s.add_edge_force(edge, (0, 0, lambda x: 50 * x[:, 0]))`; with `si.FunctionField(f, H=2.0)` H is a design parameter |
+| a thickness that changes from place to place | the same: `si.isotropic(E, nu, si.FunctionField(lambda x, t: t * (2 - x[:, 0]), t=0.01))` |
+| a load measured at points | {class}`structiga.transfer.PressurePoints`, {class}`structiga.transfer.ForcePoints` |
+| an edge that stays round but may turn, or slides on an oblique face | `s.fix(edge, "normal")`; also `"across"` and `"along"` the edge |
+| a spring to the ground, a mass that is carried | `s.add_spring(place, k, "z")`, `s.add_mass(place, m)` |
+| a picture, a file for ParaView | `static.scene("von_mises_top").render()`, `static.show()`, `static.save("a.vtu")`, see {mod}`structiga.view` |
 | a tube in torsion whose end stays round but turns | close it with a disc 20 times as thick, joined by `hinges=`, and put the forces around its edge |
-| the edge of a sandwich as in handbooks | `fix(edges, "z")` and `fix_shear(edges, "along")`. Without the second the support is soft: a sandwich of 0.8 x 1 m was 14 % softer |
-| edges that are pushed but stay straight | `fix(edge, "x", value=-1e-3)`: a given displacement; the reactions are the load |
+| the edge of a sandwich as in handbooks | `fix(edges, "z", hard=True)`. Otherwise the support is soft: a sandwich of 0.8 x 1 m was 14 % softer. A warning says how much it is |
+| edges that are pushed but stay straight | `s.straight(edge, "x")` with the force `total=True`; or a given displacement, `fix(edge, "x", value=-1e-3)`, whose reactions are the load |
 | is the mesh fine enough? | {func}`structiga.refinement.estimate`; quote its `margin`. The errors of the shell theory are not in it |
 
 ## A bracket from a solid
@@ -113,4 +118,4 @@ print(f"axes {a**2 * np.pi / A:.2f} to 1, stress {rim(0.04):.2f} -> {rim(a):.2f}
 assert abs(a**2 * np.pi / A - 2) < 0.05 and abs(rim(0.04) - 5) < 0.1 and abs(rim(a) - 3) < 0.15
 ```
 
-The largest stress itself can be the objective too, through `strength(...).bound`; it is needed where no such formula exists. It is harder: the bound also counts how many points are stressed, so its optimum here is 2.15 to 1 with a stress of 3.3, and the rim moves over fixed points, which gives it small waves in which a line search can stop. Start from several designs, keep the mesh, and compare the results by `index`.
+The largest stress itself is needed where no such formula exists. Take its mean of a high order over the area, `static.measure_gradient(measures.von_mises(1.0), how="integral", parameter=20)`: its integral follows the rim, so it is smooth and has an exact derivative. From starts on both sides, a = 0.04 and 0.078, it gave the axes 2.15 to 1 and a stress of 3.28 after 7 steps each, about 3 s per step. The bound `strength(...).bound` costs less. It is taken at points that stay where they are while the rim moves over them, which gives it small waves in which a line search can stop: use it for constraints, or start from several designs. In both ways keep the mesh (`like=`), and refine it wherever the rim may go. A sharp ellipse on elements that are too large shows a stress that is too low, and the optimisation finds this false optimum.

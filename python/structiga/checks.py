@@ -192,5 +192,5 @@ def look(result, what, d, linear=True, level=3):
                           "At re-entrant corners, ends of joints and point forces they have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
     elif whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
-        warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.1g} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
+        warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
     return result

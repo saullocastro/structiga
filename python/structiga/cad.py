@@ -26,6 +26,36 @@ class _Part(Shell):
         inside = lambda uv: np.clip(uv, [x[0] for x in g], [x[-1] for x in g])      # rounding
         return inside(r.points), r.weights, np.repeat(own, np.diff(r.start)), (inside(r.outline_points), r.outline_rates)
 
+    def finer_cut(self, n, degree=30):
+        """The same for a locally refined patch: a rule for the cut elements alone, each divided into n x n parts, and the numbers of the quadrature points of the shell in whole elements, which do not move."""
+        P, uv, w, own = self.patch, [], [], []
+        e = P.element_at(self.points[0])
+        cut = self._cut if hasattr(self, "_cut") else _local_rule(self._spline, P, _bends(self.section, P))[2] == 2
+        self._cut = cut
+        moving = [np.zeros((0, 2))], [np.zeros((0, len(P.names)))]
+        for l, level in enumerate(P.levels):
+            k = np.flatnonzero((P.leaves[:, 0] == l) & cut)
+            if not len(k):
+                continue
+            L, shape = P.leaves[k], tuple(len(x) - 1 for x in level.breaks)
+            lines = []
+            for c, x in enumerate(level.breaks):
+                i = np.unique(L[:, 1 + c])
+                lines.append(np.unique(np.concatenate([[x[0], x[-1]], (x[i][:, None] + np.diff(x)[i][:, None] * np.arange(n) / n).ravel(), x[i + 1]])))
+            r = self._spline.trimmed_quadrature(degree, *lines)
+            number = np.full(np.prod(shape), -1)
+            number[np.ravel_multi_index((L[:, 1], L[:, 2]), shape)] = k
+            i, j = (np.searchsorted(g, (x[:-1] + x[1:]) / 2) - 1 for g, x in zip(level.breaks, (r.u, r.v)))
+            part = number[np.add.outer(i * shape[1], j).ravel()]
+            at = part[np.repeat(np.arange(r.status.size), np.diff(r.start))]
+            uv.append(r.points[at >= 0]), w.append(r.weights[at >= 0]), own.append(at[at >= 0])
+            o = part[r.outline_element] >= 0
+            rates = np.zeros((int(o.sum()), len(P.names)))
+            rates[:, :r.outline_rates.shape[1]] = r.outline_rates[o]        # an imperfect shell has the amplitudes as further parameters
+            moving[0].append(r.outline_points[o]), moving[1].append(rates)
+        inside = lambda x: np.clip(x, [P.U[0], P.V[0]], [P.U[-1], P.V[-1]])
+        return inside(np.concatenate(uv)), np.concatenate(w), np.concatenate(own), (inside(np.concatenate(moving[0])), np.concatenate(moving[1])), np.flatnonzero(~cut[e])
+
     def _divided(self, elements, patch=None):
         p = (patch or self.patch).split(elements)
         while self._spline is not None:                         # until all elements in the holes that matter are known, see LocalPatch

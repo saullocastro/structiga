@@ -87,6 +87,10 @@ which contain the change of the state.
 
 With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.
 
+## Loads that change from place to place
+
+A pressure, and each component of a force on a surface or along an edge, can be a function of the position on the undeformed surface or a {class}`structiga.FunctionField`, whose numbers are design parameters. When the shape changes, the load takes the values at the new places; a force given with `total=True` keeps its resultant. The gradients contain both, see {mod}`structiga.placed`. Refused are functions for moments, temperatures, weights and forces that turn with the shell.
+
 ## Loads that follow the shell
 
 Pressures with `follower=True` and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
