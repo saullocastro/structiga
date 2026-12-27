@@ -10,7 +10,7 @@ from .patch import EDGES, Patch
 from .placed import force as _any_force
 from .section import Section, Value, isotropic
 from .shell import Shell
-from .supports import WORDS, _together
+from .supports import WORDS, Along, _together
 from .structure import Structure
 
 
@@ -746,7 +746,8 @@ class CadStructure(Structure):
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
         value : float, optional
-            Displacement in these directions, reached at the load factor 1. Zero by default.
+            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive where a positive pressure pushes, along ``"along"`` with growing u or v of the face,
+            and ``"across"`` is their product n x t: it points into the face at some edges and out of it at others. Faces that meet with opposite directions are refused.
         rotation : bool or str, optional
             Hold the rotation about the edge as well, False by default; ``"plane"`` for a plane of symmetry, see :meth:`structiga.Structure.add_support`.
         exact : bool, optional
@@ -788,6 +789,8 @@ class CadStructure(Structure):
                 raise ValueError("faces are fixed along x, y, z: use letters") from None
             if word and directions != "normal" or hard is not None:
                 raise ValueError(f"a face is held along x, y, z or its 'normal', not with directions={directions!r}, hard={hard}") from None
+            if word and value:
+                self._one_way([(i, None) for i in faces], directions)
             for i in faces:
                 if word:
                     self.shells[i]._along(None, directions, value)
@@ -797,6 +800,8 @@ class CadStructure(Structure):
         if word or hard:
             self._sides_only(edges, f"directions={directions!r}" if word else "hard=True", word)
         held = self._whole_sides(edges) if exact and letters and directions else []
+        if word and value:
+            self._one_way(held, directions)
         for i, n in held:
             self.shells[i].fix(n, directions, value, False if rotation and self.shells[i].theory == "shear" else hard)
         done = {(i, c.edge.index) for i, n in held for c in self.splines[i].outline if c.side == n}
@@ -819,6 +824,20 @@ class CadStructure(Structure):
             if word and any(np.abs(np.abs(np.sum(n[0] * x, 1)) - 1).max() > 1e-6 for x in n[1:]):
                 raise ValueError(f"{what}: at the edge {e.index} at {mid} shells of different directions meet, so it has no one normal: give x, y, z or a vector")
         return held
+
+    def _one_way(self, held, word):
+        """Refuse a displacement along `word` that would pull shells apart: at sides that meet in a point, or on flat faces of one plane, the directions of two shells are opposite."""
+        r = []
+        for i, n in held:
+            P = self.shells[i].patch
+            a = Along(self.shells[i], (n, word))
+            r += [(i, x, q, n is None) for x, q in zip((P.evaluate(P.centers() if n is None else P._edge_points(n)))[[0, -1]], a.q[[0, -1]])]
+        X, Q = np.array([x[1] for x in r]), np.array([x[2] for x in r])
+        size = np.ptp(np.concatenate([s.patch.P.reshape(-1, 3) for s in self.shells]), 0).max()
+        for k, (i, x, q, flat) in enumerate(r):
+            away = np.abs((X - x) @ q) if flat else np.linalg.norm(X - x, axis=1)
+            for j in np.flatnonzero((away < 1e-6 * size) & (Q @ q < -1 + 1e-6)):
+                raise ValueError(f"fix(..., {word!r}) with a displacement: the shells {i} and {r[j][0]} meet and have opposite directions there, so they would be pulled apart. Give x, y, z or a vector, or the displacement for each edge with its own sign")
 
     @recorded
     def straight(self, where, directions):

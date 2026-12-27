@@ -153,3 +153,31 @@ def test_a_force_of_a_single_shell_at_a_point_that_slides():
     s.add_point_force((0.8, 0.5), (0, 0, 1)), s.add_point_force((1, 0.6, 0), (0, 0, 1))
     with pytest.raises(ValueError, match="moves over the shell"):
         s.add_point_force((0.8, 0.3, 0), (0, 0, 1))
+
+
+@pytest.mark.parametrize("word", ["normal", "across", "along", "face"])
+def test_a_displacement_along_opposite_directions(word):
+    """Two faces of one plane with opposite normals: a displacement along the normal of the common edge tore them apart, 1 mm up and 1 mm down."""
+    sc = pytest.importorskip("structcad")
+
+    def make(turned):
+        m = sc.Model()
+        x = (1., .4) if turned else (.4, 1.)
+        a, b = m.line((0, 0, 0), (.4, 0, 0)).extrude((0, .5, 0)).tag("a"), m.line((x[0], 0, 0), (x[1], 0, 0)).extrude((0, .5, 0)).tag("b")
+        s = si.Structure.from_shape(m.fragment([a, b]), si.isotropic(70e9, .3, .002), size=.1)
+        s.fix(lambda e: abs(e.midpoint[1] - .5) < 1e-9, "x")
+        return s
+    where = (lambda e: abs(e.midpoint[0] - .4) < 1e-9) if word != "face" else ["a", "b"]
+    s = make(False)
+    s.fix(lambda e: abs(e.midpoint[1] - .5) < 1e-9, "y"), s.fix(lambda e: abs(e.midpoint[0]) < 1e-9, "z", value=1e-3)
+    s.fix(where, "normal" if word == "face" else word, value=1e-3)
+    if word in ("normal", "face"):
+        d = s.static().d
+        assert np.allclose([s.displacement(d, (.4, .1, 0), shell=i)[0][2] for i in (0, 1)], 1e-3, rtol=1e-6)
+    s = make(True)
+    if word == "along":
+        s.fix(where, word, value=1e-3)                         # the edge runs in the same direction on both
+        return
+    with pytest.raises(ValueError, match="opposite directions"):
+        s.fix(where, "normal" if word == "face" else word, value=1e-3)
+    make(True).fix(where, "normal" if word == "face" else word)     # without a displacement the sign does not matter

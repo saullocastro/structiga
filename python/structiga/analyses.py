@@ -851,7 +851,9 @@ def _shifted(model, i, place, uv, f):
         v = np.array([D[:, w.index(n)] if n in w else np.zeros(2) for w, D in ways])
         if np.any(v):
             h = 1e-3 / np.abs(v / (hi - lo)).max()
-            y = [f(np.clip(uv + c * h * v, lo, hi)) for c in (-2, -1, 1, 2)]
+            with warnings.catch_warnings():                     # at a rim these steps reach a little into the cutout, where the surface goes on
+                warnings.simplefilter("ignore")
+                y = [f(np.clip(uv + c * h * v, lo, hi)) for c in (-2, -1, 1, 2)]
             r[n] = float(y[0] - 8 * y[1] + 8 * y[2] - y[3]) / (12 * h)
     return r
 

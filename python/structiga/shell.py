@@ -710,7 +710,8 @@ class Shell(Model):
         directions : str, optional
             Any of the letters x, y, z; all by default. Or a direction of the shell itself at every point of an edge: ``"normal"`` to the surface, ``"across"`` the edge in the surface, ``"along"`` the edge.
         value : float, optional
-            Displacement, reached at the load factor 1. Zero by default.
+            Displacement, reached at the load factor 1. Zero by default. Along ``"normal"``, n, it is positive where a positive pressure pushes; along ``"along"``, t, with growing u or v; ``"across"`` is n x t, which
+            points out of the surface at the edges u0 and v1 and into it at u1 and v0.
         hard : bool, optional
             For ``theory="shear"`` at an edge. True: the director does not turn along the edge, as in handbooks and in the thin theory (a *hard* support). False: it is free (a *soft* support), as for a plate that
             lies on a wall. By default the support is soft, and the linear analyses warn where that matters.
