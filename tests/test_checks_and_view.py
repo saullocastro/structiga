@@ -193,3 +193,19 @@ def test_stresses_in_files_of_responses_in_time(kind, tmp_path):
         assert abs(want[0]) > 1e6                               # that of the state alone
     else:
         assert want[2] == pytest.approx(-70e9 * 2e-5 * 100, rel=0.07)        # near the clamp, which holds the width as well
+
+
+def test_picture_of_given_values_and_short_titles():
+    """Values at the points of a grid are drawn as they are; the titles fit into the legend, which is as wide as the word displacement."""
+    from structiga.view import Grid
+    s = si.Shell(si.Patch(PLATE, 1).refine(3, 2), si.isotropic(70e9, .3, .01))
+    s.clamp("u0"), s.add_pressure(1e3)
+    r = s.static()
+    grid = Grid(s)
+    v = 1e-6 * grid.fields(r.d)["von_mises_top"]
+    parts = r.scene(v, legend="MPa")
+    assert parts._legend[1:3] == pytest.approx((v.min(), v.max()))
+    with pytest.raises(ValueError, match="one number for each"):
+        r.scene(v[:-1])
+    for field in ("z", "von_mises_bottom", None):
+        assert max(map(len, r.scene(field)._legend[0].split("\n"))) <= len("displacement")

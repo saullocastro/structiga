@@ -314,10 +314,10 @@ class Shown:
         u = grid.displacement(d)
         if modes:
             u = u / max(np.linalg.norm(u, axis=1).max(), 1e-300)
-        if field is None or field == "displacement":
+        if field is None or isinstance(field, str) and field == "displacement":
             return np.linalg.norm(u, axis=1), "displacement", u
         if isinstance(field, str) and field in COMPONENTS["displacement"]:
-            return u[:, "xyz".index(field)], f"displacement along {field}", u
+            return u[:, "xyz".index(field)], f"displacement\nalong {field}", u
         if not isinstance(field, str):
             v = np.asarray(field, float)
             if v.shape != (len(grid.X),):
@@ -330,7 +330,7 @@ class Shown:
             if field in names and k in f:
                 return f[k][:, names.index(field)], field, u
         if field in f and f[field].ndim == 1:
-            return f[field], field.replace("_", " "), u
+            return f[field], field.replace("_", " ").replace("mises ", "mises\n"), u
         have = [n for k, names in COMPONENTS.items() if k in f or k == "displacement" for n in names] + [k for k in f if f[k].ndim == 1]
         raise ValueError(f"no field {field!r}: use one of {['displacement', *have]}")
 
@@ -432,4 +432,4 @@ class Shown:
         v, title, u = self._field(grid, field, state)
         k, m = np.concatenate(grid.nodes), len(grid.mesh.nodes)
         mean = lambda a: np.stack([np.bincount(k, np.nan_to_num(c), m) for c in np.reshape(a, (len(k), -1)).T], 1) / np.maximum(np.bincount(k, minlength=m), 1)[:, None]
-        return show_mesh(grid.mesh, field=mean(v)[:, 0], displacements=mean(u), factor=self._enlarged(grid, u, scale, self._all_states()[2]), X=mean(grid.X), **{"name": title or "field", **options})
+        return show_mesh(grid.mesh, field=mean(v)[:, 0], displacements=mean(u), factor=self._enlarged(grid, u, scale, self._all_states()[2]), X=mean(grid.X), **{"name": title.replace("\n", " ") or "field", **options})

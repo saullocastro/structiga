@@ -48,7 +48,7 @@ shell.frequencies(3, state=(path, 0))   # vibration under the pressure
 ```
 
 The same call exists for one shell, for structures and for structures from CAD. `static` has all loads. Limit points, branches, first failure, `flutter` and the estimates of the error know the constant loads too. The load factor 0 is the state under them, and a negative one belongs to the reversed growing load. If the constant loads alone buckle the
-shell, `buckling` refuses; if no equilibrium is found under them, `nonlinear` does. Prescribed displacements always grow. Koiter's method needs a state of a path then. In time, `shell.constant_loads()` is a load case with the factor 1.
+shell, `buckling` refuses; if no equilibrium is found under them, `nonlinear` does. Prescribed displacements always grow. Koiter's method needs a state of a path then. In time, `shell.constant_loads()` is a load case with the factor 1. The [fuselage panel](notebooks/pressurised_fuselage_panel) shows all of this in a design task.
 
 | Case (`tests/test_hold_loads.py`) | Reference | Deviation |
 |---|---|---|
