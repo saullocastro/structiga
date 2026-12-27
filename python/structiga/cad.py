@@ -311,6 +311,18 @@ class _Side:
         self.r, self.d_r = _tangent(spline, self.uv, self.d_uv, q.tangents, q.d_tangents)
 
 
+def _turns_back(lines):
+    """Whether of some curves, given by points and unit tangents, two meet at an end, go on smoothly and have opposite directions."""
+    for i, (X, t) in enumerate(lines):
+        for Y, s in lines[:i]:
+            for a, b in ((0, 1), (-1, -2)):
+                for c, d in ((0, 1), (-1, -2)):
+                    step = np.linalg.norm(X[a] - X[b % len(X)]) + np.linalg.norm(Y[c] - Y[d % len(Y)])
+                    if np.linalg.norm(X[a] - Y[c]) < step and t[a] @ s[c] < -0.87 and (a == c):       # both start or both end where they meet
+                        return True
+    return False
+
+
 def _inside(loops, uv):
     """Whether places are inside an outline given by closed polygons."""
     r = np.zeros(len(uv), bool)
@@ -838,7 +850,7 @@ class CadStructure(Structure):
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
         value : float, optional
-            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive where a positive pressure pushes, along ``"along"`` with growing u or v of the face,
+            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive along X,u x X,v of the shell, which can point into a solid, along ``"along"`` with growing u or v of the face,
             and ``"across"`` is their product n x t: it points into the face at some edges and out of it at others. Faces that meet with opposite directions are refused.
         rotation : bool or str, optional
             Hold the rotation about the edge as well, False by default; ``"plane"`` for a plane of symmetry, see :meth:`structiga.Structure.add_support`.
@@ -1008,7 +1020,7 @@ class CadStructure(Structure):
             self.add_curve_force(c, force, follower)
 
     @recorded
-    def add_edge_moment(self, where, moment):
+    def add_edge_moment(self, where, moment, about=None):
         """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
 
         Parameters
@@ -1016,10 +1028,40 @@ class CadStructure(Structure):
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
         moment : float
-            Moment per reference length, right-handed about the direction of the edge in structCAD.
+            Moment per reference length, right-handed about the direction of the edge in structCAD, or about the side of it that `about` names.
+        about : array_like, optional
+            Vector (x, y, z): a positive moment is right-handed about the edge in the direction that goes along this vector, however the edges were drawn.
+
+        Raises
+        ------
+        ValueError
+            If an edge turns so far that `about` does not name one direction of it.
+
+        Warns
+        -----
+        UserWarning
+            If edges that continue each other have opposite directions, so that their moments cancel, and `about` is not given.
         """
-        for c in self._curves_at(where, False):
-            self.add_curve_moment(c, moment)
+        curves, lines = list(self._curves_at(where, False)), []
+        for c in curves:
+            P = self.shells[c.patch].patch
+            R, X = P.functions(c.uv), P.P.reshape(-1, 3)
+            t = c.tangents[:, :1] * (R[1] @ X) + c.tangents[:, 1:] * (R[2] @ X)
+            lines.append((R[0] @ X, t / np.linalg.norm(t, axis=1)[:, None]))
+        sign = np.ones(len(curves))
+        if about is not None:
+            v = np.asarray(about, float).ravel()
+            if v.shape != (3,) or not np.linalg.norm(v) > 0:
+                raise ValueError(f"about={about!r}: a vector (x, y, z) is needed")
+            for i, (_, t) in enumerate(lines):
+                k = t @ v / np.linalg.norm(v)
+                if k.min() * k.max() <= 0 or abs(k).min() < 1e-6:
+                    raise ValueError(f"about={tuple(map(float, v))}: an edge turns against this vector, or lies across it. Leave `about` out there, and choose the sign of the moment by the direction of the edge")
+                sign[i] = np.sign(k[0])
+        elif _turns_back(lines):
+            warnings.warn("edges that continue each other have opposite directions, so the moments on them cancel. Name the direction, add_edge_moment(edges, m, about=(0, 1, 0))", stacklevel=3)
+        for c, k in zip(curves, sign):
+            self.add_curve_moment(c, moment if k > 0 else -1.0 * moment)
 
     @recorded
     def add_point_force(self, where, force):

@@ -181,3 +181,25 @@ def test_forces_of_joints_belong_to_the_linear_solution():
         assert np.array_equal(a["x"], c["x"]) and np.array_equal(a["length"], c["length"])
     assert np.abs(s.joint_results(d)["force"] - s.joint_results(np.array(d))["force"]).max() > 1e-2 * np.abs(s.joint_results(d)["force"]).max()
     assert s.energy(d) == s.energy(np.array(d))
+
+
+def test_moments_on_edges_that_were_drawn_from_both_ends(recwarn):
+    sc = pytest.importorskip("structcad")
+    m, M = sc.Model(), 100.0
+    a, b = m.line((0, 0, 0), (0, 0.1, 0)).extrude((1, 0, 0)), m.line((1, 0.2, 0), (1, 0.1, 0)).extrude((-1, 0, 0))
+    shape, w = m.fragment([a, b]), M / 2 / (70e9 * 1e-6 / 12)
+
+    def tip(**options):
+        s = si.Structure.from_shape(shape, si.isotropic(70e9, 0.0, 0.01), size=0.1)
+        s.clamp(at(0, 0)), s.add_edge_moment(at(0, 1), M, **options)
+        return s.displacement(s.static().d, (1, 0.03, 0))[0, 2]
+
+    with pytest.warns(UserWarning, match="opposite directions.*about="):
+        assert abs(tip()) < 0.02 * w
+    recwarn.clear()
+    assert abs(tip(about=(0, -1, 0)) / w - 1) < 1e-3 and abs(tip(about=(0, 1, 0)) / w + 1) < 1e-3
+    s = si.Structure.from_shape(m.circle(1).extrude((0, 0, 1)), si.isotropic(70e9, 0.0, 0.01), size=0.5)
+    s.add_edge_moment(at(2, 1), 1.0)                             # two arcs one after the other
+    assert not recwarn.list
+    with pytest.raises(ValueError, match="turns against this vector"):
+        s.add_edge_moment(at(2, 1), 1.0, about=(1, 0, 0))
