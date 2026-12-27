@@ -759,6 +759,7 @@ class Model(Fixed):
         same = sorted({int(n[0])} | {i for i, on in self._others(a, n, shell).items() if on[0]})
         if len(same) < 2:
             return shell
+        self._connected(a, n, shell)                            # shells that are not joined there have other displacements
         here = [l for l in self._links if l["b"] is not None and l["a"] in same and l["b"] in same and _reaches(l, a)[0]]
         joins = {i: sum(i in (l["a"], l["b"]) for l in here) for i in same}
         same = [i for i in same if joins[i] == max(joins.values())]

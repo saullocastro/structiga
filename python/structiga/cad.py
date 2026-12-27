@@ -548,9 +548,10 @@ class CadStructure(Structure):
         with unrecorded():
             self._build(patches, chosen, [theory] * len(patches), penalty, hinges)
         for c in {id(c): c for c in chosen}.values():           # a section that is not symmetric to the surface, on faces that look to different sides
-            C = None if self.shells[0]._varies or getattr(c, "C", None) is None else np.asarray(c.C)
-            if C is not None and C.ndim == 2 and np.abs(C[:3, 3:]).max() > 1e-9 * np.sqrt(np.abs(C[:3, :3]).max() * np.abs(C[3:, 3:]).max()):
-                self._warn_against([i for i, x in enumerate(chosen) if x is c], "the plies and the offset of their section count along the normal, so they lie on the other side there. Give these faces a section of their own, with the plies in the other order and the other sign of the offset", 5)
+            on = [i for i, x in enumerate(chosen) if x is c]
+            C = None if self.shells[on[0]]._varies else np.asarray(c.C)
+            if C is not None and np.abs(C[:3, 3:]).max() > 1e-9 * np.sqrt(np.abs(C[:3, :3]).max() * np.abs(C[3:, 3:]).max()):
+                self._warn_against(on, "the plies and the offset of their section count along the normal, so they lie on the other side there. Give these faces a section of their own, with the plies in the other order and the other sign of the offset", 5)
 
     def _build(self, patches, sections, theories, penalty, hinges):
         """Shells, joints and poles on given meshes of the faces."""

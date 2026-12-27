@@ -7,7 +7,7 @@ import scipy.sparse as sp
 from . import _core
 from ._fixed import spelled
 from .varying import _Beside
-from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _stiffest, _size, _soft, _tree, find_joint, find_joints
+from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _plain, _vector
@@ -362,10 +362,8 @@ class Structure(Model):
         nitsche = self.coupling == "nitsche" and displacement and rotation and penalty is None
         if nitsche:                                             # beside a pole the elements have no width: no penalty makes up for the forces of such an element
             ends = [None if np.any(self._grow([p], [uv], d)[:, 0] > 1.1) else e for e, p, uv, d in zip(ends, joint.patches, joint.uv, joint.d_uv)]
-        # with the forces of one side all shells are joined to one, the one that goes on or the stiffest; every other one ends here and gives its own forces
+        # with the forces of one side all shells are joined to one, the one that goes on or the first; every other one ends here and gives its own forces
         c = next((i for i, e in enumerate(ends) if e is None), 0)
-        if nitsche and len(ends) > 2 and ends[c] is not None and len(set(joint.patches)) == len(ends):
-            c = list(joint.patches).index(_stiffest(self.shells, {p: uv[len(uv) // 2] for p, uv in zip(joint.patches, joint.uv)}))
         pairs = [(c, k) for k in range(len(ends)) if k != c] if nitsche and len(ends) > 2 else _tree([_normals(self.shells[p].patch, uv) for p, uv in zip(joint.patches, joint.uv)])
         for i, k in pairs:
             s = [i, k]
