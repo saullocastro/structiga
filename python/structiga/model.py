@@ -193,7 +193,8 @@ class Model(Fixed):
                 raise ValueError(f"{shell!r} means the shells {i}, and parameters (u, v) belong to one: give its number, or a point (x, y, z) in space")
             there = self._material_at(i[0], a)
             if not np.all(there):
-                warnings.warn(f"(u, v) = {tuple(a[np.argmin(there)].tolist())} lies in a cutout or beyond the outline of the shell {i[0]}: values there have no meaning", stacklevel=3)
+                some = "" if len(a) == 1 else f" ({np.sum(~np.asarray(there))} of {len(a)} places)"
+                warnings.warn(f"(u, v) = {tuple(a[np.argmin(there)].tolist())} lies in a cutout or beyond the outline of the shell {i[0]}{some}: values there have no meaning", stacklevel=3)
             return a, i[0]
         n, uv = self.locate(a, shell)
         if np.ptp(n) > 0:
