@@ -3,6 +3,7 @@ import difflib
 import contextlib
 import functools
 import inspect
+import sys
 import warnings
 
 import numpy as np
@@ -90,6 +91,15 @@ def _reaches(link, x):
     X = link["X"].reshape(-1, 3)
     size = np.linalg.norm(np.diff(X, axis=0), axis=1).max(initial=0.0) if len(X) > 1 else np.inf
     return np.array([np.linalg.norm(X - y, axis=1).min() for y in x]) <= 1.01 * size
+
+
+def _asked(shell):
+    """Whether the user has called this shell itself, or a result of it. Structures and measures have checked their places, or take points of their own: thousands, of which some lie beyond the outline on purpose."""
+    f, first = sys._getframe(1), None
+    while f is not None and f.f_globals.get("__name__", "").startswith("structiga"):
+        f, first = f.f_back, f
+    owner = first.f_locals.get("self")
+    return any(x is shell for x in (owner, getattr(owner, "shell", None), getattr(owner, "model", None)))
 
 
 class Model(Fixed):
@@ -283,7 +293,7 @@ class Model(Fixed):
             i = self._which(0 if shell is None else shell)
             if len(i) != 1:
                 raise ValueError(f"{shell!r} means the shells {i}, and parameters (u, v) belong to one: give its number, or a point (x, y, z) in space")
-            there = self._material_at(i[0], a)
+            there = self._material_at(i[0], a) if self.shells[0] is not self or "_inside" in self.__dict__ and _asked(self) else True
             if not np.all(there):
                 some = "" if len(a) == 1 else f" ({np.sum(~np.asarray(there))} of {len(a)} places)"
                 warnings.warn(f"(u, v) = {tuple(a[np.argmin(there)].tolist())} lies in a cutout or beyond the outline of the shell {i[0]}{some}: values there have no meaning", stacklevel=3)

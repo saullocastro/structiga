@@ -1,4 +1,6 @@
 """Faults that gave wrong numbers without a word: each test failed before its repair. Derivatives of numbers that were computed with, loads after a step of an optimisation, places on shells that are not joined."""
+import warnings
+
 import numpy as np
 import pytest
 import scipy.linalg as la
@@ -108,11 +110,19 @@ def test_places_in_cutouts_of_a_single_shell():
     """The shells of a CAD shape know their outline too, when they are asked themselves."""
     sc = pytest.importorskip("structcad")
     m = sc.Model()
-    s = si.Structure.from_shape(m.rect(1, 1) - m.disk(0.1, (0.5, 0.5, 0)), si.isotropic(70e9, 0.3, 0.01), size=0.25).shells[0]
+    s_shape = m.rect(1, 1) - m.disk(0.1, (0.5, 0.5, 0))
+    s = si.Structure.from_shape(s_shape, si.isotropic(70e9, 0.3, 0.01), size=0.25).shells[0]
     with pytest.warns(UserWarning, match="cutout"):
         s.add_point_force((0.55, 0.5), (0, 0, 1.0))
+    with pytest.warns(UserWarning, match="cutout"):
+        s.strains(np.zeros(s.n), (0.55, 0.5))
     with pytest.raises(ValueError, match="cutout"):
         s.locate((0.55, 0.5, 0))
+    with warnings.catch_warnings():                             # points of the means over the area, some beyond the outline, are no places that somebody asked for
+        warnings.simplefilter("error")
+        t = si.Structure.from_shape(s_shape, si.isotropic(70e9, 0.3, 0.01), size=0.25)
+        t.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), t.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (1e3, 0, 0))
+        t.static().measure_gradient(si.measures.von_mises(1.0), how="integral")
 
 
 @pytest.mark.parametrize("kind", ["result", "force", "spring", "mass", "support", "time", "stress"])
