@@ -121,9 +121,9 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
             o = np.argsort(-t)[:m]
             rest = np.linalg.norm(C @ S[k - C.shape[1]:k][:, o], axis=0)
             if k >= m and np.all(rest <= np.maximum((tol if k + W.shape[1] <= most else 1e-7) * np.abs(t[o]), 1e-14 * np.abs(t).max())):
-                # One more step takes away what rounding left of the high modes, which K makes large in the residual. Its error is refined with a residual in twice the precision, because the small membrane displacements meet the
+                # Two more steps take away what rounding left of the high modes, which K makes large in the residual. The error of the last one is refined with a residual in twice the precision, because the small membrane displacements meet the
                 # largest entries of K. What each vector has of the lower modes has grown by the ratio of the eigenvalues: the small problem in the space of the vectors separates them again, with K X = Y
-                Y = times(B, Q[:, :k] @ S[:, o])
+                Y = times(B, solve(times(B, Q[:, :k] @ S[:, o])) / t[o])
                 X = solve(Y)
                 X = X + solve(np.stack([_core.residual(K.indptr, K.indices, K.data, x, y) for x, y in zip(X.T, Y.T)], 1))
                 G, H = X.T @ Y, X.T @ times(B, X)
