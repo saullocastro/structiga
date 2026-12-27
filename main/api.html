@@ -2035,7 +2035,8 @@ support where the contact is narrower than an element; the model then keeps the 
 </dd>
 <dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>Any of the letters x, y, z; all by default. Or a direction of the shell itself at every point of an edge: <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code> to the surface, <code class="docutils literal notranslate"><span class="pre">&quot;across&quot;</span></code> the edge in the surface, <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code> the edge.</p>
 </dd>
-<dt><strong>value</strong><span class="classifier">float, optional</span></dt><dd><p>Displacement, reached at the load factor 1. Zero by default.</p>
+<dt><strong>value</strong><span class="classifier">float, optional</span></dt><dd><p>Displacement, reached at the load factor 1. Zero by default. Along <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code>, n, it is positive where a positive pressure pushes; along <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code>, t, with growing u or v; <code class="docutils literal notranslate"><span class="pre">&quot;across&quot;</span></code> is n x t, which
+points out of the surface at the edges u0 and v1 and into it at u1 and v0.</p>
 </dd>
 <dt><strong>hard</strong><span class="classifier">bool, optional</span></dt><dd><p>For <code class="docutils literal notranslate"><span class="pre">theory=&quot;shear&quot;</span></code> at an edge. True: the director does not turn along the edge, as in handbooks and in the thin theory (a <em>hard</em> support). False: it is free (a <em>soft</em> support), as for a plate that
 lies on a wall. By default the support is soft, and the linear analyses warn where that matters.</p>
@@ -2403,7 +2404,7 @@ the mesh or a shear load on the faces, is taken off in proportion to the height.
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.energy">
 <span class="sig-name descname"><span class="pre">energy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.energy" title="Link to this definition">#</a></dt>
-<dd><p>Strain energy, without the work of a temperature.</p>
+<dd><p>Strain energy and the energy of the springs and contacts, without the work of a temperature.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -2456,7 +2457,7 @@ the mesh or a shear load on the faces, is taken off in proportion to the height.
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The mass keeps its place on the surface when the design changes.</p>
+<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see <a class="reference internal" href="#structiga.Shell.locate" title="structiga.Shell.locate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code></a>.</p>
 </dd>
 <dt><strong>mass</strong><span class="classifier">float or Value</span></dt><dd><p>The mass. It has no rotary inertia.</p>
 </dd>
@@ -2491,7 +2492,7 @@ the mesh or a shear load on the faces, is taken off in proportion to the height.
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The spring keeps its place on the surface when the design changes.</p>
+<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see <a class="reference internal" href="#structiga.Shell.locate" title="structiga.Shell.locate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code></a>.</p>
 </dd>
 <dt><strong>stiffness</strong><span class="classifier">float or Value</span></dt><dd><p>Force per displacement.</p>
 </dd>
@@ -2516,7 +2517,7 @@ the mesh or a shear load on the faces, is taken off in proportion to the height.
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>The force is <span class="math notranslate nohighlight">\(-k\, Q u\)</span> with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions, for displacements of any size. It is a part of the stiffness in all analyses. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
+<p>The force is <span class="math notranslate nohighlight">\(-k\, Q u\)</span> with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions, for displacements of any size. It is a part of the stiffness in all analyses. It has no damping: the factor b of the stiffness and the loss factor of the vibrations belong to the material. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
 dents a shell with transverse shear without a limit under refinement, like a force at a point.</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
@@ -2896,7 +2897,7 @@ ones.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix a M + b K. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see <a class="reference internal" href="#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.flutter.Flutter</span></code></a>.</p>
+<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix a M + b K, with K of the material, without springs and joints. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see <a class="reference internal" href="#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.flutter.Flutter</span></code></a>.</p>
 </dd>
 <dt><strong>most</strong><span class="classifier">float, optional</span></dt><dd><p>Largest load factor that is searched.</p>
 </dd>
@@ -3063,7 +3064,9 @@ little, less with a finer mesh. Loads per area and weights belong to the imperfe
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.</p>
+<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. In the derivatives by the design parameters of a patch or CAD shape a point (x, y, z) stays where it is in space while the surface moves, as in a
+model that is built again with the same numbers. If it is to move, its coordinates are a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code> or expressions of structCAD, as <code class="docutils literal notranslate"><span class="pre">(0.8</span> <span class="pre">*</span> <span class="pre">m[&quot;w&quot;],</span> <span class="pre">0.5,</span> <span class="pre">0)</span></code>. On an edge it goes with the edge, and a corner is a corner.
+Parameters (u, v) stay, so that the point moves with the surface. Derivatives by control points always belong to fixed (u, v).</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
@@ -3339,7 +3342,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>**values</strong></dt><dd><p>Control values by the names of the <a class="reference internal" href="#structiga.SplineField" title="structiga.fields.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.SplineField</span></code></a>, or numbers by the names of the arguments of a <a class="reference internal" href="#structiga.FunctionField" title="structiga.fields.FunctionField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.FunctionField</span></code></a>.</p>
+<dt><strong>**values</strong></dt><dd><p>Control values by the names of the <a class="reference internal" href="#structiga.SplineField" title="structiga.fields.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.SplineField</span></code></a>, or numbers by the names of the arguments of a <a class="reference internal" href="#structiga.FunctionField" title="structiga.fields.FunctionField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.FunctionField</span></code></a>, in the sections and in the loads.</p>
 </dd>
 </dl>
 </dd>
@@ -3351,7 +3354,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If no section has a field with the name, the number of values is wrong, or the model has contacts.</p>
+<dt>ValueError</dt><dd><p>If neither a section nor a load has a field with the name, the name is that of a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code> as well, the number of values is wrong, or the model has contacts.</p>
 </dd>
 </dl>
 </dd>
@@ -3926,7 +3929,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.support_results">
 <span class="sig-name descname"><span class="pre">support_results</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.support_results" title="Link to this definition">#</a></dt>
-<dd><p>Forces of the supports made by <a class="reference internal" href="#structiga.Structure.add_support" title="structiga.Structure.add_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_support()</span></code></a>.</p>
+<dd><p>Forces of the supports made by <a class="reference internal" href="#structiga.Structure.add_support" title="structiga.Structure.add_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_support()</span></code></a>, and of the springs among them.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -3938,7 +3941,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>list of dict</dt><dd><p>For every support: <code class="docutils literal notranslate"><span class="pre">x</span></code> (reference position), <code class="docutils literal notranslate"><span class="pre">slip</span></code> (displacement less the prescribed one, in the directions that are held), <code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">force</span></code> (on the shell, per length or at a point),
+<dt>list of dict</dt><dd><p>For every support and every direction of a spring, in the order of the calls: <code class="docutils literal notranslate"><span class="pre">x</span></code> (reference position), <code class="docutils literal notranslate"><span class="pre">slip</span></code> (displacement less the prescribed one, in the directions that are held), <code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">force</span></code> (on the shell, per length or at a point),
 <code class="docutils literal notranslate"><span class="pre">moment</span></code>, <code class="docutils literal notranslate"><span class="pre">energy</span></code> (per length) and <code class="docutils literal notranslate"><span class="pre">length</span></code>, one row per point.</p>
 </dd>
 </dl>
@@ -3949,7 +3952,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.energy">
 <span class="sig-name descname"><span class="pre">energy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.energy" title="Link to this definition">#</a></dt>
-<dd><p>Strain energy of the shells and the energy of the joints, supports and contacts.</p>
+<dd><p>Strain energy of the shells and the energy of the joints, supports, springs and contacts.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -3973,7 +3976,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The mass keeps its place on the surface when the design changes.</p>
+<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see <a class="reference internal" href="#structiga.Structure.locate" title="structiga.Structure.locate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code></a>.</p>
 </dd>
 <dt><strong>mass</strong><span class="classifier">float or Value</span></dt><dd><p>The mass. It has no rotary inertia.</p>
 </dd>
@@ -4008,7 +4011,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The spring keeps its place on the surface when the design changes.</p>
+<dt><strong>place</strong><span class="classifier">array_like</span></dt><dd><p>Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see <a class="reference internal" href="#structiga.Structure.locate" title="structiga.Structure.locate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code></a>.</p>
 </dd>
 <dt><strong>stiffness</strong><span class="classifier">float or Value</span></dt><dd><p>Force per displacement.</p>
 </dd>
@@ -4033,7 +4036,7 @@ position), <code class="docutils literal notranslate"><span class="pre">jump</sp
 </dl>
 </div>
 <p class="rubric">Notes</p>
-<p>The force is <span class="math notranslate nohighlight">\(-k\, Q u\)</span> with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions, for displacements of any size. It is a part of the stiffness in all analyses. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
+<p>The force is <span class="math notranslate nohighlight">\(-k\, Q u\)</span> with the projector <span class="math notranslate nohighlight">\(Q\)</span> on the directions, for displacements of any size. It is a part of the stiffness in all analyses. It has no damping: the factor b of the stiffness and the loss factor of the vibrations belong to the material. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
 dents a shell with transverse shear without a limit under refinement, like a force at a point.</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
@@ -4413,7 +4416,7 @@ ones.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix a M + b K. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see <a class="reference internal" href="#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.flutter.Flutter</span></code></a>.</p>
+<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix a M + b K, with K of the material, without springs and joints. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see <a class="reference internal" href="#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.flutter.Flutter</span></code></a>.</p>
 </dd>
 <dt><strong>most</strong><span class="classifier">float, optional</span></dt><dd><p>Largest load factor that is searched.</p>
 </dd>
@@ -4566,7 +4569,9 @@ little, less with a finer mesh. Loads per area and weights belong to the imperfe
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.</p>
+<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. In the derivatives by the design parameters of a patch or CAD shape a point (x, y, z) stays where it is in space while the surface moves, as in a
+model that is built again with the same numbers. If it is to move, its coordinates are a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code> or expressions of structCAD, as <code class="docutils literal notranslate"><span class="pre">(0.8</span> <span class="pre">*</span> <span class="pre">m[&quot;w&quot;],</span> <span class="pre">0.5,</span> <span class="pre">0)</span></code>. On an edge it goes with the edge, and a corner is a corner.
+Parameters (u, v) stay, so that the point moves with the surface. Derivatives by control points always belong to fixed (u, v).</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
@@ -4842,7 +4847,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>**values</strong></dt><dd><p>Control values by the names of the <a class="reference internal" href="#structiga.SplineField" title="structiga.fields.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.SplineField</span></code></a>, or numbers by the names of the arguments of a <a class="reference internal" href="#structiga.FunctionField" title="structiga.fields.FunctionField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.FunctionField</span></code></a>.</p>
+<dt><strong>**values</strong></dt><dd><p>Control values by the names of the <a class="reference internal" href="#structiga.SplineField" title="structiga.fields.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.SplineField</span></code></a>, or numbers by the names of the arguments of a <a class="reference internal" href="#structiga.FunctionField" title="structiga.fields.FunctionField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.fields.FunctionField</span></code></a>, in the sections and in the loads.</p>
 </dd>
 </dl>
 </dd>
@@ -4854,7 +4859,7 @@ If a hole moves, elements inside it can be divided in addition.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If no section has a field with the name, the number of values is wrong, or the model has contacts.</p>
+<dt>ValueError</dt><dd><p>If neither a section nor a load has a field with the name, the name is that of a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code> as well, the number of values is wrong, or the model has contacts.</p>
 </dd>
 </dl>
 </dd>
@@ -5012,12 +5017,13 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, tuple, callable, list or entity of structCAD</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.</p>
+<dt><strong>where</strong><span class="classifier">str, tuple, callable, list or entity of structCAD</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code>.</p>
 </dd>
 <dt><strong>directions</strong><span class="classifier">str or array_like, optional</span></dt><dd><p>Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code> to the surface, for edges and flat faces; <code class="docutils literal notranslate"><span class="pre">&quot;across&quot;</span></code> the edge in the surface, or <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code> the edge.
 These three need edges that cover a whole side of their face.</p>
 </dd>
-<dt><strong>value</strong><span class="classifier">float, optional</span></dt><dd><p>Displacement in these directions, reached at the load factor 1. Zero by default.</p>
+<dt><strong>value</strong><span class="classifier">float, optional</span></dt><dd><p>Displacement in these directions, reached at the load factor 1. Zero by default. Along <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code> it is positive where a positive pressure pushes, along <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code> with growing u or v of the face,
+and <code class="docutils literal notranslate"><span class="pre">&quot;across&quot;</span></code> is their product n x t: it points into the face at some edges and out of it at others. Faces that meet with opposite directions are refused.</p>
 </dd>
 <dt><strong>rotation</strong><span class="classifier">bool or str, optional</span></dt><dd><p>Hold the rotation about the edge as well, False by default; <code class="docutils literal notranslate"><span class="pre">&quot;plane&quot;</span></code> for a plane of symmetry, see <a class="reference internal" href="#structiga.Structure.add_support" title="structiga.Structure.add_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Structure.add_support()</span></code></a>.</p>
 </dd>
@@ -5147,7 +5153,7 @@ These three need edges that cover a whole side of their face.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">structcad.api.Vertex or tuple</span></dt><dd><p>Vertex, or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.</p>
+<dt><strong>where</strong><span class="classifier">structcad.api.Vertex or tuple</span></dt><dd><p>Vertex, or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">locate()</span></code>.</p>
 </dd>
 <dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
 </dd>
@@ -5603,7 +5609,7 @@ deformed shape.</p>
 </dd>
 <dt><strong>size</strong><span class="classifier">float, optional</span></dt><dd><p>Side of the flat elements that show the surface. By default a third of the elements.</p>
 </dd>
-<dt><strong>stresses</strong><span class="classifier">bool, optional</span></dt><dd><p>Write resultants and stresses as well, True by default. Modes have none.</p>
+<dt><strong>stresses</strong><span class="classifier">bool, optional</span></dt><dd><p>Write resultants and stresses as well, True by default. Modes have none. In a small vibration about a loaded state they contain that state, as all stresses of results in time; the displacements are those of the member <code class="docutils literal notranslate"><span class="pre">d</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -5770,7 +5776,7 @@ deformed shape.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.view.Grid.fields">
-<span class="sig-name descname"><span class="pre">fields</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.view.Grid.fields" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">fields</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.view.Grid.fields" title="Link to this definition">#</a></dt>
 <dd><p>Resultants and stresses at the points.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -5780,6 +5786,8 @@ deformed shape.</p>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Take the linear strains, True by default.</p>
 </dd>
 <dt><strong>load_factor</strong><span class="classifier">float, optional</span></dt><dd><p>Load factor of the state, which multiplies the temperature.</p>
+</dd>
+<dt><strong>model</strong><span class="classifier">Shell or Structure, optional</span></dt><dd><p>A load case of the model with the temperature that acts. By default the model itself.</p>
 </dd>
 </dl>
 </dd>
@@ -8309,7 +8317,8 @@ doi:10.1137/0610013</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>numpy.ndarray</dt><dd><p><code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">d</span> <span class="pre">-</span> <span class="pre">f</span></code>, shape (n,).</p>
+<dt>numpy.ndarray</dt><dd><p><code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">d</span> <span class="pre">-</span> <span class="pre">f</span></code>, shape (n,): the forces that hold control points. Those of springs, <code class="docutils literal notranslate"><span class="pre">-k</span> <span class="pre">u</span></code>, and of the supports along cut edges and at points are not in it: they are parts of <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">d</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">support_results</span></code> of a structure has them.</p>
 </dd>
 </dl>
 </dd>
@@ -8387,7 +8396,7 @@ doi:10.1137/0610013</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v) when the geometry changes. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
+<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.model.Model.locate()</span></code>. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
 </dd>
 </dl>
 </dd>
@@ -8911,7 +8920,7 @@ doi:10.1016/j.cma.2016.10.023</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v) when the geometry changes. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
+<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.model.Model.locate()</span></code>. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
 </dd>
 </dl>
 </dd>
@@ -9277,7 +9286,7 @@ only; strains and stresses are the same. In the isogeometric shell a small rigid
 <dd class="field-odd"><dl class="simple">
 <dt><strong>shell</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model with loads and a mass.</p>
 </dd>
-<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix <span class="math notranslate nohighlight">\(C = a M + b K\)</span>, (0, 0) by default.</p>
+<dt><strong>damping</strong><span class="classifier">tuple of float, optional</span></dt><dd><p>Factors (a, b) of the damping matrix <span class="math notranslate nohighlight">\(C = a M + b K\)</span>, (0, 0) by default. K is that of the material: springs and joints do not damp, as in <code class="docutils literal notranslate"><span class="pre">transient</span></code> and <code class="docutils literal notranslate"><span class="pre">harmonic</span></code>.</p>
 </dd>
 <dt><strong>most</strong><span class="classifier">float, optional</span></dt><dd><p>Largest load factor that is searched. By default 200 times the one at which the loads could change the stiffness by its own size.</p>
 </dd>

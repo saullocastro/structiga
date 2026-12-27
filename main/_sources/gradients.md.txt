@@ -22,7 +22,12 @@ derivatives. A thickness and a length with the same name are one parameter. The 
 ### Loads
 
 Forces, moments, pressures and accelerations are per length, area and mass, and the gradients contain the change of these. Their numbers are constants unless they are given as a {class}`structiga.Value`: a total force F on an edge of the length b is `si.cad.value(m, F / m["b"])`. With the plain number `F / b` the derivative by b is that of a load that grows with the edge.
-A force that turns with the shell can change its size but not its direction. Functions of the place are not possible; see [Dynamics](dynamics.md) for pressures and forces at given points.
+Values can be computed with, `2 * si.Value(...)`, except by functions such as `math.sqrt`; numbers for which the gradients have no term, as a prescribed displacement or a damping, refuse them.
+A force that turns with the shell can change its size but not its direction. Pressures and forces along edges and on surfaces can be functions of the place, see [](analyses.md); see [Dynamics](dynamics.md) for pressures and forces at given points.
+
+### Points
+
+A point given in space, for a force, spring, mass, support or result, is a constant like other numbers: `(0.8, 0.5, 0)` stays there while the surface below it changes, as in a model that is built again with the same line. `(0.8 * m["w"], 0.5, 0)` moves with the parameter w. On an edge the point goes with the edge, and a corner is a corner. Parameters (u, v) belong to the surface and move with it.
 
 ### Fields
 
