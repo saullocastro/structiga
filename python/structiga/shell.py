@@ -12,7 +12,7 @@ from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
 from .joints import _normals
-from .patch import EDGES, Patch, _filled, _number, _vector
+from .patch import EDGES, Patch, _filled, _number, _place, _plain, _vector
 from .placed import Spread, _steady, components, force as _any_force, pressure as _any_pressure
 from .section import Laminate, Section, Value, _rates
 from .supports import WORDS, Along, Pole, Tilt, _together
@@ -378,9 +378,14 @@ class Shell(Model):
         ValueError
             If the point is outside the patch.
         """
+        place = uv
         uv = self._spot(uv)[0]
         if len(uv) != 1:
             raise ValueError(f"a force acts at one point, not at {len(uv)}: call this for each")
+        names, D = self._drift(place, 0, uv[0])
+        if np.any(D):
+            moving = [n for n, v in zip(names, D.T) if np.any(v)]
+            raise ValueError(f"the point {tuple(_place(place)[0].tolist())} moves over the shell when {moving} change, which the force of a single shell does not contain: give its parameters (u, v), then it goes with the surface, or add the force to the structure")
         self.patch.functions(uv)
         self._add("point", "point", _vector(force, "force"), uv[0])
 
@@ -705,7 +710,8 @@ class Shell(Model):
         directions : str, optional
             Any of the letters x, y, z; all by default. Or a direction of the shell itself at every point of an edge: ``"normal"`` to the surface, ``"across"`` the edge in the surface, ``"along"`` the edge.
         value : float, optional
-            Displacement, reached at the load factor 1. Zero by default.
+            Displacement, reached at the load factor 1. Zero by default. Along ``"normal"``, n, it is positive where a positive pressure pushes; along ``"along"``, t, with growing u or v; ``"across"`` is n x t, which
+            points out of the surface at the edges u0 and v1 and into it at u1 and v0.
         hard : bool, optional
             For ``theory="shear"`` at an edge. True: the director does not turn along the edge, as in handbooks and in the thin theory (a *hard* support). False: it is free (a *soft* support), as for a plate that
             lies on a wall. By default the support is soft, and the linear analyses warn where that matters.
@@ -732,6 +738,7 @@ class Shell(Model):
         >>> ring = si.Shell(dome, si.isotropic(70e9, 0.3, 0.01))
         >>> ring.fix(["v0", "v1"], "normal")                    # stays round, and may turn about its axis and move along it
         """
+        _plain(value, "the prescribed displacement")
         if directions in WORDS:
             if not (isinstance(where, str) and where in EDGES):
                 raise ValueError(f"fix({where!r}, {directions!r}): this direction belongs to an edge, one of {EDGES}")
@@ -754,6 +761,7 @@ class Shell(Model):
 
     def _along(self, edge, word, value=0.0):
         t = Along(self, (edge, word))
+        _plain(value, "the prescribed displacement")
         self._tilts.append((len(self._rows), t))
         self.constrain(t.matrix, np.full(t.matrix.shape[0], float(value)))
         self._supports.append(f"fix({edge!r}, {word!r})")
@@ -1148,7 +1156,7 @@ class Shell(Model):
         return recover(self, d, self._spot(uv)[0], linear).value
 
     def energy(self, d):
-        """Strain energy, without the work of a temperature.
+        """Strain energy and the energy of the springs and contacts, without the work of a temperature.
 
         Parameters
         ----------
@@ -1160,6 +1168,11 @@ class Shell(Model):
         float
             Energy of the exact strains, by the quadrature of the elements. Fails like :meth:`strains`.
         """
+        links = [self._k.joint(i, _flat(d), 1.0) for i in range(len(self._links))]
+        contacts = [np.sum(x["pressure"] * np.maximum(-x["gap"], 0) * x["area"]) / 2 for x in self.contact_results(d)]
+        return self._strain_energy(d) + float(sum(np.sum(x[5] * x[6]) for x in links) + sum(contacts))
+
+    def _strain_energy(self, d):
         uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
         e, J = self.strains(d, uv)[0], w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1)

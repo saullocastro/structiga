@@ -29,18 +29,83 @@ class Value(float):
     --------
     structiga.cad.value : Makes one from an expression of structCAD.
 
+    Notes
+    -----
+    Sums, products, quotients and powers of values, with each other and with numbers, have their derivatives. Functions such as ``math.sqrt`` and products with arrays give plain numbers: write ``x**0.5``, and multiply the components one by one.
+
     Examples
     --------
     >>> import structiga as si
     >>> h = si.Value(0.003, {"skin": 1.0, "foot": 1.0})           # the sum of two thicknesses
     >>> si.isotropic(70e9, 0.3, h).names
     ('skin', 'foot')
+    >>> F, b = si.Value(1000.0, {"F": 1}), si.Value(0.5, {"b": 1})
+    >>> (F / b).d                                                 # a force per length
+    {'F': 2.0, 'b': -4000.0}
     """
+
+    __array_priority__ = -1.0                                   # above the scalars of NumPy, which would drop the derivatives, and below its arrays
 
     def __new__(cls, value, d=None):
         r = super().__new__(cls, value)
         r.d = {k: float(v) for k, v in (d or {}).items()}
         return r
+
+    def _with(self, value, a, other=None, b=0.0):
+        """The number `value` with the derivatives a self' + b other'."""
+        o = getattr(other, "d", {})
+        return Value(value, {n: a * self.d.get(n, 0.0) + b * o.get(n, 0.0) for n in {**self.d, **o}})
+
+    def __reduce__(self):
+        return Value, (float(self), self.d)
+
+    def __neg__(self):
+        return self._with(-float(self), -1.0)
+
+    def __pos__(self):
+        return self
+
+    def __abs__(self):
+        return -self if self < 0 else self
+
+    def __add__(self, o):
+        return self._with(float(self) + float(o), 1.0, o, 1.0) if isinstance(o, _REAL) else NotImplemented
+
+    def __sub__(self, o):
+        return self._with(float(self) - float(o), 1.0, o, -1.0) if isinstance(o, _REAL) else NotImplemented
+
+    def __rsub__(self, o):
+        return self._with(float(o) - float(self), -1.0, o, 1.0) if isinstance(o, _REAL) else NotImplemented
+
+    def __mul__(self, o):
+        return self._with(float(self) * float(o), float(o), o, float(self)) if isinstance(o, _REAL) else NotImplemented
+
+    def __truediv__(self, o):
+        return self._with(float(self) / float(o), 1 / float(o), o, -float(self) / float(o)**2) if isinstance(o, _REAL) else NotImplemented
+
+    def __rtruediv__(self, o):
+        return self._with(float(o) / float(self), -float(o) / float(self)**2, o, 1 / float(self)) if isinstance(o, _REAL) else NotImplemented
+
+    def __pow__(self, o, mod=None):
+        return _power(self, o) if isinstance(o, _REAL) else NotImplemented
+
+    def __rpow__(self, o, mod=None):
+        return _power(o, self) if isinstance(o, _REAL) else NotImplemented
+
+    __radd__, __rmul__ = __add__, __mul__
+
+
+_REAL = (int, float, np.integer, np.floating)
+
+
+def _power(x, y):
+    """x**y for values and numbers."""
+    a, b, x, y = _rates(x), _rates(y), float(x), float(y)
+    v = x**y
+    u, w = y * x**(y - 1) if a and y else 0.0, v * np.log(x) if b and x > 0 else 0.0
+    if b and x < 0:
+        raise ValueError(f"{x}**{y}: the derivative with respect to the exponent does not exist for a negative number")
+    return Value(v, {n: u * a.get(n, 0.0) + w * b.get(n, 0.0) for n in {**a, **b}})
 
 
 def _varies(x):

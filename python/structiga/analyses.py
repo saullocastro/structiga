@@ -306,7 +306,8 @@ class Static(Shown):
         Returns
         -------
         numpy.ndarray
-            ``K d - f``, shape (n,).
+            ``K d - f``, shape (n,): the forces that hold control points. Those of springs, ``-k u``, and of the supports along cut edges and at points are not in it: they are parts of ``K d``, and
+            ``support_results`` of a structure has them.
         """
         return self.K @ self.d - self.f
 
@@ -377,7 +378,7 @@ class Static(Shown):
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.model.Model.locate`. Its `value` is the displacement.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
 
@@ -598,7 +599,7 @@ class Static(Shown):
 
 
 def _point_gradient(result, uv, direction, d, shell):
-    s = result.shell
+    s, place = result.shell, uv
     uv, shell = s._spot(uv, shell, sided=False)
     if len(uv) != 1:
         raise ValueError(f"one point is needed, not {len(uv)}")
@@ -609,6 +610,9 @@ def _point_gradient(result, uv, direction, d, shell):
     g = result.gradient(s._k.load([l], []))
     v = g.value
     g = g + gr._get(s, s._k.load_adjoint([l], [], d, []))       # the functions at the point depend on the weights
+    moved = s._slide(place, shell, uv, e, d)
+    if moved:
+        g = g + gr._like(gr._embed(s, shell, 0.0, np.zeros_like(s.shells[shell].patch.P), np.zeros_like(s.shells[shell].patch.w), moved=moved), g, s)
     g.value = v
     return g
 
@@ -782,6 +786,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
     if uv is not None and how not in ("integral", "ks_integral"):
         if len(use) > 1 and _place(uv).shape[1] == 2:
             raise ValueError("points (u, v) belong to one shell: give its number")
+        given = uv
         uv, k = model._spot(uv, shell)
         use = [k]
     if how in ("integral", "ks_integral"):
@@ -830,8 +835,28 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
         if zone is not None:
             g = _plus(g, zone.gradient(i, place, np.sum((k * v).reshape(len(at), -1), 1)))
         total = g if total is None else total + g
+    if uv is not None and _place(given).shape[1] == 3:
+        moved = _shifted(model, use[0], given, uv, lambda at: _measure(model, measure, d, at, use[0], how, parameter, linear, True, load))
+        if moved:
+            total = total + gr._like(gr._embed(model, use[0], 0.0, np.zeros_like(model.shells[use[0]].patch.P), np.zeros_like(model.shells[use[0]].patch.w), moved=moved), total, model)
     total.value = value
     return total
+
+
+def _shifted(model, i, place, uv, f):
+    """Derivatives of f(places) because points given in space move over the shell i. They need the third derivatives of the displacements, so they are differences of the fourth order along the way of the points."""
+    ways = [model._drift(x, i, y) for x, y in zip(place if np.ndim(place) == 2 else [place], uv)]
+    P, r = model.shells[i].patch, {}
+    lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
+    for k, n in enumerate(ways[0][0]):
+        v = np.array([D[:, w.index(n)] if n in w else np.zeros(2) for w, D in ways])
+        if np.any(v):
+            h = 1e-3 / np.abs(v / (hi - lo)).max()
+            with warnings.catch_warnings():                     # at a rim these steps reach a little into the cutout, where the surface goes on
+                warnings.simplefilter("ignore")
+                y = [f(np.clip(uv + c * h * v, lo, hi)) for c in (-2, -1, 1, 2)]
+            r[n] = float(y[0] - 8 * y[1] + 8 * y[2] - y[3]) / (12 * h)
+    return r
 
 
 def _counted(share):
@@ -1947,7 +1972,7 @@ class Nonlinear(Shown):
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v) when the geometry changes. Its `value` is the displacement.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.model.Model.locate`. Its `value` is the displacement.
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)

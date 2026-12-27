@@ -165,3 +165,31 @@ def test_mean_stress_at_a_moving_rim():
     assert goal([1.2])[1][0] == pytest.approx((v[0] - 8 * v[1] + 8 * v[2] - v[3]) / (12 * h), rel=3e-5)
     a = [.05 * minimize(goal, [y], jac=True, method="L-BFGS-B", bounds=[(.8, 1.5)], options=dict(ftol=1e-6)).x[0] for y in (.85, 1.48)]
     assert a[0] == pytest.approx(a[1], rel=3e-3) and np.pi * a[0]**2 / A == pytest.approx(2.1, abs=.12)
+
+
+@pytest.mark.parametrize("kind", ["linear", "large", "history", "state"])
+def test_stresses_in_files_of_responses_in_time(kind, tmp_path):
+    """They are those of the measures: with the temperature that a load case has at that time, and with the state about which a small vibration goes on. A held strip that is heated has -E alpha T; the file had the stresses without a temperature."""
+    from structiga import measures
+    from structiga.dynamics import Bound
+    s = si.Shell(si.Patch([[(0, 0, 0), (0, .1, 0)], [(1, 0, 0), (1, .1, 0)]], 1).refine(3, (6, 1)), si.isotropic(70e9, 0.0, .01, 2700, alpha=2e-5))
+    s.clamp(["u0", "u1"])
+    hot, push = s.without_loads(), s.without_loads()
+    hot.add_temperature(100.0), push.add_pressure(1e4)
+    loads = [(hot, lambda t: t)]
+    if kind == "history":
+        r = s.quasistatic([0, 0.5, 1.0], loads=loads)
+    elif kind == "state":
+        r = push.transient([0, 5e-4, 1e-3], step=5e-4, linear=push.static(), loads=[(push, 0.1)])
+    else:
+        r = s.transient([0, 0.5, 1.0], step=0.1, loads=loads, linear=kind == "linear", damping=(500.0, 0))
+    r.save(tmp_path / "r.pvd")
+    want = r.history(Bound(measures.stress("11"), (1 / 6, 0.0)))[[np.abs(r.steps - t).argmin() for t in r.times]]
+    f = [arrays(tmp_path / f"r_{k:04d}.vtu") for k in range(3)]
+    k = np.linalg.norm(f[0]["Points"] - (1 / 6, 0, 0), axis=1).argmin()
+    have = [x["stress_top"][k, 0] for x in f]
+    assert np.allclose(have, want, rtol=1e-5, atol=1e-6 * np.abs(want).max()), (have, want)
+    if kind == "state":
+        assert abs(want[0]) > 1e6                               # that of the state alone
+    else:
+        assert want[2] == pytest.approx(-70e9 * 2e-5 * 100, rel=0.07)        # near the clamp, which holds the width as well

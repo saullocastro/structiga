@@ -18,6 +18,7 @@ from .analyses import Frequencies, Static, _lu, _measure
 from .dynamics import Bound, Point
 from .linearized import CaseSum, Linear, cases_of, constraints_gradient, Pairs, plus
 from .measures import FailureIndex, Measure, smooth_maximum
+from .patch import _plain
 
 __all__ = ["Harmonic", "Random"]
 
@@ -173,7 +174,8 @@ class _System:
 
 
 def _checked(damping, structural):
-    damping = tuple(float(x) for x in damping)
+    _plain(structural, "the damping")
+    damping = tuple(float(x) for x in _plain(damping, "the damping"))
     if len(damping) != 2 or not (min(damping) >= 0 and np.isfinite(sum(damping))):
         raise ValueError(f"damping {damping}: two factors of the mass and of the stiffness are needed, not negative")
     if not 0 <= structural < np.inf:

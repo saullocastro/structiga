@@ -42,6 +42,21 @@ def _filled(x, what="load"):
     return v
 
 
+def _plain(x, what, instead=""):
+    """The argument itself, if it does not depend on design parameters: the gradients have no term for it, so its derivatives would be dropped without a word."""
+    names = _named(x)
+    if names:
+        raise ValueError(f"{what} depends on {', '.join(map(repr, names))}, but the gradients do not contain this: give plain numbers, float(value)" + instead)
+    return x
+
+
+def _named(x):
+    """Names of the parameters on which a number, or a list of them, depends."""
+    if isinstance(x, (list, tuple)) or isinstance(x, np.ndarray) and x.dtype == object:
+        return list(dict.fromkeys(n for y in x for n in _named(y)))
+    return list(getattr(x, "d", None) or ()) if isinstance(x, float) else []
+
+
 def _elsewhere(x, what):
     return f"{what}: a function of the place is not possible here; pressures, forces on a surface and forces along edges can be functions" if callable(x) else None
 
@@ -65,7 +80,7 @@ def _vector(x, what):
 
 def _axis(x, what="direction"):
     """A direction: three numbers, or the letter of an axis."""
-    return np.eye(3)["xyz".index(x)] if isinstance(x, str) and x in ("x", "y", "z") else np.array(_vector(x, what))
+    return np.eye(3)["xyz".index(x)] if isinstance(x, str) and x in ("x", "y", "z") else np.array(_vector(_plain(x, what), what))
 
 
 def _number(x, what):

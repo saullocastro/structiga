@@ -3,6 +3,7 @@ import difflib
 import contextlib
 import functools
 import inspect
+import sys
 import warnings
 
 import numpy as np
@@ -11,7 +12,8 @@ import scipy.sparse as sp
 from . import _core
 from ._fixed import Fixed
 from .checks import look
-from .patch import _place
+from .patch import _place, _plain
+from .section import _rates
 from .supports import Extension, condition, reduce
 
 
@@ -84,6 +86,22 @@ def unrecorded():
         _building[0] = before
 
 
+def _reaches(link, x):
+    """Whether the curve of a joint, given by its quadrature points, comes to the places x, shape (m, 3): the ends are closer to the first and last point than the points to each other."""
+    X = link["X"].reshape(-1, 3)
+    size = np.linalg.norm(np.diff(X, axis=0), axis=1).max(initial=0.0) if len(X) > 1 else np.inf
+    return np.array([np.linalg.norm(X - y, axis=1).min() for y in x]) <= 1.01 * size
+
+
+def _asked(shell):
+    """Whether the user has called this shell itself, or a result of it. Structures and measures have checked their places, or take points of their own: thousands, of which some lie beyond the outline on purpose."""
+    f, first = sys._getframe(1), None
+    while f is not None and f.f_globals.get("__name__", "").startswith("structiga"):
+        f, first = f.f_back, f
+    owner = first.f_locals.get("self")
+    return any(x is shell for x in (owner, getattr(owner, "shell", None), getattr(owner, "model", None)))
+
+
 class Model(Fixed):
     """Equations of one or more patches. Not used directly: see :class:`Shell` and :class:`Structure`.
 
@@ -138,7 +156,9 @@ class Model(Fixed):
 
         Notes
         -----
-        All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.
+        All functions that take a place (u, v) take a point (x, y, z) as well and call this one. In the derivatives by the design parameters of a patch or CAD shape a point (x, y, z) stays where it is in space while the surface moves, as in a
+        model that is built again with the same numbers. If it is to move, its coordinates are a :class:`structiga.Value` or expressions of structCAD, as ``(0.8 * m["w"], 0.5, 0)``. On an edge it goes with the edge, and a corner is a corner.
+        Parameters (u, v) stay, so that the point moves with the surface. Derivatives by control points always belong to fixed (u, v).
 
         Examples
         --------
@@ -167,7 +187,89 @@ class Model(Fixed):
 
     def _material_at(self, i, uv):
         """Whether places (u, v) of a shell lie inside its outline."""
-        return np.ones(len(uv), bool)
+        inside = self.shells[i].__dict__.get("_inside")          # of a trimmed face of a CAD shape
+        return np.ones(len(uv), bool) if inside is None else inside(uv)
+
+    def _given(self, place):
+        """Derivatives of the coordinates of a point in space, {name: (3,)}: those of a Value."""
+        r = {}
+        for k, x in enumerate(place):
+            for n, v in _rates(x).items():
+                r.setdefault(n, np.zeros(3))[k] += v
+        return r
+
+    def _rail(self, i, uv):
+        """The line to which a place on the edge of a shell belongs: its tangent and the derivatives {name: (2,)} of its points in (u, v), or (None, derivatives) for a corner; None for a place inside."""
+        P = self.shells[i].patch
+        on = [min(x - U[0], U[-1] - x) < 1e-9 * (U[-1] - U[0]) for x, U in zip(uv, (P.U, P.V))]
+        return None if not any(on) else (None if all(on) else np.array([0.0, 1.0] if on[0] else [1.0, 0.0]), {})
+
+    def _drift(self, place, i, uv):
+        """How the parameters (u, v), shape (2,), of a point change with the design: names, and derivatives of the shape (2, number). Parameters that are given stay. A point (x, y, z) stays where it is in space, as numbers are constants for the
+        gradients, or moves as its coordinates say. On an edge it goes with the edge and keeps its place along it, and a corner is a corner."""
+        P = self.shells[i].patch
+        if not hasattr(place, "point") and np.size(place) != 3:
+            return (), np.zeros((2, 0))
+        given = {} if hasattr(place, "point") else self._given(np.ravel(np.asarray(place, object)))
+        names = tuple(n for n in dict.fromkeys((*P.names, *given)) if n not in getattr(self, "_amplitudes", ()))         # an imperfection takes the points with it
+        D = np.zeros((2, len(names)))
+        if not names:
+            return names, D
+        R, X, rail = P.functions(np.reshape(uv, (1, 2))), P.P.reshape(-1, 3), self._rail(i, uv)
+        r, x, A = R[0].toarray()[0], (R[0] @ X)[0], np.stack([(R[k] @ X)[0] for k in (1, 2)])
+        for k, n in enumerate(names):
+            v = np.array(given.get(n, np.zeros(3)))             # velocity of the point less that of the material
+            if n in P.names:
+                j = P.names.index(n)
+                v -= r @ P.dP[j].reshape(-1, 3) + (r / P.w.ravel() * P.dw[j].ravel()) @ (X - x)
+            if rail is None:
+                D[:, k] = np.linalg.solve(A @ A.T, A @ v)
+            else:
+                c = rail[1].get(n, np.zeros(2))
+                T = None if rail[0] is None else rail[0] @ A
+                D[:, k] = c if T is None else c + rail[0] * (T @ (v - c @ A)) / (T @ T)
+        D[np.abs(D) < 1e-13 * max(1.0, np.abs(D).max())] = 0
+        return names, D
+
+    def _slide(self, place, i, uv, e, d):
+        """Derivatives of e . u at a point for fixed displacements d of the control points, since the point moves over the shell."""
+        names, D = self._drift(place, i, uv)
+        if not np.any(D):
+            return {}
+        R, u = self.shells[i].patch.functions(np.reshape(uv, (1, 2))), np.asarray(d)[self._places(i)][:3 * self.shells[i].patch.n].reshape(-1, 3)
+        return dict(zip(names, (np.array([(R[k] @ u)[0] @ e for k in (1, 2)]) @ D).tolist()))
+
+    def _others(self, X, n, shell=None):
+        """Which of the points X, found on the shells n, lie on other shells as well: {shell: array of bool}."""
+        r = {}
+        for i in self._which(shell) if len(self._which(shell)) > 1 else ():
+            P = self.shells[i].patch.P.reshape(-1, 3)
+            tol = 1e-6 * np.linalg.norm(np.ptp(P, 0))
+            on = (n != i) & np.all((X >= P.min(0) - tol) & (X <= P.max(0) + tol), axis=1)
+            if np.any(on):
+                k = np.flatnonzero(on)
+                at, d = self.shells[i].patch._closest(X[k])
+                on[k] = (d <= tol) & self._material_at(i, at)
+                r[i] = on
+        return r
+
+    def _connected(self, X, n, shell=None):
+        """Refuse points X, found on the shells n, at which other shells lie that are not joined there: they have other displacements."""
+        for i, on in self._others(X, n, shell).items():
+            for l in self._links:                               # most points: a joint of just these two
+                if l["b"] is not None and i in (l["a"], l["b"]):
+                    k = np.flatnonzero(on & (n == l["a"] + l["b"] - i))
+                    if len(k):
+                        on[k[_reaches(l, X[k])]] = False
+            for k in np.flatnonzero(on):
+                here = {int(n[k])}
+                while True:                                     # through the joints at this place
+                    more = {b for l in self._links if l["b"] is not None and here & {l["a"], l["b"]} and _reaches(l, X[[k]])[0] for b in (l["a"], l["b"])} - here
+                    if not more:
+                        break
+                    here |= more
+                if i not in here:
+                    raise ValueError(f"the point {tuple(X[k].tolist())} belongs to the shells {sorted((int(n[k]), i))}, which are not joined there, so that each moves on its own: choose one with shell=, or join them, in structCAD with fragment")
 
     def _which(self, shell):
         """Numbers of the shells given by a number, a tag or a list of them; None for all."""
@@ -191,7 +293,7 @@ class Model(Fixed):
             i = self._which(0 if shell is None else shell)
             if len(i) != 1:
                 raise ValueError(f"{shell!r} means the shells {i}, and parameters (u, v) belong to one: give its number, or a point (x, y, z) in space")
-            there = self._material_at(i[0], a)
+            there = self._material_at(i[0], a) if self.shells[0] is not self or "_inside" in self.__dict__ and _asked(self) else True
             if not np.all(there):
                 some = "" if len(a) == 1 else f" ({np.sum(~np.asarray(there))} of {len(a)} places)"
                 warnings.warn(f"(u, v) = {tuple(a[np.argmin(there)].tolist())} lies in a cutout or beyond the outline of the shell {i[0]}{some}: values there have no meaning", stacklevel=3)
@@ -199,12 +301,10 @@ class Model(Fixed):
         n, uv = self.locate(a, shell)
         if np.ptp(n) > 0:
             raise ValueError(f"the points lie on the shells {sorted(set(n.tolist()))}: ask for those of one shell at a time")
-        if sided and len(self._which(shell)) > 1:
-            same = [int(n[0])]
-            for i in set(self._which(shell)) - {int(n[0])}:
-                with contextlib.suppress(ValueError):
-                    self.locate(a, i)
-                    same.append(i)
+        if not sided:
+            self._connected(a, n, shell)
+        elif len(self._which(shell)) > 1:
+            same = [i for i, on in self._others(a, n, shell).items() if on[0]] + [int(n[0])]
             if len(same) > 1:
                 raise ValueError(f"the point {tuple(a[0].tolist())} belongs to the shells {sorted(same)}, whose values differ there: choose one with shell=")
         return uv, int(n[0])
@@ -602,6 +702,7 @@ class Model(Fixed):
         use = list(range(len(self.shells))) if shells is None else [int(i) for i in np.atleast_1d(shells)]
         if not use or min(use) < 0 or max(use) >= len(self.shells):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
+        _plain(values, "a transferred load", "; structiga.transfer.d_values gives the derivatives by all of them")
         self._alone("add_transfer(source, values, shells={})")
         self._transfers.append(source._bind(self, use, values))
 
@@ -612,7 +713,8 @@ class Model(Fixed):
         uv, i = self._spot(place, shell, sided=False)
         if len(uv) != 1:
             raise ValueError(f"one place is needed, not {len(uv)}: call this for each")
-        return Curve(i, uv)
+        names, D = self._drift(place, i, uv[0])
+        return Curve(i, uv, names=names, d_uv=D[None])
 
     @recorded
     def add_spring(self, place, stiffness, directions="xyz", shell=None):
@@ -621,7 +723,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The spring keeps its place on the surface when the design changes.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
         stiffness : float or Value
             Force per displacement.
         directions : str or array_like, optional
@@ -640,7 +742,7 @@ class Model(Fixed):
 
         Notes
         -----
-        The force is :math:`-k\, Q u` with the projector :math:`Q` on the directions, for displacements of any size. It is a part of the stiffness in all analyses. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
+        The force is :math:`-k\, Q u` with the projector :math:`Q` on the directions, for displacements of any size. It is a part of the stiffness in all analyses. It has no damping: the factor b of the stiffness and the loss factor of the vibrations belong to the material. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
         dents a shell with transverse shear without a limit under refinement, like a force at a point.
 
         Examples
@@ -678,7 +780,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The mass keeps its place on the surface when the design changes.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
         mass : float or Value
             The mass. It has no rotary inertia.
         shell : int or str, optional
@@ -729,6 +831,7 @@ class Model(Fixed):
         ValueError
             If the shapes do not fit.
         """
+        _plain(values, "the right-hand side of the constraints")
         C = sp.csr_matrix(C)
         v = np.zeros(C.shape[0]) if values is None else np.asarray(values, float).ravel()
         if C.shape[1] != self.n or len(v) != C.shape[0]:
@@ -835,7 +938,7 @@ class Model(Fixed):
         Parameters
         ----------
         **values
-            Control values by the names of the :class:`structiga.fields.SplineField`, or numbers by the names of the arguments of a :class:`structiga.fields.FunctionField`.
+            Control values by the names of the :class:`structiga.fields.SplineField`, or numbers by the names of the arguments of a :class:`structiga.fields.FunctionField`, in the sections and in the loads.
 
         Returns
         -------
@@ -845,21 +948,32 @@ class Model(Fixed):
         Raises
         ------
         ValueError
-            If no section has a field with the name, the number of values is wrong, or the model has contacts.
+            If neither a section nor a load has a field with the name, the name is that of a :class:`structiga.Value` as well, the number of values is wrong, or the model has contacts.
 
         Examples
         --------
         ``shell = shell.with_fields(theta=shell.section.fields["theta"].values + step)``
         """
+        from .fields import _names, _renewed
         from .imperfect import _moved
-        done, have = {}, set()
-        for s in self.shells:
-            if s._varies:
-                have |= set(s.section.fields) | s.section._numbers()
+        from .placed import Spread
+        models, done = list({id(m): m for m in (self, *self.shells)}.values()), {}
+        fields = [f for s in self.shells if s._varies for f in s.section._parts] + [f for m in models for t in m._transfers if isinstance(t.source, Spread) for f in t.source.fields]
+        have = set().union(*(_names(f)[0] for f in fields))
+        # a Value has its number and its slope, but not the way from the parameter to the number
+        loads = [par for m in models for *_, par in (l[:3] for l in getattr(m, "_loads", ()))] + [par for *_, par in self._curves]
+        single = [x for s in self.shells for x in s._temperature] + [m.m for m in self._masses] + [l["laws"][0].k for l in self._links if l.get("spring")]
+        fixed = {n for f in fields for n in _names(f)[1]} | {n for p in loads for n in p.rates} | {n for x in single for n in getattr(x, "d", ())} | {n for s in self.shells if not s._varies for n in s.section.names}
+        if fixed & set(values):
+            raise ValueError(f"{sorted(fixed & set(values))} are the names of numbers in this model, a Value or h_name, too, which would keep their old values: build the model again")
         if set(values) - have:
-            raise ValueError(f"no field has the name {sorted(set(values) - have)}: the sections have {sorted(have)}")
+            raise ValueError(f"no field has the name {sorted(set(values) - have)}: the sections and loads have {sorted(have)}")
         sections = {id(s.section): s.section._replaced(values, done) if s._varies else s.section for s in self.shells}
-        return _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
+        new = _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
+        for m in {id(m): m for m in (new, *new.shells)}.values():
+            m._transfers = [t.source._replaced(values, done)._bind(m, t.shells) if isinstance(t.source, Spread) else t for t in m._transfers]
+            m._log = [_renewed(e, values, done) for e in m._log]                 # for refined
+        return new
 
     def refined(self, where=None, distance=0.0, size=None, levels=1, elements=None, like=None):
         """The same model with smaller elements in some places: same geometry, sections, supports and loads.
@@ -1044,7 +1158,7 @@ class Model(Fixed):
         Parameters
         ----------
         damping : tuple of float, optional
-            Factors (a, b) of the damping matrix a M + b K. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see :class:`structiga.flutter.Flutter`.
+            Factors (a, b) of the damping matrix a M + b K, with K of the material, without springs and joints. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see :class:`structiga.flutter.Flutter`.
         most : float, optional
             Largest load factor that is searched.
         modes : int, optional

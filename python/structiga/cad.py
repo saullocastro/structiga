@@ -10,7 +10,7 @@ from .patch import EDGES, Patch
 from .placed import force as _any_force
 from .section import Section, Value, isotropic
 from .shell import Shell
-from .supports import WORDS, _together
+from .supports import WORDS, Along, _together
 from .structure import Structure
 
 
@@ -323,6 +323,19 @@ def _polygons(spline):
     return r, [q[:2] for l in loops.values() for q in l]
 
 
+class _Outline:
+    """Tells whether places (u, v) lie in the material of a trimmed face; the polygons are made when they are needed."""
+
+    def __init__(self, spline):
+        self.spline, self.loops = spline, None
+
+    def __call__(self, uv):
+        if self.loops is None:
+            self.loops = _polygons(self.spline)[0]
+        size = np.array([np.ptp(k) for k in self.spline.knots])  # an arc bulges out of its polygon by 3e-5 of its radius
+        return np.any([_inside(self.loops, uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
+
+
 def _near(polygons, uv, size):
     """Whether places are inside an outline or on it."""
     return np.any([_inside(polygons[0], uv + 1e-6 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))], 0)
@@ -508,7 +521,7 @@ class CadStructure(Structure):
         """Shells, joints and poles on given meshes of the faces."""
         from structcad.splines import edge_quadrature
         self._hinges = hinges
-        self.elements, self.status, self._outlines, shells, creases = [], [], {}, [], []
+        self.elements, self.status, shells, creases = [], [], [], []
         for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
             g = np.unique(patch.U), np.unique(patch.V)
             rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch, _bends(sections[i], patch))
@@ -516,7 +529,7 @@ class CadStructure(Structure):
                 outline = outline[0], np.hstack([outline[1], np.zeros((len(outline[0]), len(patch.names) - len(s.names)))])
             shells.append(_Part(patch, sections[i], rule, theories[i], outline))
             if not s.whole:
-                shells[-1]._spline, shells[-1]._lines = s, g
+                shells[-1]._spline, shells[-1]._lines, shells[-1]._inside = s, g, _Outline(s)
             self.elements.append(g)
             self.status.append(status)
             creases += _creases(s, patch, g, i)
@@ -580,14 +593,6 @@ class CadStructure(Structure):
     def _tagged(self, tag):
         return self.shells_at(tag)
 
-    def _material_at(self, i, uv):
-        if self.status[i] is None:
-            return np.ones(len(uv), bool)
-        if i not in self._outlines:
-            self._outlines[i] = _polygons(self.splines[i])[0]
-        size = np.array([np.ptp(k) for k in self.splines[i].knots])                                    # an arc bulges out of its polygon by 3e-5 of its radius
-        return np.any([_inside(self._outlines[i], uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
-
     def edges_at(self, where):
         """Edges of the shape.
 
@@ -634,13 +639,53 @@ class CadStructure(Structure):
                 X = np.linalg.norm(self.shells[i].patch.evaluate(np.clip(uv, *np.array([(k[0], k[-1]) for k in s.knots]).T)) - x, axis=1)
                 k = X.argmin()
                 if X[k] < 1e-9 * (np.linalg.norm(x) + 1):
+                    self._connected(x[None], np.array([i]))
                     return Curve(i, uv[[k]], names=s.names, d_uv=d[[k]])
                 best = min(best, X[k])
         try:
             n, uv = self.locate(x)
         except ValueError as e:
             raise ValueError(f"no vertex at {tuple(x.tolist())}, the nearest one is {best:.3g} away, and {e}") from None
-        return Curve(int(n[0]), uv, names=self.splines[n[0]].names, d_uv=np.zeros((1, 2, len(self.splines[n[0]].names))))     # a point inside a face, which keeps its parameters
+        self._connected(x[None], n)
+        names, D = self._drift(where, int(n[0]), uv[0])
+        return Curve(int(n[0]), uv, names=names, d_uv=D[None])
+
+    def _given(self, place):
+        from structcad._core import expr_gradient
+        model, r = self.shape.model, super()._given(place)
+        e = [k for k, x in enumerate(place) if type(x).__name__ == "Expr"]
+        if e:
+            d = np.reshape(expr_gradient(model._m, [place[k] for k in e])[1], (len(e), -1))
+            for n, v in zip(model.names, d.T):
+                if np.any(v):
+                    r.setdefault(n, np.zeros(3))[e] += v
+        return r
+
+    def _rail(self, i, uv):
+        known, key = self.__dict__.setdefault("_rails", {}), (i, *np.asarray(uv, float).tolist())
+        if key not in known:                                    # a response in time asks for the same point again and again
+            known[key] = self._rail_of(i, uv)
+        return known[key]
+
+    def _rail_of(self, i, uv):
+        s, P = self.splines[i], self.shells[i].patch
+        x, best = P.evaluate(uv[None])[0], (np.inf,)
+        lo, hi = np.array([(k[0], k[-1]) for k in s.knots]).T
+        far = lambda o, f: np.linalg.norm(P.evaluate(np.clip(o.point_at(f)[0], lo, hi)) - x, axis=1)
+        for o in s.outline:
+            f = np.linspace(0, 1, 65)
+            r = far(o, f)
+            for _ in range(8):                                  # ever finer around the closest sample
+                k = int(r.argmin())
+                if r[k] < best[0]:
+                    best = r[k], o, f[k]
+                f = np.linspace(f[max(k - 1, 0)], f[min(k + 1, len(f) - 1)], 33)
+                r = far(o, f)
+        if not best[0] < 1e-7 * np.linalg.norm(np.ptp(P.P.reshape(-1, 3), 0)):
+            return None
+        _, o, f = best
+        _, t, d = o.point_at([f])[:3]
+        return None if min(f, 1 - f) < 1e-7 else t[0], dict(zip(s.names, d[0].T))
 
     @staticmethod
     def _is_vertex(where):
@@ -696,12 +741,13 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : str, tuple, callable, list or entity of structCAD
-            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
+            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
         directions : str or array_like, optional
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
         value : float, optional
-            Displacement in these directions, reached at the load factor 1. Zero by default.
+            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive where a positive pressure pushes, along ``"along"`` with growing u or v of the face,
+            and ``"across"`` is their product n x t: it points into the face at some edges and out of it at others. Faces that meet with opposite directions are refused.
         rotation : bool or str, optional
             Hold the rotation about the edge as well, False by default; ``"plane"`` for a plane of symmetry, see :meth:`structiga.Structure.add_support`.
         exact : bool, optional
@@ -743,6 +789,8 @@ class CadStructure(Structure):
                 raise ValueError("faces are fixed along x, y, z: use letters") from None
             if word and directions != "normal" or hard is not None:
                 raise ValueError(f"a face is held along x, y, z or its 'normal', not with directions={directions!r}, hard={hard}") from None
+            if word and value:
+                self._one_way([(i, None) for i in faces], directions)
             for i in faces:
                 if word:
                     self.shells[i]._along(None, directions, value)
@@ -752,6 +800,8 @@ class CadStructure(Structure):
         if word or hard:
             self._sides_only(edges, f"directions={directions!r}" if word else "hard=True", word)
         held = self._whole_sides(edges) if exact and letters and directions else []
+        if word and value:
+            self._one_way(held, directions)
         for i, n in held:
             self.shells[i].fix(n, directions, value, False if rotation and self.shells[i].theory == "shear" else hard)
         done = {(i, c.edge.index) for i, n in held for c in self.splines[i].outline if c.side == n}
@@ -774,6 +824,20 @@ class CadStructure(Structure):
             if word and any(np.abs(np.abs(np.sum(n[0] * x, 1)) - 1).max() > 1e-6 for x in n[1:]):
                 raise ValueError(f"{what}: at the edge {e.index} at {mid} shells of different directions meet, so it has no one normal: give x, y, z or a vector")
         return held
+
+    def _one_way(self, held, word):
+        """Refuse a displacement along `word` that would pull shells apart: at sides that meet in a point, or on flat faces of one plane, the directions of two shells are opposite."""
+        r = []
+        for i, n in held:
+            P = self.shells[i].patch
+            a = Along(self.shells[i], (n, word))
+            r += [(i, x, q, n is None) for x, q in zip((P.evaluate(P.centers() if n is None else P._edge_points(n)))[[0, -1]], a.q[[0, -1]])]
+        X, Q = np.array([x[1] for x in r]), np.array([x[2] for x in r])
+        size = np.ptp(np.concatenate([s.patch.P.reshape(-1, 3) for s in self.shells]), 0).max()
+        for k, (i, x, q, flat) in enumerate(r):
+            away = np.abs((X - x) @ q) if flat else np.linalg.norm(X - x, axis=1)
+            for j in np.flatnonzero((away < 1e-6 * size) & (Q @ q < -1 + 1e-6)):
+                raise ValueError(f"fix(..., {word!r}) with a displacement: the shells {i} and {r[j][0]} meet and have opposite directions there, so they would be pulled apart. Give x, y, z or a vector, or the displacement for each edge with its own sign")
 
     @recorded
     def straight(self, where, directions):
@@ -872,7 +936,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : structcad.api.Vertex or tuple
-            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
+            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
         force : array_like
             Force, shape (3,).
 
