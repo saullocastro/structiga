@@ -123,12 +123,14 @@ def _moved(model, D, rates, sections=None):
             t._fill(t._k, 0)
             if t._ko is not None:
                 t._fill(t._ko, 0, True)
-        for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_held", "_contacts", "_curves", "_links", "_log", "_transfers"):
+        for x in ("_rows", "_values", "_supports", "_loads", "_tilts", "_held", "_contacts", "_curves", "_links", "_log", "_transfers", "_masses"):
             setattr(t, x, list(getattr(s, x)))
         t.shells = [t]
         for j, (row, c) in enumerate(s._tilts):                 # conditions that depend on the geometry
             c = type(c)(t, c.edge)
             t._tilts[j], t._rows[row] = (row, c), c.matrix
+        if not single:
+            t._transfers = [x.again(t) for x in s._transfers]
         t._red = t._K0 = t._ext = None
         t._fix()
         shells.append(t)
@@ -144,7 +146,7 @@ def _moved(model, D, rates, sections=None):
             t._fill(new._core, i)
             if new._ko is not None:
                 t._fill(new._ko, i, True)
-    for x in ("_rows", "_values", "_supports", "_contacts", "_curves", "_links", "_log"):
+    for x in ("_rows", "_values", "_supports", "_contacts", "_curves", "_links", "_log", "_masses"):
         setattr(new, x, list(getattr(model, x)))
     new._transfers = [t.again(new) for t in model._transfers]
     new.joints = list(model.joints)

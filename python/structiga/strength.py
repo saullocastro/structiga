@@ -7,6 +7,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import gradients as gr
+from .checks import look
 from .fields import _Place
 from .measures import FailureIndex, von_mises
 
@@ -463,6 +464,11 @@ class _Mean:
 
 
 # ---- results ----
+class _On:
+    def __init__(self, shell):
+        self.shell = shell
+
+
 class Strength:
     r"""Largest failure index of a state, the reserve factor, the place, and a smooth bound with gradients. Made by ``strength`` of the results.
 
@@ -542,6 +548,7 @@ class Strength:
         self.reserve_factor = 1 / self.index if self.index > 0 else np.inf
         self.excess = self.bound / self.index if self.index > 0 else np.inf
         p = (20.0 if how == "pnorm" else 50.0) if parameter is None else float(parameter)
+        look(_On(model), "strength", d, step is None, 4)
         self.most = self.count**(1 / p) if how == "pnorm" else 1 + np.log(self.count) / p / self.index if self.index > 0 else np.inf
 
     @property

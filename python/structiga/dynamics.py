@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
+from .view import Shown
 from . import condensed
 from . import gradients as gr
 from . import resolution
@@ -19,6 +20,7 @@ from .measures import smooth_maximum
 from .patch import _axis, _place
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 from .sparse import reduced
+from .view import Shown
 
 __all__ = ["Bound", "Point", "Transient"]
 
@@ -277,7 +279,7 @@ class _Small:
         return self.lin.gradient(flow=[(self.cases[i], x, y, rate) for (i, rate), p in self.flow.items() for x, y in p.products()], loads=self.sums, **{k: p.products() for k, p in self.pairs.items()})
 
 
-class Transient:
+class Transient(Shown):
     r"""Response in time. Made by ``transient`` of the models.
 
     Parameters

@@ -43,7 +43,7 @@ The largest index has no derivative where its place jumps. The p-norm and the fu
 `excess` says how much too high the bound is for the state at hand, and `most` how much it can be. One adjoint solution gives the gradient for all plies, points and modes. For whole shells the points are the quadrature points and {math}`g = 1`.
 
 The quadrature points of a trimmed shell move with its outline, so elements that are cut are watched at the middles of small cells that stay where they are. The weight follows the share of the cell that lies in the shell: 1 from a half on, 0 up to a quarter. The bound holds for the cells with a half or more, and it changes smoothly as the outline moves over the cells;
-the right-hand inequalities hold if no cell with a smaller share has a larger value. The bound says nothing about places between the points. At the edge of a hole this is the larger error: compare meshes.
+the right-hand inequalities hold if no cell with a smaller share has a larger value. The bound says nothing about places between the points. At the edge of a hole this is the larger error: compare meshes. In an optimisation of a rim that moves, take the mean `how="integral"` of {meth}`structiga.analyses.Static.measure_gradient`, see [](first_tasks.md).
 
 ## Where the stresses have no limit
 

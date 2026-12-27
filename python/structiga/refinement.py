@@ -10,6 +10,7 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from . import _core
+from .checks import quiet
 from .hierarchy import LocalPatch
 from .model import unrecorded
 from .patch import _axis, _place
@@ -678,6 +679,7 @@ def _solve(Z):
     return _lu(Z.T @ Z).solve
 
 
+@quiet()
 def estimate(model, goal, state=None):
     """Error of a result, estimated with all elements halved, and the elements to which it belongs.
 
@@ -796,6 +798,7 @@ class Adapted:
         return f"Adapted({self.estimate!r}, {len(self.history)} meshes, tolerance {'reached' if self.reached else 'not reached'})"
 
 
+@quiet()
 def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2.0):
     r"""Divide the elements to which the error belongs until the estimated error is below a tolerance.
 

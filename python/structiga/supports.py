@@ -144,6 +144,105 @@ class Tilt:
         return R[1].T @ gA[0] + R[2].T @ gA[1], gw
 
 
+WORDS = "normal", "across", "along"                             # directions of the shell itself
+
+
+class Along:
+    r"""Support of an edge along a direction that belongs to the surface.
+
+    Parameters
+    ----------
+    shell : Shell
+        The shell.
+    edge : tuple
+        Name of the edge and the direction: ``"normal"`` of the surface, ``"across"`` the edge in the surface, or ``"along"`` the edge. None in the place of the name stands for the whole surface, which must be flat, and its normal.
+
+    Attributes
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        Coefficients: one row per Greville point of the edge, or per control point of a flat surface.
+
+    Raises
+    ------
+    ValueError
+        If the whole surface is not flat.
+
+    Notes
+    -----
+    The rows are :math:`q \cdot u = 0` with the unit vectors :math:`n = A_1 \times A_2 / |A_1 \times A_2|`, the tangent :math:`t` of the edge or :math:`n \times t` of the reference surface. The directions stay as they are when the shell moves, as those of all
+    supports. A ring that is held along its normals can turn about its axis: at the Greville points this motion has no part along the normals.
+    """
+
+    def __init__(self, shell, edge):
+        P, (name, self.word) = shell.patch, edge
+        self.patch, self.edge = P, edge
+        self.flat = name is None
+        g = P.centers() if self.flat else P._edge_points(name)
+        self.R, self.side = P.functions(g), None if self.flat else 1 - "uv".index(name[0])
+        self.q = self._direction(*self._bases())
+        if self.flat:
+            if np.abs(self.q - self.q[0]).max() > 1e-7:
+                raise ValueError("a curved face cannot be held along its normals: hold its edges so, or let it touch a rigid body with add_contact")
+            self.q[:], self.N = self.q[0], sp.identity(P.n, format="csr")
+        else:
+            self.N = self.R[0]
+        N = self.N.tocoo()
+        C = sp.csr_matrix(((N.data[:, None] * self.q[N.row]).ravel(), (np.repeat(N.row, 3), (3 * N.col[:, None] + np.arange(3)).ravel())), shape=(N.shape[0], shell.n))
+        C.data[np.abs(C.data) < 1e-15] = 0
+        self.matrix = C
+
+    def _bases(self):
+        X = self.patch.P.reshape(-1, 3)
+        return self.R[1] @ X, self.R[2] @ X
+
+    def _direction(self, a, b):
+        unit = lambda x: x / np.sqrt(np.sum(x * x, 1))[:, None]
+        n = unit(np.cross(a, b))
+        if self.word == "normal":
+            return n
+        t = unit((a, b)[self.side])
+        return t if self.word == "along" else np.cross(n, t)
+
+    def gradient(self, m, d):
+        """Derivative of ``m . matrix d`` with respect to the geometry, for ``matrix d = 0``.
+
+        Parameters
+        ----------
+        m : numpy.ndarray
+            Factors of the rows.
+        d : numpy.ndarray
+            Displacements of the shell.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Derivatives with respect to the control points, shape (nu nv, 3), and to the weights, shape (nu nv,).
+        """
+        P, A, u = self.patch, self._bases(), d[:3 * self.patch.n].reshape(-1, 3)
+        c = m[:, None] * (self.N @ u)
+        if self.flat:                                           # one normal, that at the first point
+            c = np.vstack([c.sum(0), np.zeros((len(c) - 1, 3))])
+        G = [np.zeros_like(c), np.zeros_like(c)]
+        for j in (0, 1):
+            for k in range(3):
+                x = [a.astype(complex) for a in A]
+                x[j][:, k] += 1e-30j * np.linalg.norm(A[j], axis=1).max()
+                G[j][:, k] = np.sum(np.imag(self._direction(*x)) * c, 1) / 1e-30 / np.linalg.norm(A[j], axis=1).max()
+        gw = 0.0 if self.flat else _by_weights(P, self.R, 0, m[:, None] * self.q, u)
+        for j in (0, 1):
+            gw = gw + _by_weights(P, self.R, 1 + j, G[j], P.P.reshape(-1, 3))
+        return self.R[1].T @ G[0] + self.R[2].T @ G[1], gw
+
+
+def _together(points, letters, n):
+    """Rows that give control points, shape (m,), one displacement along the letters."""
+    p = np.unique(points)
+    k = ["xyz".index(c) for c in letters]
+    a, b = (3 * p[1:, None] + k).ravel(), np.tile(3 * p[0] + np.array(k), len(p) - 1)
+    i = np.arange(len(a))
+    return sp.csr_matrix((np.r_[np.ones(len(a)), -np.ones(len(a))], (np.r_[i, i], np.r_[a, b])), shape=(len(a), n))
+
+
 class Pole:
     r"""Condition of the transverse shear strains at a side of a patch that is one point: the director has one direction there.
 

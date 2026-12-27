@@ -43,8 +43,7 @@ def _filled(x, what="load"):
 
 
 def _elsewhere(x, what):
-    other = {"pressure": "PressurePoints(points), pressures", "force": "ForcePoints(points), forces"}.get(what)
-    return f"{what}: a function of the place is not possible here" + (f". Use add_transfer(si.transfer.{other}) with points on the shell and the values there" if other else "") if callable(x) else None
+    return f"{what}: a function of the place is not possible here; pressures, forces on a surface and forces along edges can be functions" if callable(x) else None
 
 
 def _vector(x, what):
