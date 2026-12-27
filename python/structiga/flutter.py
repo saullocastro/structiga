@@ -19,7 +19,7 @@ class Flutter:
     shell : Shell or Structure
         Model with loads and a mass.
     damping : tuple of float, optional
-        Factors (a, b) of the damping matrix :math:`C = a M + b K`, (0, 0) by default.
+        Factors (a, b) of the damping matrix :math:`C = a M + b K`, (0, 0) by default. K is that of the material: springs and joints do not damp, as in ``transient`` and ``harmonic``.
     most : float, optional
         Largest load factor that is searched. By default 200 times the one at which the loads could change the stiffness by its own size.
     modes : int, optional
@@ -107,7 +107,8 @@ class Flutter:
         free = Frequencies(shell, modes, rotary)
         self._full = free._K, self._S, free._M
         self._K, self._Sr, self._M = (sp.csr_matrix(Z.T @ x @ Z) for x in self._full)
-        self._C, self._D, self._rate = a * self._M + b * self._K, None, 0.0
+        self._lin = Linear(shell, None, rotary)
+        self._C, self._D, self._rate = a * self._M + b * sp.csr_matrix(Z.T @ self._lin.S @ Z), None, 0.0      # springs do not damp, as in time
         self._solve(free, most, Z)
 
     def _solve(self, free, most, Z):
@@ -284,19 +285,23 @@ class Flutter:
         s, lam, w, (a, b), v, y = self.shell, self.load_factor, self.frequency, self.damping, self.mode, self._left
         K, S, M = self._full
         if self._damped:                                        # the change of the frequency is eliminated with the factor conj(q)
-            q = y @ (1j * (a * (M @ v) + b * (K @ v)) - 2 * w * (M @ v))
+            R = self._lin.S
+            q = y @ (1j * (a * (M @ v) + b * (R @ v)) - 2 * w * (M @ v))
             W = y * np.conj(q)
             bottom, size = np.imag(W @ (S @ v)), abs(q) * np.linalg.norm(y) * np.linalg.norm(S @ v)
             r, i, p, m = W.real, W.imag, v.real, v.imag
-            pairs = [(r, m, 1.0, lam, -w * w), (i, p, 1.0, lam, -w * w), (r, p, w * b, 0.0, w * a), (i, m, -w * b, 0.0, -w * a)]            # factors of K, S and M
+            pairs = [(r, m, 1.0, lam, -w * w), (i, p, 1.0, lam, -w * w), (r, p, 0.0, 0.0, w * a), (i, m, 0.0, 0.0, -w * a)]            # factors of K, S and M
+            damps = [(w * b * r, p), (-w * b * i, m)] if b else []
         else:
             bottom, size = y @ (S @ v), np.linalg.norm(y) * np.linalg.norm(S @ v)
-            pairs = [(y, v, 1.0, lam, -w * w)]
+            pairs, damps = [(y, v, 1.0, lam, -w * w)], []
         if not abs(bottom) > 1e-10 * size:
             raise ValueError(f"the critical load factor {lam:.6g} has no derivative: its mode is not the only one there")
         g, l, tilt = None, 0.0, []
         for x, z, ck, cs, cm in pairs:
-            t = ck * gr.d_KT(s, None, x, z) + cm * gr.d_M(s, x, z, self.rotary)
+            t = cm * gr.d_M(s, x, z, self.rotary)
+            if ck:
+                t = t + ck * gr.d_KT(s, None, x, z)
             if cs:
                 G = gr.d_KG(s, self.prebuckling.d, x, z, False)
                 l = l + cs * G.d
@@ -306,6 +311,9 @@ class Flutter:
             g = t if g is None else g + t
             J = ck * K + cs * S + cm * M
             tilt += [(-(J.T @ x), z), (-(J @ z), x)]
+        if damps:
+            g = g + self._lin.gradient(material=damps)
+            tilt += [t for x, z in damps for t in ((-(R @ x), z), (-(R @ z), x))]
         g = g + self.prebuckling._propagate(l)
         t = _tilts(s, tilt)
         g = (g if t is None else g + t) * (-1 / bottom)

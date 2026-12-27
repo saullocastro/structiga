@@ -1,9 +1,11 @@
 """Faults that gave wrong numbers without a word: each test failed before its repair. Derivatives of numbers that were computed with, loads after a step of an optimisation, places on shells that are not joined."""
 import numpy as np
 import pytest
+import scipy.linalg as la
 import shapes  # noqa: F401  (sets the paths)
 
 import structiga as si
+from structiga.dynamics import Point
 
 PLATE = np.array([[(0, 0, 0), (0, 0.6, 0)], [(1, 0, 0), (1, 0.6, 0)]], float)
 W = (0.7, 0.4)
@@ -181,3 +183,25 @@ def test_a_displacement_along_opposite_directions(word):
     with pytest.raises(ValueError, match="opposite directions"):
         s.fix(where, "normal" if word == "face" else word, value=1e-3)
     make(True).fix(where, "normal" if word == "face" else word)     # without a displacement the sign does not matter
+
+
+def test_springs_do_not_damp_in_flutter():
+    """Beck's column with a spring at half its length and a damping by the stiffness: flutter damped the spring as well, unlike transient and harmonic, and found 24.5 instead of 19.1."""
+    def column(k=20., h=.01):
+        s = si.Shell(si.Patch([[(0, 0, 0), (0, .1, 0)], [(1, 0, 0), (1, .1, 0)]], 1).refine(4, (8, 1)), si.isotropic(12 / h**3, 0., si.Value(h, {"h": 1}), 1 / h))
+        s.clamp("u0"), s.add_spring((.5, .5), si.Value(k, {"k": 1}), "z"), s.add_edge_force("u1", (-1, 0, 0), True)
+        return s
+    s, damping = column(), (0., .05)
+    r = s.flutter(damping, modes=12)
+    # the same from the matrices, with the damping that the vibrations have
+    T, one = s.reduction[0], np.zeros(s.n)
+    w = Point((1., .5), "z")
+    load = s.without_loads()
+    load.add_point_force((1., .5), (0, 0, 1.))
+    K, M, A, C = ((T.T @ x @ T).toarray() for x in (s.calc_K0(), s.calc_M(), s.calc_KL() - s.calc_KG(s.static().d), column(1e-9).calc_K0()))
+    q, n = T.T @ load.calc_fext(), len(K)
+    assert np.isclose(abs(q @ np.linalg.solve(K + 1j * 9. * .05 * C - 81. * M, q)), s.harmonic([9.], loads=[(load, 1.)], damping=damping).value(w, 9.), rtol=1e-8)
+    grows = lambda f: la.eigvals(np.block([[np.zeros((n, n)), np.eye(n)], [-np.linalg.solve(M, K - f * A), -np.linalg.solve(M, .05 * C)]])).real.max()
+    assert r.kind == "flutter" and grows(r.load_factor * .999) < 1e-3 * abs(grows(1.1 * r.load_factor)) < grows(r.load_factor * 1.001)
+    g = r.gradient().parameters["k"]
+    assert np.isclose((column(20.02).flutter(damping, modes=12).load_factor - column(19.98).flutter(damping, modes=12).load_factor) / .04, g, rtol=1e-5)

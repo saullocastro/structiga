@@ -732,7 +732,7 @@ class Model(Fixed):
 
         Notes
         -----
-        The force is :math:`-k\, Q u` with the projector :math:`Q` on the directions, for displacements of any size. It is a part of the stiffness in all analyses. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
+        The force is :math:`-k\, Q u` with the projector :math:`Q` on the directions, for displacements of any size. It is a part of the stiffness in all analyses. It has no damping: the factor b of the stiffness and the loss factor of the vibrations belong to the material. The spring counts as a support, so that a plate on springs alone needs no other. A spring at a point
         dents a shell with transverse shear without a limit under refinement, like a force at a point.
 
         Examples
@@ -1148,7 +1148,7 @@ class Model(Fixed):
         Parameters
         ----------
         damping : tuple of float, optional
-            Factors (a, b) of the damping matrix a M + b K. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see :class:`structiga.flutter.Flutter`.
+            Factors (a, b) of the damping matrix a M + b K, with K of the material, without springs and joints. (0, 0) by default. A small b can lower the critical load by a large and finite amount, see :class:`structiga.flutter.Flutter`.
         most : float, optional
             Largest load factor that is searched.
         modes : int, optional
