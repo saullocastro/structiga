@@ -104,7 +104,7 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
         first = W
         W = _core.project(Q, k, W, _core.project(KQ, k, W))
         KW = times(K, W)                                        # B Q less its part along Q would do without rounding; with it the iteration comes to a halt before it is accurate
-        for _ in range(3):
+        for _ in range(4):
             c = _core.project(Q, k, KW)
             W, KW = _core.project(Q, k, W, c), _core.project(KQ, k, KW, c)
             e, V = la.eigh(W.T @ KW)
@@ -113,7 +113,7 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
                 raise RuntimeError("the matrix is not positive definite")
             R = V[:, keep] / np.sqrt(e[keep])
             W, KW = W @ R, KW @ R
-            if e[keep][0] > 1e-4 * e[-1]:                       # else rounding was made larger by the division
+            if e[keep][0] > .2 * e[-1]:                         # else the division made rounding larger: with 1e-4 here, residuals of the modes three times as large were seen
                 break
         if k:
             C = KW.T @ first                                    # what is left of K^-1 B Q outside of Q

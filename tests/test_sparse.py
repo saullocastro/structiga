@@ -277,3 +277,16 @@ def test_pivots_only_with_a_border():
         assert not lu.f.fallback and lu.f.sign == np.linalg.slogdet(A.toarray())[0]
         assert np.allclose(lu.solve(b), np.linalg.solve(A.toarray(), b), rtol=1e-8, atol=1e-8 * np.abs(lu.solve(b)).max())
         assert (lu.f.negative is None) == pivots
+
+
+def test_residual_in_twice_the_precision():
+    """b - A x where all digits of the sums cancel, against fractions. A compiler that fuses products and sums must not spoil it."""
+    from fractions import Fraction
+    from structiga import _core
+    rng = np.random.default_rng(0)
+    A = sp.random(60, 60, .5, format="csr", random_state=0)
+    A.data = A.data * 10.0**rng.integers(-4, 9, A.nnz)
+    x = rng.standard_normal(60)
+    b = A @ x
+    exact = [float(Fraction(b[i]) - sum(Fraction(A.data[k]) * Fraction(x[A.indices[k]]) for k in range(A.indptr[i], A.indptr[i + 1]))) for i in range(60)]
+    assert np.abs(exact).max() > 0 and np.allclose(_core.residual(A.indptr, A.indices, A.data, x, b), exact, rtol=1e-9, atol=1e-22 * np.abs(b).max())

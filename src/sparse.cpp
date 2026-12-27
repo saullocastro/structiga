@@ -319,10 +319,12 @@ using Arr = py::array_t<double, py::array::c_style | py::array::forcecast>;
 // A V by rows for several vectors, which lie side by side in the rows of V
 FAST void times(I lo, I hi, const L *p, const I *a, const double *x, I c, const double *V, double *R) {
   for (I i = lo; i < hi; i++) { double *r = R + size_t(i) * c; I w = 0; for (; w + 4 <= c; w += 4) { V4 s = {}; for (L k = p[i]; k < p[i + 1]; k++) s += *(const V4 *)(V + size_t(a[k]) * c + w) * x[k]; *(V4 *)(r + w) = s; } for (; w < c; w++) { double s = 0; for (L k = p[i]; k < p[i + 1]; k++) s += V[size_t(a[k]) * c + w] * x[k]; r[w] = s; } } }
-// b - A x by rows, summed in twice the precision: products and sums with their rounding errors (Ogita, Rump and Oishi)
-void residual(I lo, I hi, const L *p, const I *a, const double *v, const double *x, const double *b, double *r) {
-  auto high = [](double y) { const double c = 134217729.0 * y; return c - (c - y); };
-  for (I i = lo; i < hi; i++) { double s = b[i], e = 0; for (L k = p[i]; k < p[i + 1]; k++) { const double y = -v[k], z = x[a[k]], q = y * z, yh = high(y), yl = y - yh, zh = high(z), zl = z - zh, t = s + q, u = t - s; e += ((yh * zh - q) + yh * zl + yl * zh) + yl * zl + ((s - (t - u)) + (q - u)); s = t; } r[i] = s + e; } }
+// b - A x by rows, summed in twice the precision: products and sums with their rounding errors (Ogita, Rump and Oishi). A product that is fused with a sum would spoil the errors
+AS_WRITTEN void residual(I lo, I hi, const L *p, const I *a, const double *v, const double *x, const double *b, double *r) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  for (I i = lo; i < hi; i++) { double s = b[i], e = 0; for (L k = p[i]; k < p[i + 1]; k++) { const double y = -v[k], z = x[a[k]], q = y * z, cy = 134217729.0 * y, yh = cy - (cy - y), yl = y - yh, cz = 134217729.0 * z, zh = cz - (cz - z), zl = z - zh, t = s + q, u = t - s; e += ((yh * zh - q) + yh * zl + yl * zh) + yl * zl + ((s - (t - u)) + (q - u)); s = t; } r[i] = s + e; } }
 
 }  // namespace
 

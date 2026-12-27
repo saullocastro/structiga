@@ -78,11 +78,6 @@ template <class F> std::shared_ptr<const Program> program(const std::string &key
   struct Use { Graph g; Use() { Graph::now() = &g; } ~Use() { Graph::now() = nullptr; } } use; std::vector<int> more; const std::vector<int> out = build(more); auto P = std::make_shared<Program>(use.g.make(out)); P->more = more; if (all.size() >= 256) all.clear(); all[key] = P; return P; }
 template <class T> struct Lift { static T of(const Sym &a) { return T(a); } }; template <class T> struct Lift<D<D<T>>> { static D<D<T>> of(const Sym &a) { return D<D<T>>(Lift<D<T>>::of(a)); } };
 // Products and sums are rounded one by one, also where the processor could do both at once. The list joins only some products with their sums, so equal terms of two states would else differ by rounding, and the force without displacements would not be zero
-#if defined(__GNUC__) && !defined(__clang__)
-#define AS_WRITTEN __attribute__((optimize("fp-contract=off")))
-#else
-#define AS_WRITTEN
-#endif
 FAST AS_WRITTEN static void follow(const Program::Run *r, const Program::Run *end, const Program::Ins *I, double *v) {
 #ifdef __clang__
 #pragma clang fp contract(off)      // has to be the first thing in the function
