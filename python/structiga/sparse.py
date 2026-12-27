@@ -11,15 +11,29 @@ _patterns = OrderedDict()                                       # the last order
 KEPT, GOOD = 6, 1e-11                                           # patterns that are kept; backward error that needs no further step
 
 
-def _symbolic(A, last):
+def _symbolic(A, last, like=None):
+    """The ordering of the pattern and its key. `like`: those of a matrix with nearly the same pattern, whose order is taken if it needs hardly more work here than there. It is a part of the key: the order never depends on what was solved before."""
     key = A.shape[0], A.nnz, last, hash(A.indptr.tobytes()), hash(A.indices.tobytes())
+    if like is not None and like[1] != key and like[0].order.size == A.shape[0]:
+        key = key + (like[1],)
+    else:
+        like = None
     found = _patterns.get(key)
     if found is None:
-        found = _patterns[key] = _core.SparsePattern(A.indptr, A.indices, last)
+        if like is not None:
+            found = _core.SparsePattern(A.indptr, A.indices, last, like[0].order)
+        if found is None or found.work > 1.15 * like[0].work:   # in a flat shell K does not couple membrane and bending, K + lambda G does: the order of the one is five times as dear for the other
+            found = _core.SparsePattern(A.indptr, A.indices, last)
+        _patterns[key] = found
         while len(_patterns) > KEPT:
             _patterns.popitem(last=False)
     _patterns.move_to_end(key)
-    return found
+    return found, key
+
+
+def times(A, V):
+    """The product A V with a square matrix in rows and vectors in columns, by all threads."""
+    return _core.sparse_times(A.indptr, A.indices, A.data, V)
 
 
 def _canonical(A):
@@ -45,11 +59,13 @@ def _canonical(A):
 
 
 def reduced(Z, K):
-    """The product Z' K Z in rows. If Z only selects unknowns and scales them, as without constraints, it is a copy."""
+    """The product Z' K Z in rows. If Z only selects unknowns and scales them, as without constraints, it is a copy. Entries that are zero are left out."""
     Z, K = sp.csr_matrix(Z), sp.csr_matrix(K)
     first, count = Z.indptr[:-1], np.diff(Z.indptr)
     if K.nnz >= 2**31 or count.max(initial=0) > 1 or np.bincount(Z.indices, minlength=1).max() > 1:
-        return sp.csr_matrix(Z.T @ K @ Z)
+        r = sp.csr_matrix(_core.sparse_triple(Z.indptr, Z.indices, Z.data, K.indptr, K.indices, K.data, Z.shape[1]), shape=(Z.shape[1],) * 2)
+        r.has_canonical_format = True
+        return r
     to, z = np.full(Z.shape[0], -1, np.int32), np.zeros(Z.shape[0])
     on = count > 0
     to[on], z[on] = Z.indices[first[on]], Z.data[first[on]]
@@ -65,6 +81,8 @@ class Factor:
         Real matrix. Symmetric ones take half the time and memory.
     last : int, default 0
         Number of rows and columns at the end that border the matrix. They are eliminated last, so they do not spoil the ordering.
+    like : Factor, optional
+        Factors of a matrix with nearly the same pattern. Their order is used if it suits.
     pivoting : bool, default True
         Choose pivots in the last block. Then a matrix whose leading part is singular, as that of a bordered system at a critical point, is solved accurately. Without it, `negative` is known.
 
@@ -97,13 +115,14 @@ class Factor:
     .. [2] I. S. Duff and J. K. Reid, "The multifrontal solution of indefinite sparse symmetric linear equations", *ACM Transactions on Mathematical Software* 9 (1983) 302-325. doi:10.1145/356044.356047
     """
 
-    def __init__(self, A, last=0, pivoting=True):
+    def __init__(self, A, last=0, pivoting=True, like=None):
         self.A, transposed = _canonical(A)
         if not np.all(np.isfinite(self.A.data)):
             raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
         self.shape, self.symmetric, self.fallback, self._size, self._lu = self.A.shape, transposed is None, False, None, None
+        self._pattern = _symbolic(self.A, last, None if like is None else like._pattern)
         try:
-            self._f = _core.SparseFactor(_symbolic(self.A, last), self.A.data, transposed, pivoting)
+            self._f = _core.SparseFactor(self._pattern[0], self.A.data, transposed, pivoting)
         except RuntimeError:
             self._f = None
             self._other()                                       # raises an error if the matrix is singular

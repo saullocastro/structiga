@@ -132,7 +132,7 @@ def _lu(A, bordered=False):
         if not np.all(np.isfinite(A.data)):
             raise RuntimeError("the matrix of the equations has entries that are not finite: the iteration diverged")
         return splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True))
-    return Factor(A, last=int(bordered))
+    return Factor(A, last=int(bordered), pivoting=bool(bordered))      # pivots help where the leading part is singular but the whole is not; without a border there is no such case, and symmetric factors take half the time
 
 
 def _derivative_jump(U, q, u):
@@ -174,7 +174,7 @@ class _Factor:
             raise ValueError(f"the linear equations cannot be solved: the stiffness matrix is singular ({e})") from None
 
     def once(self, b):
-        q = np.zeros(len(b))
+        q = np.zeros_like(b, float)
         q[self.use] = self.lu.once(b[self.use])
         return q
 
@@ -207,13 +207,8 @@ class _Factor:
     def rounding(self, K, Z, d):
         """Changes of the solution d = Z q, in three columns, when all entries of K in the matrix Z' K Z are changed up or down at random by 8 units in the last place, about the rounding of their assembly.
         The entries of Z' K Z would not do: at a pole the large ones of K cancel in it, and the rounding is left."""
-        rng, r = np.random.default_rng(0), []
-        T = sp.triu(K).tocoo()
-        a, i, j = T.data * (8 * np.finfo(float).eps), T.row, T.col
-        for _ in range(3):
-            v = a * rng.choice([-1.0, 1.0], len(a))
-            r.append(Z @ self.once(Z.T @ (np.bincount(i, v * d[j], len(d)) + np.bincount(j, np.where(i == j, 0, v) * d[i], len(d)))))
-        return np.stack(r, 1)
+        K = sp.csr_matrix(K)
+        return Z @ self.once(Z.T @ (8 * np.finfo(float).eps * _core.random_signs(K.indptr, K.indices, K.data, d)))
 
 
 def _modes(shell, V):

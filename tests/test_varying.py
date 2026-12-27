@@ -369,3 +369,26 @@ def test_steered_plate_structfea(tows, factor, omega):
     N, w = compressed(a, a, h, SYMMETRIC, 90., KINK, (16, 16), "shear")
     exact = [y + (y - x) / 3 for x, y in (factor, omega)]
     assert np.isclose(N * a * a / (181e9 * (12 * t)**3), exact[0], rtol=2e-4) and np.isclose(w, exact[1], rtol=5e-5)
+
+
+def test_terms_at_joints_are_added_first(monkeypatch):
+    """Derivatives at the joints are led back through the laminates once for a sum of gradients, and the result is the sum of those led back one by one."""
+    from shapes import flat
+    from structiga.varying import Laminates
+    chart = si.PlaneChart((0, 0, 0), (1, 0, 0), (0, 1, 0))
+
+    def model():
+        h = si.SplineField("h", np.linspace(.004, .006, 6).reshape(3, 2), chart=chart, domain=((0, .4), (0, .4)))
+        sec = si.Laminate([si.Ply(h, E1=70e9, E2=70e9, nu12=.3, G12=27e9, G13=27e9, G23=27e9, rho=2700.)], direction=(1, 0, 0))
+        return si.Structure([si.Shell(flat((0, .2 * k, 0), (.4, 0, 0), (0, .2, 0), 3, 4, 2), sec) for k in range(2)])
+    s, rng = model(), np.random.default_rng(0)
+    d, a, b = (1e-5 * rng.standard_normal(s.n) for _ in range(3))
+    count, pull = [], Laminates._pull
+    monkeypatch.setattr(Laminates, "_pull", lambda self, *x: count.append(1) or pull(self, *x))
+    terms = lambda: (gr.d_KT(s, d, a, b), gr.d_KG(s, d, a, a), gr.d_KT(s, None, b, b))
+    x, y, z = terms()
+    together = (x * 2.0 + y - z).fields["h"]
+    once = len(count)
+    count.clear()
+    apart = [g.fields["h"] for g in terms()]
+    assert len(count) == 3 * once and np.allclose(together, 2 * apart[0] + apart[1] - apart[2], rtol=1e-11, atol=1e-13 * np.abs(apart[0]).max())

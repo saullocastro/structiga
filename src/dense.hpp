@@ -12,6 +12,12 @@
 #define FAST
 #endif
 #endif
+// Products and sums are rounded one by one, also where the processor could do both at once. Clang needs a pragma as the first thing in the function as well
+#if defined(__GNUC__) && !defined(__clang__)
+#define AS_WRITTEN __attribute__((optimize("fp-contract=off")))
+#else
+#define AS_WRITTEN
+#endif
 #define INLINE inline __attribute__((always_inline))
 
 namespace dense {
