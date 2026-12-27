@@ -297,6 +297,7 @@ class Static(Shown):
         self._factor = _Factor(self._Kr)
         q, self.backward_error = self._factor.solve(b)
         self.d = (Z @ q + d0).view(LinearState)
+        self.d._reactions = self.K @ np.asarray(self.d) - self.f        # for the check of moments that are read on clamped edges
         m = 3 * shell._first[-1]                                # the displacements, without shear variables
         self.accuracy = float(np.abs(self._factor.rounding(self.K, Z, self.d)[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
         if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):

@@ -331,6 +331,8 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - `supports.Along` is another `Tilt`: rows at the Greville points with a direction that depends on the geometry. Trimmed rims are refused: exact rows there would lock, and the kernel has one projector per support.
 - Hard or soft: the default stays soft, since it is what a wall does and what was there. The estimate is the stiffness of the edge layer times the square of the turn; against solutions with both supports it is right within a third.
 - The estimate of the mesh is that of Zienkiewicz and Zhu with a few steps of conjugate gradients. It runs once per size of mesh and kind of result, not above 40 000 unknowns, and not where the warning is switched off.
+- Moments at clamps (`checks.support_moments`): the reaction is compared with the moment as one number per edge, weighted with the moment itself. Recovering the moment point by point from the nodal reactions was tried first and left out: it oscillates beside corners with a free edge (24 % wrong where the moment itself was 7 % wrong). `static()` stays silent, because no limit separates the
+  tank that was missed (4 % in the moment) from a clamped plate with 8 x 8 cubic elements (5 %), which nobody calls coarse: the warning belongs to those who read the moment. `static().d` carries the reactions as `_reactions` for this; parts, copies and sums do not.
 - `how="integral"` on locally refined trimmed shells: only cut elements need the fine rule, because only their points move. The lines of the smallest elements through the whole patch gave some 1e7 points.
 
 

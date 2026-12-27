@@ -63,6 +63,10 @@ Warnings
 
 .. autofunction:: structiga.checks.softness
 
+.. autofunction:: structiga.checks.support_moments
+
+.. autofunction:: structiga.checks.read
+
 .. autofunction:: structiga.checks.look
 
 .. autofunction:: structiga.checks.quiet

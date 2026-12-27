@@ -6,6 +6,7 @@ import scipy.sparse as sp
 
 from . import _core
 from ._fixed import spelled
+from .checks import read
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
@@ -781,6 +782,7 @@ class Structure(Model):
             If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
         uv, shell = self._spot(uv, shell)
+        read(self, d, shell, uv)
         return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
 
     def stresses(self, d, uv, shell=None, linear=None, load_factor=1.0):
@@ -810,6 +812,7 @@ class Structure(Model):
             If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
         uv, shell = self._spot(uv, shell)
+        read(self, d, shell, uv)
         return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)
 
     def _link_state(self, i, d, warm, load):

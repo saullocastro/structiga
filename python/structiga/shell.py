@@ -10,6 +10,7 @@ from scipy.sparse.linalg import spsolve
 
 from . import _core
 from .model import Model, _flat, _force, _linear, recorded
+from .checks import read
 from .hierarchy import LocalPatch
 from .joints import _normals
 from .patch import EDGES, Patch, _filled, _number, _place, _plain, _vector
@@ -1103,6 +1104,14 @@ class Shell(Model):
         -----
         They are second Piola-Kirchhoff resultants, referred to the reference surface. A positive moment stretches the side to which the normal points.
         """
+        if hasattr(d, "_reactions"):
+            read(self, d, 0, self._spot(uv)[0])
+        return self._forces(d, uv, linear, load_factor)
+
+    def _bending(self, d, uv):
+        return self._forces(d, uv, None, 1.0)[1]
+
+    def _forces(self, d, uv, linear, load_factor):
         e = self.strains(d, uv, linear)[0]
         if self._varies:
             c = self.section.at(self.patch, uv, False)
@@ -1167,6 +1176,8 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+        if hasattr(d, "_reactions"):
+            read(self, d, 0, self._spot(uv)[0])
         section = self.section.at(self.patch, self._spot(uv)[0], self.theory == "shear") if self._varies else self.section
         with self._warmed(load_factor) as load:
             return section.stresses(self.strains(d, uv, linear)[0], load * np.array(self._temperature, float))

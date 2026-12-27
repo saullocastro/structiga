@@ -25,7 +25,7 @@
 - `add_foundation(normal, tangential)` is an elastic bed (stiffness per area; from CAD the faces come first); it also pulls. `foundation_results(d)` gives its forces.
 - `hold_loads()` keeps all loads added so far constant; only later ones grow with the load factor of `buckling`, `nonlinear` and `flutter`.
 - `static.save("a.vtu")` is for ParaView (paths and time: `.pvd`); `static.scene("von_mises_top").render()` and `.show()` are pictures with structCAD, of a mode `buckling.scene(state=0)`.
-- `AccuracyWarning` means a coarse mesh or a soft support: act on it.
+- `AccuracyWarning` means a coarse mesh, a moment read on a clamped edge that is wrong by more than 3 % (`si.checks.support_moments(static)` gives the errors), or a soft support: act on it.
 - Loads and supports are methods of the model, analyses too: there is no `solve`. A load case is `model.without_loads()` with loads added.
 - Direction 1 of stresses and fibres is that of growing u. On CAD faces it can be any: give `direction=(1, 0, 0)` to `Laminate` or `isotropic`.
 - `buckling(k).values` are load factors; a negative one means that the reversed load buckles the shell.

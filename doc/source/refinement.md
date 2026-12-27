@@ -53,7 +53,19 @@ hundred: 8e-5 against 1.8e-2 for the deflection of a supported square on 16 elem
 
 ## How large is the error?
 
-Who does not ask gets a warning, {class}`structiga.AccuracyWarning`, if the strains change so much from element to element that the result is wrong by more than about 1.5 %, or the largest stress by more than about 5 %. It is a cheap look at the solution, see {mod}`structiga.checks`. Silence is no proof. The estimate below solves again on a finer mesh and is one.
+Who does not ask gets a warning, {class}`structiga.AccuracyWarning`, if the strains change so much from element to element that the result is wrong by more than about 1.5 %, or the largest stress by more than about 5 %. It is a cheap look at the solution, see {mod}`structiga.checks`. Silence is no proof.
+
+Moments *on a clamped edge* are the least accurate numbers of a model: a tank with 0.02 % error in its deflection had 4 % in the moment at its base. The analysis stays silent, since most results are good, but `resultants` and `stresses` of `static().d` warn at such places if the error there is above 3 % of what strains the section most, and `strength` does if the clamp governs it. The error comes from the reaction of the clamp, which knows the moment with twice the order, and so a better value comes with it:
+
+```python
+r = tank.static()
+for x in si.checks.support_moments(r):
+    x["shell"], x["edge"], x["error"], x["share"]               # M (1 + error) is the better moment
+```
+
+It holds for edges held by `clamp` and for supports that hold the rotation, in linear static analyses. For paths, and for moments at joints, take a finer mesh.
+
+The estimate below solves again on a finer mesh and is one.
 
 ```python
 from structiga import refinement as rf

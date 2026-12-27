@@ -18,6 +18,12 @@ error of the result itself.
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.
 
+*Moments at clamped edges.* An edge is the worst place to read a moment: the strains come from the elements on one side only, their error is there of the order p - 1, and a layer at the edge is steepest there. The two estimates above do not see it, since the smooth field has the same error and the layer
+has little energy. But the moment is known a second time, as the reaction :math:`r = K d - f` of the clamp: for any displacement v that turns the edge by :math:`\theta` without moving it or breaking another support, :math:`r \cdot v = \int M_n \theta\, dL`, with an error of about the order 2 (p - 1). :func:`support_moments` takes the turn that is nearest to
+the moment :math:`M_h` that was read, :math:`\theta \approx M_h`, so that nothing is inverted and the peaks at corners with a free edge cannot spread; where the rotation is held by a penalty or by Nitsche's method, the moment of the support is compared at its points. The difference to :math:`\int M_h \theta\, dL` is the error, divided by the moment, or, as `share`, by the one that would
+strain the section as much as the most strained place of the shell. In 40 cases, plates, skew and twisted ones, tubes, tanks and a box with 4 to 32 elements of degree 3 and 4, the estimate was 1 to 1.7 times the error, measured with a much finer mesh, wherever it was above the limit; beside free edges, where the moment has a peak at the corner, it can be several times an error of less than 1 %. No warning was false. One was missing: a skew plate with 4 elements, two clamps and an error of 10 %. The limit for `share` is 3 %. The analysis itself stays silent, for its displacements and its work may be good to four digits all the same; those hear it who read
+``resultants`` or ``stresses`` on such an edge from ``static().d``, or ask for the strength while the moment of the edge gives more than half of the largest strains.
+
 *Soft supports.* See :meth:`structiga.Shell.fix`. The limit is 2 %.
 
 References
@@ -30,7 +36,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
-MESH, STRESS, SOFT = 0.015, 0.05, 0.02                          # limits
+MESH, STRESS, SOFT, EDGE = 0.015, 0.05, 0.02, 0.03                          # limits
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
 _seen, _off = set(), [False]
 
@@ -153,6 +159,187 @@ def softness(model, d, work):
     return r / max(abs(work), 1e-300)
 
 
+def _across(s, d, uv, along):
+    """At places on a line with the tangents `along` in the parameters: moment about the line, the direction n x t in the surface, the normal, the length of the tangent."""
+    X, R = s.patch.P.reshape(-1, 3), s.patch.functions(uv)
+    f = s.strains(d, uv)[1]
+    t = along[:, :1] * (R[1] @ X) + along[:, 1:] * (R[2] @ X)
+    L = np.linalg.norm(t, axis=1)
+    q = np.cross(f[:, 2], t / L[:, None])
+    a, b, M = np.sum(q * f[:, 0], 1), np.sum(q * f[:, 1], 1), s._bending(d, uv)
+    return a * a * M[:, 0] + b * b * M[:, 1] + 2 * a * b * M[:, 2], q, f[:, 2], L
+
+
+def _clamped(model, i, number, tilt, d, r):
+    """Work of the moment and of the reaction of an exact clamp on the turn of the edge that is nearest to the moment, places and the weights of the integral with that turn; None if other supports leave no turn."""
+    s, k, edge = model.shells[i], tilt.k, tilt.edge
+    P, at = s.patch, np.arange(model.n)[model._places(i)]
+    t, a = map(np.asarray, s._rules[1 - k])
+    uv, along = np.full((len(t), 2), (P.U, P.V)[k][-1 if edge[1] == "1" else 0]), np.zeros((len(t), 2))
+    uv[:, 1 - k], along[:, 1 - k] = t, 1
+    M, q, n, L = _across(s, d[at], uv, along)
+    G = P.functions(uv)[1 + k].tocsc()
+    most = np.abs(G).max(axis=0).toarray().ravel()
+    row = np.setdiff1d(np.flatnonzero(most > 1e-9 * most.max()), P.edge(edge))         # the control points that turn the edge: the second row
+    G = G[:, row].toarray()
+    out = np.sum(q * (G @ P.P.reshape(-1, 3)[row] - (np.sum(G, 1)[:, None] * P.evaluate(uv))), 1)          # derivative of the place across the edge, along q; a_1 less its part along the edge
+    out *= 1 if edge[1] == "1" else -1
+    w = a * L
+    N = (np.abs(G) * w[:, None]).T @ n
+    N /= np.linalg.norm(N, axis=1)[:, None]
+    V = sp.csr_matrix((N.ravel(), (at[3 * row[:, None] + np.arange(3)].ravel(), np.repeat(np.arange(len(row)), 3))), shape=(model.n, len(row)))        # every point moves along the normal
+    turn = -G * (n @ N.T) / np.abs(out)[:, None] * (1 if edge[1] == "1" else -1)
+    # what the other supports leave free
+    own = sp.csr_matrix((np.ones(s.n), (np.arange(s.n), at)), shape=(s.n, model.n)) @ V
+    B = [c @ own for j, c in enumerate(s._rows) if j != number] + ([c @ V for c in model._rows] if model is not s else [])
+    B = sp.vstack([sp.csr_matrix(b) for b in B]).tocsr() if B else sp.csr_matrix((0, len(row)))
+    B = B[np.diff(B.indptr) > 0].toarray()
+    if len(B):
+        _, size, Z = np.linalg.svd(B)
+        Z = Z[int(np.sum(size > 1e-9)):].T
+        if not Z.shape[1]:
+            return None
+        V, turn = V @ Z, turn @ Z
+    c = np.linalg.lstsq(np.sqrt(w)[:, None] * turn, np.sqrt(w) * M, rcond=1e-10)[0]
+    g = turn @ c
+    return w @ (g * M), float(r @ (V @ c)), uv, w, g
+
+
+def _held(model, l, z, d):
+    """The same for a support whose rotation is held by its stiffness; None on a line inside a shell, where the moment jumps."""
+    s, uv, t = model.shells[l["a"]], np.asarray(l["uv"][0]), np.asarray(l["tangents"], float)
+    P = s.patch
+    size = np.array([np.ptp(P.U), np.ptp(P.V)])
+    step = np.stack([-t[:, 1], t[:, 0]], 1) * size[::-1]        # to the left of the line
+    step *= 1e-3 / np.linalg.norm(step / size, axis=1)[:, None]
+    k, start = len(uv) // 2, np.array([P.U[0], P.V[0]])
+    if s.trimmed and hasattr(s, "_spline"):
+        from .cad import _Outline
+        inside = _Outline(s._spline)
+    else:
+        inside = lambda x: np.all((x >= start) & (x <= start + size), 1)
+    left, right = inside(np.stack([uv[k] + step[k], uv[k] - step[k]]))
+    if left == right:
+        return None
+    M = _across(s, d[model._places(l["a"])], uv, t)[0]
+    w, m = np.asarray(z["length"]).ravel(), np.asarray(z["moment"]).ravel() * (-1 if left else 1)
+    return w @ M**2, float(w @ (M * m)), uv, w, M
+
+
+def support_moments(result):
+    """Error of the moments that are read on clamped edges, from a comparison with the reactions of the clamps.
+
+    Parameters
+    ----------
+    result : structiga.analyses.Static
+        Result of ``static()``.
+
+    Returns
+    -------
+    list of dict
+        One for each edge that ``clamp`` holds, or whose rotation another support holds: ``shell``, its number; ``edge``, its name, or None for a support along a curve; ``uv``, places on the edge, shape (m, 2); ``error``, what has to be added to the moments there, relative to them, in the mean weighted by the
+        moments, so that ``(1 + error) * M`` is a better value; ``share``, the same relative to the moment that would strain the section as much as the most strained place of the model; ``size``, the moment of the edge in this measure. Edges without a moment, and those at which other supports leave no free turn, are left out.
+
+    See Also
+    --------
+    refinement.estimate : Solves on a finer mesh, for any result.
+
+    Examples
+    --------
+    The moment in the middle of a clamped edge of a square plate under pressure is 0.0513 p a^2:
+
+    >>> import structiga as si
+    >>> plate = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(1, 0, 0), (1, 1, 0)]], degree=1).refine(degree=3, elements=8), si.isotropic(70e9, 0.3, 0.01))
+    >>> plate.clamp(["u0", "u1", "v0", "v1"])
+    >>> plate.add_pressure(1e3)
+    >>> result = plate.static()
+    >>> M = abs(plate.resultants(result.d, (0, 0.5))[1][0, 0])
+    >>> error = si.checks.support_moments(result)[0]["error"]
+    >>> print(round(M, 1), round(M * (1 + error), 1))
+    48.7 51.5
+    """
+    return _edges(result.shell, result.d, result.K @ np.asarray(result.d) - result.f)
+
+
+def _edges(model, d, r):
+    from .supports import Tilt
+    d = d.view(type(d))                                         # without the mark that would lead here again
+    found = [(i, t.edge, _clamped(model, i, j, t, d, r)) for i, s in enumerate(model.shells) for j, t in s._tilts if isinstance(t, Tilt)]
+    links = [l for l in getattr(model, "_links", ()) if l["b"] is None]
+    if any(l["rotation"] for l in links):
+        found += [(l["a"], None, _held(model, l, z, d)) for l, z in zip(links, model.support_results(d)) if l["rotation"]]
+    top = max(float(_recovered(s, d[model._places(i)], True)[1].max()) for i, s in enumerate(model.shells)) if found else 0.0
+    out = []
+    for i, edge, x in found:
+        if x is None:
+            continue
+        read, true, uv, w, g = x
+        s = model.shells[i]
+        c = np.mean(s._laws[0].C, 0) if s._varies else np.asarray(s.section.C)[:6, :6]
+        D, turn = 1 / np.linalg.inv(c)[3:5, 3:5].diagonal().max(), np.sqrt(w @ g**2 * w.sum())
+        if not turn > 0:
+            continue
+        M = abs(true) / turn
+        most = np.sqrt(max(D * top, M**2))
+        if not M > 1e-6 * most:                                 # nothing but rounding
+            continue
+        out.append(dict(shell=i, edge=edge, uv=uv, error=float((true - read) / read) if read else np.inf, share=float((true - read) / turn / most), size=float(M / most)))
+    return out
+
+
+def _told(rows, what, level):
+    x = max(rows, key=lambda x: abs(x["share"]))
+    where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
+    warnings.warn(f"{what} {where}, where it is held against rotation, are too {'small' if x['error'] > 0 else 'large'} by about {100 * abs(x['error']):.0f} %, from a comparison with the reaction of the support. Use smaller elements there, as model.refined('supports', distance=..., levels=1), or degree 4; "
+                  "checks.support_moments(result) gives the errors of all such edges", AccuracyWarning, stacklevel=level)
+
+
+def read(model, d, shell, uv, level=4):
+    """Warn if moments or stresses are read on a clamped edge where they are wrong by more than 3 %, see :func:`support_moments`.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model.
+    d : numpy.ndarray
+        Displacements. Only ``static().d`` itself brings the reactions; for all others nothing is done.
+    shell : int
+        Number of the shell.
+    uv : numpy.ndarray
+        Parameters of the places, shape (m, 2).
+    level : int, optional
+        `stacklevel` of the warning.
+
+    Warns
+    -----
+    AccuracyWarning
+        Once for each size of the mesh.
+    """
+    r, key = getattr(d, "_reactions", None), ("edge", model.n, len(model.shells))
+    if r is None or key in _seen or model.n > LARGE or not _wanted():
+        return
+    s = model.shells[shell]
+    P, uv = s.patch, np.atleast_2d(np.asarray(uv, float))
+    size = np.array([np.ptp(P.U), np.ptp(P.V)])
+    lines = [(np.abs(uv[:, t.k] - (P.U, P.V)[t.k][-1 if t.edge[1] == "1" else 0]) < 1e-6 * size[t.k]).any() for _, t in s._tilts if hasattr(t, "edge") and hasattr(t, "k")]
+    for l in getattr(model, "_links", ()):
+        if l["b"] is None and l["rotation"] and l["a"] == shell:
+            q = np.asarray(l["uv"][0]) / size
+            gap = np.linalg.norm(uv[:, None] / size - q, axis=2)
+            t = np.asarray(l["tangents"])[gap.argmin(1)] / size
+            e = uv / size - q[gap.argmin(1)]
+            reach = np.linalg.norm(np.diff(q, axis=0), axis=1).max(initial=0)
+            lines.append(((np.abs(e[:, 0] * t[:, 1] - e[:, 1] * t[:, 0]) < 1e-4 * np.linalg.norm(t, axis=1)) & (gap.min(1) <= reach)).any())
+    if not any(lines):
+        return
+    if not hasattr(d, "_errors"):
+        d._errors = _edges(model, d, r)
+    rows = [x for x in d._errors if x["shell"] == shell and abs(x["share"]) > EDGE]
+    if rows:
+        _seen.add(key)
+        _told(rows, "the moments and bending stresses at", level)
+
+
 def look(result, what, d, linear=True, level=3):
     """Warn if the mesh is coarse for a result, or a soft support matters.
 
@@ -196,6 +383,10 @@ def look(result, what, d, linear=True, level=3):
         if peak > STRESS:
             warnings.warn(f"the largest stresses change by about {100 * peak:.0f} % from one element to the next: the true ones may be much higher. Use smaller elements there, as model.refined('holes', distance=..., levels=2), and check with refinement.estimate(model, StrengthBound(criterion)). "
                           "At re-entrant corners, ends of joints and point forces they have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
+        elif getattr(d, "_reactions", None) is not None:
+            rows = [x for x in _edges(model, d, d._reactions) if abs(x["share"]) > EDGE and x["size"] > 0.5]
+            if rows:
+                _told(rows, "the strength may be judged by stresses that are wrong: the moments at", level + 1)
     elif whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
         warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
