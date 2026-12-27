@@ -306,7 +306,8 @@ class Static(Shown):
         Returns
         -------
         numpy.ndarray
-            ``K d - f``, shape (n,).
+            ``K d - f``, shape (n,): the forces that hold control points. Those of springs, ``-k u``, and of the supports along cut edges and at points are not in it: they are parts of ``K d``, and
+            ``support_results`` of a structure has them.
         """
         return self.K @ self.d - self.f
 
