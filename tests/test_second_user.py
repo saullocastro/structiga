@@ -136,3 +136,30 @@ def test_pressure_follows_the_normals_of_a_solid(recwarn):
     with pytest.raises(ValueError, match="one side of this vector"):
         t = si.Structure.from_shape(sc.Model().cylinder(1, 1), si.isotropic(70e9, 0.3, 0.01), size=0.5)
         t.add_pressure(lambda f: True, 1.0, along=(1, 0, 0))
+
+
+def _skin(order, n, blade, place=None):
+    quad = lambda a, b, c, d, k: si.Patch([[a, b], [c, d]], degree=1).refine(3, k)
+    p = [quad((0, 0, 0), (0, .4, 0), (1, 0, 0), (1, .4, 0), (2 * n, n)), quad((0, .4, 0), (0, 1, 0), (1, .4, 0), (1, 1, 0), (2 * n, n + 1)), quad((0, .4, 0), (0, .4, .15), (1, .4, 0), (1, .4, .15), (2 * n, 2))]
+    s = [si.Shell(q, si.isotropic(70e9, 0.3, h)) for q, h in zip(p, (0.01, 0.02, 0.005))][:3 if blade else 2]
+    for x in s:
+        x.clamp("u0")
+    for x in s[:2]:
+        x.add_pressure(1e3)
+    s = si.Structure([s[i] for i in order])
+    if place:
+        s.add_spring(place, 1e6, "z")
+    return s
+
+
+@pytest.mark.parametrize("place", [(0.5, 0.4, 0), (1, 0.4, 0)])
+def test_springs_at_joints_do_not_depend_on_the_order(place):
+    a, b = (_skin(o, 3, False, place).static().compliance for o in ((0, 1), (1, 0)))
+    assert abs(a / b - 1) < 1e-9
+    free = [_skin(o, 4, True).static().compliance for o in ((0, 1, 2), (2, 0, 1))]
+    held = []
+    for o in ((0, 1, 2), (2, 0, 1)):
+        s = _skin(o, 4, True, place)
+        assert all(j[3] is not None for j in s.nitsche_joints())     # no joint is left to its penalty
+        held.append(s.static().compliance)
+    assert abs(held[0] / held[1] - 1) < 2 * abs(free[0] / free[1] - 1) + 1e-6

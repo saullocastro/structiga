@@ -804,6 +804,19 @@ def _coarse(shell, uv):
     return float(np.sqrt(np.linalg.norm(np.cross(*A)) * np.prod(hi - lo)))
 
 
+def _stiffest(shells, at):
+    """Of shells with one point each, {number: (u, v)}, the one that is stiffest in bending there; of equal ones that with the smallest elements, then by its place in space. The order of the shells decides only between shells that lie on each other."""
+    def rank(i):
+        return [-float(np.trace(shells[i]._stiffness_at(at[i])[3:, 3:])), _coarse(shells[i], at[i]), *shells[i].patch.P.reshape(-1, 3).mean(0)]
+    r = {i: rank(i) for i in at}
+    close = [1e-3 * max(abs(x[0]) for x in r.values()), 0.1 * max(x[1] for x in r.values()), *[1e-9 * max(np.abs(shells[i].patch.P).max() for i in at)] * 3]
+    same = list(at)
+    for k, tol in enumerate(close):                             # numbers that differ by rounding decide nothing
+        least = min(r[i][k] for i in same)
+        same = [i for i in same if r[i][k] <= least + tol]
+    return same[0]
+
+
 def _turned(C, a):
     """Stiffness in axes turned by the angle a."""
     c, s = np.cos(a), np.sin(a)

@@ -746,10 +746,28 @@ class Model(Fixed):
         self._transfers.append(source._bind(self, use, values))
 
     # -- at points
+    def _bearer(self, place, shell):
+        """The shell that takes a spring or a mass at a joint, whatever the order of the shells: the one to which the others are joined, of two the one that is stiffest in bending, of equal ones that with the smallest elements.
+
+        The forces of a joint come from a side without other loads on the line, see joints._flux. The shell to which several are joined is never that side, and the best one of two is the softer one with the larger
+        elements. A spring there would leave the joint to its penalty alone, whose error of about 1e-3 does not vanish with the elements."""
+        from .joints import _stiffest
+        a = _place(place)
+        if a.shape != (1, 3) or len(self._which(shell)) < 2:
+            return shell
+        n = self.locate(a, shell)[0]
+        same = sorted({int(n[0])} | {i for i, on in self._others(a, n, shell).items() if on[0]})
+        if len(same) < 2:
+            return shell
+        here = [l for l in self._links if l["b"] is not None and l["a"] in same and l["b"] in same and _reaches(l, a)[0]]
+        joins = {i: sum(i in (l["a"], l["b"]) for l in here) for i in same}
+        same = [i for i in same if joins[i] == max(joins.values())]
+        return _stiffest(self.shells, {i: self.locate(a, i)[1][0] for i in same})
+
     def _seat(self, place, shell):
         """A place as a Curve of one point."""
         from .joints import Curve
-        uv, i = self._spot(place, shell, sided=False)
+        uv, i = self._spot(place, self._bearer(place, shell), sided=False)
         if len(uv) != 1:
             raise ValueError(f"one place is needed, not {len(uv)}: call this for each")
         names, D = self._drift(place, i, uv[0])
