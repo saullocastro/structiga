@@ -140,4 +140,4 @@ def follower_column():
     def goal(s):
         s.add_edge_force("u1", (-1, 0, 0), follower=True)
         return s.flutter().gradient()
-    return Problem(lambda n, **v: strip(n, **v, rho=1.), BEAM, goal, ((follower_columns.critical("beck"), "equation of the beam"), (20.0509, "Beck 1952, in the literature 20.05")), scale=lambda r, v: r * v["a"]**2 * 12 / v["E"] / v["h"]**3)
+    return Problem(lambda n, **v: strip(n, **v, rho=1.), BEAM, goal, ((follower_columns.critical("beck"), "equation of the beam"), (20.05, "Beck 1952, quoted in arXiv:1611.03886")), scale=lambda r, v: r * v["a"]**2 * 12 / v["E"] / v["h"]**3)

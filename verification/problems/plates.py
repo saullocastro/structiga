@@ -39,7 +39,7 @@ def levy():
 
 @problem
 def supported_pressure():
-    return bending((1, 1, 1, 1), (.5, .5), ((navier(), "Navier's series"), (levy(), "Levy's series"), (.00406, "Timoshenko, table 8")))
+    return bending((1, 1, 1, 1), (.5, .5), ((navier(), "Navier's series"), (levy(), "Levy's series"), (.004062, "MacNeal and Harder 1985, table 4")))
 
 
 @problem
@@ -47,12 +47,12 @@ def clamped_pressure():
     K, _, F, *_ = ritz.plate((2, 2, 2, 2))
     c = np.linalg.solve(K, F)
     X = .5**4 * np.array([np.polynomial.legendre.Legendre.basis(i, domain=[0, 1])(.5) for i in range(12)])
-    return bending((2, 2, 2, 2), (.5, .5), ((np.kron(X, X) @ c, "Ritz, 12 x 12 polynomials"), (.00126, "Timoshenko, table 35")), agree=6e-3)
+    return bending((2, 2, 2, 2), (.5, .5), ((np.kron(X, X) @ c, "Ritz, 12 x 12 polynomials"), (.00126, "MacNeal and Harder 1985, table 4")), agree=6e-3)
 
 
 @problem
 def supported_point_load():
-    return Problem(lambda n, **v: plate((1, 1, 1, 1), n, **v, load=lambda s: s.add_point_force((.5, .5), (0, 0, 1e-6))), VALUES, rf.Displacement((.5, .5), (0, 0, 1)), ((navier(True), "Navier's series"), (.0116, "Timoshenko, table 23")),
+    return Problem(lambda n, **v: plate((1, 1, 1, 1), n, **v, load=lambda s: s.add_point_force((.5, .5), (0, 0, 1e-6))), VALUES, rf.Displacement((.5, .5), (0, 0, 1)), ((navier(True), "Navier's series"), (.0116, "MacNeal and Harder 1985, table 4")),
                    scale=lambda r, v: r * D(v) / 1e-6 / v["a"]**2, meshes=(4, 8, 16, 32))
 
 
@@ -67,12 +67,12 @@ def supported_frequency():
 
 @problem
 def clamped_frequency():
-    return vibration((2, 2, 2, 2), 0, ((ritz.frequency((2, 2, 2, 2)), "Ritz"), (35.992, "Leissa, table 4.21")))
+    return vibration((2, 2, 2, 2), 0, ((ritz.frequency((2, 2, 2, 2)), "Ritz"), (35.992, "Leissa, quoted by Narita 1980")))
 
 
 @problem
 def cantilever_frequency():
-    return vibration((2, 0, 0, 0), 1, ((ritz.frequency((2, 0, 0, 0), 1, n=16), "Ritz"), (8.5246, "Leissa 1973, J. Sound Vib. 31, table C15: 8.5246")), agree=5e-3)
+    return vibration((2, 0, 0, 0), 1, ((ritz.frequency((2, 0, 0, 0), 1, n=16), "Ritz"), (8.525, "Leissa, quoted in arXiv:2102.05088")), agree=5e-3)
 
 
 def squeeze(s):
@@ -115,9 +115,9 @@ def supported_compression():
 
 @problem
 def clamped_compression():
-    return Problem(lambda n, **v: flat((2, 2, 2, 2), n, squeeze, **v), VALUES, rf.BucklingLoad(), ((ritz.buckling((2, 2, 2, 2)) / np.pi**2, "Ritz"), (10.07, "Timoshenko and Gere, section 9.4")), scale=lambda r, v: r * v["a"]**2 / D(v) / np.pi**2)
+    return Problem(lambda n, **v: flat((2, 2, 2, 2), n, squeeze, **v), VALUES, rf.BucklingLoad(), ((ritz.buckling((2, 2, 2, 2)) / np.pi**2, "Ritz"), (10.074, "Levy, quoted in NACA Report 848")), scale=lambda r, v: r * v["a"]**2 / D(v) / np.pi**2)
 
 
 @problem
 def supported_shear():
-    return Problem(lambda n, **v: flat((1, 1, 1, 1), n, shear, **v), VALUES, rf.BucklingLoad(), ((ritz.buckling((1, 1, 1, 1), 2, n=14) / np.pi**2, "Ritz"), (9.34, "Timoshenko and Gere, table 9.10")), scale=lambda r, v: abs(r) * v["a"]**2 / D(v) / np.pi**2, agree=3e-3)
+    return Problem(lambda n, **v: flat((1, 1, 1, 1), n, shear, **v), VALUES, rf.BucklingLoad(), ((ritz.buckling((1, 1, 1, 1), 2, n=14) / np.pi**2, "Ritz"), (9.35, "NACA TN 1222")), scale=lambda r, v: abs(r) * v["a"]**2 / D(v) / np.pi**2, agree=3e-3)
