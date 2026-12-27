@@ -298,3 +298,15 @@ def test_springs_and_masses_in_other_models():
     assert np.abs(s.frequencies(6).values - (4e4 / s.mass())**.5).min() < 1e-3
     with pytest.raises(ValueError, match="add them to the structure"):
         si.Structure([s])
+
+
+def test_thickness_as_a_function():
+    """h = t (2 - x) in a cantilever with nu = 0 and an end force: w = 12 F / (E b) int (1 - x)^2 / h^3 dx, also for the derivative by t."""
+    h = si.FunctionField(lambda x, t: t * (2 - x[:, 0]), t=0.01)
+    s = si.Shell(si.Patch(PLATE, 1).refine(4, (10, 1)), si.isotropic(70e9, 0.0, h))
+    s.clamp("u0"), s.add_edge_force("u1", (0, 0, 6.0), total=True)
+    r = s.static()
+    x = (np.polynomial.legendre.leggauss(30)[0] + 1) / 2
+    w = 12 * 6 / (70e9 * 0.6) * np.sum(np.polynomial.legendre.leggauss(30)[1] / 2 * (1 - x)**2 / (0.01 * (2 - x))**3)
+    g = r.displacement_gradient((1, .5), "z")
+    assert g.value == pytest.approx(w, rel=1e-5) and g.parameters["t"] == pytest.approx(-3 * w / 0.01, rel=1e-4)
