@@ -17,6 +17,7 @@ from .condensed import Lost, balance
 from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
 from .joints import _held
+from .model import LinearState
 from .view import Shown
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
@@ -292,7 +293,7 @@ class Static(Shown):
         b = Z.T @ (self.f - self.K @ d0)
         self._factor = _Factor(self._Kr)
         q, self.backward_error = self._factor.solve(b)
-        self.d = Z @ q + d0
+        self.d = (Z @ q + d0).view(LinearState)
         m = 3 * shell._first[-1]                                # the displacements, without shear variables
         self.accuracy = float(np.abs(self._factor.rounding(self.K, Z, self.d)[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
         if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
@@ -985,7 +986,7 @@ class InertiaRelief(Static):
         d = self._Z @ q
         n = 3 * shell._first[-1]
         self.accuracy = float(np.abs(self._centred(self._factor.rounding(self.K, self._Z, d)))[:n].max() / max(np.abs(self._centred(d)[:n]).max(), 1e-300))
-        self.d = self._centred(d)
+        self.d = self._centred(d).view(LinearState)
         if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
             raise ValueError(f"the linear equations were not solved: backward error {self.backward_error:.3g}, estimated error of the displacements {self.accuracy:.3g}")
 
@@ -1229,7 +1230,7 @@ class Frequencies(Eigenvalues):
         self._zero = 1e-5 * self._all.max()
         self._complete = m >= K.shape[0] - 2 and m < k + 3
         self._modes = _modes(shell, V)
-        self.values, self.modes = self._all[:k], self._modes[:, :k]
+        self.values, self.modes = self._all[:k], self._modes[:, :k].view(LinearState)
         self._k = k
 
     def _pair(self, i, j, mean=None):
@@ -1332,7 +1333,7 @@ class Buckling(Eigenvalues):
         self._all = self._eig = np.asarray(lam, float)
         self._zero, self._complete = 0.0, len(lam) < k + 3
         self._modes = _modes(shell, V / np.sqrt(np.abs(np.sum(V * (K @ V), 0))))
-        self.values, self.modes = self._all[:k], self._modes[:, :k]
+        self.values, self.modes = self._all[:k], self._modes[:, :k].view(LinearState)
 
     def _left_mode(self, i):
         """Solution of ``(K + lam KG)' y = 0`` by inverse iteration, scaled to ``y' K phi = 1``."""
@@ -1686,8 +1687,9 @@ class Nonlinear(Shown):
         if self.residual(worst) > 1e-4:
             warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
+            on = "" if opt.get("too_slow_TOL", 0) <= -1e8 and opt.get("maxNumIter", 0) >= 80 else "let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or "      # not what was tried already
             raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
-                               f"use method='arc_length_crisfield'; if the load has no limit, let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
+                               f"use method='arc_length_crisfield'; if the load has no limit, {on}try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
         if method in ("NR", "stabilized_NR"):
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "

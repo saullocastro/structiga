@@ -8,7 +8,7 @@ from . import _core
 from ._fixed import spelled
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
-from .model import Model, _flat, _force, recorded, unrecorded
+from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _plain, _vector
 from .shell import Shell
@@ -27,6 +27,8 @@ def _projector(directions):
         raise ValueError("the direction is zero")
     n = n / np.linalg.norm(n)
     return np.outer(n, n)
+
+LINEAR = 1e-4                                                   # displacement, as a part of the size, for which the joints of a linear solution are evaluated
 
 
 class Structure(Model):
@@ -691,8 +693,9 @@ class Structure(Model):
         list of numpy.ndarray
             One vector per shell, for the methods ``strains``, ``resultants`` and ``deformed`` of the shells.
         """
-        d = np.asarray(_flat(d), float)
-        return [d[self._places(i)] for i in range(len(self.shells))]
+        x = np.asarray(_flat(d), float)
+        x = x.view(LinearState) if _linear(d) else x
+        return [x[self._places(i)] for i in range(len(self.shells))]
 
     def displacement(self, d, uv, shell=None):
         """Displacements at points of one shell.
@@ -722,7 +725,7 @@ class Structure(Model):
             r[n == i] = self.shells[i].displacement(d[i], at[n == i])
         return r
 
-    def strains(self, d, uv, shell=None, linear=False):
+    def strains(self, d, uv, shell=None, linear=None):
         """Strains and axes of one shell, see ``Shell.strains``.
 
         Parameters
@@ -734,7 +737,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
 
         Returns
         -------
@@ -749,7 +752,7 @@ class Structure(Model):
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].strains(self.split(d)[shell], uv, linear)
 
-    def resultants(self, d, uv, shell=None, linear=False, load_factor=1.0):
+    def resultants(self, d, uv, shell=None, linear=None, load_factor=1.0):
         """Forces and moments per length of one shell, see ``Shell.resultants``.
 
         Parameters
@@ -761,7 +764,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
         load_factor : float, optional
             Factor of the temperature that belongs to `d`, 1 by default.
 
@@ -778,7 +781,7 @@ class Structure(Model):
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
 
-    def stresses(self, d, uv, shell=None, linear=False, load_factor=1.0):
+    def stresses(self, d, uv, shell=None, linear=None, load_factor=1.0):
         """Stresses in the plies of one shell, see ``Shell.stresses``.
 
         Parameters
@@ -790,7 +793,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
         load_factor : float, optional
             Factor of the temperature that belongs to `d`, 1 by default.
 
@@ -806,6 +809,22 @@ class Structure(Model):
         """
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)
+
+    def _link_state(self, i, d, warm, load):
+        """Kernel's state of a link. For displacements of a linear analysis without the terms of second order: the state is computed for +-e times all, where those of even order cancel and the others vanish: e makes the largest displacement a small part, LINEAR, of the size of the shells, whatever the size of the load."""
+        x, parts, e = np.asarray(_flat(d), float), [], 1.0
+        if _linear(d) and np.any(x):
+            e = LINEAR * _size([s.patch for s in self.shells]) / np.abs(x[:3 * self._first[-1]]).max(initial=1e-300)
+        for e in (e, -e) if _linear(d) else (1.0,):
+            if warm is not None:
+                self._k.warm = e * warm
+            parts.append([np.asarray(y) for y in self._k.joint(i, e * x, e * load)])
+        if warm is not None:
+            self._k.warm = warm
+        if len(parts) == 1:
+            return parts[0]
+        a, b = parts
+        return [a[0], *((q - p) / (2 * e) for p, q in zip(a[1:5], b[1:5])), (a[5] + b[5]) / (2 * e**2), a[6]]      # e is the last, negative one
 
     def joint_results(self, d, joint=None, load_factor=1.0):
         r"""Opening of the joints, and the forces that they transmit.
@@ -838,8 +857,7 @@ class Structure(Model):
             n, side = l["joint"], l["side"]
             if n is None or (joint is not None and n != joint):
                 continue
-            self._k.warm = float(load_factor) * self._heated()                # the forces of a side are those with its temperature
-            x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), 0.0)
+            x, jump, angle, force, moment, energy, length = self._link_state(i, d, float(load_factor) * self._heated(), 0.0)        # the forces of a side are those with its temperature
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)
         return {k: np.concatenate(v) if v else np.zeros(0) for k, v in r.items()}
@@ -863,7 +881,7 @@ class Structure(Model):
         r = []
         for i, l in enumerate(self._links):
             if l["b"] is None:
-                x, jump, angle, force, moment, energy, length = self._k.joint(i, np.asarray(d, float).ravel(), float(load_factor))
+                x, jump, angle, force, moment, energy, length = self._link_state(i, d, None, float(load_factor))
                 r.append(dict(x=x.reshape(-1, 3), slip=jump.reshape(-1, 3), angle=angle, force=-force.reshape(-1, 3), moment=-moment, energy=energy, length=length))
         return r
 
@@ -880,6 +898,7 @@ class Structure(Model):
         float
             Energy. The share of the joints, ``sum(r["energy"] * r["length"])`` of :meth:`joint_results`, should be small.
         """
+        d = np.asarray(_flat(d), float)                          # with all terms, also for a linear state
         r = [self.joint_results(d), *self.support_results(d)]
         r += [dict(energy=x["pressure"] * np.maximum(-x["gap"], 0) / 2, length=x["area"]) for x in self.contact_results(d)]
         return sum(s._strain_energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)

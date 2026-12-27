@@ -21,6 +21,8 @@ the second one is the bending strain, both are exact and vanish for every rigid 
   so give `direction=` to `Laminate` and `isotropic` there.
 - Units are those of the user, if they fit together: N, m, kg, s, Pa, or N, mm, t, s, MPa. Frequencies are angular (radians per time), ply angles are in degrees and derivatives with respect to them per degree.
 - Results at points have one row for each point, also for a single one: `shell.displacement(d, (1, 0.5))` has the shape (1, 3).
+- Strains, resultants and stresses are those of the analysis that gave the displacements: linear for `static().d` and for modes, complete for the states of a nonlinear path. The array remembers where it comes from, also after `2 * d` or `d[:n]`; copied into a plain array
+  (`np.array(d)`, a file) it does not, and needs `linear=True`. The terms of second order in a linear solution are an error: a panel that bent under a force beside its axis showed 5 % more force than there was.
 - Edges are called `u0`, `u1`, `v0`, `v1`, after the parameter that is constant on them and its first or last value.
 - Unknowns are ordered x, y, z of the control point `i * nv + j`. Matrices are returned for all unknowns; the supports enter through
   {attr}`~structiga.Shell.reduction`.

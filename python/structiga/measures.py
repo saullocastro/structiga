@@ -5,6 +5,7 @@ derivatives with respect to control points, weights and design parameters.
 """
 import numpy as np
 
+from .model import _linear
 from .section import Laminate
 
 __all__ = ["Measure", "FailureIndex", "smooth_maximum", "strain", "resultant", "stress", "von_mises", "interlaminar", "delamination", "fiber_curvature"]
@@ -299,7 +300,7 @@ class Measure:
             return g
         return x if plies else x[:, None, None], back
 
-    def values(self, shell, d, uv, linear=False, load_factor=1.0):
+    def values(self, shell, d, uv, linear=None, load_factor=1.0):
         """Values at points of a shell.
 
         Parameters
@@ -320,7 +321,7 @@ class Measure:
         numpy.ndarray
             Shape (m, places): one place for a component, all plies with three positions each for a failure index. Criteria with several modes add an axis for them.
         """
-        return self._value(self._at(shell, d, uv, linear, load_factor)[0])[0]
+        return self._value(self._at(shell, d, uv, _linear(d, linear), load_factor)[0])[0]
 
 
 def _warm(shell, pick):

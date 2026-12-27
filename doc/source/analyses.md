@@ -32,6 +32,20 @@ part of an effect whose quadratic part is as large:
 
 If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.
 
+### Loads that stay while others grow
+
+`buckling` multiplies all loads of the model. A shell that carries a constant axial force and is then put under pressure needs another question: for which factor p of the pressure do both together have the load factor 1? The curve is smooth and a root finder needs a few analyses:
+
+```python
+from scipy.optimize import brentq
+
+def left(p):                                             # shell(p): the model with the constant loads and p times the others
+    return shell(p).buckling(1).values[0] - 1
+p = brentq(left, 0, p_alone, rtol=1e-4)                  # p_alone: critical without the constant loads
+```
+
+Interaction formulas of handbooks give the same curve. With large rotations put the constant loads on a path of `nonlinear` first.
+
 ## Nonlinear paths
 
 Load control (`"NR"`) is enough while the load grows. At a limit point it stops, and the message says where; the arc length methods go through:

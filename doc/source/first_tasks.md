@@ -12,6 +12,10 @@ Three complete tasks with their checks, and short ways for things that most mode
 | a total force on an edge, also if its length depends on the design | `s.add_edge_force(edge, (0, 0, -1000), total=True)`: spread evenly over all given edges |
 | a pressure or a force that changes from place to place | a function of the positions in the place of the number: `s.add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `s.add_edge_force(edge, (0, 0, lambda x: 50 * x[:, 0]))`; with `si.FunctionField(f, H=2.0)` H is a design parameter |
 | a thickness that changes from place to place | the same: `si.isotropic(E, nu, si.FunctionField(lambda x, t: t * (2 - x[:, 0]), t=0.01))` |
+| pressure to one side, although the normals of the faces differ | `s.add_pressure(faces, p, along=(0, 0, -1))` |
+| a design with other values of its parameters | `new = shape.rebuild(H=0.5)`, and its thicknesses with `si.cad.value(new.model, t)` |
+| a constant load while another one grows to buckling | a root finder, see [Analyses](analyses.md) |
+| an elastic foundation | a grid of `add_spring((x, y, z), k * area, "z")`; there is no load or support of its own for it |
 | a load measured at points | {class}`structiga.transfer.PressurePoints`, {class}`structiga.transfer.ForcePoints` |
 | an edge that stays round but may turn, or slides on an oblique face | `s.fix(edge, "normal")`; also `"across"` and `"along"` the edge |
 | a spring to the ground, a mass that is carried | `s.add_spring(place, k, "z")`, `s.add_mass(place, m)` |

@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 
 from .hierarchy import LocalPatch
-from .joints import Curve, Joint, _normals, _Surface
+from .joints import Curve, Joint, _ending, _normals, _Surface
 from .model import recorded, unrecorded
 from .patch import EDGES, Patch
 from .placed import force as _any_force
@@ -118,7 +118,7 @@ def value(model, expr):
     Parameters
     ----------
     model : structcad.Model
-        Model of the expression.
+        Model of the expression, or a model with other values that was made from it: that of a shape after ``rebuild``, ``shape.model``. The number is then that of the new values.
     expr : structcad.Expr or float
         The expression.
 
@@ -133,10 +133,28 @@ def value(model, expr):
     >>> m = sc.Model(t=0.002)
     >>> si.isotropic(70e9, 0.3, si.cad.value(m, 1.5 * m["t"])).names
     ('t',)
+    >>> thicker = m.rect(1, 1).rebuild(t=0.004)
+    >>> float(si.cad.value(thicker.model, 1.5 * m["t"]))
+    0.006
     """
     from structcad._core import expr_gradient
-    v, d = expr_gradient(model._m, [expr])
-    return Value(float(v[0]), {n: x for n, x in zip(model.names, np.asarray(d).reshape(-1)) if x})
+    way, e = [], expr
+    while True:                                                 # the model itself, or one from which its parameters were copied
+        try:
+            v, d = expr_gradient((way[-1] if way else model)._m, [expr])
+            break
+        except ValueError:
+            older = getattr(way[-1] if way else model, "_src", None)
+            if older is None or getattr(way[-1] if way else model, "_map", None) is None:
+                raise
+            way.append(older)
+    for m in [model, *way][-2::-1] if way else ():
+        e = m._map.get(e)
+    if way:
+        v, d = expr_gradient(model._m, [e])
+    r = Value(float(v[0]), {n: x for n, x in zip(model.names, np.asarray(d).reshape(-1)) if x})
+    r._design = {n: float(model.values[n]) for n in r.d}
+    return r
 
 
 def panel_sections(model, panel, E, nu, rho=0.0):
@@ -291,6 +309,18 @@ class _Side:
         self.n, self.spline, self.curve, self.lo, self.hi = n, spline, side.curve, lo, hi
         self.uv, self.d_uv, self.el = np.clip(side.uv, lo, hi), side.d_uv, side.element
         self.r, self.d_r = _tangent(spline, self.uv, self.d_uv, q.tangents, q.d_tangents)
+
+
+def _turns_back(lines):
+    """Whether of some curves, given by points and unit tangents, two meet at an end, go on smoothly and have opposite directions."""
+    for i, (X, t) in enumerate(lines):
+        for Y, s in lines[:i]:
+            for a, b in ((0, 1), (-1, -2)):
+                for c, d in ((0, 1), (-1, -2)):
+                    step = np.linalg.norm(X[a] - X[b % len(X)]) + np.linalg.norm(Y[c] - Y[d % len(Y)])
+                    if np.linalg.norm(X[a] - Y[c]) < step and t[a] @ s[c] < -0.87 and (a == c):       # both start or both end where they meet
+                        return True
+    return False
 
 
 def _inside(loops, uv):
@@ -503,6 +533,7 @@ class CadStructure(Structure):
             patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             chosen.append(section if isinstance(section, Section) else section(f))
+            self._same_design(getattr(chosen[-1], "_made", None), f"a number in the section of face {f.index}")
         if shape.solids:
             wall = 2 * abs(float(shape.volume)) / float(shape.area)                     # mean thickness of a plate
             thick = [float(p.h) for s in chosen for p in getattr(s, "plies", ()) if not hasattr(p.h, "_slope")]
@@ -516,6 +547,11 @@ class CadStructure(Structure):
                 break
         with unrecorded():
             self._build(patches, chosen, [theory] * len(patches), penalty, hinges)
+        for c in {id(c): c for c in chosen}.values():           # a section that is not symmetric to the surface, on faces that look to different sides
+            on = [i for i, x in enumerate(chosen) if x is c]
+            C = None if self.shells[on[0]]._varies else np.asarray(c.C)
+            if C is not None and np.abs(C[:3, 3:]).max() > 1e-9 * np.sqrt(np.abs(C[:3, :3]).max() * np.abs(C[3:, 3:]).max()):
+                self._warn_against(on, "the plies and the offset of their section count along the normal, so they lie on the other side there. Give these faces a section of their own, with the plies in the other order and the other sign of the offset", 5)
 
     def _build(self, patches, sections, theories, penalty, hinges):
         """Shells, joints and poles on given meshes of the faces."""
@@ -733,6 +769,75 @@ class CadStructure(Structure):
         except ValueError:
             return faces()
 
+    def _sense(self, i):
+        """-1 for a face of a solid whose normal, which points out of the solid, is opposite to the normal X,u x X,v of its shell."""
+        return 1.0 if getattr(self.faces[i], "_side", 1) > 0 else -1.0
+
+    def _against(self, shells, cad=False):
+        """Those of some shells whose normal is opposite to that of the first shell to which they are connected by edges, and the others.
+
+        The shared edge has the same tangent on both sides, so the normals fit together if one face lies to its left and the other one to its right. Where only two of the faces meet this decides
+        for any angle, as at the edges of a box; of three or more only those that continue each other smoothly are compared. With `cad` the normals are those of the faces, else those of the shells.
+        """
+        chosen, links = set(shells), {i: [] for i in shells}
+        for _, sides in self._edges.values():
+            at = [s for s in sides if s.n in chosen]
+            if len({s.n for s in at}) < 2:
+                continue
+            e = [_ending(self.shells[s.n], s.uv, s.r) for s in at]
+            n = [_normals(self.shells[s.n].patch, s.uv) for s in at] if len(at) > 2 else None
+            for a in range(len(at)):
+                for b in range(a):
+                    if e[a] is None or e[b] is None or at[a].n == at[b].n:
+                        continue
+                    same = bool(np.mean(e[a]) * np.mean(e[b]) < 0)
+                    if n is not None and np.mean(np.sum(n[a] * n[b], 1)) * (1 if same else -1) < 0.87:
+                        continue
+                    if cad:
+                        same ^= self._sense(at[a].n) != self._sense(at[b].n)
+                    links[at[a].n].append((at[b].n, same)), links[at[b].n].append((at[a].n, same))
+        side = {}
+        for i in shells:
+            if i in side:
+                continue
+            side[i], wait = True, [i]
+            while wait:
+                a = wait.pop()
+                for b, same in links[a]:
+                    if b not in side:
+                        side[b] = side[a] == same
+                        wait.append(b)
+        return [i for i in shells if not side[i]], [i for i in shells if side[i]]
+
+    def _warn_against(self, shells, what, level, cad=False):
+        turned, rest = self._against(shells, cad) if len(shells) > 1 else ([], shells)
+        if turned:
+            say = lambda l: ", ".join(str(self.faces[i].index) for i in l[:8]) + (", ..." if len(l) > 8 else "")
+            warnings.warn(f"the normals of the faces {say(turned)} are opposite to those of the faces {say(rest)} with which they are connected (numbers `index` of the faces of the shape): {what}", stacklevel=level)
+
+    def _transferred(self, source, shells):
+        if type(source).__name__ == "PressurePoints":
+            self._warn_against(shells, "a transferred pressure acts along the normal of the shells, so on them it pushes against that on the others. Give them a call of their own with the other sign, shells=[...]", 5)
+
+    def _toward(self, i, along):
+        """+-1: whether the normal of a face points to the side of a vector."""
+        v = np.asarray(along, float).ravel()
+        if v.shape != (3,) or not np.linalg.norm(v) > 0:
+            raise ValueError(f"along={along!r}: a vector (x, y, z) is needed")
+        c = _normals(self.shells[i].patch, self.shells[i].points[0]) @ v / np.linalg.norm(v)
+        if c.min() * c.max() <= 0:
+            raise ValueError(f"along={tuple(map(float, v))}: the face {self.faces[i].index} has points on which its normal lies on one side of this vector and points on which it lies on the other. Leave `along` out there, and choose the sign of the pressure by the normal")
+        return 1.0 if c[0] > 0 else -1.0
+
+    def _same_design(self, at, what):
+        """Refuse numbers of ``cad.value`` that were taken at other values of the parameters than those of the shape, as after ``Shape.rebuild``."""
+        if at:
+            now = self.shape.model.values
+            for n, v in at.items():
+                if n in now and abs(float(now[n]) - v) > 1e-9 * max(abs(v), abs(float(now[n]))):
+                    raise ValueError(f"{what} was taken from an expression at {n} = {v:.6g}, but the shape has {n} = {float(now[n]):.6g}: it would stay that of the other design. After shape.rebuild(...) take the expressions "
+                                     "in the model of the new shape, si.cad.value(shape.model, expression); a number that shall not change is float(...)")
+
     # -- supports
     @recorded
     def fix(self, where, directions="xyz", value=0.0, rotation=False, exact=True, penalty=None, hard=None):
@@ -746,7 +851,7 @@ class CadStructure(Structure):
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
         value : float, optional
-            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive where a positive pressure pushes, along ``"along"`` with growing u or v of the face,
+            Displacement in these directions, reached at the load factor 1. Zero by default. Along ``"normal"`` it is positive along X,u x X,v of the shell, which can point into a solid, along ``"along"`` with growing u or v of the face,
             and ``"across"`` is their product n x t: it points into the face at some edges and out of it at others. Faces that meet with opposite directions are refused.
         rotation : bool or str, optional
             Hold the rotation about the edge as well, False by default; ``"plane"`` for a plane of symmetry, see :meth:`structiga.Structure.add_support`.
@@ -916,7 +1021,7 @@ class CadStructure(Structure):
             self.add_curve_force(c, force, follower)
 
     @recorded
-    def add_edge_moment(self, where, moment):
+    def add_edge_moment(self, where, moment, about=None):
         """Moment about edges that turns with the shell, see ``Shell.add_edge_moment``.
 
         Parameters
@@ -924,10 +1029,40 @@ class CadStructure(Structure):
         where : str, tuple, callable, list or structcad.api.Edge
             Edges as in :meth:`edges_at`.
         moment : float
-            Moment per reference length, right-handed about the direction of the edge in structCAD.
+            Moment per reference length, right-handed about the direction of the edge in structCAD, or about the side of it that `about` names.
+        about : array_like, optional
+            Vector (x, y, z): a positive moment is right-handed about the edge in the direction that goes along this vector, however the edges were drawn.
+
+        Raises
+        ------
+        ValueError
+            If an edge turns so far that `about` does not name one direction of it.
+
+        Warns
+        -----
+        UserWarning
+            If edges that continue each other have opposite directions, so that their moments cancel, and `about` is not given.
         """
-        for c in self._curves_at(where, False):
-            self.add_curve_moment(c, moment)
+        curves, lines = list(self._curves_at(where, False)), []
+        for c in curves:
+            P = self.shells[c.patch].patch
+            R, X = P.functions(c.uv), P.P.reshape(-1, 3)
+            t = c.tangents[:, :1] * (R[1] @ X) + c.tangents[:, 1:] * (R[2] @ X)
+            lines.append((R[0] @ X, t / np.linalg.norm(t, axis=1)[:, None]))
+        sign = np.ones(len(curves))
+        if about is not None:
+            v = np.asarray(about, float).ravel()
+            if v.shape != (3,) or not np.linalg.norm(v) > 0:
+                raise ValueError(f"about={about!r}: a vector (x, y, z) is needed")
+            for i, (_, t) in enumerate(lines):
+                k = t @ v / np.linalg.norm(v)
+                if k.min() * k.max() <= 0 or abs(k).min() < 1e-6:
+                    raise ValueError(f"about={tuple(map(float, v))}: an edge turns against this vector, or lies across it. Leave `about` out there, and choose the sign of the moment by the direction of the edge")
+                sign[i] = np.sign(k[0])
+        elif _turns_back(lines):
+            warnings.warn("edges that continue each other have opposite directions, so the moments on them cancel. Name the direction, add_edge_moment(edges, m, about=(0, 1, 0))", stacklevel=3)
+        for c, k in zip(curves, sign):
+            self.add_curve_moment(c, moment if k > 0 else -1.0 * moment)
 
     @recorded
     def add_point_force(self, where, force):
@@ -948,7 +1083,7 @@ class CadStructure(Structure):
         self.add_curve_force(self._vertex(where), force)
 
     @recorded
-    def add_surface_force(self, where, force, follower=False):
+    def add_surface_force(self, where, force=None, follower=False):
         """Force on faces, of constant direction or turning with the shell.
 
         Parameters
@@ -959,13 +1094,20 @@ class CadStructure(Structure):
             Force per reference area, shape (3,). Each of the three may be a function of the place, see :meth:`structiga.Shell.add_edge_force`.
         follower : bool, optional
             If True, the force turns with the shell, see :meth:`structiga.Shell.add_edge_force`. False by default.
+
+        Raises
+        ------
+        ValueError
+            If the faces or the force are missing.
         """
+        if force is None:
+            raise ValueError(f"add_surface_force({where!r}): the faces come first and then the force per area, add_surface_force('skin', (0, 0, -90)). Faces are chosen by a tag or a rule, lambda f: True for all")
         for i in self.shells_at(where):
             self.shells[i].add_surface_force(force, follower)
 
     @recorded
-    def add_pressure(self, where, pressure=None, follower=False):
-        """Pressure on faces, positive along the normal of the face.
+    def add_pressure(self, where, pressure=None, follower=False, along=None):
+        """Pressure on faces, positive along the normal of the face, ``shape.faces[i].normal``: out of a solid.
 
         Parameters
         ----------
@@ -975,11 +1117,18 @@ class CadStructure(Structure):
             Pressure, also as a function of the place, see :meth:`structiga.Shell.add_pressure`.
         follower : bool, optional
             Whether it acts on the deformed surface. False by default.
+        along : array_like, optional
+            Vector (x, y, z) that tells to which side a positive pressure pushes, whatever the normals of the faces are: ``(0, 0, -1)`` for snow on a roof. It still acts along the normal of every point.
 
         Raises
         ------
         ValueError
-            If the faces or the pressure are missing.
+            If the faces or the pressure are missing, or a face turns so far that `along` does not name one side of it.
+
+        Warns
+        -----
+        UserWarning
+            If faces that are connected have opposite normals, so that the pressure on one pushes against that on the other, and `along` is not given.
 
         See Also
         --------
@@ -987,8 +1136,12 @@ class CadStructure(Structure):
         """
         if pressure is None:
             raise ValueError(f"add_pressure({where!r}): the faces come first and then the pressure, add_pressure('skin', 1e3). Faces are chosen by a tag or a rule, lambda f: True for all; the pressure pushes along the normal of each face")
-        for i in self.shells_at(where):
-            self.shells[i].add_pressure(pressure, follower)
+        shells = self.shells_at(where)
+        if along is None:
+            self._warn_against(shells, "the pressure on them pushes against that on the others. Give the side, add_pressure(faces, p, along=(0, 0, 1)), or these faces a call of their own with the other sign", 4, True)
+        for i in shells:
+            sign = self._sense(i) if along is None else self._toward(i, along)
+            self.shells[i].add_pressure(pressure if sign > 0 else (lambda x, p=pressure: -p(x)) if callable(pressure) and not hasattr(pressure, "_slope") else -1.0 * pressure, follower)
 
     @recorded
     def add_flow(self, where, direction, slope, damping=0.0, static=False):
@@ -1023,7 +1176,7 @@ class CadStructure(Structure):
             s.add_gravity(acceleration)
 
     @recorded
-    def add_temperature(self, where, change, slope=0.0):
+    def add_temperature(self, where, change=None, slope=0.0):
         """Change of the temperature of faces.
 
         Parameters
@@ -1032,8 +1185,18 @@ class CadStructure(Structure):
             Faces as in :meth:`shells_at`.
         change, slope : float or Value
             As in :meth:`structiga.Shell.add_temperature`.
+
+        Raises
+        ------
+        ValueError
+            If the faces or the temperature are missing.
         """
-        for i in self.shells_at(where):
+        if change is None:
+            raise ValueError(f"add_temperature({where!r}): the faces come first and then the change of the temperature, add_temperature('skin', 50.0). Faces are chosen by a tag or a rule, lambda f: True for all")
+        shells = self.shells_at(where)
+        if slope != 0:
+            self._warn_against(shells, "the slope of the temperature counts along the normal, so they bend to the other side. Give these faces a call of their own with the other sign of the slope", 4)
+        for i in shells:
             self.shells[i].add_temperature(change, slope)
 
     # -- joints at a distance

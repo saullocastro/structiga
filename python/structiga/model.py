@@ -17,6 +17,35 @@ from .section import _rates
 from .supports import Extension, condition, reduce
 
 
+class LinearState(np.ndarray):
+    """Displacements of a linear analysis, or a mode: an array that remembers where it comes from.
+
+    The strains of such displacements are linear, and ``strains``, ``resultants``, ``stresses``, ``shear_forces`` and ``interlaminar`` leave out the terms of second order by themselves. Those terms belong to large
+    displacements; in a linear solution they are an error: a panel that bends by its slope w' would show the membrane strain w'^2 / 2.
+    Parts, copies, multiples and sums with other linear states stay linear states. Everything else, for example a sum with a state of a nonlinear path, is a plain array.
+    """
+
+    def __array_ufunc__(self, ufunc, method, *inputs, out=None, **kwargs):
+        plain = [np.asarray(x) if isinstance(x, LinearState) else x for x in inputs]
+        if out is not None:
+            kwargs["out"] = tuple(np.asarray(x) if isinstance(x, LinearState) else x for x in out)
+        r = getattr(ufunc, method)(*plain, **kwargs)
+        linear = [isinstance(x, LinearState) for x in inputs]
+        keeps = method == "__call__" and (ufunc is np.negative or (ufunc in (np.add, np.subtract) and all(linear)) or (ufunc is np.multiply and any(np.ndim(x) == 0 for x in inputs)) or (ufunc is np.true_divide and linear[0] and np.ndim(inputs[1]) == 0))
+        if out is not None and len(out) == 1:                   # d += x: the name gets a plain array if x is another kind of state
+            r = np.asarray(out[0])
+        return r.view(LinearState) if keeps and isinstance(r, np.ndarray) else r
+
+    def __array_function__(self, func, types, args, kwargs):
+        plain = lambda x: np.asarray(x) if isinstance(x, LinearState) else type(x)(map(plain, x)) if type(x) in (list, tuple) else x
+        return func(*map(plain, args), **{k: plain(x) for k, x in kwargs.items()})
+
+
+def _linear(d, linear=None):
+    """Whether the strains of `d` are the linear ones: as asked, or by default those of the analysis that `d` comes from."""
+    return isinstance(d, LinearState) if linear is None else bool(linear)
+
+
 def _flat(d):
     if hasattr(d, "d"):
         raise TypeError(f"displacements: give the attribute d of the result, not the {type(d).__name__} itself")
@@ -69,6 +98,9 @@ def recorded(f):
     def call(self, *args, **kwargs):
         if _building[0]:
             return f(self, *args, **kwargs)
+        for x in (*args, *kwargs.values()):
+            for y in (x if isinstance(x, (tuple, list)) else (x,)):
+                self._same_design(getattr(y, "_design", None), f"{f.__name__}: a number")
         with unrecorded():
             r = f(self, *args, **kwargs)
         self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
@@ -107,6 +139,12 @@ class Model(Fixed):
 
     Derived classes set `shells` (the shells, one or more), `_first` (the number of the first control point of each), `n` and the kernel `_k`.
     """
+
+    def _transferred(self, source, shells):
+        """Look at the normals of the shells that take a pressure; only a structure from CAD does."""
+
+    def _same_design(self, at, what):
+        """Whether numbers belong to the design of the model; only a structure from CAD knows, see there."""
 
     def __getattr__(self, name):                                # only for names that do not exist
         if not name.startswith("_"):
@@ -704,13 +742,33 @@ class Model(Fixed):
             raise ValueError(f"shells {shells}: the model has {len(self.shells)}")
         _plain(values, "a transferred load", "; structiga.transfer.d_values gives the derivatives by all of them")
         self._alone("add_transfer(source, values, shells={})")
+        self._transferred(source, use)
         self._transfers.append(source._bind(self, use, values))
 
     # -- at points
+    def _bearer(self, place, shell):
+        """The shell that takes a spring or a mass at a joint, whatever the order of the shells: the one to which the others are joined, of two the one that is stiffest in bending, of equal ones that with the smallest elements.
+
+        The forces of a joint come from a side without other loads on the line, see joints._flux. The shell to which several are joined is never that side, and the best one of two is the softer one with the larger
+        elements. A spring there would leave the joint to its penalty alone, whose error of about 1e-3 does not vanish with the elements."""
+        from .joints import _stiffest
+        a = _place(place)
+        if a.shape != (1, 3) or len(self._which(shell)) < 2:
+            return shell
+        n = self.locate(a, shell)[0]
+        same = sorted({int(n[0])} | {i for i, on in self._others(a, n, shell).items() if on[0]})
+        if len(same) < 2:
+            return shell
+        self._connected(a, n, shell)                            # shells that are not joined there have other displacements
+        here = [l for l in self._links if l["b"] is not None and l["a"] in same and l["b"] in same and _reaches(l, a)[0]]
+        joins = {i: sum(i in (l["a"], l["b"]) for l in here) for i in same}
+        same = [i for i in same if joins[i] == max(joins.values())]
+        return _stiffest(self.shells, {i: self.locate(a, i)[1][0] for i in same})
+
     def _seat(self, place, shell):
         """A place as a Curve of one point."""
         from .joints import Curve
-        uv, i = self._spot(place, shell, sided=False)
+        uv, i = self._spot(place, self._bearer(place, shell), sided=False)
         if len(uv) != 1:
             raise ValueError(f"one place is needed, not {len(uv)}: call this for each")
         names, D = self._drift(place, i, uv[0])
