@@ -165,7 +165,8 @@ def test_hinged_roof(h, limit, at, low):
     .. [1] Altair Radioss documentation, example RD-E 0201, "Snap-thru roof".
     .. [2] Abaqus Benchmarks Manual 6.6, section 1.1.6, "Snap-through of a shallow, cylindrical roof under a point load".
     .. [3] K. Y. Sze, X. H. Liu and S. H. Lo, *Finite Elements in Analysis and Design* 40 (2004) 1551-1569, Tables 9a and 9d, as recorded in
-       tests/test_nonlinear_benchmarks_sze2004.py of structfea. doi:10.1016/j.finel.2003.11.001
+       tests/test_nonlinear_benchmarks_sze2004.py of structfea. doi:10.1016/j.finel.2003.11.001. The paper itself could not be opened; I. Leahu-Aluas and F. Abed-Meraim, *Structural Engineering and Mechanics* 38 (2011) 767-802,
+       Tables 7 and 9 (https://hal.science/hal-01206153), have 2220 and 518 N, 586 and -383 N among the points of their paths with S4R5 elements.
     """
     s = si.Shell(quarter_roof(2540, .1, 254, 4, 5, 5), si.isotropic(3102.75, .3, h))
     s.symmetry("u0")
