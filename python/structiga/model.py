@@ -12,6 +12,7 @@ from . import _core
 from ._fixed import Fixed
 from .checks import look
 from .patch import _place, _plain
+from .section import _rates
 from .supports import Extension, condition, reduce
 
 
@@ -145,7 +146,9 @@ class Model(Fixed):
 
         Notes
         -----
-        All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.
+        All functions that take a place (u, v) take a point (x, y, z) as well and call this one. In the derivatives by the design parameters of a patch or CAD shape a point (x, y, z) stays where it is in space while the surface moves, as in a
+        model that is built again with the same numbers. If it is to move, its coordinates are a :class:`structiga.Value` or expressions of structCAD, as ``(0.8 * m["w"], 0.5, 0)``. On an edge it goes with the edge, and a corner is a corner.
+        Parameters (u, v) stay, so that the point moves with the surface. Derivatives by control points always belong to fixed (u, v).
 
         Examples
         --------
@@ -176,6 +179,55 @@ class Model(Fixed):
         """Whether places (u, v) of a shell lie inside its outline."""
         inside = self.shells[i].__dict__.get("_inside")          # of a trimmed face of a CAD shape
         return np.ones(len(uv), bool) if inside is None else inside(uv)
+
+    def _given(self, place):
+        """Derivatives of the coordinates of a point in space, {name: (3,)}: those of a Value."""
+        r = {}
+        for k, x in enumerate(place):
+            for n, v in _rates(x).items():
+                r.setdefault(n, np.zeros(3))[k] += v
+        return r
+
+    def _rail(self, i, uv):
+        """The line to which a place on the edge of a shell belongs: its tangent and the derivatives {name: (2,)} of its points in (u, v), or (None, derivatives) for a corner; None for a place inside."""
+        P = self.shells[i].patch
+        on = [min(x - U[0], U[-1] - x) < 1e-9 * (U[-1] - U[0]) for x, U in zip(uv, (P.U, P.V))]
+        return None if not any(on) else (None if all(on) else np.array([0.0, 1.0] if on[0] else [1.0, 0.0]), {})
+
+    def _drift(self, place, i, uv):
+        """How the parameters (u, v), shape (2,), of a point change with the design: names, and derivatives of the shape (2, number). Parameters that are given stay. A point (x, y, z) stays where it is in space, as numbers are constants for the
+        gradients, or moves as its coordinates say. On an edge it goes with the edge and keeps its place along it, and a corner is a corner."""
+        P = self.shells[i].patch
+        if not hasattr(place, "point") and np.size(place) != 3:
+            return (), np.zeros((2, 0))
+        given = {} if hasattr(place, "point") else self._given(np.ravel(np.asarray(place, object)))
+        names = tuple(n for n in dict.fromkeys((*P.names, *given)) if n not in getattr(self, "_amplitudes", ()))         # an imperfection takes the points with it
+        D = np.zeros((2, len(names)))
+        if not names:
+            return names, D
+        R, X, rail = P.functions(np.reshape(uv, (1, 2))), P.P.reshape(-1, 3), self._rail(i, uv)
+        r, x, A = R[0].toarray()[0], (R[0] @ X)[0], np.stack([(R[k] @ X)[0] for k in (1, 2)])
+        for k, n in enumerate(names):
+            v = np.array(given.get(n, np.zeros(3)))             # velocity of the point less that of the material
+            if n in P.names:
+                j = P.names.index(n)
+                v -= r @ P.dP[j].reshape(-1, 3) + (r / P.w.ravel() * P.dw[j].ravel()) @ (X - x)
+            if rail is None:
+                D[:, k] = np.linalg.solve(A @ A.T, A @ v)
+            else:
+                c = rail[1].get(n, np.zeros(2))
+                T = None if rail[0] is None else rail[0] @ A
+                D[:, k] = c if T is None else c + rail[0] * (T @ (v - c @ A)) / (T @ T)
+        D[np.abs(D) < 1e-13 * max(1.0, np.abs(D).max())] = 0
+        return names, D
+
+    def _slide(self, place, i, uv, e, d):
+        """Derivatives of e . u at a point for fixed displacements d of the control points, since the point moves over the shell."""
+        names, D = self._drift(place, i, uv)
+        if not np.any(D):
+            return {}
+        R, u = self.shells[i].patch.functions(np.reshape(uv, (1, 2))), np.asarray(d)[self._places(i)][:3 * self.shells[i].patch.n].reshape(-1, 3)
+        return dict(zip(names, (np.array([(R[k] @ u)[0] @ e for k in (1, 2)]) @ D).tolist()))
 
     def _others(self, X, n, shell=None):
         """Which of the points X, found on the shells n, lie on other shells as well: {shell: array of bool}."""
@@ -651,7 +703,8 @@ class Model(Fixed):
         uv, i = self._spot(place, shell, sided=False)
         if len(uv) != 1:
             raise ValueError(f"one place is needed, not {len(uv)}: call this for each")
-        return Curve(i, uv)
+        names, D = self._drift(place, i, uv[0])
+        return Curve(i, uv, names=names, d_uv=D[None])
 
     @recorded
     def add_spring(self, place, stiffness, directions="xyz", shell=None):
@@ -660,7 +713,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The spring keeps its place on the surface when the design changes.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
         stiffness : float or Value
             Force per displacement.
         directions : str or array_like, optional
@@ -717,7 +770,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. The mass keeps its place on the surface when the design changes.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
         mass : float or Value
             The mass. It has no rotary inertia.
         shell : int or str, optional

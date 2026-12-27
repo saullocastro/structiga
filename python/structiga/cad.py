@@ -647,7 +647,45 @@ class CadStructure(Structure):
         except ValueError as e:
             raise ValueError(f"no vertex at {tuple(x.tolist())}, the nearest one is {best:.3g} away, and {e}") from None
         self._connected(x[None], n)
-        return Curve(int(n[0]), uv, names=self.splines[n[0]].names, d_uv=np.zeros((1, 2, len(self.splines[n[0]].names))))     # a point inside a face, which keeps its parameters
+        names, D = self._drift(where, int(n[0]), uv[0])
+        return Curve(int(n[0]), uv, names=names, d_uv=D[None])
+
+    def _given(self, place):
+        from structcad._core import expr_gradient
+        model, r = self.shape.model, super()._given(place)
+        e = [k for k, x in enumerate(place) if type(x).__name__ == "Expr"]
+        if e:
+            d = np.reshape(expr_gradient(model._m, [place[k] for k in e])[1], (len(e), -1))
+            for n, v in zip(model.names, d.T):
+                if np.any(v):
+                    r.setdefault(n, np.zeros(3))[e] += v
+        return r
+
+    def _rail(self, i, uv):
+        known, key = self.__dict__.setdefault("_rails", {}), (i, *np.asarray(uv, float).tolist())
+        if key not in known:                                    # a response in time asks for the same point again and again
+            known[key] = self._rail_of(i, uv)
+        return known[key]
+
+    def _rail_of(self, i, uv):
+        s, P = self.splines[i], self.shells[i].patch
+        x, best = P.evaluate(uv[None])[0], (np.inf,)
+        lo, hi = np.array([(k[0], k[-1]) for k in s.knots]).T
+        far = lambda o, f: np.linalg.norm(P.evaluate(np.clip(o.point_at(f)[0], lo, hi)) - x, axis=1)
+        for o in s.outline:
+            f = np.linspace(0, 1, 65)
+            r = far(o, f)
+            for _ in range(8):                                  # ever finer around the closest sample
+                k = int(r.argmin())
+                if r[k] < best[0]:
+                    best = r[k], o, f[k]
+                f = np.linspace(f[max(k - 1, 0)], f[min(k + 1, len(f) - 1)], 33)
+                r = far(o, f)
+        if not best[0] < 1e-7 * np.linalg.norm(np.ptp(P.P.reshape(-1, 3), 0)):
+            return None
+        _, o, f = best
+        _, t, d = o.point_at([f])[:3]
+        return None if min(f, 1 - f) < 1e-7 else t[0], dict(zip(s.names, d[0].T))
 
     @staticmethod
     def _is_vertex(where):
@@ -703,7 +741,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : str, tuple, callable, list or entity of structCAD
-            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
+            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
         directions : str or array_like, optional
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
@@ -879,7 +917,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : structcad.api.Vertex or tuple
-            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.
+            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
         force : array_like
             Force, shape (3,).
 

@@ -12,7 +12,7 @@ from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
 from .joints import _normals
-from .patch import EDGES, Patch, _filled, _number, _plain, _vector
+from .patch import EDGES, Patch, _filled, _number, _place, _plain, _vector
 from .placed import Spread, _steady, components, force as _any_force, pressure as _any_pressure
 from .section import Laminate, Section, Value, _rates
 from .supports import WORDS, Along, Pole, Tilt, _together
@@ -378,9 +378,14 @@ class Shell(Model):
         ValueError
             If the point is outside the patch.
         """
+        place = uv
         uv = self._spot(uv)[0]
         if len(uv) != 1:
             raise ValueError(f"a force acts at one point, not at {len(uv)}: call this for each")
+        names, D = self._drift(place, 0, uv[0])
+        if np.any(D):
+            moving = [n for n, v in zip(names, D.T) if np.any(v)]
+            raise ValueError(f"the point {tuple(_place(place)[0].tolist())} moves over the shell when {moving} change, which the force of a single shell does not contain: give its parameters (u, v), then it goes with the surface, or add the force to the structure")
         self.patch.functions(uv)
         self._add("point", "point", _vector(force, "force"), uv[0])
 

@@ -111,3 +111,45 @@ def test_places_in_cutouts_of_a_single_shell():
         s.add_point_force((0.55, 0.5), (0, 0, 1.0))
     with pytest.raises(ValueError, match="cutout"):
         s.locate((0.55, 0.5, 0))
+
+
+@pytest.mark.parametrize("kind", ["result", "force", "spring", "mass", "support", "time", "stress"])
+def test_points_in_space_when_the_model_is_made_again(kind):
+    """The derivative is that of the model built again by the same lines: a point given by numbers stays, one given by expressions or values moves; at the rim of a hole that grows as well. Before, all kept their (u, v)."""
+    sc = pytest.importorskip("structcad")
+    from structiga import measures
+    from structiga.dynamics import Point
+
+    def solve(how, w=1.0, r=0.1):
+        m = sc.Model(w=w, r=r)
+        s = si.Structure.from_shape(m.rect(m["w"], .6) - m.disk(m["r"], (.35, .3, 0)), si.isotropic(70e9, .3, .01, 2700), size=.15)            # not 0.2: there the number of elements changes at w = 1
+        s.fix(lambda e: abs(float(e.midpoint[0])) < 1e-9 or abs(float(e.midpoint[1])) < 1e-9, "xyz")
+        R = si.Value(r, {"r": 1})
+        X = dict(numbers=(.8, .5, 0), expressions=(.8 * m["w"], .5, 0), rim=(.35 + R * np.cos(.7), .3 + R * np.sin(.7), 0))[how]
+        s.add_pressure(lambda f: True, 1e3)
+        if kind == "force":
+            s.add_point_force(X, (0, 0, 100.0))
+        elif kind == "support":
+            s.fix(X, "z")
+        elif kind in ("spring", "mass"):
+            getattr(s, "add_" + kind)(X, 1e5 if kind == "spring" else 10.0)
+        if kind == "mass":
+            return s.frequencies(1).gradient(0)
+        if kind == "time":
+            return s.transient([0, .002], step=1e-3, linear=True).gradient(Point(X, "z"))
+        a = s.static()
+        return a.displacement_gradient(X, "z") if kind == "result" else a.measure_gradient(measures.von_mises(1.0), X) if kind == "stress" else a.compliance_gradient()
+    for how in ("numbers", "expressions", "rim"):
+        g = solve(how).parameters
+        for n, x in (("w", 1.0), ("r", 0.1)):
+            v = [solve(how, **{n: x + k * 2e-4}).value for k in (-2, -1, 1, 2)]
+            assert g[n] == pytest.approx((v[0] - 8 * v[1] + 8 * v[2] - v[3]) / 24e-4, rel=2e-7), (how, n)
+
+
+def test_a_force_of_a_single_shell_at_a_point_that_slides():
+    """Its place is fixed in (u, v), so a point in space that the material passes is refused."""
+    P = PLATE + 0.0
+    s = si.Shell(si.Patch(P, 1, names=("w",), dP=np.array([P * (1, 0, 0)])).refine(3, 4), si.isotropic(70e9, .3, .01))
+    s.add_point_force((0.8, 0.5), (0, 0, 1)), s.add_point_force((1, 0.6, 0), (0, 0, 1))
+    with pytest.raises(ValueError, match="moves over the shell"):
+        s.add_point_force((0.8, 0.3, 0), (0, 0, 1))

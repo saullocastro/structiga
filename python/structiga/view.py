@@ -103,7 +103,7 @@ class Grid:
         d = np.asarray(d, float)
         return np.concatenate([s.displacement(d[self.model._places(i)], uv) for i, (s, uv) in enumerate(zip(self.model.shells, self.uv))])
 
-    def fields(self, d, linear=True, load_factor=1.0):
+    def fields(self, d, linear=True, load_factor=1.0, model=None):
         """Resultants and stresses at the points.
 
         Parameters
@@ -114,6 +114,8 @@ class Grid:
             Take the linear strains, True by default.
         load_factor : float, optional
             Load factor of the state, which multiplies the temperature.
+        model : Shell or Structure, optional
+            A load case of the model with the temperature that acts. By default the model itself.
 
         Returns
         -------
@@ -121,9 +123,9 @@ class Grid:
             Arrays by the names in :mod:`structiga.view`. Stresses only where all sections know their plies; not finite at a pole.
         """
         from .section import Laminate
-        r, d = {}, np.asarray(d, float)
-        plies = all(isinstance(s.section, Laminate) for s in self.model.shells)
-        for i, (s, uv) in enumerate(zip(self.model.shells, self.uv)):
+        r, d, model = {}, np.asarray(d, float), self.model if model is None else model
+        plies = all(isinstance(s.section, Laminate) for s in model.shells)
+        for i, (s, uv) in enumerate(zip(model.shells, self.uv)):
             lo, hi = np.array([s.patch.U[0], s.patch.V[0]]), np.array([s.patch.U[-1], s.patch.V[-1]])
             at, x = np.clip(uv, lo + 1e-7 * (hi - lo), hi - 1e-7 * (hi - lo)), d[self.model._places(i)]          # beside a pole, where the strains exist
             N, M = s.resultants(x, at, linear, load_factor)[:2]
@@ -238,13 +240,17 @@ class Shown:
             return d[None], None, False, True
         return d, np.asarray(self.load_factors if hasattr(self, "load_factors") else self.times, float), False, bool(getattr(self, "linear", False))
 
+    def _stressed(self, i):
+        """What the stresses of the state i depend on, for :meth:`Grid.fields`: (displacements, whether the strains are linear, factor of the temperature, model with the temperature)."""
+        d, _, _, linear = self._all_states()
+        return d[i], linear, float(self.load_factors[i]) if hasattr(self, "load_factors") else 1.0, None
+
     def _one_state(self, i):
-        d, numbers, modes, linear = self._all_states()
+        d, _, modes, _ = self._all_states()
         i = (0 if modes else -1) if i is None else int(i)
         if not -len(d) <= i < len(d):
             raise ValueError(f"state {i}: the result has {len(d)}, from 0 to {len(d) - 1}")
-        load = 1.0 if numbers is None or not hasattr(self, "load_factors") else float(numbers[i])
-        return d[i], linear, load, modes
+        return i, d[i], modes
 
     def save(self, path, size=None, stresses=True):
         """Write the result as a file for ParaView, see :mod:`structiga.view`.
@@ -256,7 +262,7 @@ class Shown:
         size : float, optional
             Side of the flat elements that show the surface. By default a third of the elements.
         stresses : bool, optional
-            Write resultants and stresses as well, True by default. Modes have none.
+            Write resultants and stresses as well, True by default. Modes have none. In a small vibration about a loaded state they contain that state, as all stresses of results in time; the displacements are those of the member ``d``.
 
         Returns
         -------
@@ -281,7 +287,7 @@ class Shown:
         ['modes.vtu', 'plate.vtu']
         """
         model = getattr(self, "shell", None) or self.model
-        d, numbers, modes, linear = self._all_states()
+        d, numbers, modes, _ = self._all_states()
         name, end = os.path.splitext(os.fspath(path))
         steps = numbers is not None and not modes
         if end.lower() != (".pvd" if steps else ".vtu"):
@@ -293,9 +299,8 @@ class Shown:
             return path
         files = []
         for k, x in enumerate(d):
-            load = float(numbers[k]) if hasattr(self, "load_factors") else 1.0
             files.append(f"{name}_{k:04d}.vtu" if steps else path)
-            grid.write(files[-1], {"displacement": grid.displacement(x), **(grid.fields(x, linear, load) if stresses else {}), **base}, None if numbers is None else [numbers[k]])
+            grid.write(files[-1], {"displacement": grid.displacement(x), **(grid.fields(*self._stressed(k)) if stresses else {}), **base}, None if numbers is None else [numbers[k]])
         if steps:
             with open(path, "w", encoding="utf-8") as f:
                 f.write('<?xml version="1.0"?>\n<VTKFile type="Collection" version="0.1" byte_order="LittleEndian">\n<Collection>\n')
@@ -305,7 +310,7 @@ class Shown:
 
     def _field(self, grid, field, state):
         """Values of a field at the points of a grid, its title, and the displacements."""
-        d, linear, load, modes = self._one_state(state)
+        i, d, modes = self._one_state(state)
         u = grid.displacement(d)
         if modes:
             u = u / max(np.linalg.norm(u, axis=1).max(), 1e-300)
@@ -320,7 +325,7 @@ class Shown:
             return v, "", u
         if modes:
             raise ValueError(f"field {field!r}: a mode has no size, so only its displacements are drawn: 'displacement', 'x', 'y', 'z'")
-        f = grid.fields(d, linear, load)
+        f = grid.fields(*self._stressed(i))
         for k, names in COMPONENTS.items():
             if field in names and k in f:
                 return f[k][:, names.index(field)], field, u

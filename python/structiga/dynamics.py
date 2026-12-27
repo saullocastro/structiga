@@ -51,7 +51,7 @@ class Point:
     def __init__(self, uv, direction, shell=None, of="displacement"):
         if of not in _STATE:
             raise ValueError(f"of={of!r}: {', '.join(_STATE)} are possible")
-        a = _place(uv)
+        a, self.place = _place(uv), uv
         if len(a) != 1:
             raise ValueError(f"one point is needed, not {len(a)}")
         self.uv, self.direction, self.shell, self.of = tuple(a[0].tolist()), _axis(direction), 0 if shell is None and a.shape[1] == 2 else shell, _STATE.index(of)
@@ -67,6 +67,10 @@ class Point:
     def _moved(self, model, x):
         """Derivative of the value for the fixed vector x: the functions at the point depend on the weights."""
         g = gr._get(model, model._k.load_adjoint(self._load(model), [], x, []))
+        uv, i = model._spot(self.uv, self.shell, sided=False)
+        moved = model._slide(self.place, i, uv[0], self.direction, x)
+        if moved:
+            g = g + gr._like(gr._embed(model, i, 0.0, np.zeros_like(model.shells[i].patch.P), np.zeros_like(model.shells[i].patch.w), moved=moved), g, model)
         g.d = None
         return g
 
@@ -965,11 +969,20 @@ class Transient(Shown):
             return l, (0, 1, 3)[q.of]
         return (self._pad(q), 0) if isinstance(q, np.ndarray) else (self._pad(q._vector(self.model)), (0, 1, 3)[q.of]) if isinstance(q, Point) else (None, 0)
 
+    def _strained(self, d):
+        """The whole displacements of a state, with those of the state about which it vibrates, and whether the strains are linear."""
+        lin = self._eq.lin if self.linear else None
+        return d if lin is None else lin.state.d + d if isinstance(lin.state, Static) else lin.at + d, lin is not None and lin.moved is None
+
     def _measured(self, q, n, d, only):
         model, load = self._heat(n)
         uv, shell, how, parameter = q.options
-        lin = self._eq.lin if self.linear else None
-        return _measure(model, q.measure, d if lin is None else lin.state.d + d if isinstance(lin.state, Static) else lin.at + d, uv, shell, how, parameter, lin is not None and lin.moved is None, only, load)
+        d, linear = self._strained(d)
+        return _measure(model, q.measure, d, uv, shell, how, parameter, linear, only, load)
+
+    def _stressed(self, i):
+        model, load = self._heat(self._index(self.times[i]))
+        return *self._strained(self.d[i]), load, model
 
     def _index(self, time):
         n = int(np.abs(self.steps - time).argmin())

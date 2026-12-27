@@ -29,6 +29,10 @@ class Value(float):
     --------
     structiga.cad.value : Makes one from an expression of structCAD.
 
+    Notes
+    -----
+    Sums, products, quotients and powers of values, with each other and with numbers, have their derivatives. Functions such as ``math.sqrt`` and products with arrays give plain numbers: write ``x**0.5``, and multiply the components one by one.
+
     Examples
     --------
     >>> import structiga as si
@@ -38,10 +42,6 @@ class Value(float):
     >>> F, b = si.Value(1000.0, {"F": 1}), si.Value(0.5, {"b": 1})
     >>> (F / b).d                                                 # a force per length
     {'F': 2.0, 'b': -4000.0}
-
-    Notes
-    -----
-    Sums, products, quotients and powers of values, with each other and with numbers, have their derivatives. Functions such as ``math.sqrt`` and products with arrays give plain numbers: write ``x**0.5``, and multiply the components one by one.
     """
 
     __array_priority__ = -1.0                                   # above the scalars of NumPy, which would drop the derivatives, and below its arrays
