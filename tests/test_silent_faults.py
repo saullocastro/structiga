@@ -205,3 +205,19 @@ def test_springs_do_not_damp_in_flutter():
     assert r.kind == "flutter" and grows(r.load_factor * .999) < 1e-3 * abs(grows(1.1 * r.load_factor)) < grows(r.load_factor * 1.001)
     g = r.gradient().parameters["k"]
     assert np.isclose((column(20.02).flutter(damping, modes=12).load_factor - column(19.98).flutter(damping, modes=12).load_factor) / .04, g, rtol=1e-5)
+
+
+def test_energy_of_a_shell_with_springs_and_contact():
+    """The energy of a single shell had no springs and contacts: the energies of a vibration with a spring rose to the 27fold and fell again."""
+    s = si.Shell(si.Patch([[(0, 0, 0), (0, .1, 0)], [(1, 0, 0), (1, .1, 0)]], 1).refine(3, (4, 1)), si.isotropic(70e9, .3, .004, 2700))
+    s.clamp("u0"), s.add_spring((1., .5), 3e3, "z"), s.add_mass((1., .5), .4)
+    load = s.without_loads()
+    load.add_point_force((1., .5), (0, 0, 60.))
+    start = load.nonlinear(initialInc=.5, absTOL=1e-10).d[-1]
+    e = s.transient([0, .02, .04], step=1e-3, start=start, dissipation=1.).energies()
+    assert np.allclose(e["total"], e["total"][0], rtol=1e-3) and e["strain"][0] > .5 * 3e3 * s.displacement(start, (1., .5))[0, 2]**2
+    s.add_contact(si.contact.Plane((0, 0, -.004)))
+    s.add_pressure(-400.)
+    d = s.nonlinear(initialInc=.5).d[-1]
+    a = 1e-7 * np.random.default_rng(0).standard_normal(s.n)
+    assert np.sum(s.contact_results(d)[0]["pressure"]) > 0 and np.isclose((s.energy(d + a) - s.energy(d - a)) / 2, s.calc_fint(d) @ a, rtol=1e-3)

@@ -1156,7 +1156,7 @@ class Shell(Model):
         return recover(self, d, self._spot(uv)[0], linear).value
 
     def energy(self, d):
-        """Strain energy, without the work of a temperature.
+        """Strain energy and the energy of the springs and contacts, without the work of a temperature.
 
         Parameters
         ----------
@@ -1168,6 +1168,11 @@ class Shell(Model):
         float
             Energy of the exact strains, by the quadrature of the elements. Fails like :meth:`strains`.
         """
+        links = [self._k.joint(i, _flat(d), 1.0) for i in range(len(self._links))]
+        contacts = [np.sum(x["pressure"] * np.maximum(-x["gap"], 0) * x["area"]) / 2 for x in self.contact_results(d)]
+        return self._strain_energy(d) + float(sum(np.sum(x[5] * x[6]) for x in links) + sum(contacts))
+
+    def _strain_energy(self, d):
         uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
         e, J = self.strains(d, uv)[0], w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1)

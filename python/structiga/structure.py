@@ -845,7 +845,7 @@ class Structure(Model):
         return {k: np.concatenate(v) if v else np.zeros(0) for k, v in r.items()}
 
     def support_results(self, d, load_factor=1.0):
-        """Forces of the supports made by :meth:`add_support`.
+        """Forces of the supports made by :meth:`add_support`, and of the springs among them.
 
         Parameters
         ----------
@@ -857,7 +857,7 @@ class Structure(Model):
         Returns
         -------
         list of dict
-            For every support: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
+            For every support and every direction of a spring, in the order of the calls: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
             ``moment``, ``energy`` (per length) and ``length``, one row per point.
         """
         r = []
@@ -868,7 +868,7 @@ class Structure(Model):
         return r
 
     def energy(self, d):
-        """Strain energy of the shells and the energy of the joints, supports and contacts.
+        """Strain energy of the shells and the energy of the joints, supports, springs and contacts.
 
         Parameters
         ----------
@@ -882,4 +882,4 @@ class Structure(Model):
         """
         r = [self.joint_results(d), *self.support_results(d)]
         r += [dict(energy=x["pressure"] * np.maximum(-x["gap"], 0) / 2, length=x["area"]) for x in self.contact_results(d)]
-        return sum(s.energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)
+        return sum(s._strain_energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)
