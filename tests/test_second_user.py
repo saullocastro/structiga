@@ -202,4 +202,4 @@ def test_moments_on_edges_that_were_drawn_from_both_ends(recwarn):
     s.add_edge_moment(at(2, 1), 1.0)                             # two arcs one after the other
     assert not recwarn.list
     with pytest.raises(ValueError, match="turns against this vector"):
-        s.add_edge_moment(at(2, 1), 1.0, about=(1, 0, 0))
+        s.add_edge_moment(at(2, 1), 1.0, about=(0, 1, 0))
