@@ -118,7 +118,7 @@ def value(model, expr):
     Parameters
     ----------
     model : structcad.Model
-        Model of the expression.
+        Model of the expression, or a model with other values that was made from it: that of a shape after ``rebuild``, ``shape.model``. The number is then that of the new values.
     expr : structcad.Expr or float
         The expression.
 
@@ -133,10 +133,28 @@ def value(model, expr):
     >>> m = sc.Model(t=0.002)
     >>> si.isotropic(70e9, 0.3, si.cad.value(m, 1.5 * m["t"])).names
     ('t',)
+    >>> thicker = m.rect(1, 1).rebuild(t=0.004)
+    >>> float(si.cad.value(thicker.model, 1.5 * m["t"]))
+    0.006
     """
     from structcad._core import expr_gradient
-    v, d = expr_gradient(model._m, [expr])
-    return Value(float(v[0]), {n: x for n, x in zip(model.names, np.asarray(d).reshape(-1)) if x})
+    way, e = [], expr
+    while True:                                                 # the model itself, or one from which its parameters were copied
+        try:
+            v, d = expr_gradient((way[-1] if way else model)._m, [expr])
+            break
+        except ValueError:
+            older = getattr(way[-1] if way else model, "_src", None)
+            if older is None or getattr(way[-1] if way else model, "_map", None) is None:
+                raise
+            way.append(older)
+    for m in [model, *way][-2::-1] if way else ():
+        e = m._map.get(e)
+    if way:
+        v, d = expr_gradient(model._m, [e])
+    r = Value(float(v[0]), {n: x for n, x in zip(model.names, np.asarray(d).reshape(-1)) if x})
+    r.at = {n: float(model.values[n]) for n in r.d}
+    return r
 
 
 def panel_sections(model, panel, E, nu, rho=0.0):
@@ -503,6 +521,7 @@ class CadStructure(Structure):
             patches.append(Patch.from_spline(s).refine((p, q), knots=new))
             section = self._pick(sections, f, "section") if isinstance(sections, dict) else sections
             chosen.append(section if isinstance(section, Section) else section(f))
+            self._same_design(getattr(chosen[-1], "_made", None), f"a number in the section of face {f.index}")
         if shape.solids:
             wall = 2 * abs(float(shape.volume)) / float(shape.area)                     # mean thickness of a plate
             thick = [float(p.h) for s in chosen for p in getattr(s, "plies", ()) if not hasattr(p.h, "_slope")]
@@ -732,6 +751,15 @@ class CadStructure(Structure):
             return self.edges_at(x)
         except ValueError:
             return faces()
+
+    def _same_design(self, at, what):
+        """Refuse numbers of ``cad.value`` that were taken at other values of the parameters than those of the shape, as after ``Shape.rebuild``."""
+        if at:
+            now = self.shape.model.values
+            for n, v in at.items():
+                if n in now and abs(float(now[n]) - v) > 1e-9 * max(abs(v), abs(float(now[n]))):
+                    raise ValueError(f"{what} was taken from an expression at {n} = {v:.6g}, but the shape has {n} = {float(now[n]):.6g}: it would stay that of the other design. After shape.rebuild(...) take the expressions "
+                                     "in the model of the new shape, si.cad.value(shape.model, expression); a number that shall not change is float(...)")
 
     # -- supports
     @recorded

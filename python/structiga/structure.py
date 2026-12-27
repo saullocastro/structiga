@@ -8,7 +8,7 @@ from . import _core
 from ._fixed import spelled
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
-from .model import Model, _flat, _force, recorded, unrecorded
+from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _plain, _vector
 from .shell import Shell
@@ -691,8 +691,9 @@ class Structure(Model):
         list of numpy.ndarray
             One vector per shell, for the methods ``strains``, ``resultants`` and ``deformed`` of the shells.
         """
-        d = np.asarray(_flat(d), float)
-        return [d[self._places(i)] for i in range(len(self.shells))]
+        x = np.asarray(_flat(d), float)
+        x = x.view(LinearState) if _linear(d) else x
+        return [x[self._places(i)] for i in range(len(self.shells))]
 
     def displacement(self, d, uv, shell=None):
         """Displacements at points of one shell.
@@ -722,7 +723,7 @@ class Structure(Model):
             r[n == i] = self.shells[i].displacement(d[i], at[n == i])
         return r
 
-    def strains(self, d, uv, shell=None, linear=False):
+    def strains(self, d, uv, shell=None, linear=None):
         """Strains and axes of one shell, see ``Shell.strains``.
 
         Parameters
@@ -734,7 +735,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
 
         Returns
         -------
@@ -749,7 +750,7 @@ class Structure(Model):
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].strains(self.split(d)[shell], uv, linear)
 
-    def resultants(self, d, uv, shell=None, linear=False, load_factor=1.0):
+    def resultants(self, d, uv, shell=None, linear=None, load_factor=1.0):
         """Forces and moments per length of one shell, see ``Shell.resultants``.
 
         Parameters
@@ -761,7 +762,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
         load_factor : float, optional
             Factor of the temperature that belongs to `d`, 1 by default.
 
@@ -778,7 +779,7 @@ class Structure(Model):
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
 
-    def stresses(self, d, uv, shell=None, linear=False, load_factor=1.0):
+    def stresses(self, d, uv, shell=None, linear=None, load_factor=1.0):
         """Stresses in the plies of one shell, see ``Shell.stresses``.
 
         Parameters
@@ -790,7 +791,7 @@ class Structure(Model):
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
-            Leave out the terms of second order. False by default.
+            Leave out the terms of second order. By default as in the analysis that gave `d`, see ``Shell.strains``.
         load_factor : float, optional
             Factor of the temperature that belongs to `d`, 1 by default.
 

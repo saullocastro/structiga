@@ -49,15 +49,16 @@ class Value(float):
     def __new__(cls, value, d=None):
         r = super().__new__(cls, value)
         r.d = {k: float(v) for k, v in (d or {}).items()}
+        r.at = {}                                               # values of the parameters of a CAD model for which the number was taken, from cad.value
         return r
 
     def _with(self, value, a, other=None, b=0.0):
         """The number `value` with the derivatives a self' + b other'."""
         o = getattr(other, "d", {})
-        return Value(value, {n: a * self.d.get(n, 0.0) + b * o.get(n, 0.0) for n in {**self.d, **o}})
+        return _taken(Value(value, {n: a * self.d.get(n, 0.0) + b * o.get(n, 0.0) for n in {**self.d, **o}}), self, other)
 
     def __reduce__(self):
-        return Value, (float(self), self.d)
+        return Value, (float(self), self.d), {"d": self.d, "at": self.at}
 
     def __neg__(self):
         return self._with(-float(self), -1.0)
@@ -98,14 +99,22 @@ class Value(float):
 _REAL = (int, float, np.integer, np.floating)
 
 
+def _taken(r, *parts):
+    """Give the number `r` the parameters for which its parts were taken."""
+    for x in parts:
+        r.at.update(getattr(x, "at", {}))
+    return r
+
+
 def _power(x, y):
     """x**y for values and numbers."""
+    parts = x, y
     a, b, x, y = _rates(x), _rates(y), float(x), float(y)
     v = x**y
     u, w = y * x**(y - 1) if a and y else 0.0, v * np.log(x) if b and x > 0 else 0.0
     if b and x < 0:
         raise ValueError(f"{x}**{y}: the derivative with respect to the exponent does not exist for a negative number")
-    return Value(v, {n: u * a.get(n, 0.0) + w * b.get(n, 0.0) for n in {**a, **b}})
+    return _taken(Value(v, {n: u * a.get(n, 0.0) + w * b.get(n, 0.0) for n in {**a, **b}}), *parts)
 
 
 def _varies(x):
@@ -327,6 +336,7 @@ class Ply(Fixed):
     @spelled(**_WORDS)
     def __init__(self, h, E1, E2, nu12, G12, G13, G23, angle=0.0, rho=0.0, h_name=None, angle_name=None, alpha1=0.0, alpha2=0.0, strengths=None):
         self.strengths = None if strengths is None else dict(strengths)
+        self._made = {n: v for x in (h, E1, E2, nu12, G12, G13, G23, angle, rho, alpha1, alpha2) for n, v in getattr(x, "at", {}).items()}     # design for which the numbers were taken
         self.alpha1, self.alpha2 = float(alpha1), float(alpha2)
         self.E1, self.E2, self.nu12, self.G12, self.G13, self.G23 = (float(x) for x in (E1, E2, nu12, G12, G13, G23))
         self.h, self.angle = (x if _varies(x) else float(x) for x in (h, angle))
@@ -441,6 +451,7 @@ class Laminate(Section):
             raise ValueError("a laminate needs a list of Ply")
         if any(_varies(x) for p in self.plies for x in (p.h, p.angle)):
             raise ValueError("plies with fields: give the plies as a list")
+        self._made = {n: v for x in (*(p._made for p in self.plies), getattr(offset, "at", {})) for n, v in x.items()}
         self._base = np.array([p.h for p in self.plies]), np.array([p.angle for p in self.plies])
         self.offset = float(offset)
         r = self._r = self._compute(*self._base, self.offset)

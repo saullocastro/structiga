@@ -17,6 +17,35 @@ from .section import _rates
 from .supports import Extension, condition, reduce
 
 
+class LinearState(np.ndarray):
+    """Displacements of a linear analysis, or a mode: an array that remembers where it comes from.
+
+    The strains of such displacements are linear, and ``strains``, ``resultants``, ``stresses``, ``shear_forces`` and ``interlaminar`` leave out the terms of second order by themselves. Those terms belong to large
+    displacements; in a linear solution they are an error: a panel that bends by its slope w' would show the membrane strain w'^2 / 2.
+    Parts, copies, multiples and sums with other linear states stay linear states. Everything else, for example a sum with a state of a nonlinear path, is a plain array.
+    """
+
+    def __array_ufunc__(self, ufunc, method, *inputs, out=None, **kwargs):
+        plain = [np.asarray(x) if isinstance(x, LinearState) else x for x in inputs]
+        if out is not None:
+            kwargs["out"] = tuple(np.asarray(x) if isinstance(x, LinearState) else x for x in out)
+        r = getattr(ufunc, method)(*plain, **kwargs)
+        linear = [isinstance(x, LinearState) for x in inputs]
+        keeps = method == "__call__" and (ufunc is np.negative or (ufunc in (np.add, np.subtract) and all(linear)) or (ufunc is np.multiply and any(np.ndim(x) == 0 for x in inputs)) or (ufunc is np.true_divide and linear[0] and np.ndim(inputs[1]) == 0))
+        if out is not None and len(out) == 1:                   # d += x: the name gets a plain array if x is another kind of state
+            r = np.asarray(out[0])
+        return r.view(LinearState) if keeps and isinstance(r, np.ndarray) else r
+
+    def __array_function__(self, func, types, args, kwargs):
+        plain = lambda x: np.asarray(x) if isinstance(x, LinearState) else type(x)(map(plain, x)) if type(x) in (list, tuple) else x
+        return func(*map(plain, args), **{k: plain(x) for k, x in kwargs.items()})
+
+
+def _linear(d, linear=None):
+    """Whether the strains of `d` are the linear ones: as asked, or by default those of the analysis that `d` comes from."""
+    return isinstance(d, LinearState) if linear is None else bool(linear)
+
+
 def _flat(d):
     if hasattr(d, "d"):
         raise TypeError(f"displacements: give the attribute d of the result, not the {type(d).__name__} itself")
@@ -69,6 +98,9 @@ def recorded(f):
     def call(self, *args, **kwargs):
         if _building[0]:
             return f(self, *args, **kwargs)
+        for x in (*args, *kwargs.values()):
+            for y in (x if isinstance(x, (tuple, list)) else (x,)):
+                self._same_design(getattr(y, "at", None), f"{f.__name__}: a number")
         with unrecorded():
             r = f(self, *args, **kwargs)
         self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
@@ -107,6 +139,9 @@ class Model(Fixed):
 
     Derived classes set `shells` (the shells, one or more), `_first` (the number of the first control point of each), `n` and the kernel `_k`.
     """
+
+    def _same_design(self, at, what):
+        """Whether numbers belong to the design of the model; only a structure from CAD knows, see there."""
 
     def __getattr__(self, name):                                # only for names that do not exist
         if not name.startswith("_"):

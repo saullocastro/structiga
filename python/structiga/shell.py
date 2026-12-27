@@ -9,7 +9,7 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from . import _core
-from .model import Model, _flat, _force, recorded
+from .model import Model, _flat, _force, _linear, recorded
 from .hierarchy import LocalPatch
 from .joints import _normals
 from .patch import EDGES, Patch, _filled, _number, _place, _plain, _vector
@@ -995,7 +995,7 @@ class Shell(Model):
         """
         return self.patch.evaluate(self._spot(uv)[0], self._net(d).reshape(-1, 3))
 
-    def strains(self, d, uv, linear=False):
+    def strains(self, d, uv, linear=None):
         """Membrane strains and changes of curvature in the material axes.
 
         Parameters
@@ -1005,7 +1005,8 @@ class Shell(Model):
         uv : array_like
             Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
-            If True, only the part that is linear in `d`, for results of linear analyses. False by default.
+            If True, only the part that is linear in `d`; if False, the strains of large displacements. By default as in the analysis that gave `d`: linear for ``static().d`` and for modes,
+            their parts, multiples and sums, complete for all other arrays, such as the states of a nonlinear path.
 
         Returns
         -------
@@ -1019,14 +1020,14 @@ class Shell(Model):
             If the shear angle reaches 90 degrees at a point, where the shell has no director.
         """
         uv = self.patch._places(self._spot(uv)[0])
-        e, f = self._k.strains(0, uv, _flat(d), linear)
+        e, f = self._k.strains(0, uv, _flat(d), _linear(d, linear))
         if self.theory == "shear" and np.isnan(e).any() and np.isfinite(d).all():
             k = int(np.flatnonzero(np.isnan(e).any(axis=1))[0])
             raise ValueError(f"the shear strains {e[k, 6:].round(3)} at the point {uv[k]} turn the director into the surface: the model ends at a shear angle of 90 degrees")
         c, s = np.cos(np.radians(self.section.angle)), np.sin(np.radians(self.section.angle))
         return e @ self._turn.T, np.stack([c * f[:, 0] + s * f[:, 1], c * f[:, 1] - s * f[:, 0], f[:, 2]], 1)
 
-    def resultants(self, d, uv, linear=False, load_factor=1.0):
+    def resultants(self, d, uv, linear=None, load_factor=1.0):
         """Membrane forces and moments in the material axes.
 
         Parameters
@@ -1058,7 +1059,7 @@ class Shell(Model):
             s[:, :6] -= load_factor * self._heat()[0]
         return s[:, :3], s[:, 3:6]
 
-    def shear_forces(self, d, uv, linear=False):
+    def shear_forces(self, d, uv, linear=None):
         """Transverse shear forces in the material axes, for ``theory="shear"``.
 
         Parameters
@@ -1085,7 +1086,7 @@ class Shell(Model):
         q = self.strains(d, uv, linear)[0][:, 6:]
         return np.einsum("mij,mj->mi", self.section_at(uv).shear, q) if self._varies else q @ self.section.shear
 
-    def stresses(self, d, uv, linear=False, load_factor=1.0):
+    def stresses(self, d, uv, linear=None, load_factor=1.0):
         """Stresses in the axes of the plies at the bottom, the middle and the top of every ply.
 
         Parameters
@@ -1114,7 +1115,7 @@ class Shell(Model):
         section = self.section.at(self.patch, self._spot(uv)[0], self.theory == "shear") if self._varies else self.section
         return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
 
-    def interlaminar(self, d, uv, linear=False):
+    def interlaminar(self, d, uv, linear=None):
         r"""Transverse shear stresses from the equilibrium of the plies with the computed change of the strains along the surface.
 
         Parameters
@@ -1153,7 +1154,7 @@ class Shell(Model):
         from .interlaminar import recover
         from .measures import _cold
         _cold(self)
-        return recover(self, d, self._spot(uv)[0], linear).value
+        return recover(self, d, self._spot(uv)[0], _linear(d, linear)).value
 
     def energy(self, d):
         """Strain energy and the energy of the springs and contacts, without the work of a temperature.
@@ -1175,7 +1176,7 @@ class Shell(Model):
     def _strain_energy(self, d):
         uv, w = self.points
         R, P = self.patch.functions(uv), self.patch.P.reshape(-1, 3)
-        e, J = self.strains(d, uv)[0], w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1)
+        e, J = self.strains(d, uv, False)[0], w * np.linalg.norm(np.cross(R[1] @ P, R[2] @ P), axis=1)
         if self._varies:
             c = self._laws[0]
             return float(0.5 * (np.einsum("i,ij,ijk,ik->", J, e[:, :6], c.C, e[:, :6]) + (np.einsum("i,ij,ijk,ik->", J, e[:, 6:], c.shear, e[:, 6:]) if e.shape[1] == 8 else 0.0)))
