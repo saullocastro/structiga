@@ -49,7 +49,7 @@ class Structure(Model):
     coupling : str, optional
         ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. If three or more shells end at one line, the first of them takes the forces of the others, so the result depends on their order, by less than the error of the mesh; a shell that is much softer than the others should not be the first. ``"penalty"``: all joints are penalties, which take less time but open under load and make
         buckling loads on coarse meshes too high. See Notes.
 
     Attributes
