@@ -205,17 +205,19 @@ def test_ring_held_along_its_normals_can_turn():
 
 @pytest.mark.parametrize("theory", ["thin", "shear"])
 def test_gradients_with_supports_of_the_shell(theory):
-    """Their directions turn with the design."""
+    """Their directions turn with the design; one edge is kept straight; also in time, with small and with large displacements."""
+    from structiga.dynamics import Point
     p = dict(L=1.0, b=0.6, z=0.1)
 
     def solve(**q):
         P, d = curved(**q)
         s = si.Shell(si.Patch(P, 2).refine(3, (4, 3)), si.isotropic(70e9, 0.3, 0.01, 2700), theory=theory)
-        s.fix(["u0", "u1"], "normal", hard=True), s.fix("u0", "across"), s.fix("v0", "along"), s.fix("v0", "normal", hard=False if theory == "shear" else None), s.fix("u1", "along")
+        s.fix(["u0", "u1"], "normal", hard=True), s.fix("u0", "across"), s.fix("v0", "along"), s.fix("v0", "normal", hard=False if theory == "shear" else None), s.fix("u1", "along"), s.straight("v1", "y")
         s.add_pressure(2e3)
         a, b, f, n = s.static(), s.buckling(1), s.frequencies(1), s.nonlinear(initialInc=0.5, absTOL=1e-9)
         w = ((0.5, 0.7), "z")
-        g = [a.displacement_gradient(*w), b.gradient(0), f.gradient(0), n.displacement_gradient(*w)]
+        t = [s.transient([0, 0.002], step=5e-4, linear=linear) for linear in (True, False)]
+        g = [a.displacement_gradient(*w), b.gradient(0), f.gradient(0), n.displacement_gradient(*w)] + [x.gradient(Point(w[0], (0, 0, 1))) for x in t]
         return [x.value for x in g], [(lambda n, x=x: s.patch.pull_back(x.P, x.w)[0].ravel() @ d[n].ravel()) for x in g]
     compare(solve, p, tol=1e-5, h=1e-3)
 
@@ -276,6 +278,25 @@ def test_gradients_with_springs_and_masses(cad):
     if cad:
         solve_, solve = solve, lambda **q: (lambda v, g: (v, [(lambda n, x=x: x.parameters["t" if n == "h" else n]) for x in g]))(*solve_(**q))
     compare(solve, p, tol=1e-4 if cad else 1e-5, h=1e-3)
+
+
+def test_flutter_with_springs_masses_and_a_function_load():
+    """The plate in a supersonic flow with a spring and a point mass, in the state under a function load: gradient against differences, and both words matter."""
+    from structiga.flutter import piston_theory
+
+    def solve(k, m, h, H):
+        s = si.Shell(si.Patch(PLATE, 1).refine(3, (6, 3)), si.isotropic(70e9, 0.3, si.Value(h, {"h": 1}), 2700))
+        s.fix(["u0", "u1", "v0", "v1"], "xyz")
+        s.add_spring((0.4, 0.5), si.Value(k, {"k": 1}), "z"), s.add_mass((0.7, 0.4), si.Value(m, {"m": 1}))
+        s.add_surface_force((si.FunctionField(lambda x, H: 1e4 * H * x[:, 0], H=H), 0, 0))
+        flow = s.without_loads()
+        flow.add_flow((1, 0, 0), *piston_theory(1e5, 2.0, 600.0))
+        r = s.panel_flutter(flow, state=s.static(), modes=12)
+        return [r.load_factor], [r.gradient()]
+    p = dict(k=2e4, m=2.0, h=0.004, H=1.1)
+    compare(solve, p, tol=1e-5, h=1e-3)
+    with_both = solve(**p)[0][0]
+    assert all(abs(solve(**{**p, n: 1e-9})[0][0] / with_both - 1) > 1e-3 for n in "km")
 
 
 def test_springs_and_masses_in_other_models():
