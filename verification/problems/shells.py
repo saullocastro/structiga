@@ -24,14 +24,14 @@ def dome(R, hole):
 
 @problem
 def scordelis_lo():
-    """MacNeal and Harder give 0.3024 for the theory of deep shells; thin shells converge to 0.3006 (Kiendl et al. 2009, doi:10.1016/j.cma.2009.08.013)."""
+    """Thin shells converge to 0.3006 (arXiv:2007.00075, Table 1, and the isogeometric solution quoted there). MacNeal and Harder took 0.3024 to normalise their tables; it is no solution of a theory."""
     v, half = dict(R=25., h=.25, E=4.32e8), np.radians(40)
 
     def model(n, R, h, E):
         s = si.Shell(tube(R, HOOP - half, HOOP, 25.).refine(4, n), isotropic(E, h, 0.))
         s.fix("v0", "xz"), s.symmetry("v1"), s.symmetry("u1"), s.add_surface_force((0, 0, -90.))
         return s
-    return Problem(model, v, rf.Displacement((0, 1), (0, 0, -1)), ((-cylinder.roof(25, 50, half, .25, 4.32e8, 0., 90.), "Fourier series"), (.3006, "Kiendl et al. 2009"), (.3024, "MacNeal and Harder 1985, other theory")), agree=7e-3)
+    return Problem(model, v, rf.Displacement((0, 1), (0, 0, -1)), ((-cylinder.roof(25, 50, half, .25, 4.32e8, 0., 90.), "Fourier series"), (.3006, "arXiv:2007.00075"), (.3024, "MacNeal and Harder 1985, a number to normalise with")), agree=7e-3)
 
 
 def octant(n, R, h, E, length=300., rho=1., nu=.3):
@@ -47,7 +47,7 @@ def pinched_cylinder():
         s = octant(n, **v)
         s.add_point_force((0, 1), (-.25, 0, 0))
         return s
-    return Problem(model, dict(R=300., h=3., E=3e6), rf.Displacement((0, 1), (-1, 0, 0)), ((cylinder.pinched(300, 600, 3, 3e6, .3), "Fourier series"), (1.8248e-5, "MacNeal and Harder 1985; Belytschko et al. 1985")), meshes=(8, 16, 32, 48), agree=3e-3)
+    return Problem(model, dict(R=300., h=3., E=3e6), rf.Displacement((0, 1), (-1, 0, 0)), ((cylinder.pinched(300, 600, 3, 3e6, .3), "Fourier series"), (1.8248e-5, "Belytschko et al. 1985, quoted by Ko et al. 2017")), meshes=(8, 16, 32, 48), agree=3e-3)
 
 
 @problem
@@ -57,7 +57,7 @@ def pinched_hemisphere():
         s.symmetry("u0"), s.symmetry("u1"), s.fix("u0v0", "z")
         s.add_point_force((0, 0), (1, 0, 0)), s.add_point_force((1, 0), (0, -1, 0))
         return s
-    return Problem(model, dict(R=10., h=.04, E=6.825e7), rf.Displacement((0, 0), (1, 0, 0)), ((revolution.pinched_hemisphere(terms=160), "Fourier series, shell of revolution"), (.0940, "MacNeal and Harder 1985"), (.093, "Simo, Fox and Rifai 1989")), agree=7e-3)
+    return Problem(model, dict(R=10., h=.04, E=6.825e7), rf.Displacement((0, 0), (1, 0, 0)), ((revolution.pinched_hemisphere(terms=160), "Fourier series, shell of revolution"), (.0940, "MacNeal and Harder 1985, a number to normalise with"), (.093, "Simo, Fox and Rifai 1989")), agree=7e-3)
 
 
 @problem

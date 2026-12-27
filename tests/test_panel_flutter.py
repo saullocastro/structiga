@@ -25,7 +25,7 @@ def plate(kind, b=1., angle=0., g=0., n=6, m=6):
 
 
 def test_flat_plates():
-    """The table 1 of [1] has 512.651 with the frequency 42.99 for simple supports and, for clamped edges, 850.418 with 65.43 and 853.80 with 65.504 by two programs. Galerkin's method gives the same, also with a flow at an angle and with a compression by
+    """The table 1 of [1] has 512.651 with the frequency 42.99 for simple supports and, for clamped edges, 853.80 with 65.504 and, quoted from Olson (1970), 850.418 with 65.43. Galerkin's method gives the same, also with a flow at an angle and with a compression by
     heat; for a / b = 0.5 the table has 387 to 392, while the series has 384.17.
 
     .. [1] C. Pany, "Panel flutter numerical study of thin isotropic flat plates and curved plates with various edge boundary conditions", Politeknik Dergisi 26 (2023) 1467-1473. doi:10.2339/politeknik.1139958"""

@@ -153,7 +153,7 @@ def test_exact_clamp():
 
 @pytest.mark.parametrize("p,n,tol", [(3, 16, 2e-4), (4, 12, 1e-4)])
 def test_scordelis_lo(p, n, tol):
-    """Roof under its weight: 0.3006 at the middle of the free edge is the limit of this theory; the classical 0.3024 is from a deep shell theory."""
+    """Roof under its weight: 0.3006 at the middle of the free edge is the limit of this theory. MacNeal and Harder (1985) took 0.3024 to normalise their tables, as many elements end there; it is no solution of a theory, and they quote 0.3086 as the theoretical value."""
     s = si.Shell(roof(25, np.radians(40), 50, p, n, n), si.isotropic(4.32e8, 0, .25))
     s.fix("v0", "xz")
     s.fix("v1", "xz")
@@ -166,7 +166,7 @@ def test_scordelis_lo(p, n, tol):
 
 
 def test_pinched_cylinder():
-    """Cylinder between rigid diaphragms: 1.8248e-5 under the load, the usual value; the limit of thin shells is 1.82820e-5 (verification/problems/cylinder.py)."""
+    """Cylinder between rigid diaphragms: 1.8248e-5 under the load, the usual value (Belytschko et al. 1985, as quoted by Ko et al. 2017); the limit of thin shells is 1.82820e-5 (verification/problems/cylinder.py)."""
     s = si.Shell(quarter_roof(300, np.pi / 2, 300, 4, 24, 24), si.isotropic(3e6, .3, 3))
     s.fix("v1", "xz")
     for e in ("u0", "u1", "v0"):

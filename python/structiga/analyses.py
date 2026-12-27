@@ -1429,7 +1429,7 @@ class Nonlinear(Shown):
 
     Load control cannot follow a path past a limit point. Newton's method then fails or, more often with ``mixed``, finds an equilibrium state far away. Such a jump
     is reported if the displacements of a step grow more than twice as fast as the tangents at both of its ends allow. The report is a warning, since a very soft
-    stretch of a stable path inside one step looks the same, and jumps that end nearby can be missed.
+    stretch of a stable path inside one step looks the same, and jumps that end nearby can be missed. The limit point can belong to the mesh: if it is coarse, repeat with a finer one.
 
     At a limit point the Jacobian is singular and the state has no derivative at a fixed load.
 
@@ -1693,7 +1693,7 @@ class Nonlinear(Shown):
         if method in ("NR", "stabilized_NR"):
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
-                              f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load", RuntimeWarning, stacklevel=3)
+                              f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load; a coarse mesh can have a limit point that a finer mesh does not have", RuntimeWarning, stacklevel=3)
 
     TURN, BACK = 0.8, 5                                         # cosine between steps, and how often a step is halved
 

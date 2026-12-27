@@ -17,7 +17,7 @@ outer = lambda e: any(side(k, x)(e) for k in (0, 1) for x in (0., 1.))
 
 
 def finish(s, clamped):
-    """Bending alone: relative errors of the deflection of the middle and of the first two frequencies. Supported: series of Navier; clamped: 0.00126532 (Taylor and Govindjee 2004), frequencies 35.985, 73.394 (Leissa)."""
+    """Bending alone: relative errors of the deflection of the middle and of the first two frequencies. Supported: series of Navier; clamped: 0.00126532 (Taylor and Govindjee 2004), frequencies 35.9852, 73.394 (own Ritz solution, verification/problems/ritz.py; Leissa's table has 35.992, 73.413)."""
     for x in s.shells:
         x.fix(np.arange(x.patch.n), "xy")
         x.add_surface_force((0, 0, 1.))
