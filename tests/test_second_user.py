@@ -163,3 +163,21 @@ def test_springs_at_joints_do_not_depend_on_the_order(place):
         assert all(j[3] is not None for j in s.nitsche_joints())     # no joint is left to its penalty
         held.append(s.static().compliance)
     assert abs(held[0] / held[1] - 1) < 2 * abs(free[0] / free[1] - 1) + 1e-6
+
+
+def test_forces_of_joints_belong_to_the_linear_solution():
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    skin, blade = m.rect(1, 0.6).tag("skin"), m.line((0, 0.1, 0), (1, 0.1, 0)).extrude((0, 0, 0.04)).tag("blade")
+    s = si.Structure.from_shape(m.fragment([skin, blade]), {t: si.isotropic(70e9, 0.3, h, alpha=1e-5, direction=(1, 0, 0)) for t, h in (("skin", 0.002), ("blade", 0.003))}, size=0.08)
+    s.fix(at(0, 0), "xyz", rotation=True, exact=False)
+    s.add_edge_force(lambda e: at(0, 1)(e) and at(2, 0)(e), (1e4, 0, 0)), s.add_temperature("skin", 5.0)
+    d, small = s.static().d, 1e-3
+    for of in (s.joint_results, lambda d, load_factor=1.0: s.support_results(d, load_factor)[0]):
+        a, b, c = of(d), of(small * np.array(d), load_factor=small), of(np.array(d))
+        for k, tol in (("force", 1e-3), ("moment", 1e-3), ("energy", 2e-3)):
+            exact = b[k] / small**(2 if k == "energy" else 1)
+            assert np.abs(a[k] - exact).max() < tol * np.abs(exact).max(), k
+        assert np.array_equal(a["x"], c["x"]) and np.array_equal(a["length"], c["length"])
+    assert np.abs(s.joint_results(d)["force"] - s.joint_results(np.array(d))["force"]).max() > 1e-2 * np.abs(s.joint_results(d)["force"]).max()
+    assert s.energy(d) == s.energy(np.array(d))

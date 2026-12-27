@@ -451,7 +451,8 @@ class Random:
             raise ValueError("random vibrations need a damping: without it the mean squares are infinite")
         band = np.array([] if band is None else band, float).ravel()
         if len(band) < 2 or not np.all(np.diff(band) > 0) or not band[0] >= 0 or not np.all(np.isfinite(band)):
-            raise ValueError("band: the lowest and the highest angular frequency are needed, or more, increasing")
+            raise ValueError(f"band {tuple(band.tolist()) or None}: the lowest and the highest angular frequency are needed, or more, increasing, as band=(0, 2000). The highest should lie well above the frequencies that matter, "
+                             "for a displacement three times the first of them, model.frequencies(1).values[0]")
         loads = [model] if loads is None else list(loads)
         q = self._system = _System(model, np.ones(1), state, damping, structural, modes, rotary, False, flow)
         self._cases = cases_of(model, [(m, 1.0) for m in loads])

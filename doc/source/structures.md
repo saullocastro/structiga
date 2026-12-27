@@ -18,13 +18,18 @@ panel.shells[1].resultants(panel.split(d)[1], (0.5, 0.5))
 s = si.Structure.from_shape(shape, {"skin": skin_section, "rib": rib_section}, size=0.05)
 s.clamp("root")                                          # edges by tag
 s.add_edge_force(("skin", "rib"), (0, 0, 10.0))          # the edges at which the two meet
-s.add_pressure("skin", 1e3)                              # faces by tag
+s.add_pressure("skin", 1e3)                              # faces by tag, along their normals: out of a solid
+s.add_pressure("skin", 1e3, along=(0, 0, -1))            # the same downwards, whatever the normals are
 s.fix((0, 0, 0), "xyz")                                  # a vertex, or any other point of a face
 s.displacement(d, (0.3, 0.1, 0))                         # at a point in space
 ```
 
 Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use `Shape.fragment` in
 structCAD to cut parts at their intersections. Parts that only touch are not connected. `fragment` cuts a skin along its ribs, so one part can be several shells: {meth}`~structiga.cad.CadStructure.shells_at` gives their numbers, and places in space need none. {class}`structiga.cad.CadStructure` lists the options and all methods.
+
+The normals of faces that were drawn one by one, or mirrored, can be opposite. A pressure on both then pushes against itself, and a laminate that is not symmetric, an `offset` or the slope of a temperature lies on the other side. A warning names the faces.
+
+After `shape.rebuild(...)` the thicknesses and loads of the design come from the model of the new shape, `si.cad.value(shape.model, expression)`. Numbers that were taken at other values of the parameters are refused.
 
 ### Supports on trimmed edges
 

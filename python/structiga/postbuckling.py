@@ -1193,7 +1193,7 @@ class StateBuckling(Eigenvalues):
 
     def __init__(self, shell, k, path, step=-1):
         if not isinstance(path, Nonlinear) or path.shell is not shell:
-            raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself")
+            raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself. If some loads stay constant and others grow, put both on one model, the others with a factor p, and find the p for which buckling(1).values[0] is 1, see the page Analyses")
         _expandable(shell, "buckling about a loaded state")
         self.shell, self.path, self._step = shell, path, step
         self.load_factor, self.d = lam, d = float(path.load_factors[step]), path.d[step]

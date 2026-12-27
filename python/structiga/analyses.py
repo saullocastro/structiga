@@ -1687,8 +1687,9 @@ class Nonlinear(Shown):
         if self.residual(worst) > 1e-4:
             warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
+            on = "" if opt.get("too_slow_TOL", 0) <= -1e8 and opt.get("maxNumIter", 0) >= 80 else "let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or "      # not what was tried already
             raise RuntimeError(f"load control stopped at the load factor {self.load_factors[-1]:.6g} of {an.final_load_factor}: there may be a limit point, "
-                               f"use method='arc_length_crisfield'; if the load has no limit, let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
+                               f"use method='arc_length_crisfield'; if the load has no limit, {on}try mixed={not mixed}" + ("; or the shear stiffness cannot carry the load" if any(x.theory == "shear" for x in shell.shells) else ""))
         if method in ("NR", "stabilized_NR"):
             for i in self._jumps():
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
