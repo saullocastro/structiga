@@ -2,7 +2,7 @@
 
 With Nitsche's method one shell takes the forces of all others, the first one if all of them end at the line. This prints the error of the work of the loads, against 20 elements a side, with each of the three shells as the first,
 and for the mean of the three energies, which does not depend on the order. Cases: T or Y; equal thicknesses (e), one half as thick (d), 20, 30 and 5 mm (s); equal meshes (=) or different ones (+).
-Result: the orders differ by less than the error of the mesh, and the mean is as wrong as the worst order or worse. Worst is the softest shell as the first."""
+Result: the orders differ by less than the error of the mesh, and the mean is about as wrong as the worst order. Worst is the softest shell as the first."""
 import os
 import sys
 import warnings
