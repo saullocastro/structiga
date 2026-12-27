@@ -10,6 +10,7 @@ import scipy.sparse as sp
 
 from . import _core
 from ._fixed import Fixed
+from .checks import look
 from .patch import _place
 from .supports import Extension, condition, reduce
 
@@ -22,7 +23,7 @@ def _flat(d):
 
 _WORDS = {"solve": "static, buckling, frequencies, nonlinear", "run": "static, buckling, frequencies, nonlinear", "modal": "frequencies", "eigenfrequencies": "frequencies", "vibration": "frequencies, harmonic, random, transient",
           "add_load": "add_point_force, add_edge_force, add_surface_force, add_pressure, add_gravity", "add_force": "add_point_force, add_edge_force, add_surface_force", "simply_supported": "fix(where, 'xyz')", "pin": "fix(where, 'xyz')", "hinge": "fix(where, 'xyz')",
-          "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "displacement(d, uv), whose places come from a grid of (u, v), and patch.evaluate(uv) give the points to draw", "eigenvalues": "buckling, frequencies", "eig": "buckling, frequencies", "modes": "buckling, frequencies", "reactions": "static().reactions", "support": "fix, clamp, symmetry", "add_moment": "add_edge_moment"}
+          "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "the results: static().scene('von_mises_top').render(), .show(), .save('name.vtu')", "eigenvalues": "buckling, frequencies", "eig": "buckling, frequencies", "modes": "buckling, frequencies", "reactions": "static().reactions", "support": "fix, clamp, symmetry", "add_moment": "add_edge_moment"}
 TURNING = "moment", "turned", "turned edge"                     # loads that turn with the shell
 FOLLOWING = "follower", "field follower", "piston", *TURNING                                # loads that depend on the displacements
 
@@ -985,7 +986,8 @@ class Model(Fixed):
             Displacements, reactions, and gradients of functions of them.
         """
         from .analyses import InertiaRelief, Static
-        return InertiaRelief(self) if inertia_relief else Static(self)
+        r = InertiaRelief(self) if inertia_relief else Static(self)
+        return look(r, "static", r.d)
 
     def buckling(self, k=5, displacements=False, state=None):
         """Linear buckling analysis for the loads and prescribed displacements of the model.
@@ -1009,7 +1011,8 @@ class Model(Fixed):
             from .postbuckling import StateBuckling
             return StateBuckling(self, k, *(state if isinstance(state, tuple) else (state,)))
         from .analyses import Buckling
-        return Buckling(self, k, displacements)
+        r = Buckling(self, k, displacements)
+        return look(r, "buckling", r.modes[:, 0]) if r.modes.shape[1] else r
 
     def frequencies(self, k=5, rotary=None, state=None):
         """Natural frequencies, on request about a loaded state.
@@ -1030,7 +1033,9 @@ class Model(Fixed):
             Angular frequencies, modes, and gradients of the frequencies.
         """
         from .analyses import Frequencies
-        return Frequencies(self, k, rotary, state)
+        r = Frequencies(self, k, rotary, state)
+        i = np.flatnonzero(r.values > 1e-4 * np.max(r.values, initial=0.0))       # not a rigid motion
+        return look(r, "frequencies", r.modes[:, i[0]]) if len(i) else r
 
     def flutter(self, damping=(0.0, 0.0), most=None, modes=20, rotary=None):
         """Stability under loads without a potential, such as forces that turn with the shell: the load factor at which vibrations grow, or at which the shell gives way without vibrating.
@@ -1168,4 +1173,5 @@ class Model(Fixed):
             Load factors and displacements of the converged steps, and gradients at them.
         """
         from .analyses import Nonlinear
-        return Nonlinear(self, method, options, mixed)
+        r = Nonlinear(self, method, options, mixed)
+        return look(r, "nonlinear", np.asarray(r.d[-1]), False) if len(r.d) else r

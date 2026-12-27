@@ -17,6 +17,7 @@ from .condensed import Lost, balance
 from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
 from .joints import _held
+from .view import Shown
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
@@ -226,7 +227,7 @@ def _modes(shell, V):
     return X * np.where(X[first, np.arange(X.shape[1])] < 0, -1.0, 1.0)
 
 
-class Static:
+class Static(Shown):
     r"""Linear static solution.
 
     Parameters
@@ -989,10 +990,13 @@ class InertiaRelief(Static):
         return g
 
 
-class Eigenvalues:
+class Eigenvalues(Shown):
     """Eigenvalues with the check for clusters. Derived classes give `values`, `modes` and `_pair(i, j)`."""
 
     __getattr__ = pointing(_EIGEN)                      # only for names that do not exist
+
+    def _all_states(self):
+        return np.asarray(self.modes, float).T, np.asarray(self.values, float), True, True
 
     def cluster(self, i, gap=1e-3):
         """Numbers of the eigenvalues that are equal or nearly equal to one of them.
@@ -1316,7 +1320,7 @@ class Buckling(Eigenvalues):
         return g
 
 
-class Nonlinear:
+class Nonlinear(Shown):
     r"""Path of nonlinear equilibrium states.
 
     Parameters
