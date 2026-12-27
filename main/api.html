@@ -8860,7 +8860,7 @@ point by point <a class="reference internal" href="#reb6696e55c31-1" id="id54">[
 Z^T (K_T - \lambda K_L)^T Z\, \mu = Z^T l, \quad \psi = Z \mu .\]</div>
 <p>Load control cannot follow a path past a limit point. Newton’s method then fails or, more often with <code class="docutils literal notranslate"><span class="pre">mixed</span></code>, finds an equilibrium state far away. Such a jump
 is reported if the displacements of a step grow more than twice as fast as the tangents at both of its ends allow. The report is a warning, since a very soft
-stretch of a stable path inside one step looks the same, and jumps that end nearby can be missed.</p>
+stretch of a stable path inside one step looks the same, and jumps that end nearby can be missed. The limit point can belong to the mesh: if it is coarse, repeat with a finer one.</p>
 <p>At a limit point the Jacobian is singular and the state has no derivative at a fixed load.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">

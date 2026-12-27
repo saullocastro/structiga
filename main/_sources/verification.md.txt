@@ -6,11 +6,14 @@ Newton's method, orders of convergence, and all gradients against central differ
 
 | Problem | structiga | Reference |
 |---|---|---|
-| Scordelis-Lo roof, deflection of the free edge | 0.30059 | 0.3024 (deep shell theory, includes other terms) |
+| Scordelis-Lo roof, deflection of the free edge | 0.30059 | 0.300592 (Fourier series); the usual 0.3024 is a number to normalise with, see below |
 | Pinched cylinder, deflection under the load, 48 x 48 elements of degree 4 | 1.8274e-5, rising | 1.82820e-5 (Fourier series); the usual 1.8248e-5 is not the limit of thin shells |
 | Pinched hemisphere, linear | 0.09350 | 0.09352 (Fourier series, shell of revolution); 0.093 and 0.094 in the literature |
 | Cylinder between diaphragms, R/h = 20, frequencies n = 2, 3 | 0.12111, 0.12998 | 0.121249, 0.129881 (three-dimensional) |
 | [0/90] plate, frequencies | within 4e-6 | Navier solution |
+| Partly clamped hyperbolic paraboloid, own weight, t / L = 1/1000 | -6.3923e-3 | -6.3956e-3 (elements MITC9 with shear) |
+| Twisted beam, t = 0.0032, two forces | 5.2494e-3, 1.2928e-3 | 5.256e-3, 1.294e-3 |
+| Clamped square plate, heated, {math}`k = N a^2 / (\pi^2 D)` | 5.30364 | 5.303626 (Ritz) |
 | Slit ring, lifted end, points A, B | 13.833, 17.468 | 13.835, 17.473 (Kirchhoff-Love, PENGoLINS) |
 | Hemisphere, forces 200, outwards, inwards | 3.407, 5.863 | 3.427, 5.952, within 2 % (NAFEMS R0024) |
 | Hinged roof, h = 12.7, limits / 3000 | 0.7415, 0.1703 | 0.7421, 0.1729 (S4R, Sze et al.); 0.7425, 0.1706 (structfea) |
@@ -18,6 +21,54 @@ Newton's method, orders of convergence, and all gradients against central differ
 
 `verification/problems/run.py` solves thirty problems with the public interface only: plates, laminates, a sandwich, shells, a tank, large displacements, contact, flutter, a stiffened panel and a box. Each has two references that do not depend on each other, most of them computed there from
 series, polynomials or differential equations. It prints the errors on several meshes, the estimated error over the true one, and the largest deviation of the derivatives with respect to a length, a thickness and a modulus from differences.
+
+## Sources of the benchmarks
+
+Every number from the literature was traced on 27 December 2026. "Opened" names what was read; "not opened" means that the page was refused or has to be paid, so the number is a quotation by others and rests on the second confirmation. The deviation is that of structiga from the published value.
+
+| Benchmark, published value | Opened | Deviation | Second confirmation |
+|---|---|---|---|
+| Scordelis-Lo roof 0.3024 | MacNeal and Harder [s1]: a number "for normalization", the theoretical value they quote is 0.3086; [s2] | -0.60 % | |
+| the same, thin shells 0.3006 | arXiv:2007.00075, Table 1: 0.30059; arXiv:2311.00101: 0.30059 | < 0.01 % | Fourier series 0.300592 |
+| Pinched cylinder 1.8248e-5 | [s2]; [Abaqus benchmarks 2.3.2](https://ceae-server.colorado.edu/v2016/books/bmk/ch02s03ach148.html): 1.825e-5 of Lindberg, Olson and Cowper after a series of Flügge. Belytschko et al. 1985 not opened | +0.14 % | Fourier series 1.82820e-5: the published series is not converged |
+| Hemisphere with hole 0.0940; 0.093 | [s1]: a number "for normalization"; [s2] quotes 0.093 of Simo, Fox and Rifai 1989 (not opened) and gets 0.0935 | -0.5 %; +0.5 % | Fourier series 0.09352 |
+| Hemisphere without hole 0.0924 | [s1]; arXiv:2007.00075, Table 2: 0.09241 | +0.01 % | Fourier series 0.09241 |
+| Partly clamped hyperbolic paraboloid, t / L = 1/1000, -6.3941e-3 | -2.8780e-4 for the weight 360 in [s2], so -6.3956e-3 for 8000; arXiv:1906.06136, Table 22: -2.8783e-4. Bathe, Iosilevich and Chapelle 2000 not opened | -0.05 % | energy of a half 5.486e-3 in [s3], here 5.505e-3 |
+| Twisted beam, t = 0.32: 5.424e-3, 1.754e-3 | [s1], Table 3 | -0.46 %, -0.19 % (no shear strains) | beam: 5.426e-3, 1.746e-3 |
+| Twisted beam, t = 0.0032: 5.256e-3, 1.294e-3 | not in [s1]; [s2] and arXiv:1904.04714 after Belytschko, Wong and Stolarski 1989 (not opened) | -0.13 %, -0.09 % | beam 5.316e-3, 1.296e-3; the shell elements of [s2] go to 5.245e-3 to 5.250e-3, 1.292e-3 to 1.293e-3 |
+| Clamped square plate heated, k = 5.3036 | arXiv:1207.2062, Table 9; arXiv:1905.02030. Timoshenko and Gere not opened | < 0.01 % | Ritz 5.303626 |
+| Slit ring 13.891, 17.528 | quoted by [PENGoLINS](https://hanzhao2020.github.io/PENGoLINS/docs/benchmarks/slit_annular_plate), which gets 13.8346, 17.4726. Sze, Liu and Lo 2004 not opened | -0.42 %, -0.34 %; to PENGoLINS -0.01 %, -0.03 % | two codes without shear strains agree |
+| Hinged roof, limits over 3000: 0.7421, 0.1729; 0.1953, -0.1288 | Sze, Liu and Lo not opened, numbers as recorded in structfea. [Leahu-Aluas and Abed-Meraim 2011](https://hal.science/hal-01206153), Tables 7 and 9, points of the path: 2220, 518; 586, -383 N | -0.1 %, -1.5 %; -0.3 %, -0.3 % | structfea 0.7425, 0.1706; here 2224, 511; 584, -385 N |
+| The same: 2208.5 N at 10.5; about 600 N at 14.4 | Radioss example RD-E 0201, 72 triangles, explicit; Abaqus benchmarks 1.1.6 | +0.7 %; -2.6 % | rough values |
+| Hemisphere, forces 200: 3.427, 5.952 | COMSOL documentation, "Pinched Hemispherical Shell": bounds of 2 % by NAFEMS R0024, own result 3.407, 5.862 | -0.6 %, -1.5 % | the result of COMSOL |
+| Cylinder, frequencies 0.121249, 0.129881 | Leissa, NASA SP-288, Table 2.8 | -0.11 %, +0.08 % | own solution in three dimensions, six digits |
+| Square plates, centre: 4.062, 11.60 supported; 1.26, 5.60 clamped | [s1], Table 4 | < 0.01 %, -0.14 %; +0.4 %, -0.1 % | series of Navier; Ritz 1.265319 |
+| Clamped plate 0.00126532 | Taylor and Govindjee 2004 not opened | < 0.01 % | Ritz 0.0012653191 |
+| Clamped plate, frequency 35.992 | Leissa as quoted in the thesis of [Narita 1980](https://hdl.handle.net/2115/32630), Table 2-3, with bounds of others 35.98518 to 35.98521 | -0.02 % | Ritz 35.98519 |
+| Cantilever plate, second frequency 8.5246 | Leissa as quoted in arXiv:2102.05088: 8.525 | -0.2 % | Ritz 8.5063, an upper bound |
+| Clamped plate, compression 10.07 | NACA Report 848: 10.074 of Levy | < 0.1 % | Ritz 10.0739 |
+| Supported plate, shear 9.34 | NACA TN 1222: 9.35. Timoshenko and Gere not opened | -0.2 % | Ritz 9.3245 |
+| Cantilever under a large force 0.81061 | Mattiasson 1981 not opened | < 0.1 % | elastica |
+| Frame of Lee 1.8559, 48.74 | arXiv:2005.10192, section 3.3: data and a figure only | -0.1 % | the number is an own elastica |
+| Beck's column 20.05; 10.94 with small damping | arXiv:1611.03886; arXiv:0906.1650 | < 0.01 % | integration and collocation |
+| Leipholz' column 40.05 | no source opened | < 0.01 % | integration and collocation |
+| Strip on two supports | arXiv:1408.3094, Tables 1 and 4 | | own elastica, equal digits |
+| Imperfect cylinder, law of Koiter | Hutchinson and Koiter 1970, equation (7) | | |
+| Steered plates 3.067, 3.077; 45.33, 45.64 | accepted manuscript of [2], Table 1 | see below | structfea |
+| Steered plates with a free edge 168.47, 309.78 | accepted manuscript of [3], Table 3 | -0.2 %, -0.3 % | |
+| Laminate, Tsai and Wu 7.276559802, 13.39441731; 4.278762324 | files 7.1 and 7.3 of [4] | < 1e-8 | |
+| Tumbling cylinder, 435 and 88 read from figure 3 | preprint of [5] | see below | own solution by series |
+| Panel flutter 512.651; 853.80 | [6], Table 1; 850.418 is quoted there from Olson 1970 (not opened) | < 0.01 %; -0.3 % | Galerkin |
+| Long panel 342, 639 | [7]; its programs print 342.3 and 636.4 | +0.3 %, -0.4 % | Galerkin |
+| Impact of a ball, equation of Zener | Akay and Latcha 1983 not opened | | series of Navier |
+
+[s1] R. H. MacNeal and R. L. Harder, "A proposed standard set of problems to test finite element accuracy", *Finite Elements in Analysis and Design* 1 (1985) 3-20, doi:10.1016/0168-874X(85)90003-4, Tables 3 to 5.
+[s2] Y. Ko, Y. Lee, P. S. Lee and K. J. Bathe, "Performance of the MITC3+ and MITC4+ shell elements in widely-used benchmark problems", *Computers and Structures* 193 (2017) 187-206, doi:10.1016/j.compstruc.2017.08.003.
+[s3] P. S. Lee and K. J. Bathe, "On the asymptotic behavior of shell structures and the evaluation in finite element solutions", *Computers and Structures* 80 (2002) 235-255, Table 7: 0.0548614 for a load that is scaled by 0.1.
+
+Tests: `tests/test_benchmarks.py`, `tests/test_linear.py`, `tests/test_nonlinear.py`. arXiv:1904.04714 gives other numbers for a slit ring, 13.74 at a load of 4.034; that is another problem, not a contradiction.
+
+**The warning at the slit ring.** With four sectors of 6 x 3 elements the end is right and still structiga warns that the shell probably jumped. The warning is right: the path of this mesh has a limit point at the load factor 0.996, and there are two states under the same load. With 8 x 4 elements neither is there. A limit point that vanishes on a finer mesh belongs to the mesh.
 
 Structures of several patches, with different meshes on the two sides of each joint:
 
@@ -126,7 +177,7 @@ remedies of {func}`structiga.supports.condition` the condition number has no lim
 All gradients are compared with structures built again (`tests/test_trimmed_gradients.py`): a hole that moves and grows, a blade that slides over a skin, a blade on arms, a curved panel whose weights change, and a wing box with moving ribs, spar and
 hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of the linear equations.
 
-Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
+A cantilever rolled up
 by the moment {math}`2 \pi EI/L` does not close exactly with Green strains: the axis shortens by {math}`(h k)^2/12`, and the end stays
 0.0055 away from the clamp for {math}`L = 12`, {math}`h = 0.1`. The test compares with this closed solution, not with the ideal circle.
 
@@ -222,8 +273,8 @@ a moving hole and a moving blade (`tests/test_varying.py`).
 | Leipholz' column | 40.05374 | 40.053737 |
 | Beck's column with b = 1e-4 | 10.93885 | 10.938852 |
 
-[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
-(references in {class}`~structiga.flutter.Flutter`). With transverse shear and a length of 100 thicknesses, the load of Beck's column is lower by 7e-4.
+[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: `verification/follower_columns.py`, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The value 20.05 and the fall to 10.94 are those of the literature
+(references in {class}`~structiga.flutter.Flutter`); for 40.05 no source could be opened. With transverse shear and a length of 100 thicknesses, the load of Beck's column is lower by 7e-4.
 
 Published first ply failure loads of plates that could be read in full were all for a force at a point. The stress of plate theory is infinite there, so such a load depends on the mesh, and none is used here.
 

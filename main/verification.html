@@ -606,7 +606,7 @@ Newton’s method, orders of convergence, and all gradients against central diff
 <tbody>
 <tr class="row-even"><td><p>Scordelis-Lo roof, deflection of the free edge</p></td>
 <td><p>0.30059</p></td>
-<td><p>0.3024 (deep shell theory, includes other terms)</p></td>
+<td><p>0.300592 (Fourier series); the usual 0.3024 is a number to normalise with, see below</p></td>
 </tr>
 <tr class="row-odd"><td><p>Pinched cylinder, deflection under the load, 48 x 48 elements of degree 4</p></td>
 <td><p>1.8274e-5, rising</p></td>
@@ -624,19 +624,31 @@ Newton’s method, orders of convergence, and all gradients against central diff
 <td><p>within 4e-6</p></td>
 <td><p>Navier solution</p></td>
 </tr>
-<tr class="row-odd"><td><p>Slit ring, lifted end, points A, B</p></td>
+<tr class="row-odd"><td><p>Partly clamped hyperbolic paraboloid, own weight, t / L = 1/1000</p></td>
+<td><p>-6.3923e-3</p></td>
+<td><p>-6.3956e-3 (elements MITC9 with shear)</p></td>
+</tr>
+<tr class="row-even"><td><p>Twisted beam, t = 0.0032, two forces</p></td>
+<td><p>5.2494e-3, 1.2928e-3</p></td>
+<td><p>5.256e-3, 1.294e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Clamped square plate, heated, <span class="math notranslate nohighlight">\(k = N a^2 / (\pi^2 D)\)</span></p></td>
+<td><p>5.30364</p></td>
+<td><p>5.303626 (Ritz)</p></td>
+</tr>
+<tr class="row-even"><td><p>Slit ring, lifted end, points A, B</p></td>
 <td><p>13.833, 17.468</p></td>
 <td><p>13.835, 17.473 (Kirchhoff-Love, PENGoLINS)</p></td>
 </tr>
-<tr class="row-even"><td><p>Hemisphere, forces 200, outwards, inwards</p></td>
+<tr class="row-odd"><td><p>Hemisphere, forces 200, outwards, inwards</p></td>
 <td><p>3.407, 5.863</p></td>
 <td><p>3.427, 5.952, within 2 % (NAFEMS R0024)</p></td>
 </tr>
-<tr class="row-odd"><td><p>Hinged roof, h = 12.7, limits / 3000</p></td>
+<tr class="row-even"><td><p>Hinged roof, h = 12.7, limits / 3000</p></td>
 <td><p>0.7415, 0.1703</p></td>
 <td><p>0.7421, 0.1729 (S4R, Sze et al.); 0.7425, 0.1706 (structfea)</p></td>
 </tr>
-<tr class="row-even"><td><p>Hinged roof, h = 6.35, limits / 3000</p></td>
+<tr class="row-odd"><td><p>Hinged roof, h = 6.35, limits / 3000</p></td>
 <td><p>0.1948, -0.1284</p></td>
 <td><p>0.1953, -0.1288 (S4R, Sze et al.)</p></td>
 </tr>
@@ -645,6 +657,191 @@ Newton’s method, orders of convergence, and all gradients against central diff
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">verification/problems/run.py</span></code> solves thirty problems with the public interface only: plates, laminates, a sandwich, shells, a tank, large displacements, contact, flutter, a stiffened panel and a box. Each has two references that do not depend on each other, most of them computed there from
 series, polynomials or differential equations. It prints the errors on several meshes, the estimated error over the true one, and the largest deviation of the derivatives with respect to a length, a thickness and a modulus from differences.</p>
+<section id="sources-of-the-benchmarks">
+<h2>Sources of the benchmarks<a class="headerlink" href="#sources-of-the-benchmarks" title="Link to this heading">#</a></h2>
+<p>Every number from the literature was traced on 27 December 2026. “Opened” names what was read; “not opened” means that the page was refused or has to be paid, so the number is a quotation by others and rests on the second confirmation. The deviation is that of structiga from the published value.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Benchmark, published value</p></th>
+<th class="head"><p>Opened</p></th>
+<th class="head"><p>Deviation</p></th>
+<th class="head"><p>Second confirmation</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Scordelis-Lo roof 0.3024</p></td>
+<td><p>MacNeal and Harder [s1]: a number “for normalization”, the theoretical value they quote is 0.3086; [s2]</p></td>
+<td><p>-0.60 %</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, thin shells 0.3006</p></td>
+<td><p>arXiv:2007.00075, Table 1: 0.30059; arXiv:2311.00101: 0.30059</p></td>
+<td><p>&lt; 0.01 %</p></td>
+<td><p>Fourier series 0.300592</p></td>
+</tr>
+<tr class="row-even"><td><p>Pinched cylinder 1.8248e-5</p></td>
+<td><p>[s2]; <a class="reference external" href="https://ceae-server.colorado.edu/v2016/books/bmk/ch02s03ach148.html">Abaqus benchmarks 2.3.2</a>: 1.825e-5 of Lindberg, Olson and Cowper after a series of Flügge. Belytschko et al. 1985 not opened</p></td>
+<td><p>+0.14 %</p></td>
+<td><p>Fourier series 1.82820e-5: the published series is not converged</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hemisphere with hole 0.0940; 0.093</p></td>
+<td><p>[s1]: a number “for normalization”; [s2] quotes 0.093 of Simo, Fox and Rifai 1989 (not opened) and gets 0.0935</p></td>
+<td><p>-0.5 %; +0.5 %</p></td>
+<td><p>Fourier series 0.09352</p></td>
+</tr>
+<tr class="row-even"><td><p>Hemisphere without hole 0.0924</p></td>
+<td><p>[s1]; arXiv:2007.00075, Table 2: 0.09241</p></td>
+<td><p>+0.01 %</p></td>
+<td><p>Fourier series 0.09241</p></td>
+</tr>
+<tr class="row-odd"><td><p>Partly clamped hyperbolic paraboloid, t / L = 1/1000, -6.3941e-3</p></td>
+<td><p>-2.8780e-4 for the weight 360 in [s2], so -6.3956e-3 for 8000; arXiv:1906.06136, Table 22: -2.8783e-4. Bathe, Iosilevich and Chapelle 2000 not opened</p></td>
+<td><p>-0.05 %</p></td>
+<td><p>energy of a half 5.486e-3 in [s3], here 5.505e-3</p></td>
+</tr>
+<tr class="row-even"><td><p>Twisted beam, t = 0.32: 5.424e-3, 1.754e-3</p></td>
+<td><p>[s1], Table 3</p></td>
+<td><p>-0.46 %, -0.19 % (no shear strains)</p></td>
+<td><p>beam: 5.426e-3, 1.746e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Twisted beam, t = 0.0032: 5.256e-3, 1.294e-3</p></td>
+<td><p>not in [s1]; [s2] and arXiv:1904.04714 after Belytschko, Wong and Stolarski 1989 (not opened)</p></td>
+<td><p>-0.13 %, -0.09 %</p></td>
+<td><p>beam 5.316e-3, 1.296e-3; the shell elements of [s2] go to 5.245e-3 to 5.250e-3, 1.292e-3 to 1.293e-3</p></td>
+</tr>
+<tr class="row-even"><td><p>Clamped square plate heated, k = 5.3036</p></td>
+<td><p>arXiv:1207.2062, Table 9; arXiv:1905.02030. Timoshenko and Gere not opened</p></td>
+<td><p>&lt; 0.01 %</p></td>
+<td><p>Ritz 5.303626</p></td>
+</tr>
+<tr class="row-odd"><td><p>Slit ring 13.891, 17.528</p></td>
+<td><p>quoted by <a class="reference external" href="https://hanzhao2020.github.io/PENGoLINS/docs/benchmarks/slit_annular_plate">PENGoLINS</a>, which gets 13.8346, 17.4726. Sze, Liu and Lo 2004 not opened</p></td>
+<td><p>-0.42 %, -0.34 %; to PENGoLINS -0.01 %, -0.03 %</p></td>
+<td><p>two codes without shear strains agree</p></td>
+</tr>
+<tr class="row-even"><td><p>Hinged roof, limits over 3000: 0.7421, 0.1729; 0.1953, -0.1288</p></td>
+<td><p>Sze, Liu and Lo not opened, numbers as recorded in structfea. <a class="reference external" href="https://hal.science/hal-01206153">Leahu-Aluas and Abed-Meraim 2011</a>, Tables 7 and 9, points of the path: 2220, 518; 586, -383 N</p></td>
+<td><p>-0.1 %, -1.5 %; -0.3 %, -0.3 %</p></td>
+<td><p>structfea 0.7425, 0.1706; here 2224, 511; 584, -385 N</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same: 2208.5 N at 10.5; about 600 N at 14.4</p></td>
+<td><p>Radioss example RD-E 0201, 72 triangles, explicit; Abaqus benchmarks 1.1.6</p></td>
+<td><p>+0.7 %; -2.6 %</p></td>
+<td><p>rough values</p></td>
+</tr>
+<tr class="row-even"><td><p>Hemisphere, forces 200: 3.427, 5.952</p></td>
+<td><p>COMSOL documentation, “Pinched Hemispherical Shell”: bounds of 2 % by NAFEMS R0024, own result 3.407, 5.862</p></td>
+<td><p>-0.6 %, -1.5 %</p></td>
+<td><p>the result of COMSOL</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cylinder, frequencies 0.121249, 0.129881</p></td>
+<td><p>Leissa, NASA SP-288, Table 2.8</p></td>
+<td><p>-0.11 %, +0.08 %</p></td>
+<td><p>own solution in three dimensions, six digits</p></td>
+</tr>
+<tr class="row-even"><td><p>Square plates, centre: 4.062, 11.60 supported; 1.26, 5.60 clamped</p></td>
+<td><p>[s1], Table 4</p></td>
+<td><p>&lt; 0.01 %, -0.14 %; +0.4 %, -0.1 %</p></td>
+<td><p>series of Navier; Ritz 1.265319</p></td>
+</tr>
+<tr class="row-odd"><td><p>Clamped plate 0.00126532</p></td>
+<td><p>Taylor and Govindjee 2004 not opened</p></td>
+<td><p>&lt; 0.01 %</p></td>
+<td><p>Ritz 0.0012653191</p></td>
+</tr>
+<tr class="row-even"><td><p>Clamped plate, frequency 35.992</p></td>
+<td><p>Leissa as quoted in the thesis of <a class="reference external" href="https://hdl.handle.net/2115/32630">Narita 1980</a>, Table 2-3, with bounds of others 35.98518 to 35.98521</p></td>
+<td><p>-0.02 %</p></td>
+<td><p>Ritz 35.98519</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cantilever plate, second frequency 8.5246</p></td>
+<td><p>Leissa as quoted in arXiv:2102.05088: 8.525</p></td>
+<td><p>-0.2 %</p></td>
+<td><p>Ritz 8.5063, an upper bound</p></td>
+</tr>
+<tr class="row-even"><td><p>Clamped plate, compression 10.07</p></td>
+<td><p>NACA Report 848: 10.074 of Levy</p></td>
+<td><p>&lt; 0.1 %</p></td>
+<td><p>Ritz 10.0739</p></td>
+</tr>
+<tr class="row-odd"><td><p>Supported plate, shear 9.34</p></td>
+<td><p>NACA TN 1222: 9.35. Timoshenko and Gere not opened</p></td>
+<td><p>-0.2 %</p></td>
+<td><p>Ritz 9.3245</p></td>
+</tr>
+<tr class="row-even"><td><p>Cantilever under a large force 0.81061</p></td>
+<td><p>Mattiasson 1981 not opened</p></td>
+<td><p>&lt; 0.1 %</p></td>
+<td><p>elastica</p></td>
+</tr>
+<tr class="row-odd"><td><p>Frame of Lee 1.8559, 48.74</p></td>
+<td><p>arXiv:2005.10192, section 3.3: data and a figure only</p></td>
+<td><p>-0.1 %</p></td>
+<td><p>the number is an own elastica</p></td>
+</tr>
+<tr class="row-even"><td><p>Beck’s column 20.05; 10.94 with small damping</p></td>
+<td><p>arXiv:1611.03886; arXiv:0906.1650</p></td>
+<td><p>&lt; 0.01 %</p></td>
+<td><p>integration and collocation</p></td>
+</tr>
+<tr class="row-odd"><td><p>Leipholz’ column 40.05</p></td>
+<td><p>no source opened</p></td>
+<td><p>&lt; 0.01 %</p></td>
+<td><p>integration and collocation</p></td>
+</tr>
+<tr class="row-even"><td><p>Strip on two supports</p></td>
+<td><p>arXiv:1408.3094, Tables 1 and 4</p></td>
+<td><p></p></td>
+<td><p>own elastica, equal digits</p></td>
+</tr>
+<tr class="row-odd"><td><p>Imperfect cylinder, law of Koiter</p></td>
+<td><p>Hutchinson and Koiter 1970, equation (7)</p></td>
+<td><p></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p>Steered plates 3.067, 3.077; 45.33, 45.64</p></td>
+<td><p>accepted manuscript of [2], Table 1</p></td>
+<td><p>see below</p></td>
+<td><p>structfea</p></td>
+</tr>
+<tr class="row-odd"><td><p>Steered plates with a free edge 168.47, 309.78</p></td>
+<td><p>accepted manuscript of [3], Table 3</p></td>
+<td><p>-0.2 %, -0.3 %</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p>Laminate, Tsai and Wu 7.276559802, 13.39441731; 4.278762324</p></td>
+<td><p>files 7.1 and 7.3 of [4]</p></td>
+<td><p>&lt; 1e-8</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p>Tumbling cylinder, 435 and 88 read from figure 3</p></td>
+<td><p>preprint of [5]</p></td>
+<td><p>see below</p></td>
+<td><p>own solution by series</p></td>
+</tr>
+<tr class="row-even"><td><p>Panel flutter 512.651; 853.80</p></td>
+<td><p>[6], Table 1; 850.418 is quoted there from Olson 1970 (not opened)</p></td>
+<td><p>&lt; 0.01 %; -0.3 %</p></td>
+<td><p>Galerkin</p></td>
+</tr>
+<tr class="row-odd"><td><p>Long panel 342, 639</p></td>
+<td><p>[7]; its programs print 342.3 and 636.4</p></td>
+<td><p>+0.3 %, -0.4 %</p></td>
+<td><p>Galerkin</p></td>
+</tr>
+<tr class="row-even"><td><p>Impact of a ball, equation of Zener</p></td>
+<td><p>Akay and Latcha 1983 not opened</p></td>
+<td><p></p></td>
+<td><p>series of Navier</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>[s1] R. H. MacNeal and R. L. Harder, “A proposed standard set of problems to test finite element accuracy”, <em>Finite Elements in Analysis and Design</em> 1 (1985) 3-20, doi:10.1016/0168-874X(85)90003-4, Tables 3 to 5.
+[s2] Y. Ko, Y. Lee, P. S. Lee and K. J. Bathe, “Performance of the MITC3+ and MITC4+ shell elements in widely-used benchmark problems”, <em>Computers and Structures</em> 193 (2017) 187-206, doi:10.1016/j.compstruc.2017.08.003.
+[s3] P. S. Lee and K. J. Bathe, “On the asymptotic behavior of shell structures and the evaluation in finite element solutions”, <em>Computers and Structures</em> 80 (2002) 235-255, Table 7: 0.0548614 for a load that is scaled by 0.1.</p>
+<p>Tests: <code class="docutils literal notranslate"><span class="pre">tests/test_benchmarks.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_linear.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_nonlinear.py</span></code>. arXiv:1904.04714 gives other numbers for a slit ring, 13.74 at a load of 4.034; that is another problem, not a contradiction.</p>
+<p><strong>The warning at the slit ring.</strong> With four sectors of 6 x 3 elements the end is right and still structiga warns that the shell probably jumped. The warning is right: the path of this mesh has a limit point at the load factor 0.996, and there are two states under the same load. With 8 x 4 elements neither is there. A limit point that vanishes on a finer mesh belongs to the mesh.</p>
 <p>Structures of several patches, with different meshes on the two sides of each joint:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -1034,10 +1231,11 @@ remedies of <a class="reference internal" href="api.html#structiga.supports.cond
 </div>
 <p>All gradients are compared with structures built again (<code class="docutils literal notranslate"><span class="pre">tests/test_trimmed_gradients.py</span></code>): a hole that moves and grows, a blade that slides over a skin, a blade on arms, a curved panel whose weights change, and a wing box with moving ribs, spar and
 hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of the linear equations.</p>
-<p>Two remarks. The value 0.3024 of the Scordelis-Lo roof belongs to another theory; refined Kirchhoff-Love solutions converge to 0.3006. A cantilever rolled up
+<p>A cantilever rolled up
 by the moment <span class="math notranslate nohighlight">\(2 \pi EI/L\)</span> does not close exactly with Green strains: the axis shortens by <span class="math notranslate nohighlight">\((h k)^2/12\)</span>, and the end stays
 0.0055 away from the clamp for <span class="math notranslate nohighlight">\(L = 12\)</span>, <span class="math notranslate nohighlight">\(h = 0.1\)</span>. The test compares with this closed solution, not with the ideal circle.</p>
 <p>Times: <a class="reference internal" href="speed.html"><span class="std std-doc">Speed</span></a>.</p>
+</section>
 <section id="why-structiga-and-quad4-differ-for-the-panel-with-three-blades">
 <h2>Why structiga and Quad4 differ for the panel with three blades<a class="headerlink" href="#why-structiga-and-quad4-differ-for-the-panel-with-three-blades" title="Link to this heading">#</a></h2>
 <p>The buckling loads of the shortened panel had the limits 72 036 N (structiga, thin) and 71 356 N (Quad4), 0.9 % apart. The panel with diaphragms at its ends has an exact solution in both theories (<code class="docutils literal notranslate"><span class="pre">verification/strips.py</span> <span class="pre">theories</span></code> and <code class="docutils literal notranslate"><span class="pre">quad4</span></code>):</p>
@@ -1261,8 +1459,8 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
 </tbody>
 </table>
 </div>
-<p>[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: <code class="docutils literal notranslate"><span class="pre">verification/follower_columns.py</span></code>, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The values 20.05 and 40.05 and the fall to 10.94 are those of the literature
-(references in <a class="reference internal" href="api.html#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">Flutter</span></code></a>). With transverse shear and a length of 100 thicknesses, the load of Beck’s column is lower by 7e-4.</p>
+<p>[4] S. Dag, course ME 451 of the Middle East Technical University, files 7.1 and 7.3. The values of the columns: <code class="docutils literal notranslate"><span class="pre">verification/follower_columns.py</span></code>, which solves the equation of the beam by integration and by collocation; both agree to 3e-6 or better. The value 20.05 and the fall to 10.94 are those of the literature
+(references in <a class="reference internal" href="api.html#structiga.flutter.Flutter" title="structiga.flutter.Flutter"><code class="xref py py-class docutils literal notranslate"><span class="pre">Flutter</span></code></a>); for 40.05 no source could be opened. With transverse shear and a length of 100 thicknesses, the load of Beck’s column is lower by 7e-4.</p>
 <p>Published first ply failure loads of plates that could be read in full were all for a force at a point. The stress of plate theory is infinite there, so such a load depends on the mesh, and none is used here.</p>
 <p>Largest indices next to corners and joints on finer and finer meshes: <a class="reference internal" href="strength.html"><span class="std std-doc">Strength of laminates</span></a>.</p>
 <p>Gradients agree with central differences of several step sizes: reserve factors to 2e-6 (whole shells) and 2e-5 (moving outlines), means over disks to 2e-3, first failure on a path to 1e-5, stresses between plies of laminates that vary to 3e-6, contact with such laminates on a path to 1e-4, critical loads of flutter to 1e-5 and of a structure to
@@ -1451,6 +1649,7 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sources-of-the-benchmarks">Sources of the benchmarks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#why-structiga-and-quad4-differ-for-the-panel-with-three-blades">Why structiga and Quad4 differ for the panel with three blades</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eigenvalues-of-the-largest-panel-old-against-new-solver">Eigenvalues of the largest panel, old against new solver</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#post-buckling-loaded-states-temperature">Post-buckling, loaded states, temperature</a></li>
