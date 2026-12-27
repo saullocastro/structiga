@@ -30,6 +30,9 @@ the second one is the bending strain, both are exact and vanish for every rigid 
 Control points on an edge are the only ones that move it, so {meth}`~structiga.Shell.fix` on an edge holds the whole edge. Rotations are held by the
 second row of control points: {meth}`~structiga.Shell.clamp` and {meth}`~structiga.Shell.symmetry` explain how and what is exact. All supports are linear
 constraints that are eliminated, not penalised, so they do not harm the conditioning, and {meth}`~structiga.Shell.constrain` accepts any other.
+The directions of {meth}`~structiga.Shell.fix` are those of space, or with `"normal"`, `"across"` and `"along"` those of the shell at every point of the edge. {meth}`~structiga.Shell.straight` keeps an edge straight and lets it move.
+
+With transverse shear a support is *soft* or *hard*: on a soft one the director can turn along the edge. Handbooks and the thin theory mean the hard one, `hard=True`. The difference is some tenths of a percent in thin plates and 5 to 15 % in sandwiches; without a choice the support is soft, and the analysis estimates the effect and warns above 2 %, see {mod}`structiga.checks`.
 
 ## Transverse shear
 

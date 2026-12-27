@@ -616,7 +616,8 @@
 an imperfection of a stated size into the constraints: the nonlinear path of the imperfect panel is followed for every design, up to the load at which it collapses. The derivatives of all constraints are exact, so a few designs are enough. The result is then checked on a finer mesh.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -626,6 +627,8 @@ an imperfection of a stated size into the constraints: the nonlinear path of the
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">linprog</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="kn">import</span> <span class="n">strength</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">structiga.gradients</span><span class="w"> </span><span class="kn">import</span> <span class="n">d_mass</span>
+
+<span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">AccuracyWarning</span><span class="p">)</span>          <span class="c1"># the designs have a coarse mesh; the best one is analysed again with a finer one</span>
 
 <span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
@@ -822,7 +825,7 @@ collapse and 10 % for the strength.</p>
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.9025     0.733     1.081     1.300    [ 2.03  1.21  6.09  2.16 20.    2.73  6.76]
-146 s
+75 s
 </pre></div>
 </div>
 </div>
@@ -892,16 +895,16 @@ the value of the finest uniform one with a seventh of its unknowns.</p>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 18 x 15 elements, uniform                     4158 unknowns   index 0.514   0.4 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 26 x 22 elements, uniform                     7743 unknowns   index 0.515   0.7 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 26 x 22 elements, uniform                     7743 unknowns   index 0.515   0.6 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 84 x 70 elements, uniform                    64467 unknowns   index 0.770   8.4 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 84 x 70 elements, uniform                    64467 unknowns   index 0.770   7.9 s
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.696   0.5 s
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.761   0.9 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.761   0.8 s
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 4 times at the hole   9243 unknowns   index 0.771   1.7 s
@@ -945,10 +948,10 @@ the index leaves the straight line of the linear analysis. The collapse is far b
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/7bca5afc54be0b28fd558cab7a18e372c7392b307c87e0ce3adf187252c2c6ea.png" src="../_images/7bca5afc54be0b28fd558cab7a18e372c7392b307c87e0ce3adf187252c2c6ea.png" />
+<img alt="../_images/8b566b2eef099e001d21145898b087cd1c38c473fd125926ef62cca5b7f9a881.png" src="../_images/8b566b2eef099e001d21145898b087cd1c38c473fd125926ef62cca5b7f9a881.png" />
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>first failure: ply 0 bottom at [ 0.308 -0.024  0.001] m, hole edge at a radius of 0.025 m from (0.3, 0)
 0.1 mm more imperfection changes the load factor of first failure by -0.0138
-237 s in all
+132 s in all
 </pre></div>
 </div>
 </div>

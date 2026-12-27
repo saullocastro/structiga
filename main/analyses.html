@@ -764,6 +764,10 @@ buckling. The square of the lowest frequency of a column falls in proportion to 
 which contain the change of the state.</p>
 <p>With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.</p>
 </section>
+<section id="loads-that-change-from-place-to-place">
+<h2>Loads that change from place to place<a class="headerlink" href="#loads-that-change-from-place-to-place" title="Link to this heading">#</a></h2>
+<p>A pressure, and each component of a force on a surface or along an edge, can be a function of the position on the undeformed surface or a <a class="reference internal" href="api.html#structiga.FunctionField" title="structiga.FunctionField"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.FunctionField</span></code></a>, whose numbers are design parameters. When the shape changes, the load takes the values at the new places; a force given with <code class="docutils literal notranslate"><span class="pre">total=True</span></code> keeps its resultant. The gradients contain both, see <a class="reference internal" href="api.html#module-structiga.placed" title="structiga.placed"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.placed</span></code></a>. Refused are functions for moments, temperatures, weights and forces that turn with the shell.</p>
+</section>
 <section id="loads-that-follow-the-shell">
 <h2>Loads that follow the shell<a class="headerlink" href="#loads-that-follow-the-shell" title="Link to this heading">#</a></h2>
 <p>Pressures with <code class="docutils literal notranslate"><span class="pre">follower=True</span></code> and edge moments depend on the displacements. Their load stiffness is part of the tangent. It is symmetric only if
@@ -883,6 +887,7 @@ change of the mass. Supports may hold some of the motions, as planes of symmetry
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#vibration-of-a-loaded-shell">Vibration of a loaded shell</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-change-from-place-to-place">Loads that change from place to place</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-follow-the-shell">Loads that follow the shell</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flutter">Flutter</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#temperature">Temperature</a></li>

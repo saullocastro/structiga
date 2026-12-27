@@ -615,9 +615,12 @@
 <p>Deflections, frequencies and buckling loads of two structures with known answers: the Scordelis-Lo roof and a simply supported plate.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
+
+<span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">AccuracyWarning</span><span class="p">)</span>          <span class="c1"># the coarse meshes of the convergence studies are meant</span>
 
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
                      <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="s2">"#999999"</span><span class="p">,</span> <span class="s2">"legend.frameon"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">})</span>
@@ -685,7 +688,7 @@ sum of the reactions                            157079.6   reference     157079.
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/e48d450c2c3e21d11a8bcf4cc9ccdebee76942ed1d2bb49acf990eb4ae1c8c15.png" src="../_images/e48d450c2c3e21d11a8bcf4cc9ccdebee76942ed1d2bb49acf990eb4ae1c8c15.png" />
+<img alt="../_images/fe0f9deabefef5e9569cca109c642c0ba5a44ba62a1485366658e1ae17098c05.png" src="../_images/fe0f9deabefef5e9569cca109c642c0ba5a44ba62a1485366658e1ae17098c05.png" />
 </div>
 </div>
 <p>Resultants at any point come in the material axes, here along the arc (1) and along the axis of the cylinder (2). Along the middle section:</p>

@@ -708,10 +708,10 @@ panel of structCAD for the smallest mass at a given strength of faces and core, 
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>deflection / thin theory, a = 0.15 m                26.05937         26.05939   relative difference 1.1e-06
 deflection / thin theory, a = 0.25 m                10.02137         10.02138   relative difference 7.3e-07
-deflection / thin theory, a = 0.4 m                 4.523973         4.523977   relative difference 8.8e-07
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>deflection / thin theory, a = 0.7 m                 2.150683         2.150686   relative difference 1.5e-06
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>deflection / thin theory, a = 0.4 m                 4.523973         4.523977   relative difference 8.8e-07
+deflection / thin theory, a = 0.7 m                 2.150683         2.150686   relative difference 1.5e-06
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>deflection / thin theory, a = 1.2 m                  1.39155         1.391553   relative difference 2.2e-06
@@ -771,7 +771,7 @@ more so on finer meshes.</p>
     <span class="n">shell</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">patch</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">elements</span><span class="o">=</span><span class="p">(</span><span class="n">elements</span><span class="p">,</span> <span class="n">elements</span><span class="p">)),</span> <span class="n">sandwich</span><span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="s2">"face"</span><span class="p">],</span> <span class="n">v</span><span class="p">[</span><span class="s2">"core"</span><span class="p">]),</span> <span class="n">theory</span><span class="o">=</span><span class="n">theory</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">edge</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"u0"</span><span class="p">,</span> <span class="s2">"u1"</span><span class="p">,</span> <span class="s2">"v0"</span><span class="p">,</span> <span class="s2">"v1"</span><span class="p">):</span>
         <span class="n">x</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">patch</span><span class="o">.</span><span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)[</span><span class="n">shell</span><span class="o">.</span><span class="n">patch</span><span class="o">.</span><span class="n">edge</span><span class="p">(</span><span class="n">edge</span><span class="p">),</span> <span class="mi">0</span><span class="p">]</span>
-        <span class="n">shell</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="s2">"z"</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">ptp</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-9</span> <span class="k">else</span> <span class="s2">"xz"</span><span class="p">)</span>                          <span class="c1"># the straight edges can spread</span>
+        <span class="n">shell</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="s2">"z"</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">ptp</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-9</span> <span class="k">else</span> <span class="s2">"xz"</span><span class="p">,</span> <span class="n">hard</span><span class="o">=</span><span class="kc">False</span> <span class="k">if</span> <span class="n">theory</span> <span class="o">==</span> <span class="s2">"shear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>              <span class="c1"># the straight edges can spread; the panel lies on its frame, a soft support, which the thin theory does not know</span>
     <span class="n">shell</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">)</span>
     <span class="n">inside</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">shell</span><span class="o">.</span><span class="n">strains</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shell</span><span class="o">.</span><span class="n">n</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span>       <span class="c1"># the pressure acts from above on either side of the surface</span>
     <span class="n">shell</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="o">-</span><span class="mf">30e3</span> <span class="o">*</span> <span class="n">inside</span><span class="p">)</span>
@@ -812,16 +812,16 @@ new patch, new analysis.</p>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d rise                                  -10.03033        -10.03033   relative difference 4.0e-11
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d rise                                  -10.03033        -10.03033   relative difference 3.8e-11
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d face                                  -186.0057        -186.0057   relative difference 2.0e-10
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d face                                  -186.0057        -186.0057   relative difference 2.6e-10
 </pre></div>
 </div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d core                                  -32.96331        -32.96331   relative difference 1.9e-10
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d p-norm / d core                                  -32.96331        -32.96331   relative difference 1.6e-10
 d mass / d rise                                     4.347109         4.347109   relative difference 1.0e-12
 d mass / d face                                     5321.153         5321.153   relative difference 1.6e-13
-d mass / d core                                      73.9049          73.9049   relative difference 3.7e-13
+d mass / d core                                      73.9049          73.9049   relative difference 4.7e-13
 </pre></div>
 </div>
 </div>
@@ -914,9 +914,7 @@ mass 6.799 -&gt; 4.796 kg, p-norm of the index 1.199 -&gt; 1.000000
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest index: faces 0.7943, core 0.6415
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest index, 14 x 14 against 8 x 8 elements      0.8067556        0.7943064   relative difference 1.6e-02
+largest index, 14 x 14 against 8 x 8 elements      0.8067556        0.7943064   relative difference 1.6e-02
 </pre></div>
 </div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling factor 16.921

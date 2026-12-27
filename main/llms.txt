@@ -18,11 +18,15 @@
 - Forces at edges are per length, on surfaces per area. `add_pressure(p)` takes one number, positive along the normal X,u x X,v. In CAD shapes look at the normals first; `add_surface_force((x, y, z))` has a fixed direction.
 - A load that depends on a design parameter is a `si.Value` or `si.cad.value(m, F / m["b"])`; a plain `F / b` is constant for the gradients.
 - In CAD shapes `add_pressure(faces, p)`, `add_temperature(faces, change)`, faces first. A solid gives its outer faces as a hollow box: for a plate or bracket take `structcad.structural.midsurface(solid)`.
+- A pressure or a component of a force can be a function of the positions: `add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `add_edge_force(edge, (0, 0, lambda x: x[:, 0]))`; thicknesses and design parameters by `si.FunctionField(f, H=2.0)`. A resultant is `add_edge_force(edge, (0, 0, -1000), total=True)`.
+- `fix(edge, "normal")`, `"across"`, `"along"` are directions of the shell; `straight(edge, "x")` keeps an edge straight; `add_spring(place, k, "z")`, `add_mass(place, m)` act at a point.
+- `static.save("a.vtu")` is for ParaView (paths and time: `.pvd`); `static.scene("von_mises_top").render()` and `.show()` are pictures with structCAD, of a mode `buckling.scene(state=0)`.
+- `AccuracyWarning` means a coarse mesh or a soft support: act on it.
 - Loads and supports are methods of the model, analyses too: there is no `solve`. A load case is `model.without_loads()` with loads added.
 - Direction 1 of stresses and fibres is that of growing u. On CAD faces it can be any: give `direction=(1, 0, 0)` to `Laminate` or `isotropic`.
 - `buckling(k).values` are load factors; a negative one means that the reversed load buckles the shell.
 - Shared edges of CAD faces are joined by themselves if the faces come from one `m.fragment([...])`. Parts that only touch are not joined.
-- `theory="shear"` for sandwiches and thick laminates. A simple support as in handbooks is then `fix(edges, "z")` and `fix_shear(edges, "along")`; without the second it is soft.
+- `theory="shear"` for sandwiches and thick laminates. A simple support as in handbooks is then `fix(edges, "z", hard=True)`; without it the support is soft, and a warning gives the effect.
 - Transverse stresses 13, 23 of thin shells are `nan` in `stresses`; use `interlaminar` or `theory="shear"`.
 - `measures.von_mises()` uses the `limit` of the sections; `von_mises(1.0)` is the stress itself.
 - Errors name the argument and the value. Read them, do not guess other names.
@@ -122,4 +126,4 @@ Stresses at re-entrant corners, ends of joints and point forces have no limit: `
 
 ## More
 
-`shell.imperfect(mode, amplitude)`, `structiga.postbuckling.knockdown`, `shell.harmonic`, `shell.random`, `shell.panel_flutter`, `shell.flutter`, `shell.add_temperature`, `shell.static(inertia_relief=True)`, `shell.add_transfer(structiga.transfer.PressurePoints(points), pressures)` for pressures that change over the surface, as of a liquid, `ForcePoints` for forces.
+`shell.imperfect(mode, amplitude)`, `structiga.postbuckling.knockdown`, `shell.harmonic`, `shell.random`, `shell.panel_flutter`, `shell.flutter`, `shell.add_temperature`, `shell.static(inertia_relief=True)`, `shell.add_transfer(structiga.transfer.PressurePoints(points), pressures)` for pressures measured at points, `ForcePoints` for forces. A stress at a rim that moves is optimised by `static.measure_gradient(measure, how="integral", parameter=20)`.
