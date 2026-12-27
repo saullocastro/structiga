@@ -55,6 +55,10 @@ class Spread:
         if values is not None:
             raise ValueError("a load given by a function has no values at points that could change in time: give a function of the time as its factor, or use structiga.transfer")
 
+    def _replaced(self, values, done):
+        """The same load with other values of its fields."""
+        return Spread([f._replaced(values, done) for f in self.fields], self.where, self.follower, self.total)
+
     def _bind(self, model, shells, values=None):
         return _Spread(self, model, shells, values)
 

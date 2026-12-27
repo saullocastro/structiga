@@ -6,6 +6,7 @@ import scipy.sparse as sp
 
 from . import gradients as gr
 from .analyses import Nonlinear, Static, _tilts
+from .patch import _plain
 from .transfer import _Forces
 
 
@@ -209,6 +210,7 @@ class Case:
             If the function returns something that does not fit.
         """
         f = self.factor(t) if callable(self.factor) else self.factor
+        _plain(f, "the factor of a load case", ", and the Value to the load itself")
         if np.ndim(f) == 0:
             if not np.isfinite(f):
                 raise ValueError(f"the factor of a load at {t:.6g} is {f}")

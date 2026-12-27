@@ -6,6 +6,7 @@ import scipy.sparse.linalg as spla
 from . import gradients as gr
 from .analyses import Frequencies, _lu, _tilts
 from .linearized import Linear, Pairs, cases_of, constraints_gradient, plus
+from .patch import _plain
 
 __all__ = ["Flutter", "PanelFlutter", "piston_theory"]
 
@@ -92,7 +93,7 @@ class Flutter:
         return f"{type(self).__name__}({self.kind} at the load factor {self.load_factor:.6g}, {self.frequency:.6g} rad per time)"
 
     def __init__(self, shell, damping=(0.0, 0.0), most=None, modes=20, rotary=None):
-        a, b = self.damping = tuple(float(x) for x in damping)
+        a, b = self.damping = tuple(float(x) for x in _plain(damping, "the damping"))
         if not (a >= 0 and b >= 0 and np.isfinite(a + b)):
             raise ValueError(f"damping {damping}: two factors of the mass and of the stiffness are needed, not negative")
         if most is not None and not most > 0:
@@ -406,7 +407,7 @@ class PanelFlutter(Flutter):
     """
 
     def __init__(self, shell, flow, state=None, damping=(0.0, 0.0), vary="density", most=None, modes=20, rotary=None):
-        a, b = self.damping = tuple(float(x) for x in damping)
+        a, b = self.damping = tuple(float(x) for x in _plain(damping, "the damping"))
         if not (a >= 0 and b >= 0 and np.isfinite(a + b)):
             raise ValueError(f"damping {damping}: two factors of the mass and of the stiffness are needed, not negative")
         if most is not None and not most > 0:

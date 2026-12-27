@@ -17,7 +17,7 @@ from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
-from .patch import _axis, _place
+from .patch import _axis, _place, _plain
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 from .sparse import reduced
 from .view import Shown
@@ -408,7 +408,7 @@ class Transient(Shown):
             raise ValueError(f"scheme {scheme!r}: 'generalized-alpha' or 'energy-momentum' are possible")
         if not 0 <= dissipation <= 1:
             raise ValueError(f"dissipation {dissipation}: a ratio between 0 and 1 is needed")
-        damping = tuple(float(x) for x in damping)
+        damping = tuple(float(x) for x in _plain(damping, "the damping"))
         if len(damping) != 2 or not (min(damping) >= 0 and np.isfinite(sum(damping))):
             raise ValueError(f"damping {damping}: two factors of the mass and of the stiffness are needed, not negative")
         if not tolerance > 0:

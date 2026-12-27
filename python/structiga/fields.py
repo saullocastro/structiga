@@ -147,6 +147,26 @@ class Field(Fixed):
         return done[id(self)]
 
 
+def _names(f):
+    """Names of a field that ``with_fields`` can give other values, and those of the numbers in it, a Value, that keep theirs."""
+    own, fixed = {n for n in (getattr(f, "name", None),) if n} | set(getattr(f, "numbers", ())), set(getattr(f, "rates", ())) if isinstance(f, _Number) else set()
+    for x in getattr(f, "given", {}).values():
+        fixed |= set(_rates(x))
+    for p in f.parts:
+        a, b = _names(p)
+        own, fixed = own | a, fixed | b
+    return own, fixed
+
+
+def _renewed(x, values, done):
+    """The fields in the arguments of a call with other values."""
+    if isinstance(x, (list, tuple)):
+        return type(x)(_renewed(y, values, done) for y in x)
+    if isinstance(x, dict):
+        return {k: _renewed(y, values, done) for k, y in x.items()}
+    return x._replaced(values, done) if isinstance(x, Field) else x
+
+
 class _Number(Field):
     def __init__(self, value):
         self.value, self.rates = float(value), _rates(value)

@@ -1,0 +1,113 @@
+"""Faults that gave wrong numbers without a word: each test failed before its repair. Derivatives of numbers that were computed with, loads after a step of an optimisation, places on shells that are not joined."""
+import numpy as np
+import pytest
+import shapes  # noqa: F401  (sets the paths)
+
+import structiga as si
+
+PLATE = np.array([[(0, 0, 0), (0, 0.6, 0)], [(1, 0, 0), (1, 0.6, 0)]], float)
+W = (0.7, 0.4)
+
+
+def plate(at=(0, 0, 0), elements=(4, 3), section=None, **options):
+    return si.Shell(si.Patch(PLATE + at, 1).refine(3, elements), section or si.isotropic(70e9, 0.3, 0.01, 2700, alpha=2e-5), **options)
+
+
+# ---- numbers with derivatives ----
+def test_arithmetic_of_values():
+    """Sums, products, quotients and powers, also with the scalars of NumPy on the left, against differences."""
+    f = lambda a, b: [a + b, a - b, a * b, a / b, 2 + a, 2 - a, 2 * a, 2 / a, a**2, a**0.5, 2**a, a**b, -a, abs(-a), np.float64(3) * a, np.float64(3) / a, np.float64(3) - a, np.int64(3) + a, a * np.float64(3), np.float64(2)**a, sum([a, b]), 3 * a * b / 2 - 1]
+    x, h = np.array([1.3, 0.7]), 1e-6
+    r = f(si.Value(x[0], {"a": 1}), si.Value(x[1], {"b": 1}))
+    assert np.array_equal(np.array(r, float), f(*x))
+    for k, n in enumerate("ab"):
+        e = h * np.eye(2)[k]
+        assert np.allclose([v.d.get(n, 0.0) for v in r], (np.array(f(*(x + e))) - f(*(x - e))) / (2 * h), rtol=1e-8, atol=1e-9)
+
+
+def test_loads_that_are_computed():
+    """A pressure q * 10, a force F / b, a mass and a stiffness that are products have their part in the gradient."""
+    def solve(q):
+        s = plate(section=si.isotropic(70e9, 0.3, q * 0.01, 2700))
+        s.clamp("u0")
+        s.add_pressure(q * 10), s.add_edge_force("u1", (0, 0, 3 / q), total=True), s.add_spring((1, 0.5), np.float64(1e4) * q, "z"), s.add_mass((0.5, 0.5), 2 * q), s.add_gravity((0, 0, -q**2))
+        return s.static().displacement_gradient(W, "z")
+    d = (solve(1.0001).value - solve(0.9999).value) / 2e-4
+    assert solve(si.Value(1.0, {"q": 1})).parameters["q"] == pytest.approx(d, rel=1e-6)
+
+
+def test_values_without_a_term_in_the_gradients_are_refused():
+    from structiga.joints import Curve
+    from structiga.transfer import ForcePoints
+    v, two = si.Value(1e-3, {"q": 1}), si.Structure([plate(), plate((1, 0, 0))])
+    s, times = plate(), dict(times=[0, 1e-3], step=1e-3)
+    s.clamp("u0")
+    c = s.without_loads()
+    c.add_pressure(1.0)
+    for call in (lambda: s.fix("u1", "z", v), lambda: s.fix("u1", "normal", v), lambda: s.constrain(np.eye(1, s.n), [v]), lambda: two.add_support(Curve(0, [[1.0, 0.5]]), "z", value=v), lambda: s.add_spring(W, 1.0, (0, 1, v)),
+                 lambda: s.add_transfer(ForcePoints([(1, 0.3, 0)]), [(0, 0, v)]), lambda: s.transient(loads=[(c, lambda t: v)], **times), lambda: s.harmonic([50.0], loads=[(c, v)], structural=0.01), lambda: s.harmonic([50.0], structural=v),
+                 lambda: s.transient(damping=(0, v), **times)):
+        with pytest.raises(ValueError, match="depends on 'q', but the gradients do not contain"):
+            call()
+
+
+# ---- the next step of an optimisation ----
+@pytest.mark.parametrize("several", [False, True])
+def test_fields_of_loads_in_the_next_design(several):
+    """with_fields gives the loads the new numbers as well, on shells and structures, and in a model that is refined afterwards."""
+    ply = dict(E1=140e9, E2=10e9, nu12=.3, G12=5e9, G13=5e9, G23=3e9, rho=1600)
+
+    def new(a, H):
+        lam = si.Laminate([si.Ply(si.FunctionField(lambda x, H: 1e-3 * (1 + H * x[:, 0]), H=H), angle=si.SplineField("a", a, degree=1), **ply)])
+        parts = [plate((k, 0, 0), section=lam) for k in range(1 + several)]
+        parts[0].clamp("u0")
+        for s in parts:
+            s.add_pressure(si.FunctionField(lambda x, H: H * x[:, 0], H=H))
+        m = si.Structure(parts) if several else parts[0]
+        parts[-1].add_edge_force("u1", (0, 0, si.FunctionField(lambda x, H: H**2 * x[:, 1], H=H)))
+        return m
+    a = np.array([[10.0, 40.0], [20.0, -30.0]])
+    m, want = new(a, 1.0).with_fields(a=a + 5, H=1.4), new(a + 5, 1.4)
+    for x, y in ((m, want), (m.refined("supports"), want.refined("supports"))):
+        x, y = x.static(), y.static()
+        assert x.compliance == pytest.approx(y.compliance, rel=1e-12)
+        assert x.compliance_gradient().parameters["H"] == pytest.approx(y.compliance_gradient().parameters["H"], rel=1e-10)
+
+
+def test_numbers_that_cannot_be_renewed():
+    """A name that belongs to a Value as well would change one place and not the other."""
+    s = plate(section=si.isotropic(70e9, 0.3, 0.01, h_name="H"))
+    s.add_pressure(si.FunctionField(lambda x, H: H * x[:, 0], H=1.0))
+    with pytest.raises(ValueError, match="build the model again"):
+        s.with_fields(H=2.0)
+    ply = dict(E1=140e9, E2=10e9, nu12=.3, G12=5e9, G13=5e9, G23=3e9)
+    s = plate(section=si.Laminate([si.Ply(si.Value(1e-3, {"t": 1}), angle=si.SplineField("a", [[10.0, 40.0], [20.0, -30.0]], degree=1), **ply)]))
+    with pytest.raises(ValueError, match="build the model again"):
+        s.with_fields(t=2e-3)
+
+
+# ---- places ----
+def test_places_on_shells_that_are_not_joined():
+    """Two plates cross without a joint: the place on both has two displacements, so the shell must be named. At a joint it need not."""
+    from structiga.dynamics import Point
+    a, b = plate(), si.Shell(si.Patch([[(.5, 0, -.5), (.5, .6, -.5)], [(.5, 0, .5), (.5, .6, .5)]], 1).refine(3, (4, 3)), si.isotropic(70e9, .3, .01, 2700))
+    a.clamp("u0"), b.clamp("u0"), a.add_pressure(1e3)
+    m, x = si.Structure([b, a]), (0.5, 0.3, 0.0)
+    r = m.static()
+    for call in (lambda: m.displacement(r.d, x), lambda: m.add_spring(x, 1e3), lambda: m.add_mass(x, 1.0), lambda: r.displacement_gradient(x, "z"), lambda: Point(x, "z")._load(m)):
+        with pytest.raises(ValueError, match="not joined there"):
+            call()
+    assert m.displacement(r.d, x, shell=1)[0, 2] == pytest.approx(a.displacement(m.split(r.d)[1], (.5, .5))[0, 2], rel=1e-12)
+    m = si.Structure([plate(), plate((1, 0, 0)), plate((1, 0.6, 0))])
+    assert m.displacement(np.ones(m.n), [(1, 0, 0), (1, 0.3, 0), (1, 0.6, 0), (1.4, 0.6, 0)]).shape == (4, 3)      # ends of joints, and a corner of two shells that meet in a third
+
+
+def test_places_in_cutouts_of_a_single_shell():
+    """The shells of a CAD shape know their outline too, when they are asked themselves."""
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    s = si.Structure.from_shape(m.rect(1, 1) - m.disk(0.1, (0.5, 0.5, 0)), si.isotropic(70e9, 0.3, 0.01), size=0.25).shells[0]
+    with pytest.warns(UserWarning, match="cutout"):
+        s.add_point_force((0.55, 0.5), (0, 0, 1.0))
+    with pytest.raises(ValueError, match="cutout"):
+        s.locate((0.55, 0.5, 0))

@@ -10,7 +10,7 @@ from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import Model, _flat, _force, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
-from .patch import EDGES, _filled, _number, _place, _vector
+from .patch import EDGES, _filled, _number, _place, _plain, _vector
 from .shell import Shell
 
 _FUNCTIONS = weakref.WeakKeyDictionary()                       # the functions at the points of the joints of a model, see Structure._joint_functions
@@ -22,7 +22,7 @@ def _projector(directions):
         if set(directions) - set("xyz"):
             raise ValueError(f"directions {directions!r}: use the letters x, y, z or a vector")
         return np.diag([float(c in directions) for c in "xyz"])
-    n = np.array(directions, float).reshape(3)
+    n = np.array(_plain(directions, "the direction"), float).reshape(3)
     if not np.linalg.norm(n) > 0:
         raise ValueError("the direction is zero")
     n = n / np.linalg.norm(n)
@@ -526,6 +526,7 @@ class Structure(Model):
             raise ValueError(f"a support with the penalty {f} that holds {directions!r}, rotation {rotation}: nothing is held")
         if rotation not in (True, False, "plane"):
             raise ValueError(f"rotation {rotation!r}: use True, False or 'plane'")
+        _plain(value, "the prescribed displacement")
         v = np.full(3, float(value)) if np.ndim(value) == 0 else np.array(value, float).reshape(3)
         if np.ndim(directions) and np.ndim(value) == 0:
             v = float(value) * np.array(directions, float) / np.linalg.norm(directions)
@@ -715,6 +716,7 @@ class Structure(Model):
             a, i = self._spot(a, shell)
             return self.shells[i].displacement(d[i], a)
         n, at = self.locate(a, shell)
+        self._connected(a, n, shell)
         r = np.zeros((len(a), 3))
         for i in np.unique(n):
             r[n == i] = self.shells[i].displacement(d[i], at[n == i])

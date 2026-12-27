@@ -12,7 +12,7 @@ from . import _core
 from .model import Model, _flat, _force, recorded
 from .hierarchy import LocalPatch
 from .joints import _normals
-from .patch import EDGES, Patch, _filled, _number, _vector
+from .patch import EDGES, Patch, _filled, _number, _plain, _vector
 from .placed import Spread, _steady, components, force as _any_force, pressure as _any_pressure
 from .section import Laminate, Section, Value, _rates
 from .supports import WORDS, Along, Pole, Tilt, _together
@@ -732,6 +732,7 @@ class Shell(Model):
         >>> ring = si.Shell(dome, si.isotropic(70e9, 0.3, 0.01))
         >>> ring.fix(["v0", "v1"], "normal")                    # stays round, and may turn about its axis and move along it
         """
+        _plain(value, "the prescribed displacement")
         if directions in WORDS:
             if not (isinstance(where, str) and where in EDGES):
                 raise ValueError(f"fix({where!r}, {directions!r}): this direction belongs to an edge, one of {EDGES}")
@@ -754,6 +755,7 @@ class Shell(Model):
 
     def _along(self, edge, word, value=0.0):
         t = Along(self, (edge, word))
+        _plain(value, "the prescribed displacement")
         self._tilts.append((len(self._rows), t))
         self.constrain(t.matrix, np.full(t.matrix.shape[0], float(value)))
         self._supports.append(f"fix({edge!r}, {word!r})")

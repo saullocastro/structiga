@@ -323,6 +323,19 @@ def _polygons(spline):
     return r, [q[:2] for l in loops.values() for q in l]
 
 
+class _Outline:
+    """Tells whether places (u, v) lie in the material of a trimmed face; the polygons are made when they are needed."""
+
+    def __init__(self, spline):
+        self.spline, self.loops = spline, None
+
+    def __call__(self, uv):
+        if self.loops is None:
+            self.loops = _polygons(self.spline)[0]
+        size = np.array([np.ptp(k) for k in self.spline.knots])  # an arc bulges out of its polygon by 3e-5 of its radius
+        return np.any([_inside(self.loops, uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
+
+
 def _near(polygons, uv, size):
     """Whether places are inside an outline or on it."""
     return np.any([_inside(polygons[0], uv + 1e-6 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))], 0)
@@ -508,7 +521,7 @@ class CadStructure(Structure):
         """Shells, joints and poles on given meshes of the faces."""
         from structcad.splines import edge_quadrature
         self._hinges = hinges
-        self.elements, self.status, self._outlines, shells, creases = [], [], {}, [], []
+        self.elements, self.status, shells, creases = [], [], [], []
         for i, (f, s, patch) in enumerate(zip(self.faces, self.splines, patches)):
             g = np.unique(patch.U), np.unique(patch.V)
             rule, outline, status = (None, None, None) if s.whole else _rule(s, g, patch, _bends(sections[i], patch))
@@ -516,7 +529,7 @@ class CadStructure(Structure):
                 outline = outline[0], np.hstack([outline[1], np.zeros((len(outline[0]), len(patch.names) - len(s.names)))])
             shells.append(_Part(patch, sections[i], rule, theories[i], outline))
             if not s.whole:
-                shells[-1]._spline, shells[-1]._lines = s, g
+                shells[-1]._spline, shells[-1]._lines, shells[-1]._inside = s, g, _Outline(s)
             self.elements.append(g)
             self.status.append(status)
             creases += _creases(s, patch, g, i)
@@ -580,14 +593,6 @@ class CadStructure(Structure):
     def _tagged(self, tag):
         return self.shells_at(tag)
 
-    def _material_at(self, i, uv):
-        if self.status[i] is None:
-            return np.ones(len(uv), bool)
-        if i not in self._outlines:
-            self._outlines[i] = _polygons(self.splines[i])[0]
-        size = np.array([np.ptp(k) for k in self.splines[i].knots])                                    # an arc bulges out of its polygon by 3e-5 of its radius
-        return np.any([_inside(self._outlines[i], uv + 1e-4 * size * np.array(s)) for s in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))], 0)
-
     def edges_at(self, where):
         """Edges of the shape.
 
@@ -634,12 +639,14 @@ class CadStructure(Structure):
                 X = np.linalg.norm(self.shells[i].patch.evaluate(np.clip(uv, *np.array([(k[0], k[-1]) for k in s.knots]).T)) - x, axis=1)
                 k = X.argmin()
                 if X[k] < 1e-9 * (np.linalg.norm(x) + 1):
+                    self._connected(x[None], np.array([i]))
                     return Curve(i, uv[[k]], names=s.names, d_uv=d[[k]])
                 best = min(best, X[k])
         try:
             n, uv = self.locate(x)
         except ValueError as e:
             raise ValueError(f"no vertex at {tuple(x.tolist())}, the nearest one is {best:.3g} away, and {e}") from None
+        self._connected(x[None], n)
         return Curve(int(n[0]), uv, names=self.splines[n[0]].names, d_uv=np.zeros((1, 2, len(self.splines[n[0]].names))))     # a point inside a face, which keeps its parameters
 
     @staticmethod
