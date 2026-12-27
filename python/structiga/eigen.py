@@ -18,7 +18,7 @@ class _AsSuperLU:
     """A factorisation with the attributes of SuperLU that structsolve reads: `solve`, and the signs of the determinant and of the pivots."""
 
     def __init__(self, A, counting):
-        self.f, n = Factor(A, pivoting=not counting), A.shape[0]
+        self.f, n = Factor(A, pivoting=not counting and not np.all(A.diagonal())), A.shape[0]      # borders have zeros on the diagonal; without them pivots bring nothing, and symmetric factors take half the time
         self.shape, self.perm_r, self.perm_c, self.nnz = A.shape, np.arange(n), np.arange(n), 0
         diagonal = np.ones(n)
         if counting:

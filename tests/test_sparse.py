@@ -264,3 +264,16 @@ def test_modes_as_accurate_as_arpack(threads):
         c = _core.project(new[1].copy(), 11, W)
         r.append([x.tobytes() for x in (c, _core.project(new[1].copy(), 11, W, c), _core.residual(K.indptr, K.indices, K.data, W[:, 0].copy(), W[:, 1].copy()), eigen.frequencies(K, M, 5)[1])])
     assert r[0] == r[1] and np.allclose(c, new[1][:, :11].T @ W, rtol=1e-9, atol=1e-9 * np.abs(c).max())
+
+
+def test_pivots_only_with_a_border():
+    """What structsolve gets: symmetric factors without pivots for a tangent, also an indefinite one, and pivots for a matrix with a border. Solutions and signs of the determinant against dense algebra."""
+    K = splines(25, 1)
+    c = np.random.default_rng(0).standard_normal(K.shape[0])
+    low = la.eigvalsh(K.toarray())[:4]
+    for A, pivots in ((K, False), (K - low[2:].mean() * sp.identity(625), False), (K - low[:2].mean() * sp.identity(625), False), (sp.bmat([[K, c[:, None]], [c[None], None]]), True)):
+        A = sp.csc_matrix(A)
+        lu, b = eigen._splu(A), np.ones(A.shape[0])
+        assert not lu.f.fallback and lu.f.sign == np.linalg.slogdet(A.toarray())[0]
+        assert np.allclose(lu.solve(b), np.linalg.solve(A.toarray(), b), rtol=1e-8, atol=1e-8 * np.abs(lu.solve(b)).max())
+        assert (lu.f.negative is None) == pivots
