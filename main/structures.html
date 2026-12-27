@@ -149,6 +149,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="geometry.html">
     Geometry: patches, refinement and parameters
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="analyses.html">
-    Analyses
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
@@ -358,6 +365,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="installation.html">
     Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
   </a>
 </li>
 
@@ -594,11 +608,12 @@ mesh, section, loads and supports:</p>
 <span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="s2">"root"</span><span class="p">)</span>                                          <span class="c1"># edges by tag</span>
 <span class="n">s</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">((</span><span class="s2">"skin"</span><span class="p">,</span> <span class="s2">"rib"</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">))</span>          <span class="c1"># the edges at which the two meet</span>
 <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="s2">"skin"</span><span class="p">,</span> <span class="mf">1e3</span><span class="p">)</span>                              <span class="c1"># faces by tag</span>
-<span class="n">s</span><span class="o">.</span><span class="n">fix</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">"xyz"</span><span class="p">)</span>                                  <span class="c1"># a vertex</span>
+<span class="n">s</span><span class="o">.</span><span class="n">fix</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">"xyz"</span><span class="p">)</span>                                  <span class="c1"># a vertex, or any other point of a face</span>
+<span class="n">s</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>                         <span class="c1"># at a point in space</span>
 </pre></div>
 </div>
 <p>Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use <code class="docutils literal notranslate"><span class="pre">Shape.fragment</span></code> in
-structCAD to cut parts at their intersections. Parts that only touch are not connected. <a class="reference internal" href="api.html#structiga.cad.CadStructure" title="structiga.cad.CadStructure"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.cad.CadStructure</span></code></a> lists the options and all methods.</p>
+structCAD to cut parts at their intersections. Parts that only touch are not connected. <code class="docutils literal notranslate"><span class="pre">fragment</span></code> cuts a skin along its ribs, so one part can be several shells: <a class="reference internal" href="api.html#structiga.cad.CadStructure.shells_at" title="structiga.cad.CadStructure.shells_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">shells_at()</span></code></a> gives their numbers, and places in space need none. <a class="reference internal" href="api.html#structiga.cad.CadStructure" title="structiga.cad.CadStructure"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.cad.CadStructure</span></code></a> lists the options and all methods.</p>
 <section id="supports-on-trimmed-edges">
 <h3>Supports on trimmed edges<a class="headerlink" href="#supports-on-trimmed-edges" title="Link to this heading">#</a></h3>
 <p>An edge that covers a whole side of a patch is held exactly, by its control points. Every other edge is held by the same penalty as a joint. Errors of a simply supported square, cut at an angle of 17 degrees from a larger patch,

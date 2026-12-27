@@ -149,6 +149,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="geometry.html">
     Geometry: patches, refinement and parameters
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="analyses.html">
-    Analyses
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
@@ -358,6 +365,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="installation.html">
     Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
   </a>
 </li>
 
@@ -1681,7 +1695,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 </dl>
 </dd>
@@ -1738,7 +1752,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z).</p>
 </dd>
 <dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
 </dd>
@@ -1760,7 +1774,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
+<dt><strong>edge</strong><span class="classifier">str or list of str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, or several of them in a list.</p>
 </dd>
 <dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force per reference length, shape (3,).</p>
 </dd>
@@ -1790,7 +1804,7 @@ Engineering</em> 254 (2013) 170-180. doi:10.1016/j.cma.2012.10.018</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
+<dt><strong>edge</strong><span class="classifier">str or list of str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, or several of them in a list.</p>
 </dd>
 <dt><strong>moment</strong><span class="classifier">float</span></dt><dd><p>Moment per reference length, right-handed about the direction of the increasing parameter along the edge.</p>
 </dd>
@@ -1988,7 +2002,7 @@ support where the contact is narrower than an element; the model then keeps the 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; or numbers of control points.</p>
+<dt><strong>where</strong><span class="classifier">str, list of str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; several names in a list; or numbers of control points.</p>
 </dd>
 <dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>Any of the letters x, y, z; all by default.</p>
 </dd>
@@ -2012,9 +2026,9 @@ support where the contact is narrower than an element; the model then keeps the 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; or numbers of control points.</p>
+<dt><strong>where</strong><span class="classifier">str, list of str, int or list of int</span></dt><dd><p>Name of an edge; of a corner, as <code class="docutils literal notranslate"><span class="pre">&quot;u0v1&quot;</span></code>; several names in a list; or numbers of control points.</p>
 </dd>
-<dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>The letters u, v for the components <span class="math notranslate nohighlight">\(\gamma_1, \gamma_2\)</span> along the parameter lines; both by default.</p>
+<dt><strong>directions</strong><span class="classifier">str, optional</span></dt><dd><p>The letters u, v for the components <span class="math notranslate nohighlight">\(\gamma_1, \gamma_2\)</span> along the parameter lines; both by default. <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code>: the one along an edge, for a hard support.</p>
 </dd>
 </dl>
 </dd>
@@ -2037,7 +2051,7 @@ makes the <em>hard</em> support of Navier’s solutions and of the thin theory; 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
+<dt><strong>edge</strong><span class="classifier">str or list of str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, or several of them in a list.</p>
 </dd>
 <dt><strong>method</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code>, the default: fix the edge and only the motion of the next row of control points that turns the tangent plane or, with transverse shear, the director. <code class="docutils literal notranslate"><span class="pre">&quot;row&quot;</span></code>, for thin shells
 only: fix the edge and the whole next row.</p>
@@ -2067,7 +2081,7 @@ shear strain, as a beam of Timoshenko does. The coefficients of the exact condit
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>: a plane edge that the surface meets at a right angle.</p>
+<dt><strong>edge</strong><span class="classifier">str or list of str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, or several of them in a list: a plane edge that the surface meets at a right angle.</p>
 </dd>
 </dl>
 </dd>
@@ -2092,7 +2106,7 @@ of the two rows are proportional, as in arcs that start at the plane and in all 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>edge</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>.</p>
+<dt><strong>edge</strong><span class="classifier">str or list of str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;u0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;u1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, or several of them in a list.</p>
 </dd>
 </dl>
 </dd>
@@ -2124,7 +2138,7 @@ of the two rows are proportional, as in arcs that start at the plane and in all 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 </dl>
 </dd>
@@ -2146,7 +2160,7 @@ of the two rows are proportional, as in arcs that start at the plane and in all 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>If True, only the part that is linear in <span class="math notranslate nohighlight">\(d\)</span>, for results of linear analyses. False by default.</p>
 </dd>
@@ -2177,7 +2191,7 @@ directions 1 and 2 and the normal of the reference surface. With <code class="do
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.Shell.strains" title="structiga.Shell.strains"><code class="xref py py-meth docutils literal notranslate"><span class="pre">strains()</span></code></a>.</p>
 </dd>
@@ -2205,7 +2219,7 @@ directions 1 and 2 and the normal of the reference surface. With <code class="do
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.Shell.strains" title="structiga.Shell.strains"><code class="xref py py-meth docutils literal notranslate"><span class="pre">strains()</span></code></a>.</p>
 </dd>
@@ -2235,7 +2249,7 @@ directions 1 and 2 and the normal of the reference surface. With <code class="do
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.Shell.strains" title="structiga.Shell.strains"><code class="xref py py-meth docutils literal notranslate"><span class="pre">strains()</span></code></a>.</p>
 </dd>
@@ -2267,7 +2281,7 @@ directions 1 and 2 and the normal of the reference surface. With <code class="do
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>As in <a class="reference internal" href="#structiga.Shell.strains" title="structiga.Shell.strains"><code class="xref py py-meth docutils literal notranslate"><span class="pre">strains()</span></code></a>.</p>
 </dd>
@@ -2859,6 +2873,44 @@ little, less with a finer mesh. Loads per area and weights belong to the imperfe
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="structiga.Shell.locate">
+<span class="sig-name descname"><span class="pre">locate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.locate" title="Link to this definition">#</a></dt>
+<dd><p>Shells and parameters (u, v) of points in space.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">array_like</span></dt><dd><p>Points (x, y, z) on the undeformed reference surface, shape (m, 3) or (3,).</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, str or list, optional</span></dt><dd><p>Number of the shell, several, or in a structure from CAD a tag of its faces, where the points are looked for. By default all shells.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple of numpy.ndarray</dt><dd><p>Numbers of the shells, shape (m,), and parameters, shape (m, 2). At a point on a joint the first of the shells there.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a point is farther from the surface than 1e-6 of the size of the model, or lies in a cutout. The message gives the closest point.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">shell</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">plate</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">shell</span><span class="o">.</span><span class="n">locate</span><span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">))[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">6</span><span class="p">))</span>
+<span class="go">[[0.25 0.5 ]]</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="structiga.Shell.mass">
 <span class="sig-name descname"><span class="pre">mass</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Shell.mass" title="Link to this definition">#</a></dt>
 <dd><p>Mass of the model.</p>
@@ -2949,7 +3001,7 @@ solution is the same; in thin shells the iterations are far fewer. True by defau
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>spectrum</strong><span class="classifier">callable</span></dt><dd><p>One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads.</p>
+<dt><strong>spectrum</strong><span class="classifier">callable or float</span></dt><dd><p>One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads. A number is a constant density.</p>
 </dd>
 <dt><strong>loads</strong><span class="classifier">list, optional</span></dt><dd><p>Load cases. By default the loads of the model itself.</p>
 </dd>
@@ -3286,6 +3338,12 @@ doi:10.1016/j.cma.2018.08.038</p>
 </dd>
 </dl>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>TypeError</dt><dd><p>If <span class="math notranslate nohighlight">\(shape\)</span> is not one shape, or a keyword does not exist.</p>
+</dd>
+</dl>
+</dd>
 </dl>
 <p class="rubric">Examples</p>
 <p>A square plate with a hole, pulled at one side:</p>
@@ -3545,16 +3603,16 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.displacement">
-<span class="sig-name descname"><span class="pre">displacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.displacement" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">displacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.displacement" title="Link to this definition">#</a></dt>
 <dd><p>Displacements at points of one shell.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Solution, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Parameters of the points, shape (m, 2).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: points (x, y, z) in space, shape (m, 3), on any shells; or parameters (u, v) of one shell, shape (m, 2).</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell, the first by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and all for points in space.</p>
 </dd>
 </dl>
 </dd>
@@ -3569,16 +3627,16 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.strains">
-<span class="sig-name descname"><span class="pre">strains</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.strains" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">strains</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.strains" title="Link to this definition">#</a></dt>
 <dd><p>Strains and axes of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.strains</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
 </dd>
@@ -3592,7 +3650,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
 </dd>
 </dl>
 </dd>
@@ -3601,16 +3659,16 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.resultants">
-<span class="sig-name descname"><span class="pre">resultants</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.resultants" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">resultants</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.resultants" title="Link to this definition">#</a></dt>
 <dd><p>Forces and moments per length of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.resultants</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
 </dd>
@@ -3626,7 +3684,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
 </dd>
 </dl>
 </dd>
@@ -3635,16 +3693,16 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.stresses">
-<span class="sig-name descname"><span class="pre">stresses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.stresses" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">stresses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.stresses" title="Link to this definition">#</a></dt>
 <dd><p>Stresses in the plies of one shell, see <code class="docutils literal notranslate"><span class="pre">Shell.stresses</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Points of the shell, shape (m, 2) or (2,).</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell. 0 by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
 <dt><strong>linear</strong><span class="classifier">bool, optional</span></dt><dd><p>Leave out the terms of second order. False by default.</p>
 </dd>
@@ -3660,7 +3718,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
 </dd>
 </dl>
 </dd>
@@ -4235,6 +4293,44 @@ little, less with a finer mesh. Loads per area and weights belong to the imperfe
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="structiga.Structure.locate">
+<span class="sig-name descname"><span class="pre">locate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.locate" title="Link to this definition">#</a></dt>
+<dd><p>Shells and parameters (u, v) of points in space.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">array_like</span></dt><dd><p>Points (x, y, z) on the undeformed reference surface, shape (m, 3) or (3,).</p>
+</dd>
+<dt><strong>shell</strong><span class="classifier">int, str or list, optional</span></dt><dd><p>Number of the shell, several, or in a structure from CAD a tag of its faces, where the points are looked for. By default all shells.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple of numpy.ndarray</dt><dd><p>Numbers of the shells, shape (m,), and parameters, shape (m, 2). At a point on a joint the first of the shells there.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If a point is farther from the surface than 1e-6 of the size of the model, or lies in a cutout. The message gives the closest point.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>All functions that take a place (u, v) take a point (x, y, z) as well and call this one. A gradient then belongs to the point of the surface with these parameters (u, v), which moves with the surface when the design changes.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="n">degree</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">elements</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">shell</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">plate</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">shell</span><span class="o">.</span><span class="n">locate</span><span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">))[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">6</span><span class="p">))</span>
+<span class="go">[[0.25 0.5 ]]</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="structiga.Structure.mass">
 <span class="sig-name descname"><span class="pre">mass</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#structiga.Structure.mass" title="Link to this definition">#</a></dt>
 <dd><p>Mass of the model.</p>
@@ -4325,7 +4421,7 @@ solution is the same; in thin shells the iterations are far fewer. True by defau
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>spectrum</strong><span class="classifier">callable</span></dt><dd><p>One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads.</p>
+<dt><strong>spectrum</strong><span class="classifier">callable or float</span></dt><dd><p>One-sided spectral density of the load as a function of the angular frequency, or the matrix of several loads. A number is a constant density.</p>
 </dd>
 <dt><strong>loads</strong><span class="classifier">list, optional</span></dt><dd><p>Load cases. By default the loads of the model itself.</p>
 </dd>
@@ -4669,7 +4765,7 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">str, tuple, callable, list or entity of structCAD</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>; or, if no edge has this tag, faces; or a vertex, or its position (x, y, z).</p>
+<dt><strong>where</strong><span class="classifier">str, tuple, callable, list or entity of structCAD</span></dt><dd><p>Edges as in <a class="reference internal" href="#structiga.cad.CadStructure.edges_at" title="structiga.cad.CadStructure.edges_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edges_at()</span></code></a>; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.</p>
 </dd>
 <dt><strong>directions</strong><span class="classifier">str or array_like, optional</span></dt><dd><p>Any of the letters x, y, z; all by default. Or a vector: only the displacement along it.</p>
 </dd>
@@ -4773,11 +4869,11 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_point_force">
 <span class="sig-name descname"><span class="pre">add_point_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_point_force" title="Link to this definition">#</a></dt>
-<dd><p>Force of constant direction at a vertex.</p>
+<dd><p>Force of constant direction at a vertex or another point.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>where</strong><span class="classifier">structcad.api.Vertex or tuple</span></dt><dd><p>Vertex, or its position (x, y, z).</p>
+<dt><strong>where</strong><span class="classifier">structcad.api.Vertex or tuple</span></dt><dd><p>Vertex, or the position (x, y, z) of a vertex or any other point of a face, which keeps its parameters (u, v) when the design changes.</p>
 </dd>
 <dt><strong>force</strong><span class="classifier">array_like</span></dt><dd><p>Force, shape (3,).</p>
 </dd>
@@ -4785,7 +4881,7 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>ValueError</dt><dd><p>If there is no vertex.</p>
+<dt>ValueError</dt><dd><p>If there is no surface at this place.</p>
 </dd>
 </dl>
 </dd>
@@ -4812,7 +4908,7 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.cad.CadStructure.add_pressure">
-<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pressure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_pressure" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_pressure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pressure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">follower</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_pressure" title="Link to this definition">#</a></dt>
 <dd><p>Pressure on faces, positive along the normal of the face.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -4825,7 +4921,20 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 </dd>
 </dl>
 </dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the faces or the pressure are missing.</p>
+</dd>
 </dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="#structiga.transfer.PressurePoints" title="structiga.transfer.PressurePoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structiga.transfer.PressurePoints</span></code></a></dt><dd><p>Pressures that change over the surface, as of a liquid.</p>
+</dd>
+</dl>
+</div>
 </dd></dl>
 
 <dl class="py method">
@@ -4858,6 +4967,22 @@ are the same as edges. Where a spline face has a knot of so high multiplicity th
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>acceleration</strong><span class="classifier">array_like</span></dt><dd><p>Acceleration, shape (3,).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="structiga.cad.CadStructure.add_temperature">
+<span class="sig-name descname"><span class="pre">add_temperature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">slope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.cad.CadStructure.add_temperature" title="Link to this definition">#</a></dt>
+<dd><p>Change of the temperature of faces.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>where</strong><span class="classifier">str, callable, structcad.api.Face or list</span></dt><dd><p>Faces as in <a class="reference internal" href="#structiga.cad.CadStructure.shells_at" title="structiga.cad.CadStructure.shells_at"><code class="xref py py-meth docutils literal notranslate"><span class="pre">shells_at()</span></code></a>.</p>
+</dd>
+<dt><strong>change, slope</strong><span class="classifier">float or Value</span></dt><dd><p>As in <a class="reference internal" href="#structiga.Shell.add_temperature" title="structiga.Shell.add_temperature"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Shell.add_temperature()</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -7356,16 +7481,16 @@ contained. That by the penalty of the joints is, see <a class="reference interna
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.refinement.Displacement">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">Displacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.Displacement" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">Displacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.Displacement" title="Link to this definition">#</a></dt>
 <dd><p>Displacement of a point in a direction, linear analysis.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z) in space.</p>
 </dd>
-<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Vector; the result is its product with the displacement.</p>
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Vector, or <code class="docutils literal notranslate"><span class="pre">&quot;x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;z&quot;</span></code>; the result is its product with the displacement.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.</p>
 </dd>
 </dl>
 </dd>
@@ -7374,16 +7499,16 @@ contained. That by the penalty of the joints is, see <a class="reference interna
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.refinement.PointResult">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">PointResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">measure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.PointResult" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.refinement.</span></span><span class="sig-name descname"><span class="pre">PointResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">measure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.refinement.PointResult" title="Link to this definition">#</a></dt>
 <dd><p>A stress, strain, force or moment per length, or a failure index at one point, linear analysis.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured, for example <code class="docutils literal notranslate"><span class="pre">measures.von_mises(1.0)</span></code> or <code class="docutils literal notranslate"><span class="pre">measures.moment(1)</span></code>.</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z) in space.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or the tag of its face, as for <a class="reference internal" href="#structiga.refinement.Displacement" title="structiga.refinement.Displacement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Displacement</span></code></a>. A position on a joint needs it.</p>
 </dd>
 </dl>
 </dd>
@@ -7567,22 +7692,22 @@ doi:10.1137/0610013</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.analyses.Static.displacement_gradient">
-<span class="sig-name descname"><span class="pre">displacement_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.analyses.Static.displacement_gradient" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">displacement_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.analyses.Static.displacement_gradient" title="Link to this definition">#</a></dt>
 <dd><p>Derivative of the displacement of a point.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z) in space.</p>
 </dd>
-<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction of the displacement, shape (3,).</p>
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction of the displacement, shape (3,), or <code class="docutils literal notranslate"><span class="pre">&quot;x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;z&quot;</span></code>.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell of a structure, the first by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>.</p>
+<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v) when the geometry changes. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
 </dd>
 </dl>
 </dd>
@@ -7668,7 +7793,7 @@ line have forces with the sum of the loads on it.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured.</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like, optional</span></dt><dd><p>Points, shape (m, 2). By default all quadrature points.</p>
+<dt><strong>uv</strong><span class="classifier">array_like, optional</span></dt><dd><p>Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.</p>
 </dd>
 <dt><strong>shell</strong><span class="classifier">int or list of int, optional</span></dt><dd><p>Number of the shell of a structure, or several. By default all shells.</p>
 </dd>
@@ -8089,24 +8214,24 @@ doi:10.1016/j.cma.2016.10.023</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="structiga.analyses.Nonlinear.displacement_gradient">
-<span class="sig-name descname"><span class="pre">displacement_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">i</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">-1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.analyses.Nonlinear.displacement_gradient" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">displacement_gradient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">i</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">-1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.analyses.Nonlinear.displacement_gradient" title="Link to this definition">#</a></dt>
 <dd><p>Derivative of the displacement of a point at a fixed load factor.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z) in space.</p>
 </dd>
-<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction of the displacement, shape (3,).</p>
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction of the displacement, shape (3,), or <code class="docutils literal notranslate"><span class="pre">&quot;x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;z&quot;</span></code>.</p>
 </dd>
 <dt><strong>i</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the step, the last by default.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell of a structure, the first by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>.</p>
+<dt>structiga.gradients.ShapeGradient</dt><dd><p>Derivative of <code class="docutils literal notranslate"><span class="pre">direction</span> <span class="pre">.</span> <span class="pre">u(uv)</span></code>, for a point that keeps its parameters (u, v) when the geometry changes. Its <span class="math notranslate nohighlight">\(value\)</span> is the displacement.</p>
 </dd>
 </dl>
 </dd>
@@ -8144,7 +8269,7 @@ doi:10.1016/j.cma.2016.10.023</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>measure</strong><span class="classifier">structiga.measures.Measure</span></dt><dd><p>What is measured.</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like, optional</span></dt><dd><p>Points, shape (m, 2). By default all quadrature points.</p>
+<dt><strong>uv</strong><span class="classifier">array_like, optional</span></dt><dd><p>Points of one shell: parameters (u, v), shape (m, 2), or positions (x, y, z), shape (m, 3). By default all quadrature points.</p>
 </dd>
 <dt><strong>i</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the step, the last by default.</p>
 </dd>
@@ -8994,16 +9119,16 @@ transferred load, shape (steps, …). They belong to the times <span class="math
 
 <dl class="py class">
 <dt class="sig sig-object py" id="structiga.dynamics.Point">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.dynamics.</span></span><span class="sig-name descname"><span class="pre">Point</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'displacement'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.dynamics.Point" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">structiga.dynamics.</span></span><span class="sig-name descname"><span class="pre">Point</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">uv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'displacement'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.dynamics.Point" title="Link to this definition">#</a></dt>
 <dd><p>Displacement, velocity or acceleration of a point as a result of an analysis in time or frequency.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters of the point.</p>
+<dt><strong>uv</strong><span class="classifier">tuple of float</span></dt><dd><p>Parameters (u, v) of the point, or its position (x, y, z) in space.</p>
 </dd>
-<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction, shape (3,).</p>
+<dt><strong>direction</strong><span class="classifier">array_like</span></dt><dd><p>Direction, shape (3,), or <code class="docutils literal notranslate"><span class="pre">&quot;x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;z&quot;</span></code>.</p>
 </dd>
-<dt><strong>shell</strong><span class="classifier">int, optional</span></dt><dd><p>Number of the shell of a structure, the first by default.</p>
+<dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell of a structure, or the tag of its face. By default the first for parameters (u, v), and for a position the one that is there.</p>
 </dd>
 <dt><strong>of</strong><span class="classifier">str, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;displacement&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;velocity&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;acceleration&quot;</span></code>.</p>
 </dd>
@@ -9011,7 +9136,7 @@ transferred load, shape (steps, …). They belong to the times <span class="math
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>ValueError</dt><dd><p>If <span class="math notranslate nohighlight">\(of\)</span> is something else.</p>
+<dt>ValueError</dt><dd><p>If <span class="math notranslate nohighlight">\(of\)</span> is something else, or the place is not one point.</p>
 </dd>
 </dl>
 </dd>
@@ -9189,7 +9314,7 @@ real part of <code class="docutils literal notranslate"><span class="pre">L</spa
 <dd class="field-odd"><dl class="simple">
 <dt><strong>model</strong><span class="classifier">Shell or Structure</span></dt><dd><p>Model with a mass.</p>
 </dd>
-<dt><strong>spectrum</strong><span class="classifier">callable</span></dt><dd><p>One-sided spectral density of the factor of the load as a function of the angular frequency: its integral over <span class="math notranslate nohighlight">\(\omega\)</span> from 0 on is the mean square. For m load cases a Hermitian matrix, shape (m, m), where the entry (j, k) belongs to the mean of
+<dt><strong>spectrum</strong><span class="classifier">callable or float</span></dt><dd><p>One-sided spectral density of the factor of the load as a function of the angular frequency: its integral over <span class="math notranslate nohighlight">\(\omega\)</span> from 0 on is the mean square. For m load cases a Hermitian matrix, shape (m, m), where the entry (j, k) belongs to the mean of
 <span class="math notranslate nohighlight">\(F_j \bar F_k\)</span>.</p>
 </dd>
 <dt><strong>loads</strong><span class="classifier">list, optional</span></dt><dd><p>Load cases, by default the model with its loads.</p>
@@ -10665,7 +10790,7 @@ at these points, for example if a skin is divided at the stiffener, or if its co
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>ShapeGradient or StructureGradient</dt><dd><p>Loads per length, area and mass change with the size of the shell; forces at points move with the point.</p>
+<dt>ShapeGradient or StructureGradient</dt><dd><p>Loads per length, area and mass change with the size of the shell; forces at points move with the point. Loads given as a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code> have the derivatives with respect to its parameters.</p>
 </dd>
 </dl>
 </dd>
@@ -10874,6 +10999,12 @@ at these points, for example if a skin is divided at the stiffener, or if its co
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>numpy.ndarray</dt><dd><p>Shape (n,).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If the numbers of a load depend on the parameter, see <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -11387,6 +11518,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.geometric_supports"><code class="docutils literal notranslate"><span class="pre">Shell.geometric_supports</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.harmonic"><code class="docutils literal notranslate"><span class="pre">Shell.harmonic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.imperfect"><code class="docutils literal notranslate"><span class="pre">Shell.imperfect()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.locate"><code class="docutils literal notranslate"><span class="pre">Shell.locate()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.mass"><code class="docutils literal notranslate"><span class="pre">Shell.mass()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.nonlinear"><code class="docutils literal notranslate"><span class="pre">Shell.nonlinear()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Shell.panel_flutter"><code class="docutils literal notranslate"><span class="pre">Shell.panel_flutter()</span></code></a></li>
@@ -11438,6 +11570,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.frequencies"><code class="docutils literal notranslate"><span class="pre">Structure.frequencies()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.harmonic"><code class="docutils literal notranslate"><span class="pre">Structure.harmonic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.imperfect"><code class="docutils literal notranslate"><span class="pre">Structure.imperfect()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.locate"><code class="docutils literal notranslate"><span class="pre">Structure.locate()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.mass"><code class="docutils literal notranslate"><span class="pre">Structure.mass()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.nonlinear"><code class="docutils literal notranslate"><span class="pre">Structure.nonlinear()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.Structure.panel_flutter"><code class="docutils literal notranslate"><span class="pre">Structure.panel_flutter()</span></code></a></li>
@@ -11465,6 +11598,7 @@ problem <span class="math notranslate nohighlight">\((K + \sigma G)^{-1} K x = \
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.cad.CadStructure.add_pressure"><code class="docutils literal notranslate"><span class="pre">CadStructure.add_pressure()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.cad.CadStructure.add_flow"><code class="docutils literal notranslate"><span class="pre">CadStructure.add_flow()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.cad.CadStructure.add_gravity"><code class="docutils literal notranslate"><span class="pre">CadStructure.add_gravity()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.cad.CadStructure.add_temperature"><code class="docutils literal notranslate"><span class="pre">CadStructure.add_temperature()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.cad.CadStructure.tie"><code class="docutils literal notranslate"><span class="pre">CadStructure.tie()</span></code></a></li>
 </ul>
 </li>

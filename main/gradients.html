@@ -149,6 +149,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="geometry.html">
     Geometry: patches, refinement and parameters
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="analyses.html">
-    Analyses
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
@@ -358,6 +365,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="installation.html">
     Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
   </a>
 </li>
 
@@ -596,6 +610,11 @@ CAD model:</p>
 <p>The same objects hold the derivatives with respect to the stiffness and mass of the section: <code class="docutils literal notranslate"><span class="pre">g.A</span></code>, <code class="docutils literal notranslate"><span class="pre">g.B</span></code>, <code class="docutils literal notranslate"><span class="pre">g.D</span></code>, <code class="docutils literal notranslate"><span class="pre">g.shear</span></code> and <code class="docutils literal notranslate"><span class="pre">g.mass</span></code>. A thickness becomes a design parameter by its
 name, <code class="docutils literal notranslate"><span class="pre">si.isotropic(...,</span> <span class="pre">h_name=&quot;h&quot;)</span></code> or <code class="docutils literal notranslate"><span class="pre">si.Ply(...,</span> <span class="pre">h_name=&quot;t&quot;,</span> <span class="pre">angle_name=&quot;a&quot;)</span></code>, and appears in <code class="docutils literal notranslate"><span class="pre">g.parameters</span></code> beside those of the shape. <a class="reference internal" href="api.html#structiga.Section.vary" title="structiga.Section.vary"><code class="xref py py-meth docutils literal notranslate"><span class="pre">structiga.Section.vary()</span></code></a> does this for any section whose matrices have known
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.</p>
+<section id="loads">
+<h3>Loads<a class="headerlink" href="#loads" title="Link to this heading">#</a></h3>
+<p>Forces, moments, pressures and accelerations are per length, area and mass, and the gradients contain the change of these. Their numbers are constants unless they are given as a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code>: a total force F on an edge of the length b is <code class="docutils literal notranslate"><span class="pre">si.cad.value(m,</span> <span class="pre">F</span> <span class="pre">/</span> <span class="pre">m[&quot;b&quot;])</span></code>. With the plain number <code class="docutils literal notranslate"><span class="pre">F</span> <span class="pre">/</span> <span class="pre">b</span></code> the derivative by b is that of a load that grows with the edge.
+A force that turns with the shell can change its size but not its direction. Functions of the place are not possible; see <a class="reference internal" href="dynamics.html"><span class="std std-doc">Dynamics</span></a> for pressures and forces at given points.</p>
+</section>
 <section id="fields">
 <h3>Fields<a class="headerlink" href="#fields" title="Link to this heading">#</a></h3>
 <p>The derivatives with respect to the control values of a <a class="reference internal" href="api.html#structiga.SplineField" title="structiga.SplineField"><code class="xref py py-class docutils literal notranslate"><span class="pre">SplineField</span></code></a> are in <code class="docutils literal notranslate"><span class="pre">g.fields[&quot;theta&quot;]</span></code>, in the shape of the values. The kernel gives the derivatives of a result with respect to the stiffness at every quadrature point, and these
@@ -726,6 +745,7 @@ derivative. The exact clamp and the clamp of a shell with transverse shear have 
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-differentiated">What is differentiated</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sections">Sections</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#loads">Loads</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fields">Fields</a></li>
 </ul>
 </li>

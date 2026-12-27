@@ -149,6 +149,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="geometry.html">
     Geometry: patches, refinement and parameters
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="analyses.html">
-    Analyses
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="analyses.html">
+    Analyses
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
@@ -358,6 +365,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="installation.html">
     Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="first_tasks.html">
+    First tasks
   </a>
 </li>
 
@@ -629,7 +643,7 @@ director that is linear in <span class="math notranslate nohighlight">\(\gamma\)
 the exact beam to ten digits at a shear angle of 0.2.</p>
 <p>The price is two more unknowns per control point: the stiffness matrix has 2.8 times as many entries and takes 2.3 times as long.</p>
 <p>Supports hold the director instead of the normal. <a class="reference internal" href="api.html#structiga.Shell.fix_shear" title="structiga.Shell.fix_shear"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fix_shear()</span></code></a> holds single components: on an edge that is supported along the normal, the component <em>along</em> the edge (hard
-support), as in the solutions of Navier. Left free, it is a soft support, with a boundary layer as wide as the thickness. <a class="reference internal" href="api.html#structiga.Shell.clamp" title="structiga.Shell.clamp"><code class="xref py py-meth docutils literal notranslate"><span class="pre">clamp()</span></code></a> and
+support), as in the solutions of Navier. <code class="docutils literal notranslate"><span class="pre">fix_shear(edges,</span> <span class="pre">&quot;along&quot;)</span></code> does this for whole edges. Left free, it is a soft support, with a boundary layer as wide as the thickness; a sandwich plate of 0.8 x 1 m with a core of 20 mm (30 MPa) deflects 14 % more. <a class="reference internal" href="api.html#structiga.Shell.clamp" title="structiga.Shell.clamp"><code class="xref py py-meth docutils literal notranslate"><span class="pre">clamp()</span></code></a> and
 <a class="reference internal" href="api.html#structiga.Shell.symmetry" title="structiga.Shell.symmetry"><code class="xref py py-meth docutils literal notranslate"><span class="pre">symmetry()</span></code></a> do what is needed for both theories.</p>
 </section>
 <section id="poles">
