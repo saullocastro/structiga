@@ -532,7 +532,104 @@ def d_fint(shell, d, a):
     if shell._contacts:
         from .contact import d_contact
         g = g + d_contact(shell, _flat(d), _flat(a))
+    return _soil(shell, g, _flat(d), _flat(a), True)
+
+
+def _soil(model, g, a, b, inner=False):
+    """Add the derivative of a . K b for the elastic foundations. inner: b multiplies a force at the displacements a, whose derivative with respect to them is K b."""
+    if model._bedded:
+        for i, bed in model._all_beds():
+            x = bed.gradient(model, i, np.zeros(model.n) if len(a) == 0 else a, b)
+            x.d = None if g.d is None else np.zeros(model.n)
+            g = g + x
+        if inner and g.d is not None:
+            g.d = g.d + model._soil() @ b
     return g
+
+
+def d_inner(shell, d, a):
+    """Derivative of ``a . (fint(d) - constant loads)``: :func:`d_fint` less :func:`d_fext` of the loads that ``hold_loads`` keeps.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    d, a : array_like
+        Displacements and a fixed vector, shape (n,).
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        Its member `d` is None with constant loads.
+    """
+    g = d_fint(shell, d, a)
+    if shell._holds:
+        with shell._constant():
+            g = g - d_fext(shell, a, d)
+    return g
+
+
+def d_inner_tangent(shell, d, a, b):
+    """Derivative of ``a' (KT(d) - KL(d)) b`` with the stiffness KL of the constant loads: :func:`d_KT` less :func:`d_KL` of the loads that ``hold_loads`` keeps.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    d : array_like or None
+        Displacements; None for zero.
+    a, b : array_like
+        Fixed vectors, shape (n,).
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        Its member `d` is the derivative with respect to the displacements.
+    """
+    g = d_KT(shell, d, a, b)
+    return g - d_KL_held(shell, d, a, b) if shell._holds and shell._dead_and_held()[1] else g
+
+
+def d_KL_held(shell, d, a, b):
+    """Derivative of ``a' KL(d) b`` for the constant loads alone.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    d : array_like or None
+        Displacements; None for zero.
+    a, b : array_like
+        Fixed vectors, shape (n,).
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        As from :func:`d_KL`.
+    """
+    with shell._constant():
+        return d_KL(shell, d, a, b)
+
+
+def d_fext_held(shell, a, d=None):
+    """Derivative of ``a . fext(d)`` for the constant loads alone.
+
+    Parameters
+    ----------
+    shell : Shell or Structure
+        Model.
+    a : array_like
+        Fixed vector, shape (n,).
+    d : array_like, optional
+        Displacements, for loads that follow the shell. Zero by default.
+
+    Returns
+    -------
+    ShapeGradient or StructureGradient
+        As from :func:`d_fext`.
+    """
+    with shell._constant():
+        return d_fext(shell, a, d)
 
 
 def d_KT(shell, d, a, b):
@@ -553,7 +650,7 @@ def d_KT(shell, d, a, b):
         Its member `d` is the derivative with respect to the displacements.
     """
     _no_contact(shell, "the second derivatives of the energy")
-    return _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b))
+    return _soil(shell, _energy(shell, "adjoint", 1, np.zeros(shell.n) if d is None else _flat(d), _flat(a), _flat(b)), _flat(a), _flat(b))
 
 
 def d_KT_along(shell, d, a, b, c):
@@ -676,7 +773,7 @@ def d_fext(shell, a, d=None, v=None):
     g = _loads(shell, shell._load_list(), _flat(d), _flat(a), [], _flat(v))
     for t in shell._carried:
         g = t.gradient(shell, _flat(a), _flat(d), g)
-    if any(np.any(l["value"]) for l in shell._links):
+    if not shell._swapped and any(np.any(l["value"]) for l in shell._links):
         g = g + _get(shell, shell._k.prescribed_adjoint(_flat(a)), None, _joints(shell))
     g = _by_numbers(shell, g, _flat(d), _flat(a), [], _flat(v))
     g.value += shell._nodal() @ _flat(a)
@@ -812,9 +909,11 @@ def dK_dp(shell, p, d=None, dd=None):
     Raises
     ------
     ValueError
-        If the parameter is unknown.
+        If the parameter is unknown, or the model has an elastic foundation, which the direct form does not contain.
     """
     _no_contact(shell, "the direct form of the derivatives")
+    if shell._bedded:
+        raise ValueError("the model has an elastic foundation: the direct form does not contain it, use the adjoint form")
     d = np.zeros(shell.n) if d is None and dd is not None else d
     return shell._csr(shell._k.dmatrix(0, _flat(d), *_direction(shell, p), _flat(dd)))
 
@@ -888,8 +987,15 @@ def dfint_dp(shell, p, d):
     -------
     numpy.ndarray
         Shape (n,).
+
+    Raises
+    ------
+    ValueError
+        If the model has an elastic foundation, which the direct form does not contain.
     """
     _no_contact(shell, "the direct form of the derivatives")
+    if shell._bedded:
+        raise ValueError("the model has an elastic foundation: the direct form does not contain it, use the adjoint form")
     return shell._k.dfint(_flat(d), *_direction(shell, p))
 
 

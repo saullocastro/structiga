@@ -6,6 +6,7 @@ import scipy.sparse as sp
 
 from . import _core
 from ._fixed import spelled
+from .checks import read
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
 from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
@@ -48,7 +49,7 @@ class Structure(Model):
     coupling : str, optional
         ``"nitsche"``, the default: the forces and the moment of one shell at its edge act on the opening of the joint (Nitsche's method), so that the results have the full order 2 (p - 1) and `penalty` has no
         influence there. This is used where one of the two shells ends at the line, with no other joint, load or support of its own there.
-        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. ``"penalty"``: all joints are penalties, which take less time but open under load and make
+        Supports hold the rotation in the same way. Other joints, joints and supports with a factor of their own, and the displacements of supports keep the penalty; :meth:`nitsche_joints` tells which. If three or more shells end at one line, the first of them takes the forces of the others, so the result depends on their order, by less than the error of the mesh; a shell that is much softer than the others should not be the first. ``"penalty"``: all joints are penalties, which take less time but open under load and make
         buckling loads on coarse meshes too high. See Notes.
 
     Attributes
@@ -144,6 +145,8 @@ class Structure(Model):
         for i, s in enumerate(shells):                          # what a structure does not read from its shells must not be lost in silence
             if s._contacts or any(not isinstance(t, _Spread) for t in s._transfers):
                 raise ValueError(f"shell {i} has a contact or a transferred load of its own, which a structure does not take over: add them to the structure, with add_contact({i}, ...) or add_transfer(..., shells={i})")
+            if "_member" in s.__dict__ and "_whole" in s.__dict__:
+                raise ValueError(f"shell {i} belongs to another structure, whose loads were held: make a new Shell")
             if s._masses or s._links:
                 raise ValueError(f"shell {i} has a spring or a mass at a point of its own, which a structure does not take over: add them to the structure, with add_spring(..., shell={i}) or add_mass(..., shell={i})")
             s.__dict__["_member"] = i
@@ -242,10 +245,10 @@ class Structure(Model):
         r, old = list(self._transfers), self.__dict__.get("_seen") or {}
         new = {}
         for i, s in enumerate(self.shells):
-            for t in s._transfers:
+            for t in s._all_of("_transfers"):
                 new[id(t)] = old[id(t)] if id(t) in old and old[id(t)][0] is t else (t, t.source._bind(self, [i]))
         self.__dict__["_seen"] = new
-        return r + [t for _, t in new.values()]
+        return r + [new[id(t)][1] for s in self.shells for t in s._transfers]
 
     def _nodal(self):
         f = np.array(super()._nodal())
@@ -779,6 +782,7 @@ class Structure(Model):
             If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
         uv, shell = self._spot(uv, shell)
+        read(self, d, shell, uv)
         return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
 
     def stresses(self, d, uv, shell=None, linear=None, load_factor=1.0):
@@ -808,6 +812,7 @@ class Structure(Model):
             If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
         """
         uv, shell = self._spot(uv, shell)
+        read(self, d, shell, uv)
         return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)
 
     def _link_state(self, i, d, warm, load):
@@ -857,7 +862,8 @@ class Structure(Model):
             n, side = l["joint"], l["side"]
             if n is None or (joint is not None and n != joint):
                 continue
-            x, jump, angle, force, moment, energy, length = self._link_state(i, d, float(load_factor) * self._heated(), 0.0)        # the forces of a side are those with its temperature
+            with self._warmed(load_factor) as warm:
+                x, jump, angle, force, moment, energy, length = self._link_state(i, d, float(warm) * self._heated(), 0.0)        # the forces of a side are those with its temperature
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)
         return {k: np.concatenate(v) if v else np.zeros(0) for k, v in r.items()}
@@ -886,7 +892,7 @@ class Structure(Model):
         return r
 
     def energy(self, d):
-        """Strain energy of the shells and the energy of the joints, supports, springs and contacts.
+        """Strain energy of the shells and the energy of the joints, supports, springs, foundations and contacts.
 
         Parameters
         ----------
@@ -901,4 +907,4 @@ class Structure(Model):
         d = np.asarray(_flat(d), float)                          # with all terms, also for a linear state
         r = [self.joint_results(d), *self.support_results(d)]
         r += [dict(energy=x["pressure"] * np.maximum(-x["gap"], 0) / 2, length=x["area"]) for x in self.contact_results(d)]
-        return sum(s._strain_energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r)
+        return sum(s._strain_energy(e) for s, e in zip(self.shells, self.split(d))) + sum(float(np.sum(x["energy"] * x["length"])) for x in r) + sum(x["energy"] for x in self.foundation_results(d))

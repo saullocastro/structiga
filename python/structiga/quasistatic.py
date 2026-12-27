@@ -41,7 +41,7 @@ class _Still(_Large):
 
     def stiffness(self, f, d, previous=()):
         m = self.model
-        K = m._with_contacts(m._csr(m._k.tangent(d, previous)), d)
+        K = m._with_contacts(m._tangent(d, previous), d)
         for c, x in zip(self.cases, f):
             if c.follower:
                 K = K - x * c.model.calc_KL(d, None)
@@ -153,7 +153,7 @@ class Quasistatic(Transient):
     def _equilibrium(cls, model, d, load, keep=None):
         """Balanced displacements next to d for the loads of the model times a factor, or None."""
         q = cls.__new__(cls)
-        q.model, q.tolerance, q.iterations, q._slides, q._eq = model, 1e-6, 0, model._slides(), _Still(model, cases_of(model, [(model, 1.0)]))
+        q.model, q.tolerance, q.iterations, q._slides, q._eq = model, 1e-6, 0, model._slides(), _Still(model, cases_of(model, [(model, 1.0)], True))
         q._last_zone = keep
         try:
             return q._solve(d, [float(load)])

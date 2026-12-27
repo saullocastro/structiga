@@ -21,17 +21,29 @@ __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "Sta
 
 
 # ---- derivatives of the residual ----
+def _load_lists(model):
+    """The growing and the constant loads for the kernel."""
+    if not model._holds:
+        return model._load_list()
+    with model._constant():
+        held = model._load_list()
+    return model._load_list() + held
+
+
 def _expandable(model, what):
     gr._no_contact(model, what)
-    if any(l[1] in TURNING for l in model._load_list()):
+    if any(l[1] in TURNING for l in _load_lists(model)):
         raise ValueError(f"{what}: the higher derivatives of edge moments and forces that turn with the shell are not available; use forces of constant direction, or flutter() for the stability under loads without a potential")
 
 
 def _third(model, d, lam, a, b):
     """Vector R''[a, b] at the state (d, lam) for a constant load factor: the third derivative of the energy less that of the load potential."""
-    r = np.asarray(model._k.adjoint(1, d, a, b)[3])
+    r = np.asarray(model._k.adjoint(1, d, a, b)[3])            # elastic foundations are linear and have no part in it
     if model.follower:
         r = r - lam * _load_curvature(model, d, a, b)
+    if model._holds:
+        with model._constant():
+            r = r - _load_curvature(model, d, a, b)
     return r
 
 
@@ -47,18 +59,23 @@ def _load_curvature(model, d, a, b):
 def _fourth(model, d, lam, a, b, c):
     """Vector R'''[a, b, c]."""
     r = np.asarray(model._k.adjoint(4, d, a, b, c)[3])
-    return r - lam * np.asarray(model._k.adjoint(4, d, a, b, c, heat=True)[3]) if model._heated() else r
+    heat = lambda: np.asarray(model._k.adjoint(4, d, a, b, c, heat=True)[3]) if model._heated() else 0.0
+    if model._holds:
+        with model._constant():
+            r = r - heat()
+    return r - lam * heat()
 
 
 def _asymmetry(model, d):
     """Largest difference between the load stiffness and its transpose, relative to its largest entry; 0 below 1e-4, which the quadrature of a rational surface leaves.
     The load stiffness is judged alone, as it can be 1e-8 of the elastic one."""
-    if not model.follower:
-        return 0.0
-    Z = model.reduction[0]
-    A = sp.csr_matrix(Z.T @ model.calc_KL(d) @ Z)
-    big, e = abs(A).max(), abs(A - A.T).max()
-    return e / big if e > 1e-4 * big else 0.0
+    Z, r = model.reduction[0], 0.0
+    for K in (model.calc_KL(d) if model.follower else None, model._held_tangent(d)):
+        if K is not None:
+            A = sp.csr_matrix(Z.T @ K @ Z)
+            big, e = abs(A).max(), abs(A - A.T).max()
+            r = max(r, e / big if e > 1e-4 * big else 0.0)
+    return r
 
 
 def _conservative(model, d, what):
@@ -94,7 +111,7 @@ def _length(model):
 
 
 def _tangent(model, d, lam):
-    J = model.calc_KT(d)
+    J = model._inner_tangent(d)
     return J - lam * model.calc_KL(d) if model.follower else J
 
 
@@ -232,14 +249,14 @@ class BranchPoint:
         for self.iterations in range(1, 26):
             d = Z @ q + lam * d0
             f, KL = s.calc_fext(d), s.calc_KL(d) if follow else None
-            full = s.calc_KT(d) - (lam * KL if follow else 0 * s.calc_K0())
+            full = s._inner_tangent(d) - (lam * KL if follow else 0 * s.calc_K0())
             J = sp.csc_matrix(Z.T @ full @ Z)
             lu, one = _lu(sp.bmat([[J, border], [border.T, None]]), True), np.r_[np.zeros(n), 1.0]
             v, w = lu.solve(one), lu.solve(one, "T")
             g, v, w = v[-1], v[:-1], w[:-1]
             Rl = Z.T @ (full @ d0 - f)
             z = lu.solve(np.r_[Rl, 0.0])[:-1]
-            R, V, W, tau = Z.T @ (s.calc_fint(d) - lam * f) + beta * b, Z @ v, Z @ w, d0 - Z @ z
+            R, V, W, tau = Z.T @ (s._inner_force(d) - lam * f) + beta * b, Z @ v, Z @ w, d0 - Z @ z
             h = -self._left_third(d, lam, W, V)                 # derivatives of g and of w . R_,lambda with respect to the full displacements
             k = self._left_third(d, lam, W, tau)
             gl, kl = h @ d0, k @ d0
@@ -282,7 +299,7 @@ class BranchPoint:
     def _left_third(self, d, lam, w, a):
         """Derivative of w' J(d) a with respect to d."""
         s = self.shell
-        r = np.asarray(s._k.adjoint(1, d, w, a)[3])
+        r = np.asarray(s._k.adjoint(1, d, w, a)[3]) if not s._holds else gr.d_inner_tangent(s, d, w, a).d
         return r - lam * gr.d_KL(s, d, w, a).d if s.follower else r
 
     def _second(self, x, y):
@@ -374,7 +391,7 @@ class BranchPoint:
             (1 - \Lambda)\, \xi + a \xi^2 + b \xi^3 = \Lambda \bar\xi, \qquad \Lambda = \lambda / \lambda_c .
         """
         P = np.asarray(shape, float).ravel()[:3 * self.shell._first[-1]].reshape(-1, 3)
-        g = gr.d_fint(self.shell, self.d, self.left) - self.load_factor * gr.d_fext(self.shell, self.left, self.d)
+        g = gr.d_inner(self.shell, self.d, self.left) - self.load_factor * gr.d_fext(self.shell, self.left, self.d)
         r = float(np.sum(np.asarray(g.P).reshape(-1, 3) * P))
         return r / (self.load_factor * float(self.left @ self._second((float(unit) * self.mode, 0.0), (self.tangent, 1.0))))
 
@@ -477,14 +494,14 @@ class BranchPoint:
         c = 1 / np.maximum(np.abs(A).max(0), 1e-300)
         yg, y3, k = la.solve(A * c, np.r_[e, 0.0]) * c
         Y, V, W, tau = Z @ (yg * ah[:-1] + y3 * ak[:-1] + k * w), Z @ v, Z @ w, d0 - Z @ z
-        g = gr.d_fint(s, d, Y) - lam * gr.d_fext(s, Y, d) - yg * gr.d_KT(s, d, W, V) + y3 * gr.d_KT(s, d, W, tau) - y3 * gr.d_fext(s, W, d)
+        g = gr.d_inner(s, d, Y) - lam * gr.d_fext(s, Y, d) - yg * gr.d_inner_tangent(s, d, W, V) + y3 * gr.d_inner_tangent(s, d, W, tau) - y3 * gr.d_fext(s, W, d)
         if s.follower:
             g = g + (yg * lam) * gr.d_KL(s, d, W, V) - (y3 * lam) * gr.d_KL(s, d, W, tau)
         F, f = self._full, self.f
         rd = F.T @ Y - yg * self._left_third(d, lam, W, V) + y3 * self._left_third(d, lam, W, tau)
         if s.follower:
             rd = rd - y3 * (s.calc_KL(d).T @ W)
-        t = _tilts(s, [(rd, d), (s.calc_fint(d) - lam * f, Y), (-yg * (F.T @ W), V), (-yg * (F @ V) + y3 * (F @ tau - f), W), (y3 * (F.T @ W), tau)])
+        t = _tilts(s, [(rd, d), (s._inner_force(d) - lam * f, Y), (-yg * (F.T @ W), V), (-yg * (F @ V) + y3 * (F @ tau - f), W), (y3 * (F.T @ W), tau)])
         return -1.0 * (g if t is None else g - t)
 
 
@@ -551,7 +568,7 @@ def _between(model, a, b, t):
         d = Z @ q + lam * d0
         J, f = _tangent(model, d, lam), model.calc_fext(d)
         lu = _lu(Z.T @ J @ Z)
-        y0, y1 = lu.solve(-(Z.T @ (model.calc_fint(d) - lam * f))), lu.solve(Z.T @ (f - J @ d0))
+        y0, y1 = lu.solve(-(Z.T @ (model._inner_force(d) - lam * f))), lu.solve(Z.T @ (f - J @ d0))
         dl = 0.0 if still else (goal - c[:-1] @ (q + y0)) / (c[:-1] @ y1)
         step = y0 + dl * y1
         q, lam = q + step, lam + dl
@@ -634,7 +651,7 @@ def critical_points(path, most=None, last=None, again=False):
     def slope(s, w, v):
         """Derivative of w . J v with respect to the load factor along the path."""
         w, v = Z @ w, Z @ v
-        h, c = np.asarray(model._k.adjoint(1, s["d"], w, v)[3]), 0.0
+        h, c = np.asarray(model._k.adjoint(1, s["d"], w, v)[3]) if not model._holds else gr.d_inner_tangent(model, s["d"], w, v).d, 0.0
         if model.follower:
             h, c = h - s["lam"] * gr.d_KL(model, s["d"], w, v).d, w @ (model.calc_KL(s["d"]) @ v)
         return h @ (Z @ rate(s) + d0) - c
@@ -700,7 +717,7 @@ def critical_points(path, most=None, last=None, again=False):
         raise ValueError(f"the mode of the critical point next to the load factor {s['lam']:.6g} was not found: use smaller steps")
 
     q, lam = list(path._free), list(path.load_factors)
-    if path._start is None:
+    if path._from_zero:
         q, lam = [np.zeros(Z.shape[1])] + q, [0.0] + lam
     def jumped(a, b):
         """First critical point after the state a, found with short steps, if the solver went on from there to a state b of another path; else None."""
@@ -714,7 +731,7 @@ def critical_points(path, most=None, last=None, again=False):
             return None
         return p[0] if p and p[0].kind != "multiple" and a["lam"] < p[0].load_factor < b["lam"] else None
 
-    last = len(q) if last is None else last + 1 + (path._start is None)
+    last = len(q) if last is None else last + 1 + path._from_zero
     a, r = state(q[0], lam[0]), []
     for k in range(1, last):
         b = state(q[k], lam[k])
@@ -796,7 +813,7 @@ class Branch(Nonlinear):
             k = np.abs(A.diagonal()).mean() / np.linalg.norm(c)
             lu = _lu(sp.bmat([[A, sp.csc_matrix(k * c[:, None])], [sp.csc_matrix(k * c[None]), None]]), True)
             r, g = k * (goal - c @ q), Z.T @ (f - J @ d0)
-            y0, y1 = lu.solve(np.r_[-(Z.T @ (s.calc_fint(d) - lam * f)), r]), lu.solve(np.r_[g, 0.0])
+            y0, y1 = lu.solve(np.r_[-(Z.T @ (s._inner_force(d) - lam * f)), r]), lu.solve(np.r_[g, 0.0])
             dl = -y0[-1] / y1[-1]                               # the force along the border must vanish
             step = (y0 + dl * y1)[:-1]
             q, lam = q + step, lam + dl
@@ -914,6 +931,8 @@ class Koiter:
         if not pick or min(pick) < 0:
             raise ValueError(f"modes {pick}: at least one is needed")
         m = len(pick)
+        if state is None and model._holds:
+            raise ValueError("Koiter's analysis with loads that stay constant needs a state: Koiter(model, state=(path.d[i], path.load_factors[i])) with a step of a nonlinear path a little below the critical load")
         if state is None:
             b = Buckling(model, max(pick) + 1)
             if len(b.values) <= max(pick) or not np.all(b.values[pick] > 0):
@@ -1022,7 +1041,7 @@ class Koiter:
                 g = gr.d_KT(s, None, x, self.linear.d) - gr.d_fext(s, x)
                 r.append(np.sum(np.asarray(g.P).reshape(-1, 3) * P))
             else:
-                g = gr.d_fint(s, self._at, x) - self._base * gr.d_fext(s, x, self._at)
+                g = gr.d_inner(s, self._at, x) - self._base * gr.d_fext(s, x, self._at)
                 r.append(np.sum(np.asarray(g.P).reshape(-1, 3) * P) / self._base)
         return -np.array(r) / self.slope
 
@@ -1120,12 +1139,17 @@ def _slope(model, d, lam, rate):
     zero = np.zeros(3 * model._first[-1])
     S = model._csr(model._k.dmatrix(0, d, zero, zero[::3], rate))
     if model.follower:
-        f = [l for l in model._load_list() if l[1] == "follower"]
         S = S - model.calc_KL(d)
+    def loads():
+        f, r = [l for l in model._load_list() if l[1] == "follower"], 0 * S
         if f:
-            S = S - lam * (model._csr(model._k.load_tangent(f, d + rate)) - model._csr(model._k.load_tangent(f, d - rate))) / 2
-        if model._heated():
-            S = S - lam * model._csr(model._k.dmatrix(0, d, zero, zero[::3], rate, True))
+            r = r + (model._csr(model._k.load_tangent(f, d + rate)) - model._csr(model._k.load_tangent(f, d - rate))) / 2
+        return r + model._csr(model._k.dmatrix(0, d, zero, zero[::3], rate, True)) if model._heated() else r
+    if model.follower:
+        S = S - lam * loads()
+    if model._holds:
+        with model._constant():
+            S = S - loads()
     return S
 
 
@@ -1193,7 +1217,7 @@ class StateBuckling(Eigenvalues):
 
     def __init__(self, shell, k, path, step=-1):
         if not isinstance(path, Nonlinear) or path.shell is not shell:
-            raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself. If some loads stay constant and others grow, put both on one model, the others with a factor p, and find the p for which buckling(1).values[0] is 1, see the page Analyses")
+            raise ValueError("state: a path of nonlinear() of the same model is needed, or (path, i) for its step i; for a linear state use buckling() itself. If some loads stay constant while others grow, call hold_loads() after the first ones are added")
         _expandable(shell, "buckling about a loaded state")
         self.shell, self.path, self._step = shell, path, step
         self.load_factor, self.d = lam, d = float(path.load_factors[step]), path.d[step]
@@ -1214,13 +1238,17 @@ class StateBuckling(Eigenvalues):
 
     def _pair(self, i, j, mean=None):
         s, a, b, mu, lam, d, rate = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean, self.load_factor, self.d, self.rate
-        if any(l[1] == "follower" for l in s._load_list()):
+        if any(l[1] == "follower" for l in _load_lists(s)):
             raise ValueError("gradients of the buckling load about a loaded state are not available with a pressure that follows the shell; use critical_points(), whose gradients contain it")
         v = _third(s, d, lam, a, b)
         psi = s.reduction[0] @ self._lu.solve(s.reduction[0].T @ v)
-        g = gr.d_KT(s, d, a, b) + mu * gr.d_KT_along(s, d, a, b, rate) - mu * (gr.d_KT(s, d, psi, rate) - gr.d_fext(s, psi, d))
+        g = gr.d_inner_tangent(s, d, a, b) + mu * gr.d_KT_along(s, d, a, b, rate) - mu * (gr.d_inner_tangent(s, d, psi, rate) - gr.d_fext(s, psi, d))
         if s.follower:                                          # a temperature
             g = g - (lam + mu) * gr.d_KL(s, d, a, b) - (mu * lam) * gr._temperature(s, 4, d, a, b, rate) + (mu * lam) * gr.d_KL(s, d, psi, rate)
+        if s._holds:
+            with s._constant():
+                if s._heated():
+                    g = g - mu * gr._temperature(s, 4, d, a, b, rate)
         g = g + self.path.gradient(g.d, self._step)
         J, H = self._J, self._J + mu * self._S
         t = _tilts(s, [(-(H @ b), a), (-(H @ a), b), (-mu * (v - J @ psi), rate), (mu * (J @ rate - s.calc_fext(d)), psi)])

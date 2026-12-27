@@ -10,6 +10,7 @@ from scipy.sparse.linalg import spsolve
 
 from . import _core
 from .model import Model, _flat, _force, _linear, recorded
+from .checks import read
 from .hierarchy import LocalPatch
 from .joints import _normals
 from .patch import EDGES, Patch, _filled, _number, _place, _plain, _vector
@@ -538,6 +539,55 @@ class Shell(Model):
         self._add("follower" if follower else "pressure", "surface", p)
 
     @recorded
+    def add_foundation(self, normal, tangential=0.0):
+        r"""Elastic foundation: springs spread over the shell, which answer to the displacement of each point.
+
+        Parameters
+        ----------
+        normal : float, Value, Field or callable
+            Stiffness along the normal of the undeformed surface: force per area and displacement. A function takes the positions on the undeformed surface, shape (m, 3), and returns m values.
+        tangential : float, Value, Field or callable, optional
+            Stiffness along the surface, the same in all its directions, 0 by default.
+
+        Raises
+        ------
+        ValueError
+            If a stiffness is negative or not finite, or both are zero everywhere.
+
+        See Also
+        --------
+        structiga.Shell.foundation_results : Its pressures, resultant and energy.
+        structiga.Shell.add_spring : A spring at a point.
+
+        Notes
+        -----
+        The force per area on the shell is :math:`-k_n (u \cdot N) N - k_t (u - (u \cdot N) N)` with the normal :math:`N` and per area of the undeformed surface, for displacements of any size, see :mod:`structiga.foundation`. It is a part of the
+        stiffness in all analyses and in their gradients. It has no mass and no damping: the factor b of the stiffness and the loss factor of the vibrations belong to the material of the shell.
+
+        **It pulls as well as it pushes.** A foundation from which the shell can lift off is not offered here: contact of a shell is with rigid bodies or other shells, and has no stiffness per area that could be given. Where ``pressure`` of
+        ``foundation_results`` is negative on the side of the ground, or the weight does not press the shell down, the results of a ground without tension are others. The foundation acts at the reference surface, not at the lower face.
+
+        A bed is felt over the length :math:`(4 D / k)^{1/4}`, with the bending stiffness D: elements must be smaller than that.
+
+        Examples
+        --------
+        A strip pressed into its bed by a line load P per width in the middle of a long length: :math:`w = P \beta / (2 k)` with :math:`\beta^4 = k / (4 D)`.
+
+        >>> import structiga as si
+        >>> strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, (20, 1)), si.isotropic(70e9, 0.0, 0.01))
+        >>> strip.fix(["u0", "u1"], "xy")
+        >>> strip.symmetry("u0")                                              # half of it
+        >>> strip.add_foundation(1e8)
+        >>> strip.add_edge_force("u0", (0, 0, -500))                          # P / 2
+        >>> d, beta = strip.static().d, (1e8 / (4 * 70e9 * 0.01**3 / 12))**0.25
+        >>> print((strip.displacement(d, (0, 0.5))[0, 2] / (-1000 * beta / (2 * 1e8))).round(3), strip.foundation_results(d)[0]["force"][2].round(4))
+        1.0 50.0
+        """
+        from .foundation import Bed, stiffness
+        self._beds.append(Bed(self, [stiffness(normal, "stiffness of the foundation along the normal"), stiffness(tangential, "stiffness of the foundation along the surface")]))
+        self._red = self._ext = None
+
+    @recorded
     def add_flow(self, direction, slope, damping=0.0, static=False):
         r"""Pressure of a supersonic flow along the shell by first-order piston theory: it depends on the slope and on the velocity of the surface.
 
@@ -622,6 +672,10 @@ class Shell(Model):
     @property
     def _hot(self):
         return any(self._temperature)
+
+    def _warmth(self):
+        """Growing and constant temperature together, at the load factor 1."""
+        return [a + b for a, b in zip(self._temperature, self._other.get("_temperature", (0.0, 0.0)))]
 
     def _heat(self):
         """Resultants of the temperature in the material axes, and their derivatives with respect to named parameters."""
@@ -1050,13 +1104,23 @@ class Shell(Model):
         -----
         They are second Piola-Kirchhoff resultants, referred to the reference surface. A positive moment stretches the side to which the normal points.
         """
+        if hasattr(d, "_reactions"):
+            read(self, d, 0, self._spot(uv)[0])
+        return self._forces(d, uv, linear, load_factor)
+
+    def _bending(self, d, uv):
+        return self._forces(d, uv, None, 1.0)[1]
+
+    def _forces(self, d, uv, linear, load_factor):
         e = self.strains(d, uv, linear)[0]
         if self._varies:
             c = self.section.at(self.patch, uv, False)
-            s = np.einsum("mij,mj->mi", c.C, e[:, :6]) - load_factor * c.heat @ np.array(self._temperature, float)
+            with self._warmed(load_factor) as load:
+                s = np.einsum("mij,mj->mi", c.C, e[:, :6]) - load * c.heat @ np.array(self._temperature, float)
         else:
             s = e @ self._stiffness
-            s[:, :6] -= load_factor * self._heat()[0]
+            with self._warmed(load_factor) as load:
+                s[:, :6] -= load * self._heat()[0]
         return s[:, :3], s[:, 3:6]
 
     def shear_forces(self, d, uv, linear=None):
@@ -1112,8 +1176,11 @@ class Shell(Model):
         """
         if not isinstance(self.section, Laminate):
             raise ValueError("stresses need the plies: use a Laminate or isotropic as the section")
+        if hasattr(d, "_reactions"):
+            read(self, d, 0, self._spot(uv)[0])
         section = self.section.at(self.patch, self._spot(uv)[0], self.theory == "shear") if self._varies else self.section
-        return section.stresses(self.strains(d, uv, linear)[0], load_factor * np.array(self._temperature, float))
+        with self._warmed(load_factor) as load:
+            return section.stresses(self.strains(d, uv, linear)[0], load * np.array(self._temperature, float))
 
     def interlaminar(self, d, uv, linear=None):
         r"""Transverse shear stresses from the equilibrium of the plies with the computed change of the strains along the surface.
@@ -1157,7 +1224,7 @@ class Shell(Model):
         return recover(self, d, self._spot(uv)[0], _linear(d, linear)).value
 
     def energy(self, d):
-        """Strain energy and the energy of the springs and contacts, without the work of a temperature.
+        """Strain energy and the energy of the springs, foundations and contacts, without the work of a temperature.
 
         Parameters
         ----------
@@ -1171,7 +1238,7 @@ class Shell(Model):
         """
         links = [self._k.joint(i, _flat(d), 1.0) for i in range(len(self._links))]
         contacts = [np.sum(x["pressure"] * np.maximum(-x["gap"], 0) * x["area"]) / 2 for x in self.contact_results(d)]
-        return self._strain_energy(d) + float(sum(np.sum(x[5] * x[6]) for x in links) + sum(contacts))
+        return self._strain_energy(d) + float(sum(np.sum(x[5] * x[6]) for x in links) + sum(contacts)) + sum(x["energy"] for x in self.foundation_results(d))
 
     def _strain_energy(self, d):
         uv, w = self.points

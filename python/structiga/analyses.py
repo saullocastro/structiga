@@ -74,6 +74,9 @@ def _supported(model):
             for k in range(3):
                 c[k::4, 6 * p:6 * p + 6] += sign * q[:, k]
         G += c.T @ c
+    for i, b in model._all_beds():
+        k = cols[i].T @ (b.K @ cols[i])
+        G[6 * i:6 * i + 6, 6 * i:6 * i + 6] += k / k.max()
     e, V = np.linalg.eigh(G)
     free = int(np.sum(e < 1e-13 * max(e[-1], 1e-300)))
     if free:
@@ -236,7 +239,7 @@ class Static(Shown):
     d : numpy.ndarray
         Displacements of the control points, shape (n,).
     f : numpy.ndarray
-        External force, shape (n,).
+        External force, shape (n,), with the loads that ``hold_loads`` keeps constant.
     backward_error : float
         Smallest relative change of the single entries of the stiffness and the loads for which the solution would be exact. About 1e-15 is the rounding of the numbers.
     accuracy : float
@@ -287,13 +290,14 @@ class Static(Shown):
         gr._no_contact(shell, "linear static analysis")
         _supported(shell)
         self.shell = shell
-        self.K, self.f = shell.calc_K0(), shell.calc_fext()
+        self.K, self.f = shell.calc_K0(), shell.calc_fext() + shell._held_force()
         Z, d0 = shell.reduction
         self._Kr = reduced(Z, self.K)
         b = Z.T @ (self.f - self.K @ d0)
         self._factor = _Factor(self._Kr)
         q, self.backward_error = self._factor.solve(b)
         self.d = (Z @ q + d0).view(LinearState)
+        self.d._reactions = self.K @ np.asarray(self.d) - self.f        # for the check of moments that are read on clamped edges
         m = 3 * shell._first[-1]                                # the displacements, without shear variables
         self.accuracy = float(np.abs(self._factor.rounding(self.K, Z, self.d)[:m]).max() / max(np.abs(self.d[:m]).max(), 1e-300))
         if not (self.backward_error <= 1e-10 and self.accuracy <= 1e-2):
@@ -343,8 +347,19 @@ class Static(Shown):
         """Derivative of l . d for a constant vector l."""
         psi = self.adjoint(l)
         g = gr.d_fext(self.shell, psi) - gr.d_KT(self.shell, None, psi, self.d)
+        if self.shell._holds:
+            g = g + gr.d_fext_held(self.shell, psi)
         t = _tilts(self.shell, [(self.f - self.K @ self.d, psi), (l - self.K @ psi, self.d)])
         return g if t is None else g - t
+
+    def _split(self):
+        """The parts of the solution by the constant and by the growing loads."""
+        s = self.shell
+        if not s._holds:
+            return None, self
+        f = np.array(s._held_force())
+        d = self.adjoint(f)
+        return _Part(self, f, d, gr.d_fext_held), _Part(self, self.f - f, self.d - d, gr.d_fext)
 
     def gradient(self, l):
         """Derivative of a linear function of the displacements.
@@ -595,6 +610,8 @@ class Static(Shown):
             Derivative of ``f . d``, with that of the loads.
         """
         g = self.gradient(self.f) + gr.d_fext(self.shell, self.d)
+        if self.shell._holds:
+            g = g + gr.d_fext_held(self.shell, self.d)
         g.value = self.compliance
         return g
 
@@ -780,6 +797,12 @@ def _factors(k, dv):
 
 
 def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0, each=False):
+    """As :func:`_measured`, with the temperatures that stay constant."""
+    with model._warmed(load) as load:
+        return _measured(model, measure, d, uv, shell, how, parameter, linear, only, load, each)
+
+
+def _measured(model, measure, d, uv, shell, how, parameter, linear, only=False, load=1.0, each=False):
     """The measure and its derivatives at fixed displacements; the member `d` is that for the displacements. only: the value alone; each: and all values, as (shell, points, shares of the cells, values)."""
     if not hasattr(measure, "_value"):
         raise TypeError(f"measure {measure!r}: a measure is needed, as measures.stress('11'), measures.von_mises() or strength.tsai_wu(), with parentheses")
@@ -837,7 +860,7 @@ def _measure(model, measure, d, uv, shell, how, parameter, linear, only=False, l
             g = _plus(g, zone.gradient(i, place, np.sum((k * v).reshape(len(at), -1), 1)))
         total = g if total is None else total + g
     if uv is not None and _place(given).shape[1] == 3:
-        moved = _shifted(model, use[0], given, uv, lambda at: _measure(model, measure, d, at, use[0], how, parameter, linear, True, load))
+        moved = _shifted(model, use[0], given, uv, lambda at: _measured(model, measure, d, at, use[0], how, parameter, linear, True, load))
         if moved:
             total = total + gr._like(gr._embed(model, use[0], 0.0, np.zeros_like(model.shells[use[0]].patch.P), np.zeros_like(model.shells[use[0]].patch.w), moved=moved), total, model)
     total.value = value
@@ -885,6 +908,63 @@ def _weighted(v, w, how, parameter):
     e = np.where(w > 0, np.exp(np.minimum(rho * (v - m), 0)), 0)
     s = np.sum(w * e)
     return float(m + np.log(s) / rho), w * e / s, e / s / rho
+
+
+class _Free:
+    """Natural modes with a given symmetric stiffness, for the search for flutter."""
+
+    def __init__(self, shell, K, k, rotary):
+        Z = shell.reduction[0]
+        if abs(K - K.T).max() > 1e-9 * abs(K).max():
+            raise ValueError("flutter: the constant loads follow the shell and are not conservative, their stiffness is not symmetric: this is not possible")
+        self._K, self._M = K, shell.calc_M(rotary)
+        A, M = reduced(Z, K), reduced(Z, self._M)
+        _structsolve()
+        lam, V = frequencies(A, M, min(k + 3, A.shape[0] - 2))
+        o = np.argsort(lam)
+        if not lam[o[0]] > 0:
+            raise ValueError("the shell is not stable under the constant loads alone")
+        self._eig, V = lam[o], V[:, o]
+        self._modes = _modes(shell, V / np.sqrt(np.sum(V * (M @ V), 0)))
+
+
+class _Part:
+    """The share of some of the loads in a linear solution."""
+
+    def __init__(self, whole, f, d, pull):
+        self.whole, self.f, self.d, self._pull = whole, f, d.view(LinearState), pull
+
+    def _propagate(self, l):
+        w = self.whole
+        psi = w.adjoint(l)
+        g = self._pull(w.shell, psi) - gr.d_KT(w.shell, None, psi, self.d)
+        t = _tilts(w.shell, [(self.f - w.K @ self.d, psi), (l - w.K @ psi, self.d)])
+        return g if t is None else g - t
+
+
+def _about(shell, state):
+    """Tangent stiffness of a linear state with all its loads."""
+    K = state.K + shell.calc_KG(state.d) - (shell.calc_KL() if shell.follower else 0 * state.K)
+    L = shell._held_tangent()
+    return K if L is None else K - L
+
+
+def _prestressed(shell, K, part, with_displacements=False):
+    """The stiffness with the stresses and the load stiffness of the constant loads."""
+    if part is None:
+        return K
+    K, L = K + shell.calc_KG(part.d, with_displacements), shell._held_tangent()
+    return sp.csr_matrix(K if L is None else K - L)
+
+
+def _d_prestressed(shell, part, a, b, with_displacements=False):
+    """Derivative of a . K b for that stiffness, without the terms of supports that turn with the geometry."""
+    g = gr.d_KT(shell, None, a, b)
+    if part is None:
+        return g
+    G = gr.d_KG(shell, part.d, a, b, with_displacements)
+    g = g + G + part._propagate(G.d)
+    return g - gr.d_KL_held(shell, None, a, b) if shell._dead_and_held()[1] else g
 
 
 class InertiaRelief(Static):
@@ -944,7 +1024,7 @@ class InertiaRelief(Static):
         if not all(s.section._heavy for s in shell.shells):
             raise ValueError("inertia relief: a section has no mass per area")
         self.shell = shell
-        self.K, self.M, load = shell.calc_K0(), shell.calc_M(), shell.calc_fext()
+        self.K, self.M, load = shell.calc_K0(), shell.calc_M(), shell.calc_fext() + shell._held_force()
         Z, d0 = shell.reduction
         if np.any(d0) or any(np.any(l["value"]) for l in shell._links):
             raise ValueError("inertia relief: displacements are prescribed; the loads must be forces")
@@ -1014,6 +1094,8 @@ class InertiaRelief(Static):
         b = -self._mass @ (self._R.T @ l)
         spin, u = (self._N @ b)[3:], self._R @ b
         g = gr.d_fext(s, psi) - gr.d_KT(s, None, psi, self.d) - gr.d_M(s, psi, self.acceleration) + gr.d_M(s, u, self.d)
+        if s._holds:
+            g = g + gr.d_fext_held(s, psi)
         # the rigid motions are fields of the control points and change with them: a + w x P
         n = 3 * s._first[-1]
         Mp, Md = ((self.M @ v)[:n].reshape(-1, 3) for v in (psi, self.d))
@@ -1032,8 +1114,10 @@ class InertiaRelief(Static):
         structiga.gradients.ShapeGradient
             Derivative of the work of the loads and inertia forces on the displacements, ``f . d``, which is that of the loads alone.
         """
-        load = self.shell.calc_fext()
+        load = self.shell.calc_fext() + self.shell._held_force()
         g = self.gradient(load) + gr.d_fext(self.shell, self.d)
+        if self.shell._holds:
+            g = g + gr.d_fext_held(self.shell, self.d)
         g.value = self.compliance
         return g
 
@@ -1184,6 +1268,8 @@ class Frequencies(Eigenvalues):
     :math:`2 \omega\, \omega' = \phi^T (K' - \omega^2 M') \phi`. Rigid motions of a free shell have frequencies that are zero up to rounding; they
     form one group and have no gradient.
 
+    Loads have no effect without a `state`, also those that ``hold_loads`` keeps constant. About a state both kinds act.
+
     About a loaded state, :math:`K` is the tangent stiffness there, with the load stiffness: :math:`K + K_G(d) - K_L` for the linear solution :math:`d`, and :math:`K_T(d) - \lambda K_L(d)`
     for a step of a nonlinear path. The frequency vanishes at a buckling or limit load. The derivative contains the change of the state by its adjoint solution.
     """
@@ -1208,10 +1294,10 @@ class Frequencies(Eigenvalues):
         if state is None:
             self._K = shell.calc_K0()
         elif isinstance(state, Static):
-            self._K = state.K + shell.calc_KG(state.d) - (shell.calc_KL() if shell.follower else 0 * state.K)
+            self._K = _about(shell, state)
         else:
             self._K = state._jacobian(self._step)
-        if state is not None and shell.follower and abs(self._K - self._K.T).max() > 1e-9 * abs(self._K).max():
+        if state is not None and shell._turns and abs(self._K - self._K.T).max() > 1e-9 * abs(self._K).max():
             raise ValueError("the loads that follow the shell are not conservative: the stiffness of the loaded state is not symmetric")
         self._M = shell.calc_M(rotary, self._at)
         K, M = reduced(Z, self._K), reduced(Z, self._M)
@@ -1235,7 +1321,7 @@ class Frequencies(Eigenvalues):
 
     def _pair(self, i, j, mean=None):
         s, a, b, w2, path = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean, self.state
-        g = gr.d_KT(s, self._at, a, b) - w2 * gr.d_M(s, a, b, self.rotary, self._at)
+        g = (gr.d_KT if path is None else gr.d_inner_tangent)(s, self._at, a, b) - w2 * gr.d_M(s, a, b, self.rotary, self._at)
         if isinstance(path, Static):
             G = gr.d_KG(s, path.d, a, b)
             g = g + G + path._propagate(G.d)
@@ -1274,7 +1360,7 @@ class Buckling(Eigenvalues):
     Attributes
     ----------
     values : numpy.ndarray
-        Factors of the loads: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.
+        Factors of the loads, or of the growing ones after ``hold_loads``: the positive ones in increasing order, then, if there are not enough, negative ones for the reversed load.
     modes : numpy.ndarray
         Modes in the columns, shape (n, k), with ``phi' K phi = 1``. The first component larger than half of the largest one is positive; an imperfection with the other sign can be the worse one.
     prebuckling : Static
@@ -1300,6 +1386,15 @@ class Buckling(Eigenvalues):
 
         \lambda' = \lambda \left[ \phi^T (K' + \lambda (K_G' - K_L')) \phi + \lambda\, \psi^T (f' - K' d) \right], \qquad \phi^T K \phi = 1 .
 
+    With loads that ``hold_loads`` keeps constant, and their linear solution :math:`d_0`, the problem is
+
+    .. math::
+
+        \left[ K + K_G(d_0) - K_{L0} + \lambda (K_G(d_1) - K_{L1}) \right] \phi = 0
+
+    where :math:`d_1` and :math:`K_{L1}` belong to the growing loads alone. The factor 0 is the state under the constant loads, :math:`\phi` is scaled with the first three terms, and the gradient contains both solutions. `prebuckling` has
+    all loads, with the factor 1.
+
     If the loads that follow the shell are not conservative, :math:`K_L` is not symmetric, and the left factor :math:`\phi` is replaced by the
     left mode :math:`y`, with :math:`y^T K \phi = 1`.
     """
@@ -1314,7 +1409,17 @@ class Buckling(Eigenvalues):
         d = self.prebuckling.d
         if not np.any(d):
             raise ValueError("the loads cause no displacements, so there is nothing to buckle")
-        K, KG = self.prebuckling._Kr, shell.calc_KG(d, self._with)
+        self._steady, self._grow = self.prebuckling._split()    # the solutions for the constant and for the growing loads
+        if self._steady is not None and not np.any(self._grow.d):
+            raise ValueError("all loads are constant since hold_loads(), so no load factor can grow: add the loads that grow after it")
+        self._K = _prestressed(shell, self.prebuckling.K, self._steady, self._with)
+        K, KG = self.prebuckling._Kr if self._steady is None else reduced(Z, self._K), shell.calc_KG(self._grow.d, self._with)
+        if self._steady is not None:
+            if abs(K - K.T).max() > 1e-9 * abs(K).max():
+                raise ValueError("the constant loads follow the shell and are not conservative: their stiffness is not symmetric. Use nonlinear() and its critical points")
+            from .postbuckling import _negative
+            if _negative(K):
+                raise ValueError("the constant loads alone buckle the shell: their own critical factor is below 1. Leave out hold_loads() to see it")
         if shell.follower:
             KG = KG - shell.calc_KL()
         KG = reduced(Z, KG)
@@ -1322,8 +1427,8 @@ class Buckling(Eigenvalues):
         self._left = KG if shell.follower and abs(KG - KG.T).max() > 1e-9 * abs(KG).max() else None
         m = min(k + 3, K.shape[0] - 2)
         _structsolve()
-        known = self.prebuckling._factor.lu
-        lam, V = buckling(K, KG, m, known if known.shape == K.shape else None)
+        known = self.prebuckling._factor.lu if self._steady is None else Factor(sp.csc_matrix(K), pivoting=False)
+        lam, V = buckling(K, KG, m, known if self._steady is not None or known.shape == K.shape else None)
         if np.iscomplexobj(lam):
             if np.abs(np.imag(lam)).max() > 1e-8 * np.abs(lam).max():
                 raise ValueError(f"complex load factors {lam}: the loads that follow the shell are not conservative; flutter() finds the critical load by the vibrations")
@@ -1337,7 +1442,8 @@ class Buckling(Eigenvalues):
 
     def _left_mode(self, i):
         """Solution of ``(K + lam KG)' y = 0`` by inverse iteration, scaled to ``y' K phi = 1``."""
-        K, Z = self.prebuckling._Kr, self.shell.reduction[0]
+        Z = self.shell.reduction[0]
+        K = self.prebuckling._Kr if self._steady is None else reduced(Z, self._K)
         lu = _lu((K + self._eig[i] * (1 + 1e-7) * self._left).T)
         y = np.ones(K.shape[0])
         for _ in range(4):
@@ -1352,12 +1458,12 @@ class Buckling(Eigenvalues):
             if i != j:
                 raise ValueError("the loads that follow the shell are not conservative: gradients of groups of equal load factors are not available")
             a = self._left_mode(i)
-        G = gr.d_KG(s, self.prebuckling.d, a, b, self._with)
-        g = gr.d_KT(s, None, a, b) + lam * G + lam * self.prebuckling._propagate(G.d)
+        G = gr.d_KG(s, self._grow.d, a, b, self._with)
+        g = _d_prestressed(s, self._steady, a, b, self._with) + lam * G + lam * self._grow._propagate(G.d)
         if s.follower:
             g = g - lam * gr.d_KL(s, None, a, b)
         if s._extensions() or any(x._tilts for x in s.shells):
-            J = self.prebuckling.K + lam * (s.calc_KG(self.prebuckling.d, self._with) - s.calc_KL())
+            J = self._K + lam * (s.calc_KG(self._grow.d, self._with) - s.calc_KL())
             g = g + _tilts(s, [(-(J.T @ a), b), (-(J @ b), a)])
         g.d = None
         return g
@@ -1411,6 +1517,8 @@ class Nonlinear(Shown):
 
     Notes
     -----
+    Loads that ``hold_loads`` keeps constant act before the others: the first state of the path is that under them alone, with the load factor 0, and :math:`f_{int}` below stands for the internal forces less these loads.
+
     The residual is :math:`R(q, \lambda) = Z^T (f_{int}(d) - \lambda f_{ext}(d))` with :math:`d = Z q + \lambda d_0`, and its Jacobian
     :math:`Z^T (K_T - \lambda K_L) Z` is exact, so that Newton's method converges quadratically near the solution. In very thin shells it needs many
     iterations before that, because a correction along a tangent stretches a rotating surface; ``too_slow_TOL=-1e9`` with a large ``maxNumIter`` lets it
@@ -1451,7 +1559,7 @@ class Nonlinear(Shown):
             raise ValueError("a free rigid body needs its inertia: use transient()")
         if shell._rubs():
             raise ValueError("a contact has friction, and the forces depend on the way of the loads: use quasistatic()")
-        self.shell, self._start, self._kept = shell, start, None
+        self.shell, self._start, self._kept, self._held = shell, start, None, start is None and shell._holds       # _held: the path begins with the state under the constant loads
         self._bodies = [c for c in shell._slides() if c.body is not None and c.body.moves]
         if self._bodies and (method not in ("NR", "stabilized_NR") or start is not None):
             raise ValueError("the load factor moves a rigid body: only load control, method='NR', can follow it")
@@ -1492,15 +1600,15 @@ class Nonlinear(Shown):
         for q0, lam in zip(self._free, self.load_factors):
             def out(q, lam=lam):
                 d = Z @ q + lam * d0
-                inner = s.calc_fint(d)
+                inner = s._inner_force(d)
                 return d, Z.T @ (lam * s.calc_fext(d) - inner)
             q = q0.copy()
             d, r = out(q)
             size, scale = np.linalg.norm(r), np.linalg.norm(Z.T @ (lam * s.calc_fext(d) - (s.calc_K0() @ (lam * d0) if np.any(d0) else 0.0)))
-            if Z.shape[1] > condensed.MANY and not s.follower:
+            if Z.shape[1] > condensed.MANY and not s.follower and not s._holds:
                 try:
                     def ratio(d, lam=lam, scale=scale):
-                        x = Z.T @ (lam * s.calc_fext(d) - s.calc_fint(d))
+                        x = Z.T @ (lam * s.calc_fext(d) - s._inner_force(d))
                         return x, np.linalg.norm(x) / (self.analysis.relTOL * scale)
                     d, x, n = balance(s, Z, d, ratio, self._bare_tangent)
                     self.tangents += n
@@ -1510,7 +1618,7 @@ class Nonlinear(Shown):
             for _ in range(12):
                 if size <= (self.analysis.relTOL if q is not q0 and size < 1e-1 * self.analysis.relTOL * scale else least) * scale:
                     break
-                K = s.calc_KT(d)
+                K = s._inner_tangent(d)
                 self.tangents += 1
                 step = _lu(reduced(Z, K - lam * s.calc_KL(d) if s.follower else K)).solve(r)
                 for part in (1.0, 0.5, 0.25, 0.125):
@@ -1580,14 +1688,14 @@ class Nonlinear(Shown):
     def _follow(self, method, options, mixed, start):
         shell = self.shell
         self._levels = [c.level for c in shell._contacts]
-        slides, accepted = shell._slides(), [0]
+        slides, accepted, self.tangents = shell._slides(), [0], 0
         self._kept = None                                       # start: free displacements and load factor of a state from which the path goes on, and the last step that led to it
         Z, d0 = shell.reduction
         ref = shell.calc_fext()
-        full = lambda c, lbd: Z @ c + lbd * d0
+        q0 = self._begin(mixed) if start is None else 0.0       # the solver counts the free displacements from the state under the constant loads, where the residual without growing loads is zero
+        full = lambda c, lbd: Z @ (c + q0) + lbd * d0
         zero = sp.csr_matrix((Z.shape[1],) * 2)
         last = {}
-        self.tangents = 0
         least = 1e-14 * np.abs(shell.calc_K0().diagonal()).max() * max(np.ptp(x.patch.P.reshape(-1, 3), 0).max() for x in shell.shells) if self._bodies else 0.0
 
         def calc_fint(c, silent=False, inc=1.0):
@@ -1599,7 +1707,7 @@ class Nonlinear(Shown):
                         raise RuntimeError("a shell in contact with itself moves too far in a step to see what it passes: use a smaller maxInc, or quasistatic()")
                     x.accept(full(an.cs[-1], an.increments[-1]), x.slip0)
             self._carry(inc)
-            r = shell.calc_fint(d)
+            r = shell._inner_force(d)
             if self._bodies:                                    # a body may be the only load: then its force is what to compare with
                 f = np.zeros(shell.n)
                 for x in shell._contacts:
@@ -1611,13 +1719,13 @@ class Nonlinear(Shown):
 
         def calc_kC(c=None, NLgeom=False, silent=False, inc=1.0):
             if not NLgeom or c is None:
-                return reduced(Z, shell.calc_K0())
+                return reduced(Z, shell._inner_tangent(full(np.zeros(Z.shape[1]), 0.0)) if self._held else shell.calc_K0())
             d = full(c, inc)
             # the previous iterate of the same step; none at a converged state, where a step starts and where the stresses are known
             known = not np.any(c) or (len(an.cs) and np.array_equal(c, an.cs[-1])) or (start is not None and np.array_equal(c, start[0]))
             self._carry(inc)
             self.tangents += 1
-            K = shell._with_contacts(shell._csr(shell._k.tangent(d, [] if known or not mixed or "d" not in last else last["d"])), d)
+            K = shell._inner_tangent(d, None if known or not mixed or "d" not in last else last["d"])
             last["d"] = d
             if shell.follower:
                 K = K - inc * shell.calc_KL(d)
@@ -1651,6 +1759,8 @@ class Nonlinear(Shown):
         an.relTOL = 1e-11 if np.any(d0) else 1e-7
         if not np.any(d0) and np.abs(Z.T @ ref).max() <= 1e-9 * np.abs(ref).max():
             an.absTOL = 1e-9 * np.abs(ref).max()                # the supports take the whole load, as in a held plate that is heated: no free force is left to compare with
+        if self._held:                                          # beside large constant loads the first growing ones are small, and rounding is that of all
+            an.absTOL = max(1e-9 * np.abs(shell._held_force()).max(), an.absTOL or 0.0)
         an.line_search = bool(shell._contacts)                  # full steps wander about while points of a contact close and open; whether they arrive is then a matter of rounding
         for k, v in (options or {}).items():
             if not hasattr(an, k):
@@ -1669,18 +1779,20 @@ class Nonlinear(Shown):
             x.accept(np.zeros(shell.n), 0 * x.slip0)
         opt = self._options = options or {}
         with fast_solver():
-            if not (method == "NR" and start is None and shell._contacts and Z.shape[1] > condensed.MANY and not shell.follower and an.absTOL is None and set(opt) <= {"initialInc", "maxInc", "minInc", "relTOL", "line_search"} and self._condensed(an, mixed)):
+            if not (method == "NR" and start is None and shell._contacts and Z.shape[1] > condensed.MANY and not shell.follower and not shell._holds and an.absTOL is None and set(opt) <= {"initialInc", "maxInc", "minInc", "relTOL", "line_search"} and self._condensed(an, mixed)):
                 if method.startswith("arc_length") and not shell._contacts and not self._bodies:
-                    self._followed(an, method.removeprefix("arc_length_"), start, full, Z, d0, ref)
+                    self._followed(an, method.removeprefix("arc_length_"), start, full, Z, d0, ref, q0)
                 else:
                     an.static(NLgeom=True, silent=True)
         for x in slides:
             x.release()
         if start is not None:                                   # the state itself is the first of the path
             an.increments.insert(0, float(lam)), an.cs.insert(0, np.array(q))
+        elif self._held:
+            an.increments.insert(0, 0.0), an.cs.insert(0, np.zeros(Z.shape[1]))
         self.analysis = an
-        self.load_factors, self._free = np.array(an.increments, float), [np.array(c) for c in an.cs]
-        if len(self.load_factors) == 0:
+        self.load_factors, self._free = np.array(an.increments, float), [np.array(c) + q0 for c in an.cs]
+        if len(self.load_factors) <= self._held:
             raise RuntimeError("no step converged: try a smaller initialInc")
         self.d = np.array([full(c, l) for c, l in zip(an.cs, self.load_factors)])
         worst = max(range(len(self.d)), key=self.residual)
@@ -1695,15 +1807,43 @@ class Nonlinear(Shown):
                 warnings.warn(f"the shell probably jumped to another equilibrium path between the load factors {self.load_factors[i - 1] if i else 0.0:.6g} and "
                               f"{self.load_factors[i]:.6g} (snap-through past a limit point): use method='arc_length_crisfield' to find the limit load; a coarse mesh can have a limit point that a finer mesh does not have", RuntimeWarning, stacklevel=3)
 
+    @property
+    def _from_zero(self):
+        """Whether the path starts at the unloaded shell, which is not among its states."""
+        return self._start is None and not self._held
+
+    def _begin(self, mixed):
+        """Free displacements under the constant loads, by a path of their own."""
+        s = self.shell
+        if not s._holds:
+            return 0.0
+        s._no_way("constant loads on a nonlinear path")
+        with s._constant():
+            for m in (mixed, not mixed):
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("error", RuntimeWarning)          # a jump on the way would give another path
+                        path = Nonlinear(s, "NR", {}, m)
+                    break
+                except (RuntimeError, RuntimeWarning) as e:
+                    why = e
+            else:
+                raise RuntimeError(f"no equilibrium under the constant loads alone was found from the unloaded shell, before any growing load: {why}")
+        self.tangents += path.tangents
+        Z, q = s.reduction[0], path._free[-1]
+        for _ in range(3):                                      # to rounding: this error would stay in all states of the path
+            q = q - _lu(reduced(Z, s._inner_tangent(Z @ q))).solve(Z.T @ s._inner_force(Z @ q))
+        return q
+
     TURN, BACK = 0.8, 5                                         # cosine between steps, and how often a step is halved
 
-    def _followed(self, an, method, start, full, Z, d0, ref):
+    def _followed(self, an, method, start, full, Z, d0, ref, base):
         """Arc-length path that goes back where a step leaves it: a long step can end on another branch. Such a step turns sharply against the last one; on a smooth path the angle falls with the length of the step, so the step is repeated with half
         the length until it does. If no halving helps, the turn lies in the last accepted step: `_bends` looks whether that step cut a bend, and there is a warning if it did not. A first step that passes a critical point is halved as well: there is no step
         before it that could tell a jump. The sign of the determinant is not asked:
         it changes at every branch point that is passed rightly."""
         s, user = self.shell, an.stop_criterion
-        dead = not s.follower and not np.any(d0) and not any(x._heated() for x in s.shells)
+        dead = not s._turns and not s._holds and not np.any(d0) and not any(x._heated() for x in s.shells)
         q0, l0 = (np.zeros(Z.shape[1]), 0.0) if start is None else (np.array(start[0]), float(start[1]))
         C, L, first = [q0], [l0], None if start is None else (np.array(start[2]), float(start[3]))        # accepted states, and the step before the first of them
         self.returns, tries, state = 0, 0, {}
@@ -1732,7 +1872,7 @@ class Nonlinear(Shown):
                     return True
                 if len(C) < 2 and first is None:
                     warnings.warn(f"the first step passes a critical point, also after it was halved {self.BACK} times: the shell is not stable at the load factor {l:.6g}. Start with a smaller initialInc", stacklevel=2)
-                elif s._contacts or not self._bends(Z, ref, d0, C[-3:] + [c], L[-3:] + [l]):
+                elif s._contacts or not self._bends(Z, ref, d0, [x + base for x in (*C[-3:], c)], L[-3:] + [l]):
                     warnings.warn(f"the path turns sharply between the load factors {L[-1]:.6g} and {l:.6g} also after its step was halved {self.BACK} times: it has a corner there, or the solver went to another path. Compare with a smaller maxArcLength or maxInc", stacklevel=2)
             tries = 0
             C.append(c), L.append(l)
@@ -1793,9 +1933,9 @@ class Nonlinear(Shown):
             middle, last = c, np.inf
             for _ in range(12):
                 d = Z @ c + l * d0
-                r = Z.T @ (l * s.calc_fext(d) - s.calc_fint(d))
+                r = Z.T @ (l * s.calc_fext(d) - s._inner_force(d))
                 try:
-                    x = _lu(reduced(Z, self._tangent(d, l))).solve(np.stack([r, Z.T @ (ref - s.calc_KT(d) @ d0 if np.any(d0) else ref)], 1))
+                    x = _lu(reduced(Z, self._tangent(d, l))).solve(np.stack([r, Z.T @ (ref - s._inner_tangent(d) @ d0 if np.any(d0) else ref)], 1))
                 except RuntimeError:
                     return False
                 dl = (n @ (middle - c) - n @ x[:, 0]) / (n @ x[:, 1])
@@ -1809,7 +1949,7 @@ class Nonlinear(Shown):
         return False
 
     def _bare_tangent(self, d, before):
-        return self.shell._csr(self.shell._k.tangent(d, [] if before is None else before))
+        return self.shell._tangent(d, before)
 
     def _condensed(self, an, mixed):
         """Load control with the steps of ``structsolve``, but with the equilibrium of every step from :mod:`structiga.condensed`. False if one is not found: then the whole path is left to ``structsolve``."""
@@ -1821,7 +1961,7 @@ class Nonlinear(Shown):
         lam, inc, an.cs, an.increments, keep = 0.0, min(an.initialInc, 1.0), [], [], {}
 
         def out(d):
-            f = s.calc_fint(d)
+            f = s._inner_force(d)
             r = Z.T @ (lam * fext - f)
             e = np.linalg.norm(r) / max(an.relTOL * lam * size, 1e-300)
             if self._bodies:                                    # a body may be the only load
@@ -1859,7 +1999,7 @@ class Nonlinear(Shown):
             f, e = [], 1e-6
             for x in (lam + e, lam - e):
                 self._carry(x)
-                f.append(s.calc_fint(d))
+                f.append(s._inner_force(d))
             self._carry(lam)
             q = q - (f[0] - f[1]) / (2 * e)
         return _lu(reduced(Z, J)).solve(Z.T @ (q - J @ d0))
@@ -1867,10 +2007,10 @@ class Nonlinear(Shown):
     def _jumps(self):
         """Steps of load control over which the displacements grow more than twice as fast as the tangents at both ends allow: the path between them is not the one followed."""
         Z, d0 = self.shell.reduction
-        lam = np.r_[0.0, self.load_factors]
-        d = np.vstack([np.zeros(len(d0)), self.d])
-        q = np.array([np.zeros(Z.shape[1]), *self._free])
-        v = [np.linalg.norm(q[i + 1] - q[i]) / abs(lam[i + 1] - lam[i]) for i in range(len(self.d))]
+        lam, d, q = self.load_factors, self.d, np.array(self._free)
+        if self._from_zero:
+            lam, d, q = np.r_[0.0, lam], np.vstack([np.zeros(len(d0)), d]), np.vstack([np.zeros(Z.shape[1]), q])
+        v = [np.linalg.norm(q[i + 1] - q[i]) / abs(lam[i + 1] - lam[i]) for i in range(len(lam) - 1)]
         r = []
         for i, w in enumerate(v):                                           # tangents only at suspicious steps
             if (i and w < 1.2 * v[i - 1]) or (i + 1 < len(v) and w < 1.2 * v[i + 1]):
@@ -1878,7 +2018,7 @@ class Nonlinear(Shown):
             c = (q[i + 1] - q[i]) / (lam[i + 1] - lam[i])
             if c @ c > 2 * max(abs(c @ self._rate(d[k], lam[k])) for k in (i, i + 1)):
                 r.append(i)
-        return r
+        return r if self._from_zero else [i + 1 for i in r]
 
     def _jacobian(self, i):
         return self._tangent(self.d[i], self.load_factors[i])
@@ -1889,7 +2029,7 @@ class Nonlinear(Shown):
         self._carry(lam)
         key = s._state(), float(lam), np.array(d)
         if self._kept is None or self._kept[0][:2] != key[:2] or not np.array_equal(self._kept[0][2], key[2]):
-            J = s.calc_KT(d) if np.any(d) or s._contacts else s.calc_K0()
+            J = s._inner_tangent(d) if np.any(d) or s._contacts or s._holds else s.calc_K0()
             self._kept = key, J - lam * s.calc_KL(d) if s.follower else J
         return self._kept[1]
 
@@ -1909,7 +2049,7 @@ class Nonlinear(Shown):
         """
         Z = self.shell.reduction[0]
         self._carry(self.load_factors[i])
-        a, b, s = self.shell.calc_fint(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i]), 1.0
+        a, b, s = self.shell._inner_force(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i]), 1.0
         if any(x.trimmed for x in self.shell.shells):           # the unknowns of a trimmed model are scaled, and so are the forces
             k = self.shell.calc_K0().diagonal()
             s = np.where(k > 0, 1 / np.sqrt(np.where(k > 0, k, 1)), 0)
@@ -1950,8 +2090,8 @@ class Nonlinear(Shown):
         if not abs(x @ (J @ x)) > 1e-7:
             raise ValueError(f"the tangent stiffness is singular at the load factor {self.load_factors[i]:.6g} (limit or bifurcation point): the state has no derivative at a fixed load")
         psi, lam = Z @ lu.solve(Z.T @ l, "T"), float(self.load_factors[i])
-        g = lam * gr.d_fext(s, psi, self.d[i]) - gr.d_fint(s, self.d[i], psi)
-        t = _tilts(s, [(lam * s.calc_fext(self.d[i]) - s.calc_fint(self.d[i]), psi), (l - full.T @ psi, self.d[i])])
+        g = lam * gr.d_fext(s, psi, self.d[i]) - gr.d_inner(s, self.d[i], psi)
+        t = _tilts(s, [(lam * s.calc_fext(self.d[i]) - s._inner_force(self.d[i]), psi), (l - full.T @ psi, self.d[i])])
         g = g if t is None else g - t
         g.value, g.d = float(np.dot(l, self.d[i])), None
         return g
@@ -2108,7 +2248,7 @@ class Nonlinear(Shown):
             Load factors, shape (m,), with 0 first if no displacements are prescribed; and a list of m :class:`Frequencies`, each with values, modes and gradients. The list ends before the first state that is not stable.
         """
         self._fixed("frequencies")
-        start = self._start is None and not np.any(self.shell.reduction[1])          # prescribed displacements have no unloaded state here
+        start = self._from_zero and not np.any(self.shell.reduction[1])          # prescribed displacements have no unloaded state here
         lam, r = ([0.0], [Frequencies(self.shell, k, rotary)]) if start else ([], [])
         for i in range(len(self.d)):
             try:
@@ -2140,8 +2280,8 @@ class Nonlinear(Shown):
             If the path does not turn that often.
         """
         self._fixed("limit points")
-        lam = np.r_[0.0 if self._start is None else self._start[1] - self._start[3], self.load_factors]
-        turn = np.flatnonzero(np.diff(lam[1:]) * np.diff(lam[:-1]) < 0)
+        lam = self.load_factors if self._held else np.r_[0.0 if self._start is None else self._start[1] - self._start[3], self.load_factors]
+        turn = np.flatnonzero(np.diff(lam[1:]) * np.diff(lam[:-1]) < 0) + self._held
         if not 0 <= number < len(turn):
             raise ValueError(f"limit point {number}: the load factors of the path turn {len(turn)} times")
         return LimitPoint(self.shell, self.d[turn[number]], self.load_factors[turn[number]])
@@ -2227,7 +2367,7 @@ class LimitPoint:
         n, b, first, steps, loads = len(q), None, q, [], []
         for self.iterations in range(1, 31):
             d = Z @ q + lam * d0
-            full, f = s.calc_KT(d), s.calc_fext(d)
+            full, f = s._inner_tangent(d), s.calc_fext(d)
             KL = s.calc_KL(d) if s.follower else None
             full = full if KL is None else full - lam * KL
             J = sp.csc_matrix(Z.T @ full @ Z)
@@ -2240,8 +2380,8 @@ class LimitPoint:
             lu, one = _lu(sp.bmat([[J, b], [b.T, None]]), True), np.r_[np.zeros(n), 1.0]
             v, w = lu.solve(one), lu.solve(one, "T")
             g, v, w = v[-1], Z @ v[:-1], Z @ w[:-1]
-            R, Rl = Z.T @ (s.calc_fint(d) - lam * f), Z.T @ (full @ d0 - f)
-            h = gr.d_KT(s, d, w, v).d
+            R, Rl = Z.T @ (s._inner_force(d) - lam * f), Z.T @ (full @ d0 - f)
+            h = gr.d_inner_tangent(s, d, w, v).d
             gl = 0.0
             if KL is not None:
                 h = h - lam * gr.d_KL(s, d, w, v).d
@@ -2281,8 +2421,8 @@ class LimitPoint:
             Derivative with respect to the geometry and the sections.
         """
         s, y, d, lam = self.shell, self.left, self.d, self.load_factor
-        g = gr.d_fint(s, d, y) - lam * gr.d_fext(s, y, d)
-        t = _tilts(s, [(lam * s.calc_fext(d) - s.calc_fint(d), y), (-(self._full.T @ y), d)])
+        g = gr.d_inner(s, d, y) - lam * gr.d_fext(s, y, d)
+        t = _tilts(s, [(lam * s.calc_fext(d) - s._inner_force(d), y), (-(self._full.T @ y), d)])
         g = (g if t is None else g + t) * (1 / self._work)
         g.value, g.d = lam, None
         return g

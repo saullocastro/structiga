@@ -32,19 +32,32 @@ part of an effect whose quadratic part is as large:
 
 If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.
 
+(constant-loads)=
 ### Loads that stay while others grow
 
-`buckling` multiplies all loads of the model. A shell that carries a constant axial force and is then put under pressure needs another question: for which factor p of the pressure do both together have the load factor 1? The curve is smooth and a root finder needs a few analyses:
+A shell carries a pressure that does not change, and then an axial force grows until it buckles. {meth}`~structiga.model.Model.hold_loads` keeps the loads that the model has at that moment; those added afterwards grow:
 
 ```python
-from scipy.optimize import brentq
-
-def left(p):                                             # shell(p): the model with the constant loads and p times the others
-    return shell(p).buckling(1).values[0] - 1
-p = brentq(left, 0, p_alone, rtol=1e-4)                  # p_alone: critical without the constant loads
+shell.add_pressure(2e4)                 # stays
+shell.hold_loads()
+shell.add_edge_force("v1", (0, -1e5, 0))   # grows with the load factor
+b = shell.buckling(1)                   # (K + K_G(pressure) + lambda K_G(force)) phi = 0
+b.gradient(0).parameters                # also by the numbers of the pressure, if it is a Value
+path = shell.nonlinear()                # path.d[0]: the pressure alone, load factor 0
+shell.frequencies(3, state=(path, 0))   # vibration under the pressure
 ```
 
-Interaction formulas of handbooks give the same curve. With large rotations put the constant loads on a path of `nonlinear` first.
+The same call exists for one shell, for structures and for structures from CAD. `static` has all loads. Limit points, branches, first failure, `flutter` and the estimates of the error know the constant loads too. The load factor 0 is the state under them, and a negative one belongs to the reversed growing load. If the constant loads alone buckle the
+shell, `buckling` refuses; if no equilibrium is found under them, `nonlinear` does. Prescribed displacements always grow. Koiter's method needs a state of a path then. In time, `shell.constant_loads()` is a load case with the factor 1.
+
+| Case (`tests/test_hold_loads.py`) | Reference | Deviation |
+|---|---|---|
+| Column, constant tension of 40 % of Euler's load | 1.4 | 3e-5 |
+| Plate, constant force across, growing force along | {math}`N_x (m/a)^2 + N_y (n/b)^2 = \pi^2 D ((m/a)^2 + (n/b)^2)^2` | below 2e-4 |
+| Cylinder, constant pressure inside, growing axial force | own solution with waves in both directions | below 2e-3 |
+| Beck's column, constant dead force | own beam elements | below 1e-3 |
+
+Pressure inside a cylinder raises the axial buckling load only as far as the axisymmetric mode, {math}`0.605\, E h / R`, which no pressure moves (NACA Report 1027, 1951).
 
 ## Nonlinear paths
 
@@ -100,6 +113,29 @@ buckling. The square of the lowest frequency of a column falls in proportion to 
 which contain the change of the state.
 
 With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.
+
+## Elastic foundation
+
+`shell.add_foundation(normal, tangential)` spreads springs over a shell, `panel.add_foundation("skin", normal, tangential)` over faces from CAD. Both numbers are forces per area and displacement, along the normal of the undeformed surface and along the surface. Each is a number, a {class}`structiga.Value`, a field or a function of the place:
+
+```python
+slab.add_foundation(lambda x: 5e7 * (1 + x[:, 0]), 1e7)
+r = slab.foundation_results(slab.static().d)[0]
+r["pressure"], r["force"], r["energy"]               # at the points r["x"], and the resultants
+```
+
+It belongs to the stiffness in all analyses: static, buckling, frequencies, flutter, paths and their critical points, and in time. All gradients contain it, by the stiffness and by the shape. It has no mass and does not damp. A foundation is a support: a plate on one needs supports in its plane only, or a tangential stiffness.
+
+**It pulls as well as it pushes.** A ground from which the shell lifts off is not offered: the contact of structiga is with rigid bodies and with other shells, and takes no stiffness per area. Look at the sign of the pressure.
+
+The deflection dies out over the length {math}`(4 D / k)^{1/4}`. Elements longer than half of it are too coarse. At a free edge the moment converges more slowly than the deflection: with elements of 0.4 of this length, 8 % of the largest moment were left where it should be zero, while the deflection was right to 2e-4.
+
+| Case (`tests/test_foundation.py`) | Reference | Deviation |
+|---|---|---|
+| Long strip, force at the free end | {math}`w = 2 P \beta / k\; e^{-\beta x} \cos \beta x`, {math}`\beta^4 = k / 4 E I` | 2e-4 |
+| Plate on simple supports, sine load | {math}`D (\nabla^2)^2 w + k w = p` | below 1e-5 |
+| The same, four frequencies; buckling | the same equation | below 1e-3; 2e-3 |
+| Beck's column on a bed | critical force that does not depend on k (Smith and Herrmann, 1972) | below 1e-4 |
 
 ## Loads that change from place to place
 

@@ -85,6 +85,12 @@ class _Together(Measure):
         return r, lambda k: [(k * y * i)[..., None] * z for y, z in zip(v, dv)]
 
 
+def _cases(model, loads, state):
+    if model._holds and state is None:
+        raise ValueError("some loads are constant since hold_loads(): the shell vibrates about the state under them. Give this state: state=(path, 0) with a path of nonlinear(), or that with all loads, state=model.static()")
+    return cases_of(model, loads, True)
+
+
 class _System:
     """The equations at several frequencies, solved directly or by modes with a static correction."""
 
@@ -92,7 +98,7 @@ class _System:
         self.model, self.w = model, w
         (self.a, self.b), self.eta = damping, structural
         self.lin = lin = Linear(model, state, rotary, lumped)
-        self.flow = None if flow is None else cases_of(model, [(flow, 1.0)])[0]
+        self.flow = None if flow is None else cases_of(model, [(flow, 1.0)], True)[0]
         if flow is not None and not self.flow.flow:
             raise ValueError("flow: the model given has no flow, see add_flow")
         self.L = None if flow is None else (self.flow.model.calc_KL(lin.at), self.flow.model.calc_CL(lin.at))
@@ -255,7 +261,7 @@ class Harmonic:
             raise ValueError("frequencies: positive numbers are needed")
         self.model = model
         self._system = q = _System(model, w, state, *_checked(damping, structural), modes, rotary, lumped, flow)
-        self._cases = cases_of(model, loads)
+        self._cases = _cases(model, loads, state)
         self._f = [[self._amplitude(c, x) for x in w] for c in self._cases]
         F = np.zeros((model.n, len(w)), complex)
         for c, f in zip(self._cases, self._f):
@@ -455,7 +461,7 @@ class Random:
                              "for a displacement three times the first of them, model.frequencies(1).values[0]")
         loads = [model] if loads is None else list(loads)
         q = self._system = _System(model, np.ones(1), state, damping, structural, modes, rotary, False, flow)
-        self._cases = cases_of(model, [(m, 1.0) for m in loads])
+        self._cases = _cases(model, [(m, 1.0) for m in loads], state)
         if len(band) > 2:
             d = np.diff(band)
             self.frequencies, self.weights = band, (np.r_[d, 0] + np.r_[0, d]) / 2

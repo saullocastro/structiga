@@ -345,7 +345,7 @@ def _plies(shell, matrices=True):
 
 
 def _cold(shell):
-    if shell._hot:
+    if shell._hot or any(shell._other.get("_temperature", ())):
         raise ValueError("interlaminar stresses from the equilibrium of the plies are not available with a temperature")
 
 

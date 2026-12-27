@@ -5,7 +5,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import gradients as gr
-from .analyses import Nonlinear, Static, _tilts
+from .analyses import Nonlinear, Static, _about, _tilts
 from .patch import _plain
 from .transfer import _Forces
 
@@ -315,7 +315,10 @@ class CaseSum:
         return g
 
 
-def cases_of(model, loads):
+TOGETHER = "some loads are constant since hold_loads(), and an analysis in time takes them as a load case: loads=[(model.constant_loads(), 1.0), (model, factor of the others)]"
+
+
+def cases_of(model, loads, about=False):
     """Load cases from pairs, by default the loads of the model itself.
 
     Parameters
@@ -324,6 +327,8 @@ def cases_of(model, loads):
         The model.
     loads : list or None
         Pairs of a model and a factor or function.
+    about : bool, optional
+        Small vibrations about a state, which has the constant loads already.
 
     Returns
     -------
@@ -336,10 +341,14 @@ def cases_of(model, loads):
         If the list does not consist of pairs.
     """
     if loads is None:
+        if model._holds and not about:
+            raise ValueError(TOGETHER)
         return [Case(model, model, 1.0)]
     loads = list(loads)
     if not all(isinstance(x, (tuple, list)) and len(x) == 2 for x in loads):
         raise ValueError("loads: a list of pairs (model with the loads, factor or function) is needed")
+    if model._holds and not about and not any(getattr(x[0], "_from_held", False) for x in loads):
+        raise ValueError(TOGETHER)
     return [Case(model, *x) for x in loads]
 
 
@@ -378,11 +387,11 @@ class Linear:
         if state is None:
             self.K = model.calc_K0()
         elif isinstance(state, Static):
-            self.K = state.K + model.calc_KG(state.d) - (model.calc_KL() if model.follower else 0 * state.K)
+            self.K = _about(model, state)
         else:
             self.K = state._jacobian(self.step)
         self.K = sp.csr_matrix(self.K)
-        self.symmetric = not (state is not None and model.follower and abs(self.K - self.K.T).max() > 1e-9 * abs(self.K).max())
+        self.symmetric = not (state is not None and model._turns and abs(self.K - self.K.T).max() > 1e-9 * abs(self.K).max())
         self.M = mass_matrix(model, rotary, lumped, self.moved)
         self._S = None
 
@@ -418,7 +427,7 @@ class Linear:
         """
         s, path, g, l = self.model, self.state, None, 0.0
         for x, y in stiffness:
-            t = gr.d_KT(s, self.moved, x, y)
+            t = (gr.d_KT if path is None else gr.d_inner_tangent)(s, self.moved, x, y)
             if isinstance(path, Static):
                 G = gr.d_KG(s, path.d, x, y)
                 l = l + G.d

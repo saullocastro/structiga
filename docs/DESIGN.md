@@ -315,6 +315,8 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
   turned against it, however short. Taking accepted steps back as well was built and left out: at the corner of a nearly perfect shell the shorter steps cross the gap to the other curve without any turn. Instead the bend is resolved by states in between, only where a warning would come. The true jump was the first step.
   The sign of a pivot shows it for the price of one factorisation for each path. The balance of energy and work of the notes above had never been active, since `[0.0, 0.0]` is true in Python. Active, it found no jump and stopped a good step of the hinged roof, where the path snaps back and the work vanishes. It is removed.
 - **Side of a joint.** The softer side was the rule already; for equal ones the order of the shells decided and changed results by up to 3e-3. Now the larger elements do, measured on 78 pairs (`verification/joint_sides.py`). The choice costs one evaluation of the surface for each side.
+- **Order of three or more shells on a line** still matters: all are joined to the first one if every shell ends there. The orders differ by less than the error of the mesh (`verification/joint_order.py`: 3e-3 of 1.4e-2 to 1.8e-2 with 2 cubic elements, 3e-5 to 7e-5 of 2e-4 to 3e-4 with 8 where the thicknesses are 1 : 1 or 1 : 2; up to 6e-4 of 1e-3 with 8 if a shell of a sixth of the
+  thickness comes first). The mean of the energies of all orders is consistent, positive and free of the order, but it is about as wrong as the worst order, and takes n (n - 1) pairs in place of n - 1. The stiffest shell first is best in these cases but made a coarse wing worse. So nothing was changed.
 - **Left as they are**: `sparse._canonical` takes a matrix for symmetric below 1e-13 of its largest entry. Beside a part that is 1e8 times stiffer this hides the stiffness of follower loads: a gradient was wrong by 5.5e-7. A scale for each row would take rounding for asymmetry. `_settled` leaves 1e-8 with halving steps, as at a double root, where rounding allows no more; a rate of 0.9 leaves 8e-8.
 
 ## Places, loads that depend on the design, and guesses
@@ -331,5 +333,16 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - `supports.Along` is another `Tilt`: rows at the Greville points with a direction that depends on the geometry. Trimmed rims are refused: exact rows there would lock, and the kernel has one projector per support.
 - Hard or soft: the default stays soft, since it is what a wall does and what was there. The estimate is the stiffness of the edge layer times the square of the turn; against solutions with both supports it is right within a third.
 - The estimate of the mesh is that of Zienkiewicz and Zhu with a few steps of conjugate gradients. It runs once per size of mesh and kind of result, not above 40 000 unknowns, and not where the warning is switched off.
+- Moments at clamps (`checks.support_moments`): the reaction is compared with the moment as one number per edge, weighted with the moment itself. Recovering the moment point by point from the nodal reactions was tried first and left out: it oscillates beside corners with a free edge (24 % wrong where the moment itself was 7 % wrong). `static()` stays silent, because no limit separates the
+  tank that was missed (4 % in the moment) from a clamped plate with 8 x 8 cubic elements (5 %), which nobody calls coarse: the warning belongs to those who read the moment. `static().d` carries the reactions as `_reactions` for this; parts, copies and sums do not.
 - `how="integral"` on locally refined trimmed shells: only cut elements need the fine rule, because only their points move. The lines of the smallest elements through the whole patch gave some 1e7 points.
 
+
+## Constant loads and elastic foundation
+
+- `hold_loads` moves the lists of loads of the model and its shells into `_other`. `Model._constant()` swaps them back for the length of a block, so that every function of loads (`calc_fext`, `calc_KL`, `gradients.d_fext`, `d_KL`) serves both kinds. No second model is copied.
+- Paths and all that follows from them use `_inner_force` = internal force less constant loads, `_inner_tangent`, `gradients.d_inner` and `d_inner_tangent`. Use these, not `calc_fint`, wherever a load factor multiplies `calc_fext`. The public `calc_fint` stays the force of the strains.
+- The solver counts the free displacements of a path from the state under the constant loads, which comes from a path of its own and is polished to rounding.
+- Once loads are held, calls on the shells of a structure are noted by the structure (`_on_shell`): a replay on another mesh must keep their order.
+- `_state()` counts both kinds, so a swap does not make the structure compute its joints again; only a varying laminate with a temperature does.
+- `foundation.Bed` is a sparse matrix made in Python once: linear in the displacements, so it has no part in the third derivatives. `Model._tangent` adds it; do not call `_k.tangent` directly. One-sided beds were left out: they need the iterations of the contact with a stiffness given by the user.
