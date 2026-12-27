@@ -333,3 +333,12 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - The estimate of the mesh is that of Zienkiewicz and Zhu with a few steps of conjugate gradients. It runs once per size of mesh and kind of result, not above 40 000 unknowns, and not where the warning is switched off.
 - `how="integral"` on locally refined trimmed shells: only cut elements need the fine rule, because only their points move. The lines of the smallest elements through the whole patch gave some 1e7 points.
 
+
+## Constant loads and elastic foundation
+
+- `hold_loads` moves the lists of loads of the model and its shells into `_other`. `Model._constant()` swaps them back for the length of a block, so that every function of loads (`calc_fext`, `calc_KL`, `gradients.d_fext`, `d_KL`) serves both kinds. No second model is copied.
+- Paths and all that follows from them use `_inner_force` = internal force less constant loads, `_inner_tangent`, `gradients.d_inner` and `d_inner_tangent`. Use these, not `calc_fint`, wherever a load factor multiplies `calc_fext`. The public `calc_fint` stays the force of the strains.
+- The solver counts the free displacements of a path from the state under the constant loads, which comes from a path of its own and is polished to rounding.
+- Once loads are held, calls on the shells of a structure are noted by the structure (`_on_shell`): a replay on another mesh must keep their order.
+- `_state()` counts both kinds, so a swap does not make the structure compute its joints again; only a varying laminate with a temperature does.
+- `foundation.Bed` is a sparse matrix made in Python once: linear in the displacements, so it has no part in the third derivatives. `Model._tangent` adds it; do not call `_k.tangent` directly. One-sided beds were left out: they need the iterations of the contact with a stiffness given by the user.

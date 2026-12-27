@@ -79,9 +79,9 @@ def _recovered(s, d, linear):
     else:
         work = lambda y: np.einsum("ij,jk,ik->i", y, s._stiffness, y)
     heat = 0.0
-    if any(float(t) for t in s._temperature):                   # energy of the held temperature: a heated plate between rigid walls has stresses but no strains, and rounding would be compared with rounding
-        T = np.array(s._temperature, float)
-        n = s._laws[0].heat @ T if s._varies else s._heat()[0]
+    if any(float(t) for t in s._warmth()):                      # energy of the held temperature: a heated plate between rigid walls has stresses but no strains, and rounding would be compared with rounding
+        T = np.array(s._warmth(), float)
+        n = (s._laws[0].heat if s._varies else s.section.heat) @ T
         C = s._laws[0].C if s._varies else np.asarray(s.section.C)[:6, :6]
         heat = np.einsum("...i,...i->...", n, np.linalg.solve(C, n[..., None])[..., 0])
     return J, work(e) + heat, work(N @ x - e)

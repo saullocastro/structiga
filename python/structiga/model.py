@@ -103,7 +103,12 @@ def recorded(f):
                 self._same_design(getattr(y, "_design", None), f"{f.__name__}: a number")
         with unrecorded():
             r = f(self, *args, **kwargs)
-        self._log.append((f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}))
+        entry = f.__name__, tuple(self._chosen(f.__name__, k, _kept(x)) for k, x in zip(names, args)), {k: self._chosen(f.__name__, k, _kept(x)) for k, x in kwargs.items()}
+        whole = self.__dict__.get("_whole")                     # the structure of this shell, if its loads were held: from then on the order of the calls matters
+        if whole is None:
+            self._log.append(entry)
+        else:
+            whole._log.append(("_on_shell", (self._member, *entry), {}))
         return r
     return call
 
@@ -165,7 +170,8 @@ class Model(Fixed):
         self._rows, self._values, self._vector, self._red, self._supports = [], [], np.zeros(self.n), None, []
         self._warm = {}                                         # temperatures that the tables of varying sections contain
         self._curves, self._links, self._contacts, self._K0, self._ext, self._transfers = [], [], [], None, None, []      # loads along curves; joints and supports by penalty, in the order of the kernel
-        self._masses = []                                       # masses at points
+        self._masses, self._beds = [], []                       # masses at points, elastic foundations
+        self._other, self._swapped, self._fixed_force = {}, False, None                         # loads that stay constant, see hold_loads
         self._names = tuple(dict.fromkeys(n for s in shells for n in s.patch.names))
 
     def _chosen(self, method, key, x):
@@ -386,7 +392,9 @@ class Model(Fixed):
 
     def _state(self):
         """Numbers that change when a joint, a support, a load or a temperature is added: the joints depend on them."""
-        return len(self._links), len(self._curves), len(self._rows), len(self._carried), *(n for s in self.shells for n in (len(s._rows), len(s._loads), *map(float, s._temperature)))
+        both = lambda m, name: len(getattr(m, name)) + len(m._other.get(name, ()))              # the same whether the constant or the growing loads are in their places
+        heat = lambda s: sorted((tuple(map(float, s._temperature)), tuple(map(float, s._other.get("_temperature", (0.0, 0.0)))))) if not s._varies else s._temperature
+        return len(self._links), both(self, "_curves"), len(self._rows), both(self, "_transfers"), *(n for s in self.shells for n in (len(s._rows), both(s, "_loads"), len(s._transfers) + len(s._other.get("_transfers", ())), len(s._beds), str(heat(s))))
 
     def _constraints(self):
         """Rows and values of all constraints, first those of the model, then those of its shells and then the extensions of trimmed shells."""
@@ -448,6 +456,8 @@ class Model(Fixed):
             Shape (n,).
         """
         f = self._k.fint(_flat(d))
+        if self._bedded:
+            f = f + self._soil() @ np.asarray(_flat(d))
         if self._contacts:
             f = np.array(f)
             for c in self._contacts:
@@ -481,7 +491,49 @@ class Model(Fixed):
         scipy.sparse.csr_matrix
             Symmetric matrix, shape (n, n), without supports.
         """
-        return self._with_contacts(self._csr(self._k.tangent(_flat(d), [])), d)
+        return self._with_contacts(self._tangent(_flat(d)), d)
+
+    def _tangent(self, d, before=()):
+        """Tangent stiffness of the strains and the foundations, without contacts. before: displacements from which the stresses are extrapolated, see the mixed iteration."""
+        K = self._csr(self._k.tangent(d, [] if before is None else before))
+        return K + self._soil() if self._bedded else K
+
+    # -- elastic foundation
+    def _all_beds(self):
+        return [(i, b) for i, s in enumerate(self.shells) for b in s._beds]
+
+    @property
+    def _bedded(self):
+        return any(s._beds for s in self.shells)
+
+    def _soil(self):
+        """Stiffness of all foundations."""
+        beds = self._all_beds()
+        key = [id(b) for _, b in beds]
+        if self.__dict__.get("_ground", (None,))[0] != key:
+            self._ground = key, sum((b.matrix(self, i) for i, b in beds), sp.csr_matrix((self.n, self.n))), beds
+        return self._ground[1]
+
+    def foundation_results(self, d):
+        """Forces of the elastic foundations.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, or a mode, shape (n,).
+
+        Returns
+        -------
+        list of dict
+            One for every call of :meth:`structiga.Shell.add_foundation` and shell: the number of the ``shell``; at its quadrature points the places ``uv`` and ``x``, the ``normal`` of the undeformed surface, the ``pressure`` on the shell along
+            the normal, the ``shear`` along the surface, their sum ``traction`` (force per area, shape (m, 3)) and the ``area`` that belongs to the point; and the resultants ``force``, ``moment`` about the origin (on the undeformed
+            places), and the ``energy``.
+
+        See Also
+        --------
+        structiga.Shell.add_foundation : An example.
+        """
+        return [b.results(self, i, np.asarray(_flat(d))) for i, b in self._all_beds()]
 
     def calc_K0(self):
         """Linear stiffness, the tangent of the undeformed model.
@@ -492,10 +544,10 @@ class Model(Fixed):
             Symmetric matrix, shape (n, n), without supports.
         """
         if not any(s.trimmed for s in self.shells):
-            return self._csr(self._k.tangent([], []))
-        k = self._k                                             # a structure brings its joints up to date here
+            return self._tangent([])
+        self._k                                                 # a structure brings its joints up to date here
         if self._K0 is None or self._K0[0] != self._state():            # the scales of the unknowns need it as well
-            self._K0 = self._state(), self._csr(k.tangent([], []))
+            self._K0 = self._state(), self._tangent([])
         return self._K0[1].copy()
 
     def calc_KG(self, d, displacements=True):
@@ -641,7 +693,7 @@ class Model(Fixed):
         f = self._nodal() + self._k.load(self._load_list(), _flat(d), _flat(v))
         if self._heated():
             f = f + self._k.fint(np.zeros(self.n) if d is None else _flat(d), True)
-        return f + self._k.prescribed() if any(np.any(l["value"]) for l in self._links) else f
+        return f + self._k.prescribed() if not self._swapped and any(np.any(l["value"]) for l in self._links) else f
 
     def calc_KL(self, d=None, v=None):
         """Load stiffness, the derivative of :meth:`calc_fext` with respect to the displacements.
@@ -704,15 +756,203 @@ class Model(Fixed):
             new = _moved(self, None, {})
         finally:
             self._contacts = contacts
-        loads = lambda log: [e for e in log if not e[0].startswith("add_") or e[0] in ("add_support", "add_joint", "add_spring", "add_mass")]
+        stays = lambda n: n != "_hold" and (not n.startswith("add_") or n in ("add_support", "add_joint", "add_spring", "add_mass", "add_foundation"))
+        loads = lambda log: [e for e in log if stays(e[1][1] if e[0] == "_on_shell" else e[0])]
         for m in {id(x): x for x in (new, *new.shells)}.values():
             m._log = loads(m._log)
             m._transfers, m._curves, m._vector, m._temperature, m._warm = [], [], np.zeros(m.n), [0.0, 0.0], {}
-            m._loads = []
+            m._loads, m._other, m._fixed_force = [], {}, None
         for i, s in enumerate(new.shells):
             if s._varies:                                       # their tables contain the temperature
                 for n, k in enumerate((new._k, new._ko) if new._ko else (new._k,)):
                     s._fill(k, i, bool(n))
+        return new
+
+    # -- loads that stay constant
+    def hold_loads(self):
+        r"""Keep the loads that the model has now constant: only those that are added afterwards grow with the load factor.
+
+        Raises
+        ------
+        ValueError
+            If there is no load yet, displacements are prescribed already, or the model has contacts with sliding or with bodies that move.
+
+        See Also
+        --------
+        structiga.analyses.Buckling, structiga.analyses.Nonlinear : What the analyses do with them.
+
+        Notes
+        -----
+        With the constant loads :math:`f_0` and the growing loads :math:`f_1` the load is :math:`f_0 + \lambda f_1` in all analyses that know a load factor:
+
+        - ``static`` has both, that is :math:`\lambda = 1`;
+        - ``buckling`` finds :math:`(K + K_G(f_0) + \lambda K_G(f_1))\, \phi = 0`; a factor below zero belongs to the reversed growing load. If the constant loads buckle the shell alone, it is refused;
+        - ``flutter`` has the factor on the growing loads as well;
+        - ``nonlinear`` brings on the constant loads first. The first state of the path is theirs, with the load factor 0. Limit points, branches, first failure and all gradients follow;
+        - ``frequencies(state=...)`` is about a state with both. For the constant loads alone call it before others are added, or take the state 0 of a path.
+
+        The method can be called again, and then holds the loads that were added in between as well. All kinds of loads can be held, also temperatures and loads that follow the shell. Prescribed displacements always grow. The gradients contain the
+        numbers of the constant loads like all others. Analyses in time take the loads as cases: there :meth:`constant_loads` is the case with the factor 1.
+
+        Examples
+        --------
+        The axial load at which a long strip on two supports buckles under a constant tension of 40 % of its own buckling load:
+
+        >>> import numpy as np, structiga as si
+        >>> strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, (8, 1)), si.isotropic(70e9, 0.0, 0.01))
+        >>> strip.fix("u0")
+        >>> strip.fix("u1", "yz")
+        >>> critical = np.pi**2 * 70e9 * 0.01**3 / 12                        # per width
+        >>> strip.add_edge_force("u1", (0.4 * critical, 0, 0))
+        >>> strip.hold_loads()
+        >>> strip.add_edge_force("u1", (-critical, 0, 0))
+        >>> print(strip.buckling(1).values.round(3))
+        [1.4]
+        """
+        if any(np.any(v) for v in self._constraints()[1]) or any(np.any(l["value"]) for l in self._links):
+            raise ValueError("hold_loads: displacements are prescribed, and these always grow with the load factor: prescribe them after the call")
+        self._no_way("hold_loads")
+        self._alone("hold_loads()")
+        if not np.any(self.calc_fext()) and not self._load_list() and not self._heated():
+            raise ValueError("hold_loads: there are no loads yet. First add the loads that stay constant, then call hold_loads(), then add those that grow")
+        self._hold()
+        self._log.append(("_hold", (), {}))
+
+    def _no_way(self, what):
+        if any(c.body is None or c.body.moves for c in self._slides()):
+            raise ValueError(f"{what}: not possible with a contact that slides between shells or with a body that moves with the load factor. Use quasistatic(), where every load has its own function of the time")
+
+    def _hold(self):
+        """The work of :meth:`hold_loads`, also when the calls are repeated on another mesh. Calls on a shell of a structure are noted by the structure from here on, in their order."""
+        for m in {id(m): m for m in (*self.shells, self)}.values():
+            m._put_aside()
+            if m is not self:
+                m.__dict__["_whole"] = self
+
+    def _put_aside(self):
+        old = self._other or dict(_transfers=[], _curves=[], _vector=0.0, **(dict(_loads=[], _temperature=[0.0, 0.0]) if hasattr(self, "_temperature") else {}))
+        add = lambda a, b: [x + y for x, y in zip(a, b)] if any(isinstance(x, float) for x in (*a, *b)) else a + b
+        self._other = {n: add(x, getattr(self, n)) if isinstance(x, list) else x + getattr(self, n) for n, x in old.items()}
+        self._transfers, self._curves, self._vector, self._fixed_force = [], [], np.zeros(self.n), None
+        if "_loads" in old:
+            self._loads, self._temperature = [], [0.0, 0.0]
+
+    def _on_shell(self, i, name, args, kwargs):
+        """A call that was made on the shell i after loads were held, repeated."""
+        from .refinement import _replay
+        _replay(self.shells[i], [(name, args, kwargs)])
+
+    def _constant_only(self):
+        """Drop the growing loads and let the constant ones take their place."""
+        for m in {id(m): m for m in (*self.shells, self)}.values():
+            for n, x in m._other.items():
+                setattr(m, n, x)
+            m._other, m._fixed_force = {}, None
+
+    def _all_of(self, name):
+        """Growing and constant loads of one kind of this object."""
+        return [*getattr(self, name), *self._other.get(name, ())]
+
+    @property
+    def _holds(self):
+        """Whether there are constant loads; not inside of :meth:`_constant`."""
+        return not self._swapped and any(m._other for m in (self, *self.shells))
+
+    @contextlib.contextmanager
+    def _constant(self):
+        """Inside this block the constant loads are the only ones, in the places of those that grow."""
+        def swap():
+            for m in {id(m): m for m in (self, *self.shells)}.values():
+                for n in m._other:
+                    mine = getattr(m, n)
+                    setattr(m, n, m._other[n])
+                    m._other[n] = mine
+            self._swapped = not self._swapped
+        swap()
+        try:
+            yield self
+        finally:
+            swap()
+
+    def _dead_and_held(self):
+        if self._fixed_force is None:
+            with self._constant():
+                self._fixed_force = np.array(self.calc_fext()), self.follower
+        return self._fixed_force
+
+    def _held_force(self, d=None):
+        """The constant loads."""
+        if not self._holds:
+            return 0.0
+        f, follows = self._dead_and_held()
+        if not follows or d is None:
+            return f
+        with self._constant():
+            return np.array(self.calc_fext(d))
+
+    def _held_tangent(self, d=None):
+        """Their load stiffness, or None."""
+        if not self._holds or not self._dead_and_held()[1]:
+            return None
+        with self._constant():
+            return self.calc_KL(d)
+
+    def _inner_force(self, d):
+        """Internal force less the constant loads: what the growing loads have to balance."""
+        f = self.calc_fint(d)
+        return f - self._held_force(_flat(d)) if self._holds else f
+
+    def _inner_tangent(self, d, before=None):
+        """Derivative of :meth:`_inner_force`, with the contacts. before: as in _tangent."""
+        K, L = self._with_contacts(self._tangent(_flat(d), before), d), self._held_tangent(_flat(d))
+        return K if L is None else K - L
+
+    @property
+    def _turns(self):
+        """Whether any load, constant or growing, depends on the displacements."""
+        return self.follower or self._holds and self._dead_and_held()[1]
+
+    @contextlib.contextmanager
+    def _warmed(self, load):
+        """Inside this block the temperatures are those at a load factor, with the constant ones. Gives the factor by which they still have to be multiplied."""
+        warm = [s for s in self.shells if any(s._other.get("_temperature", ()))] if not self._swapped else []
+        if not warm:
+            yield load
+            return
+        before = [s._temperature for s in self.shells]
+        try:
+            for s in self.shells:
+                s._temperature = [float(load) * t + c for t, c in zip(s._temperature, s._other.get("_temperature", (0.0, 0.0)))]
+            yield 1.0
+        finally:
+            for s, t in zip(self.shells, before):
+                s._temperature = t
+
+    def constant_loads(self):
+        """The same model with the constant loads alone, as a load case for the analyses in time.
+
+        Returns
+        -------
+        Shell or Structure
+            New model, whose loads are those held by :meth:`hold_loads`. None of its loads is constant in the sense of that method.
+
+        Raises
+        ------
+        ValueError
+            If no loads were held.
+
+        Examples
+        --------
+        ``panel.transient(times, loads=[(panel.constant_loads(), 1.0), (panel, lambda t: np.sin(20 * t))])``: the constant loads act from the start.
+        """
+        from .imperfect import _moved
+        if not self._holds:
+            raise ValueError("constant_loads: no loads were held, see hold_loads()")
+        self._no_way("constant_loads")
+        new = _moved(self, None, {})
+        new._constant_only()
+        new._from_held = True
+        new._log.append(("_constant_only", (), {}))
         return new
 
     @recorded
@@ -870,6 +1110,7 @@ class Model(Fixed):
         self._alone("add_mass(place, mass, shell={})")
         c = self._seat(place, shell)
         self._masses.append(PointMass(c, m))
+        self._fixed_force = None
         self._names = tuple(dict.fromkeys(self._names + c.names))
 
     # -- constraints
@@ -918,7 +1159,7 @@ class Model(Fixed):
             if any(s.trimmed for s in self.shells):
                 r = (condition(self.calc_K0(), r[0]), r[1])
             self._red = (key,) + r
-        return self._red[1:]
+        return self._red[1:] if not self._swapped else (self._red[1], 0 * self._red[2])         # prescribed displacements belong to the growing loads
 
     def contact_results(self, d):
         """Contact pressures of a state.
@@ -1016,11 +1257,12 @@ class Model(Fixed):
         from .imperfect import _moved
         from .placed import Spread
         models, done = list({id(m): m for m in (self, *self.shells)}.values()), {}
-        fields = [f for s in self.shells if s._varies for f in s.section._parts] + [f for m in models for t in m._transfers if isinstance(t.source, Spread) for f in t.source.fields]
+        carried = lambda m: m._transfers + m._other.get("_transfers", [])
+        fields = [f for s in self.shells if s._varies for f in s.section._parts] + [f for m in models for t in carried(m) if isinstance(t.source, Spread) for f in t.source.fields] + [f for _, b in self._all_beds() for f in b.fields]
         have = set().union(*(_names(f)[0] for f in fields))
         # a Value has its number and its slope, but not the way from the parameter to the number
-        loads = [par for m in models for *_, par in (l[:3] for l in getattr(m, "_loads", ()))] + [par for *_, par in self._curves]
-        single = [x for s in self.shells for x in s._temperature] + [m.m for m in self._masses] + [l["laws"][0].k for l in self._links if l.get("spring")]
+        loads = [par for m in models for *_, par in (l[:3] for l in [*getattr(m, "_loads", ()), *m._other.get("_loads", ())])] + [par for *_, par in self._curves + self._other.get("_curves", [])]
+        single = [x for s in self.shells for x in [*s._temperature, *s._other.get("_temperature", ())]] + [m.m for m in self._masses] + [l["laws"][0].k for l in self._links if l.get("spring")]
         fixed = {n for f in fields for n in _names(f)[1]} | {n for p in loads for n in p.rates} | {n for x in single for n in getattr(x, "d", ())} | {n for s in self.shells if not s._varies for n in s.section.names}
         if fixed & set(values):
             raise ValueError(f"{sorted(fixed & set(values))} are the names of numbers in this model, a Value or h_name, too, which would keep their old values: build the model again")
@@ -1029,8 +1271,13 @@ class Model(Fixed):
         sections = {id(s.section): s.section._replaced(values, done) if s._varies else s.section for s in self.shells}
         new = _moved(self, None, {}, [sections[id(s.section)] for s in self.shells])
         for m in {id(m): m for m in (new, *new.shells)}.values():
-            m._transfers = [t.source._replaced(values, done)._bind(m, t.shells) if isinstance(t.source, Spread) else t for t in m._transfers]
+            again = lambda ts, m=m: [t.source._replaced(values, done)._bind(m, t.shells) if isinstance(t.source, Spread) else t for t in ts]
+            m._transfers = again(m._transfers)
+            if m._other:
+                m._other["_transfers"] = again(m._other["_transfers"])
             m._log = [_renewed(e, values, done) for e in m._log]                 # for refined
+        for s in new.shells:
+            s._beds = [type(b)(s, [f._replaced(values, done) for f in b.fields]) for b in s._beds]
         return new
 
     def refined(self, where=None, distance=0.0, size=None, levels=1, elements=None, like=None):

@@ -22,6 +22,8 @@
 - In CAD shapes `add_pressure(faces, p)`, `add_temperature(faces, change)`, faces first. A solid gives its outer faces as a hollow box: for a plate or bracket take `structcad.structural.midsurface(solid)`.
 - A pressure or a component of a force can be a function of the positions: `add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `add_edge_force(edge, (0, 0, lambda x: x[:, 0]))`; thicknesses and design parameters by `si.FunctionField(f, H=2.0)`. A resultant is `add_edge_force(edge, (0, 0, -1000), total=True)`.
 - `fix(edge, "normal")`, `"across"`, `"along"` are directions of the shell; `straight(edge, "x")` keeps an edge straight; `add_spring(place, k, "z")`, `add_mass(place, m)` act at a point.
+- `add_foundation(normal, tangential)` is an elastic bed (stiffness per area; from CAD the faces come first); it also pulls. `foundation_results(d)` gives its forces.
+- `hold_loads()` keeps all loads added so far constant; only later ones grow with the load factor of `buckling`, `nonlinear` and `flutter`.
 - `static.save("a.vtu")` is for ParaView (paths and time: `.pvd`); `static.scene("von_mises_top").render()` and `.show()` are pictures with structCAD, of a mode `buckling.scene(state=0)`.
 - `AccuracyWarning` means a coarse mesh or a soft support: act on it.
 - Loads and supports are methods of the model, analyses too: there is no `solve`. A load case is `model.without_loads()` with loads added.

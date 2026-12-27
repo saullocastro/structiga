@@ -127,7 +127,7 @@ class _Large:
     def stiffness(self, f, d, v, rate, previous=()):
         """Derivative of the forces with respect to the displacements, where the velocities change with the factor `rate`. previous: displacements of the last iterate, from which the stresses are extrapolated."""
         m = self.model
-        K = m._with_contacts(m._csr(m._k.tangent(d, previous)), d) + rate * self.a * self.M
+        K = m._with_contacts(m._tangent(d, previous), d) + rate * self.a * self.M
         if self.b:
             K = K + self.b * (rate * m._csr(m._k.rate_tangent(d, v, False)) + m._csr(m._k.rate_tangent(d, v, True)))
         for c, x in zip(self.cases, f):
@@ -187,11 +187,14 @@ class _Large:
         return r
 
     def mean_resist(self, d, e, h):
-        return np.array(self.model._k.mean_fint(d, e, *self._mean(h), False)) + self.a / h * (self.M @ (e - d))
+        r = np.array(self.model._k.mean_fint(d, e, *self._mean(h), False)) + self.a / h * (self.M @ (e - d))
+        return r + self.model._soil() @ ((d + e) / 2) if self.model._bedded else r             # a foundation is linear and does not damp
 
     def mean_stiffness(self, f, d, e, h, fast=False):
         m, v, k = (d + e) / 2, (e - d) / h, self.model
         K = k._csr(k._k.mean_tangent(d, e, *self._mean(h), False, fast)) + self.a / h * self.M
+        if k._bedded:
+            K = K + 0.5 * k._soil()
         for c, x in zip(self.cases, f):
             if c.follower:
                 k = c.model
@@ -207,6 +210,8 @@ class _Large:
         run = lambda k, w, heat: (None, 0.0) if k is None else k.mean_adjoint(d, e, x, *w, heat)
         (t, first), (o, _) = (run(k, self._mean(h), False) for k in (s._k, s._ko))
         g, l = gr._get(s, t, o, gr._joints(s)), np.array(first) - self.a / h * (self.M @ x)
+        if s._bedded:
+            g, l = gr._soil(s, g, m, x), l + 0.5 * (s._soil() @ x)
         for c, q, k in zip(self.cases, self.dead, f):
             if not c.follower:
                 q.add(x, k)
@@ -435,7 +440,9 @@ class Transient(Shown):
         self._begin(start, linear)
         if loads is None:
             loads = [] if self.linear and linear is not True else [(model, 1.0 if not isinstance(self._path, Nonlinear) else float(self._path.load_factors[self._at]))]
-        cases = cases_of(model, loads)
+            if model._holds and start is not None and loads:    # they hold the state from which it starts
+                loads.append((model.constant_loads(), 1.0))
+        cases = cases_of(model, loads, self.linear and linear is not True)
         self._eq = _Small(model, cases, damping, lumped, rotary, None if linear is True else linear) if self.linear else _Large(model, cases, damping, lumped)
         self._loose = any(c.body is not None and c.body.loose is not None for c in self._slides)
         if self._loose:
@@ -491,7 +498,7 @@ class Transient(Shown):
         eq = self._eq
         self._d0, v = self._pad(self._d0), self._pad(v) if not self._loose else np.r_[v, eq.velocity()]
         self._inverse = _Factor(eq.Z.T @ eq.M @ eq.Z)
-        self._kick = cases_of(s, impulse)
+        self._kick = cases_of(s, impulse, True)
         self._kicks = [c.at(self.times[0]) for c in self._kick]
         self._jump = np.zeros(len(v))
         if self._kick:

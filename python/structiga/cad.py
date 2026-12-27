@@ -762,7 +762,7 @@ class CadStructure(Structure):
         if key not in ("where", "faces") or not (callable(x) or isinstance(x, list) and any(callable(y) for y in x)):
             return x
         faces = lambda: [self.faces[i] for i in self.shells_at(x)]
-        if key == "faces" or method in ("add_surface_force", "add_pressure", "add_flow", "add_temperature"):
+        if key == "faces" or method in ("add_surface_force", "add_pressure", "add_flow", "add_temperature", "add_foundation"):
             return faces()
         try:
             return self.edges_at(x)
@@ -1162,6 +1162,35 @@ class CadStructure(Structure):
         """
         for i in self.shells_at(where):
             self.shells[i].add_flow(direction, slope, damping, static)
+
+    @recorded
+    def add_foundation(self, where, normal=None, tangential=0.0):
+        """Elastic foundation below faces.
+
+        Parameters
+        ----------
+        where : str, callable or list
+            What chooses the faces, see :meth:`shells_at`.
+        normal, tangential : float, Value, Field or callable
+            Stiffness per area along the normal of the undeformed face and along the face, as in :meth:`structiga.Shell.add_foundation`. The side of the normal does not matter.
+
+        Raises
+        ------
+        ValueError
+            If no face is chosen, or a stiffness is negative or not finite.
+
+        See Also
+        --------
+        structiga.Shell.add_foundation : The theory, the limits and an example.
+
+        Examples
+        --------
+        ``panel.add_foundation("skin", 1e7)``, then ``panel.foundation_results(panel.static().d)``.
+        """
+        if normal is None:
+            raise ValueError(f"add_foundation({where!r}): the faces come first and then the stiffness, add_foundation('skin', 1e7). Faces are chosen by a tag or a rule, lambda f: ...")
+        for i in self.shells_at(where):
+            self.shells[i].add_foundation(normal, tangential)
 
     @recorded
     def add_gravity(self, acceleration):

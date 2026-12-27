@@ -371,10 +371,10 @@ class _Zone:
 
     def _forces(self):
         for i, s in enumerate(self.model.shells):
-            for kind, where, _, u, v in s._loads:
+            for kind, where, _, u, v in s._all_of("_loads"):
                 if kind == "point":
                     self._add(i, [(u, v)])
-        for c, _, kind, _ in self.model._curves:
+        for c, _, kind, _ in self.model._all_of("_curves"):
             if kind == "point":
                 self._add(c.patch, c.uv, c.d_uv, c.names)
 
@@ -802,12 +802,15 @@ class FirstFailure:
                 break
         else:
             raise ValueError(f"the path does not reach first failure: the largest index is {max(size):.4g} at the load factor {path.load_factors[int(np.argmax(size))]:.6g}")
+        if i == 0 and path.load_factors[0] == 0:
+            raise ValueError(f"the constant loads alone already reach the index {size[0]:.4g}: no growing load is needed for the first failure")
         self.step, self.criterion = i, criterion
         Z, d0 = model.reduction
         near = i if i == 0 or abs(size[i] - 1) < abs(size[i - 1] - 1) else i - 1
         q, lam, now = _lu(Z.T @ Z).solve(Z.T @ (path.d[near] - path.load_factors[near] * d0)), float(path.load_factors[near]), size[near]
         one, self.iterations, step = copy.copy(path), 0, 1.0
-        inside = lambda lam: lam * path.load_factors[0] > 0 and (i == 0 or min(path.load_factors[i - 1:i + 1]) - 1e-9 <= lam <= max(path.load_factors[i - 1:i + 1]) + 1e-9)
+        side = path.load_factors[0] or path.load_factors[1]     # the sign of the loads; the first state of a path with constant loads has the factor 0
+        inside = lambda lam: lam * side > 0 and (i == 0 or min(path.load_factors[i - 1:i + 1]) - 1e-9 <= lam <= max(path.load_factors[i - 1:i + 1]) + 1e-9)
         if i and size[i] != size[i - 1] and min(size[i - 1:i + 1]) <= 1 <= max(size[i - 1:i + 1]):
             # first from the state between the two of the path where the index would be 1 if everything changed in proportion: closer than either of them. What does not end between the two is dropped
             t, (la, lb) = (1 - size[i - 1]) / (size[i] - size[i - 1]), path.load_factors[i - 1:i + 1]
@@ -826,7 +829,7 @@ class FirstFailure:
                 continue
             q, lam, rate = r
             now, step = aim, min(3 * step, 1.0)
-        if lam * path.load_factors[0] <= 0 or not inside(lam) and not self._turns(path, i):
+        if lam * side <= 0 or not inside(lam) and not self._turns(path, i):
             raise ValueError(f"the state of first failure was found at the load factor {lam:.6g}, not between the steps {i - 1} and {i} of the path: use smaller steps")
         self.load_factor, self.d, self._rate = float(lam), Z @ q + lam * d0, float(rate)
         one.d, one.load_factors, one._kept = self.d[None], np.array([lam]), None
@@ -847,14 +850,14 @@ class FirstFailure:
             d = Z @ q + lam * d0
             try:
                 g = measure(d, lam)
-                J = model._with_contacts(model._csr(model._k.tangent(d, [] if last is None else last)), d)
+                J = model._inner_tangent(d, last)
                 if model.follower:
                     J = J - lam * model.calc_KL(d)
                 lu = _lu(Z.T @ J @ Z)
             except (RuntimeError, ValueError):
                 return None
             f = model.calc_fext(d)
-            along, back = lu.solve(Z.T @ (f - J @ d0)), lu.solve(Z.T @ (lam * f - model.calc_fint(d)))
+            along, back = lu.solve(Z.T @ (f - J @ d0)), lu.solve(Z.T @ (lam * f - model._inner_force(d)))
             rate = self._explicit(value, d, lam, model) + g.d @ (Z @ along + d0)
             step = (aim - g.value - g.d @ (Z @ back)) / rate
             dq, last = back + step * along, d
@@ -869,9 +872,9 @@ class FirstFailure:
     @staticmethod
     def _explicit(value, d, lam, model):
         """Derivative of the index with respect to the load factor at fixed displacements: only a temperature has one."""
-        if not any(s._hot for s in model.shells):
+        if not any(s._hot for s in model.shells):              # the constant ones do not change
             return 0.0
-        h = 1e-4 * abs(lam)
+        h = 1e-4 * max(abs(lam), 1e-2)
         return (value(d, lam + h) - value(d, lam - h)) / (2 * h)
 
     def gradient(self):

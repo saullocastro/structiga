@@ -578,9 +578,9 @@ def _seats(model):
                         Q += q
                 e, V = np.linalg.eigh(Q)
                 t.ends.append((x, t.n[a], V[:, e > 1e-9] @ V[:, e > 1e-9].T))
-    F = [(_Seat(model.shells, c.patch, c.uv, kind == "point"), par) for c, _, kind, par in model._curves if kind != "moment"]
+    F = [(_Seat(model.shells, c.patch, c.uv, kind == "point"), par) for c, _, kind, par in model._all_of("_curves") if kind != "moment"]
     for i, s in enumerate(model.shells):
-        for kind, where, par, u, v in s._loads:
+        for kind, where, par, u, v in s._all_of("_loads"):
             if kind == "point":
                 F.append((_Seat(model.shells, i, np.array([[u, v]]), True), par))
             elif where != "surface" and kind in ("edge", "turned edge"):

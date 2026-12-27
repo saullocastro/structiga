@@ -4,7 +4,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import gradients as gr
-from .analyses import Frequencies, _lu, _tilts
+from .analyses import Frequencies, _d_prestressed, _Free, _lu, _prestressed, _tilts
 from .linearized import Linear, Pairs, cases_of, constraints_gradient, plus
 from .patch import _plain
 
@@ -103,8 +103,11 @@ class Flutter:
         Z, d0 = shell.reduction
         if np.any(d0) or any(np.any(l["value"]) for l in shell._links):
             raise ValueError("flutter: displacements are prescribed; the loads must be forces")
-        self._S = shell.calc_KG(self.prebuckling.d, False) - (shell.calc_KL() if shell.follower else 0 * self.prebuckling.K)
-        free = Frequencies(shell, modes, rotary)
+        self._steady, self._grow = self.prebuckling._split()
+        if self._steady is not None and not np.any(self._grow.d):
+            raise ValueError("all loads are constant since hold_loads(), so no load factor can grow: add the loads that grow after it")
+        self._S = shell.calc_KG(self._grow.d, False) - (shell.calc_KL() if shell.follower else 0 * self.prebuckling.K)
+        free = Frequencies(shell, modes, rotary) if self._steady is None else _Free(shell, _prestressed(shell, self.prebuckling.K, self._steady), modes, rotary)
         self._full = free._K, self._S, free._M
         self._K, self._Sr, self._M = (sp.csr_matrix(Z.T @ x @ Z) for x in self._full)
         self._lin = Linear(shell, None, rotary)
@@ -301,9 +304,9 @@ class Flutter:
         for x, z, ck, cs, cm in pairs:
             t = cm * gr.d_M(s, x, z, self.rotary)
             if ck:
-                t = t + ck * gr.d_KT(s, None, x, z)
+                t = t + ck * _d_prestressed(s, self._steady, x, z)
             if cs:
-                G = gr.d_KG(s, self.prebuckling.d, x, z, False)
+                G = gr.d_KG(s, self._grow.d, x, z, False)
                 l = l + cs * G.d
                 t = t + cs * G
                 if s.follower:
@@ -314,7 +317,7 @@ class Flutter:
         if damps:
             g = g + self._lin.gradient(material=damps)
             tilt += [t for x, z in damps for t in ((-(R @ x), z), (-(R @ z), x))]
-        g = g + self.prebuckling._propagate(l)
+        g = g + self._grow._propagate(l)
         t = _tilts(s, tilt)
         g = (g if t is None else g + t) * (-1 / bottom)
         g.value, g.d = lam, None
@@ -424,7 +427,7 @@ class PanelFlutter(Flutter):
             raise ValueError(f"vary={vary!r}: 'density' or 'slope' are possible")
         self.shell, self.rotary, self._rate = shell, rotary, 1.0 if vary == "density" else 0.0
         lin = self._lin = Linear(shell, state, rotary)
-        case, = self._case = cases_of(shell, [(flow, 1.0)])
+        case, = self._case = cases_of(shell, [(flow, 1.0)], True)
         if not case.flow or any(l[1] != "piston" for l in flow._load_list()) or flow._heated() or np.any(flow._nodal()):
             raise ValueError("flow: a load case with flows alone is needed, model.without_loads() and then add_flow")
         self._S, D = -flow.calc_KL(lin.at), -flow.calc_CL(lin.at)

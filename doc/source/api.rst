@@ -47,6 +47,11 @@ Loads given by functions or totals
 
 .. automodule:: structiga.placed
 
+Elastic foundation
+------------------
+
+.. automodule:: structiga.foundation
+
 Warnings
 --------
 

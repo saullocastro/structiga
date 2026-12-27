@@ -90,6 +90,11 @@ def largest(model, v):
     return float(r)
 
 
+def _aside(model, new):
+    """The constant loads of a model for its copy."""
+    return {n: [t.again(new) for t in x] if n == "_transfers" else list(x) if isinstance(x, list) else x for n, x in model._other.items()}
+
+
 def _moved(model, D, rates, sections=None):
     """The same model with the control points P + D; rates: {name: derivative of D}; or with other varying sections. Loads, supports, joints and curves keep their places (u, v)."""
     if model._contacts:
@@ -131,6 +136,8 @@ def _moved(model, D, rates, sections=None):
             t._tilts[j], t._rows[row] = (row, c), c.matrix
         if not single:
             t._transfers = [x.again(t) for x in s._transfers]
+        t._other, t._fixed_force = _aside(s, t), None
+        t._beds = [b.again(t) for b in s._beds]
         t._red = t._K0 = t._ext = None
         t._fix()
         shells.append(t)
@@ -149,6 +156,10 @@ def _moved(model, D, rates, sections=None):
     for x in ("_rows", "_values", "_supports", "_contacts", "_curves", "_links", "_log", "_masses"):
         setattr(new, x, list(getattr(model, x)))
     new._transfers = [t.again(new) for t in model._transfers]
+    new._other, new._fixed_force = _aside(model, new), None
+    for t in shells:
+        if "_whole" in t.__dict__:
+            t.__dict__["_whole"] = new
     new.joints = list(model.joints)
     new._links = [dict(l, X=new._at(l["a"], l["uv"][0], l["arms"][0])) for l in model._links]
     for j, l in enumerate(new._links):

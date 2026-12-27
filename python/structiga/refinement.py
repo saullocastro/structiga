@@ -650,7 +650,7 @@ def joint_error(model, goal, state=None):
         if s._left is not None:
             raise ValueError("the loads that follow the shell are not conservative: no estimate for this buckling load")
         load = lambda u: model.calc_KG(u, s._with)
-        return _joint_shift(model, s.modes[:, i], float(s.values[i]), model.calc_KL() - load(s.prebuckling.d) if model.follower else -load(s.prebuckling.d), (s.prebuckling, load))
+        return _joint_shift(model, s.modes[:, i], float(s.values[i]), model.calc_KL() - load(s._grow.d) if model.follower else -load(s._grow.d), (s.prebuckling, load, s._steady, s._grow))
     s = state or goal._solve(model)
     if isinstance(goal, StrengthBound):
         goal._start(s)
@@ -670,8 +670,9 @@ def _joint_shift(model, v, x, B, stress):
     e, n = v @ (b[0] @ v), v @ (B @ v)
     if stress is None:
         return float(np.sqrt(x * x + e / n) - x)
-    t, load = stress
-    return float((e - x * (v @ (load(t.adjoint(b[0] @ t.d - b[1])) @ v))) / n)
+    t, load, steady, grow = stress                              # the solution before the buckling, and its parts by the constant and the growing loads
+    e = e - x * (v @ (load(t.adjoint(b[0] @ grow.d - b[1])) @ v))
+    return float((e - (0.0 if steady is None else v @ (load(t.adjoint(b[0] @ steady.d)) @ v))) / n)
 
 
 def _solve(Z):
@@ -727,7 +728,7 @@ def estimate(model, goal, state=None):
 
 def _eigenvalue(model, fine, goal, state, E, Z, free):
     from . import gradients as gr
-    from .analyses import _lu
+    from .analyses import _lu, _prestressed
     i, sway = goal.number, isinstance(goal, Frequency)
     s = state or (model.frequencies(i + 1) if sway else model.buckling(i + 1))
     if i >= len(s.values):
@@ -740,8 +741,10 @@ def _eigenvalue(model, fine, goal, state, E, Z, free):
             raise ValueError("the loads that follow the shell are not conservative: no estimate for this buckling load")
         t = fine.static()
         load = lambda u: fine.calc_KG(u, s._with) - (fine.calc_KL() if fine.follower else 0 * t.K)
-        A, B, lam = t.K, load(t.d), value
-        u = E @ s.prebuckling.d
+        steady, grow = t._split()
+        A, B, lam = _prestressed(fine, t.K, steady, s._with), load(grow.d), value
+        u = E @ s._grow.d
+        A_coarse = A if steady is None else A + fine.calc_KG(E @ s._steady.d - steady.d, s._with)
     a, b, q = sp.csr_matrix(Z.T @ A @ Z), sp.csr_matrix(Z.T @ B @ Z), free(v)
     lu, mu = _lu(a + lam * (1 + 1e-7) * b), lam
     for _ in range(12):                                         # inverse iteration from the coarse mode; the quotient has the square of its error
@@ -766,13 +769,14 @@ def _eigenvalue(model, fine, goal, state, E, Z, free):
         terms = 0.5 * value * (Z.T @ (A @ v + lam * (B @ v))) * free(w - v)
     else:
         new = float(mu)
-        terms = lam * (Z.T @ (A @ v + lam * (load(u) @ v))) * free(w - v)
+        terms = lam * (Z.T @ (A_coarse @ v + lam * (load(u) @ v))) * free(w - v)
         terms = np.abs(terms)
-        l = lam**2 * gr.d_KG(fine, t.d, w, w, s._with).d        # and by the stresses before the buckling
-        m = s.modes[:, i] / np.sqrt(abs(s.modes[:, i] @ (s.prebuckling.K @ s.modes[:, i])))
-        z = s.prebuckling.adjoint(lam**2 * gr.d_KG(model, s.prebuckling.d, m, m, s._with).d)
-        new += _joint_shift(fine, w, new, -B, (t, lambda u: fine.calc_KG(u, s._with)))
-        terms = terms + np.abs((Z.T @ (t.f - t.K @ u)) * free(t.adjoint(l) - E @ z))
+        m = s.modes[:, i] / np.sqrt(abs(s.modes[:, i] @ (s._K @ s.modes[:, i])))
+        new += _joint_shift(fine, w, new, -B, (t, lambda u: fine.calc_KG(u, s._with), steady, grow))
+        for factor, a, b in ((lam**2, grow, s._grow), (lam, steady, s._steady)):         # and by the stresses before the buckling
+            if a is not None:
+                l, z = factor * gr.d_KG(fine, a.d, w, w, s._with).d, s.prebuckling.adjoint(factor * gr.d_KG(model, b.d, m, m, s._with).d)
+                terms = terms + np.abs((Z.T @ (a.f - t.K @ (E @ b.d))) * free(t.adjoint(l) - E @ z))
     return Estimate(model, fine, goal, value, new, _shares(model, fine, terms), joint_error(model, goal, s))
 
 
