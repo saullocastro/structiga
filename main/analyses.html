@@ -665,6 +665,18 @@ part of an effect whose quadratic part is as large:</p>
 </table>
 </div>
 <p>If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.</p>
+<section id="loads-that-stay-while-others-grow">
+<h3>Loads that stay while others grow<a class="headerlink" href="#loads-that-stay-while-others-grow" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">buckling</span></code> multiplies all loads of the model. A shell that carries a constant axial force and is then put under pressure needs another question: for which factor p of the pressure do both together have the load factor 1? The curve is smooth and a root finder needs a few analyses:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">brentq</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">left</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>                                             <span class="c1"># shell(p): the model with the constant loads and p times the others</span>
+    <span class="k">return</span> <span class="n">shell</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">buckling</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>
+<span class="n">p</span> <span class="o">=</span> <span class="n">brentq</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">p_alone</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">)</span>                  <span class="c1"># p_alone: critical without the constant loads</span>
+</pre></div>
+</div>
+<p>Interaction formulas of handbooks give the same curve. With large rotations put the constant loads on a path of <code class="docutils literal notranslate"><span class="pre">nonlinear</span></code> first.</p>
+</section>
 </section>
 <section id="nonlinear-paths">
 <h2>Nonlinear paths<a class="headerlink" href="#nonlinear-paths" title="Link to this heading">#</a></h2>
@@ -880,7 +892,10 @@ change of the mass. Supports may hold some of the motions, as planes of symmetry
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#accuracy-of-the-linear-equations">Accuracy of the linear equations</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-buckling">Linear buckling</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-buckling">Linear buckling</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-stay-while-others-grow">Loads that stay while others grow</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nonlinear-paths">Nonlinear paths</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#limit-loads">Limit loads</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#iterations-in-thin-shells">Iterations in thin shells</a></li>

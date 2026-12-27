@@ -18,13 +18,18 @@ panel.shells[1].resultants(panel.split(d)[1], (0.5, 0.5))
 s = si.Structure.from_shape(shape, {"skin": skin_section, "rib": rib_section}, size=0.05)
 s.clamp("root")                                          # edges by tag
 s.add_edge_force(("skin", "rib"), (0, 0, 10.0))          # the edges at which the two meet
-s.add_pressure("skin", 1e3)                              # faces by tag
+s.add_pressure("skin", 1e3)                              # faces by tag, along their normals: out of a solid
+s.add_pressure("skin", 1e3, along=(0, 0, -1))            # the same downwards, whatever the normals are
 s.fix((0, 0, 0), "xyz")                                  # a vertex, or any other point of a face
 s.displacement(d, (0.3, 0.1, 0))                         # at a point in space
 ```
 
 Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use `Shape.fragment` in
 structCAD to cut parts at their intersections. Parts that only touch are not connected. `fragment` cuts a skin along its ribs, so one part can be several shells: {meth}`~structiga.cad.CadStructure.shells_at` gives their numbers, and places in space need none. {class}`structiga.cad.CadStructure` lists the options and all methods.
+
+The normals of faces that were drawn one by one, or mirrored, can be opposite. A pressure on both then pushes against itself, and a laminate that is not symmetric, an `offset` or the slope of a temperature lies on the other side. A warning names the faces.
+
+After `shape.rebuild(...)` the thicknesses and loads of the design come from the model of the new shape, `si.cad.value(shape.model, expression)`. Numbers that were taken at other values of the parameters are refused.
 
 ### Supports on trimmed edges
 
@@ -173,7 +178,7 @@ it has derivatives. Moments and membrane forces beside the joint come from `resu
 
 - Edges that miss each other by more than the tolerance, 1e-6 of the size of the two patches, are not joined. If they are closer than 1e-4 of that size, a warning says so.
 - Of two shells at a joint the softer one gives its forces, and of equally stiff ones the one with the larger elements: errors were 4 to 14 % smaller than with the other side (`verification/joint_sides.py`). Only between elements
-  whose sizes differ by less than a tenth the order of the shells decides; another order is then another discretisation, whose difference vanishes with the error of the mesh.
+  whose sizes differ by less than a tenth the order of the shells decides; another order is then another discretisation, whose difference vanishes with the error of the mesh. Where three or more shells meet, the others are joined to the first of them, with differences of the same kind (5e-4 with 2 elements, 3e-5 with 8). A spring or a mass at a joint sits on the shell to which the others are joined, of two on the stiffer one, whatever the order.
   Another orientation of a patch, another unit of length and the number of threads change nothing but rounding.
 - Contacts and transferred loads belong to the structure: a shell that is a member refuses them. Loads, supports and temperatures are given to the shells.
 - The kernel works with copies of the control points and sections. They are read-only: a changed design is a new model, or one made by `with_fields` or `imperfect`.

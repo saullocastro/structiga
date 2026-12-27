@@ -12,10 +12,12 @@
 - A patch needs degree 2 or more for a shell: `patch.refine(degree=3, elements=8)`. Take degree 3 or 4. `refine`, `refined`, `divided` return new objects.
 - `static().d` is the vector of all displacements. Functions of a place take it first: `shell.displacement(d, place)`. Never give them the result itself; the result has no `displacement` or `stresses`.
 - A place is a point (x, y, z) of the undeformed surface, or parameters (u, v), from 0 to 1 unless the knots say otherwise. In CAD structures take (x, y, z): `fragment` cuts a skin into several shells, so shell 0 need not be the skin. Stresses on a joint need `shell="skin"`. Results have one row for each point, also for a single one: `shell.displacement(d, (1, 0.5))[0, 2]` is z.
+- Strains, resultants, stresses and `joint_results` of `static().d` and of modes are linear by themselves, those of `path.d[i]` complete. A copy as a plain array needs `linear=True`.
+- After `shape.rebuild(...)` take thicknesses and loads with `si.cad.value(shape.model, expression)`.
 - Edges of a `Shell` are `"u0"`, `"u1"`, `"v0"`, `"v1"`, corners `"u0v0"`, ... In a structure from CAD, edges and faces are chosen by tags, by a rule such as `lambda e: abs(e.midpoint[0]) < 1e-9`, or as objects; vertices by their position (x, y, z).
 - `h` is the thickness, `rho` the density, `size` the largest side of the elements.
 - `fix(edge, "xyz")` holds displacements only (a hinge), `clamp(edge)` the rotation as well, `symmetry(edge)` is a plane of symmetry; from CAD `symmetry(edges, normal)`. Several edges of a `Shell` are one list: `fix(["u0", "u1"], "z")`.
-- Forces at edges are per length, on surfaces per area. `add_pressure(p)` takes one number, positive along the normal X,u x X,v. In CAD shapes look at the normals first; `add_surface_force((x, y, z))` has a fixed direction.
+- Forces at edges are per length, on surfaces per area. `add_pressure(p)` takes one number, positive along the normal X,u x X,v. In CAD shapes it acts along `face.normal`; `add_pressure(faces, p, along=(0, 0, -1))` gives the side instead. `add_surface_force((x, y, z))` has a fixed direction.
 - A load that depends on a design parameter is a `si.Value` or `si.cad.value(m, F / m["b"])`; a plain `F / b` is constant for the gradients.
 - In CAD shapes `add_pressure(faces, p)`, `add_temperature(faces, change)`, faces first. A solid gives its outer faces as a hollow box: for a plate or bracket take `structcad.structural.midsurface(solid)`.
 - A pressure or a component of a force can be a function of the positions: `add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `add_edge_force(edge, (0, 0, lambda x: x[:, 0]))`; thicknesses and design parameters by `si.FunctionField(f, H=2.0)`. A resultant is `add_edge_force(edge, (0, 0, -1000), total=True)`.
