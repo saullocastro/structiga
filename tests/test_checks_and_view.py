@@ -208,4 +208,4 @@ def test_picture_of_given_values_and_short_titles():
     with pytest.raises(ValueError, match="one number for each"):
         r.scene(v[:-1])
     for field in ("z", "von_mises_bottom", None):
-        assert max(map(len, r.scene(field)._legend[0].split("\n"))) <= len("displacement")
+        assert max(map(len, r._field(grid, field, None)[1].split("\n"))) <= len("displacement")

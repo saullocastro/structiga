@@ -126,7 +126,7 @@ r["pressure"], r["force"], r["energy"]               # at the points r["x"], and
 
 It belongs to the stiffness in all analyses: static, buckling, frequencies, flutter, paths and their critical points, and in time. All gradients contain it, by the stiffness and by the shape. It has no mass and does not damp. A foundation is a support: a plate on one needs supports in its plane only, or a tangential stiffness.
 
-**It pulls as well as it pushes.** A ground from which the shell lifts off is not offered: the contact of structiga is with rigid bodies and with other shells, and takes no stiffness per area. Look at the sign of the pressure.
+**It pulls as well as it pushes.** A ground from which the shell lifts off is not offered: the contact of structiga is with rigid bodies and with other shells, and takes no stiffness per area. Look at the sign of the pressure. Where it pulls, the bed can be taken away point by point and the analysis repeated until nothing changes, since the stiffness may be a function of the place: the [tank on soil](notebooks/tank_on_soil) does this under an earthquake, and its edge rises twelve times as far as on the bed that pulls.
 
 The deflection dies out over the length {math}`(4 D / k)^{1/4}`. Elements longer than half of it are too coarse. At a free edge the moment converges more slowly than the deflection: with elements of 0.4 of this length, 8 % of the largest moment were left where it should be zero, while the deflection was right to 2e-4.
 
