@@ -665,17 +665,48 @@ part of an effect whose quadratic part is as large:</p>
 </table>
 </div>
 <p>If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.</p>
-<section id="loads-that-stay-while-others-grow">
-<h3>Loads that stay while others grow<a class="headerlink" href="#loads-that-stay-while-others-grow" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">buckling</span></code> multiplies all loads of the model. A shell that carries a constant axial force and is then put under pressure needs another question: for which factor p of the pressure do both together have the load factor 1? The curve is smooth and a root finder needs a few analyses:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">brentq</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">left</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>                                             <span class="c1"># shell(p): the model with the constant loads and p times the others</span>
-    <span class="k">return</span> <span class="n">shell</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">buckling</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>
-<span class="n">p</span> <span class="o">=</span> <span class="n">brentq</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">p_alone</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">)</span>                  <span class="c1"># p_alone: critical without the constant loads</span>
+<section id="constant-loads">
+<span id="loads-that-stay-while-others-grow"></span><h3>Loads that stay while others grow<a class="headerlink" href="#constant-loads" title="Link to this heading">#</a></h3>
+<p>A shell carries a pressure that does not change, and then an axial force grows until it buckles. <code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code> keeps the loads that the model has at that moment; those added afterwards grow:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">shell</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="mf">2e4</span><span class="p">)</span>                 <span class="c1"># stays</span>
+<span class="n">shell</span><span class="o">.</span><span class="n">hold_loads</span><span class="p">()</span>
+<span class="n">shell</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">(</span><span class="s2">"v1"</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e5</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>   <span class="c1"># grows with the load factor</span>
+<span class="n">b</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">buckling</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>                   <span class="c1"># (K + K_G(pressure) + lambda K_G(force)) phi = 0</span>
+<span class="n">b</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span>                <span class="c1"># also by the numbers of the pressure, if it is a Value</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">nonlinear</span><span class="p">()</span>                <span class="c1"># path.d[0]: the pressure alone, load factor 0</span>
+<span class="n">shell</span><span class="o">.</span><span class="n">frequencies</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">state</span><span class="o">=</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>   <span class="c1"># vibration under the pressure</span>
 </pre></div>
 </div>
-<p>Interaction formulas of handbooks give the same curve. With large rotations put the constant loads on a path of <code class="docutils literal notranslate"><span class="pre">nonlinear</span></code> first.</p>
+<p>The same call exists for one shell, for structures and for structures from CAD. <code class="docutils literal notranslate"><span class="pre">static</span></code> has all loads. Limit points, branches, first failure, <code class="docutils literal notranslate"><span class="pre">flutter</span></code> and the estimates of the error know the constant loads too. The load factor 0 is the state under them, and a negative one belongs to the reversed growing load. If the constant loads alone buckle the
+shell, <code class="docutils literal notranslate"><span class="pre">buckling</span></code> refuses; if no equilibrium is found under them, <code class="docutils literal notranslate"><span class="pre">nonlinear</span></code> does. Prescribed displacements always grow. Koiter’s method needs a state of a path then. In time, <code class="docutils literal notranslate"><span class="pre">shell.constant_loads()</span></code> is a load case with the factor 1.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case (<code class="docutils literal notranslate"><span class="pre">tests/test_hold_loads.py</span></code>)</p></th>
+<th class="head"><p>Reference</p></th>
+<th class="head"><p>Deviation</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Column, constant tension of 40 % of Euler’s load</p></td>
+<td><p>1.4</p></td>
+<td><p>3e-5</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, constant force across, growing force along</p></td>
+<td><p><span class="math notranslate nohighlight">\(N_x (m/a)^2 + N_y (n/b)^2 = \pi^2 D ((m/a)^2 + (n/b)^2)^2\)</span></p></td>
+<td><p>below 2e-4</p></td>
+</tr>
+<tr class="row-even"><td><p>Cylinder, constant pressure inside, growing axial force</p></td>
+<td><p>own solution with waves in both directions</p></td>
+<td><p>below 2e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Beck’s column, constant dead force</p></td>
+<td><p>own beam elements</p></td>
+<td><p>below 1e-3</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Pressure inside a cylinder raises the axial buckling load only as far as the axisymmetric mode, <span class="math notranslate nohighlight">\(0.605\, E h / R\)</span>, which no pressure moves (NACA Report 1027, 1951).</p>
 </section>
 </section>
 <section id="nonlinear-paths">
@@ -775,6 +806,45 @@ buckling. The square of the lowest frequency of a column falls in proportion to 
 <code class="docutils literal notranslate"><span class="pre">path.frequencies(k)</span></code> returns the frequencies of all stable states of a path. <code class="docutils literal notranslate"><span class="pre">shell.buckling(k,</span> <span class="pre">state=(path,</span> <span class="pre">i))</span></code> estimates the buckling load from such a state: the rotations up to there are in it, and the estimate becomes better the closer the state is. All have gradients,
 which contain the change of the state.</p>
 <p>With transverse shear the rotary inertia is included by default, because the shear variables have no other mass.</p>
+</section>
+<section id="elastic-foundation">
+<h2>Elastic foundation<a class="headerlink" href="#elastic-foundation" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">shell.add_foundation(normal,</span> <span class="pre">tangential)</span></code> spreads springs over a shell, <code class="docutils literal notranslate"><span class="pre">panel.add_foundation(&quot;skin&quot;,</span> <span class="pre">normal,</span> <span class="pre">tangential)</span></code> over faces from CAD. Both numbers are forces per area and displacement, along the normal of the undeformed surface and along the surface. Each is a number, a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code>, a field or a function of the place:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">slab</span><span class="o">.</span><span class="n">add_foundation</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mf">5e7</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="mf">1e7</span><span class="p">)</span>
+<span class="n">r</span> <span class="o">=</span> <span class="n">slab</span><span class="o">.</span><span class="n">foundation_results</span><span class="p">(</span><span class="n">slab</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">d</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">r</span><span class="p">[</span><span class="s2">"pressure"</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s2">"force"</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s2">"energy"</span><span class="p">]</span>               <span class="c1"># at the points r["x"], and the resultants</span>
+</pre></div>
+</div>
+<p>It belongs to the stiffness in all analyses: static, buckling, frequencies, flutter, paths and their critical points, and in time. All gradients contain it, by the stiffness and by the shape. It has no mass and does not damp. A foundation is a support: a plate on one needs supports in its plane only, or a tangential stiffness.</p>
+<p><strong>It pulls as well as it pushes.</strong> A ground from which the shell lifts off is not offered: the contact of structiga is with rigid bodies and with other shells, and takes no stiffness per area. Look at the sign of the pressure.</p>
+<p>The deflection dies out over the length <span class="math notranslate nohighlight">\((4 D / k)^{1/4}\)</span>. Elements longer than half of it are too coarse. At a free edge the moment converges more slowly than the deflection: with elements of 0.4 of this length, 8 % of the largest moment were left where it should be zero, while the deflection was right to 2e-4.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case (<code class="docutils literal notranslate"><span class="pre">tests/test_foundation.py</span></code>)</p></th>
+<th class="head"><p>Reference</p></th>
+<th class="head"><p>Deviation</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Long strip, force at the free end</p></td>
+<td><p><span class="math notranslate nohighlight">\(w = 2 P \beta / k\; e^{-\beta x} \cos \beta x\)</span>, <span class="math notranslate nohighlight">\(\beta^4 = k / 4 E I\)</span></p></td>
+<td><p>2e-4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate on simple supports, sine load</p></td>
+<td><p><span class="math notranslate nohighlight">\(D (\nabla^2)^2 w + k w = p\)</span></p></td>
+<td><p>below 1e-5</p></td>
+</tr>
+<tr class="row-even"><td><p>The same, four frequencies; buckling</p></td>
+<td><p>the same equation</p></td>
+<td><p>below 1e-3; 2e-3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Beck’s column on a bed</p></td>
+<td><p>critical force that does not depend on k (Smith and Herrmann, 1972)</p></td>
+<td><p>below 1e-4</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
 <section id="loads-that-change-from-place-to-place">
 <h2>Loads that change from place to place<a class="headerlink" href="#loads-that-change-from-place-to-place" title="Link to this heading">#</a></h2>
@@ -893,7 +963,7 @@ change of the mass. Supports may hold some of the motions, as planes of symmetry
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#accuracy-of-the-linear-equations">Accuracy of the linear equations</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-buckling">Linear buckling</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-stay-while-others-grow">Loads that stay while others grow</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#constant-loads">Loads that stay while others grow</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nonlinear-paths">Nonlinear paths</a><ul class="nav section-nav flex-column">
@@ -902,6 +972,7 @@ change of the mass. Supports may hold some of the motions, as planes of symmetry
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#vibration-of-a-loaded-shell">Vibration of a loaded shell</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#elastic-foundation">Elastic foundation</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-change-from-place-to-place">Loads that change from place to place</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#loads-that-follow-the-shell">Loads that follow the shell</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flutter">Flutter</a></li>

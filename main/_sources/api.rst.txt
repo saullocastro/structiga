@@ -47,6 +47,11 @@ Loads given by functions or totals
 
 .. automodule:: structiga.placed
 
+Elastic foundation
+------------------
+
+.. automodule:: structiga.foundation
+
 Warnings
 --------
 
@@ -57,6 +62,10 @@ Warnings
 .. autofunction:: structiga.checks.roughness
 
 .. autofunction:: structiga.checks.softness
+
+.. autofunction:: structiga.checks.support_moments
+
+.. autofunction:: structiga.checks.read
 
 .. autofunction:: structiga.checks.look
 

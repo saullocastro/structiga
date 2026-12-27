@@ -231,6 +231,26 @@ Derivatives of limit points, branch points, buckling loads and frequencies about
 Times on the same computer with one thread: on 100 x 100 cubic elements the third and fourth derivatives of the energy along three vectors with the derivatives for all control points 0.9 s, against 0.7 s for one tangent stiffness; an imperfect copy of the shell 0.1 s. For a plate with 5547 unknowns: a branch point
 4 s, its coefficients a and b 0.8 s, its gradient 0.8 s, Koiter's method with one mode 2.4 s and with three 4.2 s.
 
+## Loads that stay constant, elastic foundation, moments at clamps
+
+| Problem | structiga | reference |
+|---|---|---|
+| Column with a constant pull of 0.4 of Euler's load, load factor for the pressure | 1.40003 | 1.4 |
+| Plate on four supports, constant force along one side, buckling along the other | within 2e-4 | {math}`N_x (m/a)^2 + N_y (n/b)^2 = \pi^2 D\, ((m/a)^2 + (n/b)^2)^2`, from the differential equation |
+| Cylinder with constant pressure inside, axial force; without pressure and with it | within 2e-3 | own solution by single waves with the exact change of the curvature; its limit is the axisymmetric mode, which no pressure moves [5] |
+| Beck's column with a constant dead force at its tip | within 1e-3 | own beam elements, which give 20.051 without that force |
+| Long beam on a foundation, force at a free end, deflection; energy of the foundation | within 2e-4 of the largest; 3/4 of the whole to 1e-3 | {math}`w = 2 P \beta / k\; e^{-\beta x} \cos \beta x`, from {math}`E I\, w'''' + k w = 0` [6] |
+| Its bending moment | within 1 % of the largest, but 8 % at the free end, where it should be zero | the same |
+| Plate on a foundation, deflection, frequencies, buckling load | within 1e-5, 1e-3, 2e-3 | Navier's solutions of {math}`D \nabla^4 w + k w = p` |
+| Strip pulled along its bed, displacement of the end | within 1e-6 | {math}`F / (E h c)\, \coth c L` with {math}`c^2 = k_t / (E h)` |
+| Beck's column on a foundation: critical force, square of the frequency | the same to 1e-4; larger by {math}`k / m` to 1e-3 | Smith and Herrmann [7]: the foundation does not change the critical force |
+| Open tank full of water, degree 4, moment at the base as read; with the error from the reactions | about -4 %; within 0.4 % | Timoshenko's formula for a long wall |
+
+[5] NACA Report 1027, opened: the buckling stress never exceeds {math}`0.605\, E h / R`, whatever the pressure. [6] The equation and the solution for the infinite beam were read in lecture notes of NPTEL (lecture 11); the solution for the beam that begins at the force was derived for the test. Hetenyi's book was not opened.
+[7] T. E. Smith and G. Herrmann, "Stability of a beam on an elastic foundation subjected to a follower force", 1972; only the abstract was read.
+
+Derivatives of buckling loads, frequencies, limit points, states and stresses by the constant loads, the stiffnesses of the foundation, the shape and the thickness agree with models built again (`tests/test_hold_loads.py`, `tests/test_foundation.py`). The errors of moments at clamps: `tests/test_support_moments.py`.
+
 ## Laminates that vary, loads without a potential, symmetry classes
 
 | Problem | structiga | reference |
