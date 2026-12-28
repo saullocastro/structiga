@@ -1,4 +1,6 @@
 """Wrong results without a message, found by the review before the first release. Every test failed on the code before its repair."""
+import warnings
+
 import numpy as np
 import pytest
 import shapes  # noqa: F401  sets the paths
@@ -57,3 +59,26 @@ def test_strains_of_modes_about_a_path_are_refused():
             s.resultants(y, at)
     n = lambda e: (s.resultants(p.d[-1] + e * x, at)[1] - s.resultants(p.d[-1], at)[1])[0, 0] / e         # the way that the message names
     assert n(1e-5) == pytest.approx(n(-1e-5), rel=1e-3)
+
+
+def test_pressure_on_faces_of_one_plane_with_opposite_normals_warns():
+    """Without a common edge nothing was said, and the pressure on one face pushed against that on the other: resultant 0 instead of 2."""
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    up = lambda x, t="skin": m.line((x, 0, 0), (x + 1, 0, 0)).extrude((0, 1, 0)).tag(t)
+    down = lambda x, y=0.: m.line((x, y, 0), (x, y + 1, 0)).extrude((1, 0, 0)).tag("skin")
+    blade = lambda x: m.line((x, 0, 0), (x, 1, 0)).extrude((0, 0, .3)).tag("blade")
+    make = lambda *parts: si.Structure.from_shape(m.fragment(list(parts)), si.isotropic(E, .3, .005, 2700), size=.5)
+    slope = m.line((2, 0, 0), (2, 1, 0)).extrude((1, 0, .3)).tag("skin")                       # goes on after a face that is not chosen, with a bend of 17 degrees
+    for parts in ((up(0), down(2)), (up(0), up(1, "middle"), down(2)), (up(0), down(1, 1.)), (up(0), up(1, "middle"), blade(1), blade(2), down(2)), (up(0), up(1, "middle"), slope)):
+        s = make(*parts)
+        with pytest.warns(UserWarning, match="opposite"):
+            s.add_pressure("skin", 1.)
+    s = make(up(0), down(2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        s.add_pressure("skin", 1., along=(0, 0, 1))
+        make(up(0), up(2), blade(0)).add_pressure("skin", 1.)
+        step = m.box(2, 1, 1).fuse(m.box(2, 1, 1, origin=(1, 0, 1)))                            # a solid with faces in one plane that look to different sides
+        si.Structure.from_shape(step, si.isotropic(E, .3, .005, 2700), size=.5).add_pressure(lambda f: True, 1.)
+    assert s.calc_fext()[2::3].sum() == pytest.approx(2.)

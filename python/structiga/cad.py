@@ -774,18 +774,50 @@ class CadStructure(Structure):
         return 1.0 if getattr(self.faces[i], "_side", 1) > 0 else -1.0
 
     def _against(self, shells, cad=False):
-        """Those of some shells whose normal is opposite to that of the first shell to which they are connected by edges, and the others.
+        """Those of some shells whose normal is opposite to that of the first shell that they continue, and the others: shells that are connected by edges, directly or smoothly over others, or lie in one plane.
 
         The shared edge has the same tangent on both sides, so the normals fit together if one face lies to its left and the other one to its right. Where only two of the faces meet this decides
-        for any angle, as at the edges of a box; of three or more only those that continue each other smoothly are compared. With `cad` the normals are those of the faces, else those of the shells.
+        for any angle, as at the edges of a box; of three or more, and over a face that is not one of `shells`, only those that continue each other smoothly are compared. With `cad` the normals are those of the faces, else those of the shells.
         """
-        chosen, links = set(shells), {i: [] for i in shells}
+        chosen, links = set(shells), {i: [] for i in range(len(self.shells))}
+        self._tie_normals(links, chosen, cad, True)
+        side = self._sides_of(shells, links)
+        if len({g for g, _ in side.values()}) > 1:              # several groups: over other faces, and in one plane
+            self._tie_normals(links, set(links), cad, False)
+            self._tie_planes(links, shells, cad)
+            side = self._sides_of(shells, links)
+        return [i for i in shells if not side[i][1]], [i for i in shells if side[i][1]]
+
+    def _tie_planes(self, links, shells, cad):
+        """Note which shells in one plane have the same normal. The faces of a solid are left out if their normals point out of it: there both sides are right."""
+        solid = {f.index for x in self.shape.solids for f in x.faces} if cad else ()
+        found = []
+        for i in shells:
+            P = self.shells[i].patch
+            if self.faces[i].index in solid:
+                continue
+            n, X = _normals(P, self.shells[i].points[0]), P.P.reshape(-1, 3)
+            if np.abs(n - n[0]).max() < 1e-6 and np.abs((X - X[0]) @ n[0]).max() < 1e-6 * np.ptp(X, 0).max():
+                found.append((i, n[0], X[0], np.ptp(X, 0).max()))
+        if len(found) < 2:
+            return
+        at, N, X, size = (np.array(x) for x in zip(*found))
+        for k in range(1, len(at)):
+            c = N[:k] @ N[k]
+            beside = np.flatnonzero((np.abs(c) > 1 - 1e-9) & (np.abs((X[:k] - X[k]) @ N[k]) < 1e-6 * np.maximum(size[:k], size[k])))
+            if len(beside):                                     # one is enough, the others are linked to it
+                i, j = int(at[k]), int(at[beside[0]])
+                same = bool(c[beside[0]] > 0) ^ (cad and self._sense(i) != self._sense(j))
+                links[i].append((j, same)), links[j].append((i, same))
+
+    def _tie_normals(self, links, chosen, cad, corners):
+        """Note for the shells that meet at edges whether their normals fit together. corners: also where two alone meet at an angle."""
         for _, sides in self._edges.values():
             at = [s for s in sides if s.n in chosen]
             if len({s.n for s in at}) < 2:
                 continue
             e = [_ending(self.shells[s.n], s.uv, s.r) for s in at]
-            n = [_normals(self.shells[s.n].patch, s.uv) for s in at] if len(at) > 2 else None
+            n = [_normals(self.shells[s.n].patch, s.uv) for s in at] if len(at) > 2 or not corners else None
             for a in range(len(at)):
                 for b in range(a):
                     if e[a] is None or e[b] is None or at[a].n == at[b].n:
@@ -796,24 +828,28 @@ class CadStructure(Structure):
                     if cad:
                         same ^= self._sense(at[a].n) != self._sense(at[b].n)
                     links[at[a].n].append((at[b].n, same)), links[at[b].n].append((at[a].n, same))
+
+    @staticmethod
+    def _sides_of(shells, links):
+        """For every shell the first one of its group, and whether the normal fits to that of the first."""
         side = {}
         for i in shells:
             if i in side:
                 continue
-            side[i], wait = True, [i]
+            side[i], wait = (i, True), [i]
             while wait:
                 a = wait.pop()
                 for b, same in links[a]:
                     if b not in side:
-                        side[b] = side[a] == same
+                        side[b] = i, side[a][1] == same
                         wait.append(b)
-        return [i for i in shells if not side[i]], [i for i in shells if side[i]]
+        return {i: side[i] for i in shells}
 
     def _warn_against(self, shells, what, level, cad=False):
         turned, rest = self._against(shells, cad) if len(shells) > 1 else ([], shells)
         if turned:
             say = lambda l: ", ".join(str(self.faces[i].index) for i in l[:8]) + (", ..." if len(l) > 8 else "")
-            warnings.warn(f"the normals of the faces {say(turned)} are opposite to those of the faces {say(rest)} with which they are connected (numbers `index` of the faces of the shape): {what}", stacklevel=level)
+            warnings.warn(f"the normals of the faces {say(turned)} are opposite to those of the faces {say(rest)} with which they are connected or lie in one plane (numbers `index` of the faces of the shape): {what}", stacklevel=level)
 
     def _transferred(self, source, shells):
         if type(source).__name__ == "PressurePoints":
@@ -1128,7 +1164,7 @@ class CadStructure(Structure):
         Warns
         -----
         UserWarning
-            If faces that are connected have opposite normals, so that the pressure on one pushes against that on the other, and `along` is not given.
+            If faces that are connected, also over smooth ones that are not chosen, or that lie in one plane have opposite normals, so that the pressure on one pushes against that on the other, and `along` is not given.
 
         See Also
         --------
