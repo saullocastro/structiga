@@ -197,6 +197,8 @@ s.contact_results(path.d[-1])                                          # pressur
 The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see {mod}`structiga.contact`. Rigid bodies allow any sliding. Between
 shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.
 
+The solver sees the shell only at the ends of a load step. A step in which it jumps over a sphere or a cylinder, or over itself, is refused by `nonlinear`: take a smaller `initialInc` and `maxInc`. `quasistatic` and `transient` shorten the step themselves. A body that is smaller than the distance of the watched points can still slip through.
+
 ### Large sliding and friction
 
 With `sliding=True` the closest points are found again in every state, on all shells that are given as opponents. With `friction` they slide in any case:
