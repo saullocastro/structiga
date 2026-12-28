@@ -28,6 +28,9 @@ strain the section as much as the most strained place of the shell. In 40 cases,
 and by 45 mm on fine ones passed the first estimate, and so did a strip whose waves of buckling were half as long as its elements, with a load factor 39 % too large. So results on a foundation are computed again with halved elements, up to 10 000 unknowns. For ``static``, and for ``nonlinear`` with the linear solution under the same loads, :func:`foundation_error` compares the
 displacements; for ``buckling`` and ``frequencies`` it is the first value. The limit is 3 %. This costs several times the analysis, so it is done once for each size of the mesh, and again where the foundation got another pattern, as in a loop that removes it where it pulls.
 
+*Vibrations about a linear state.* ``state=model.static()`` has the stresses of the loads and the first effect of their displacements, not the second one, which is as large where the shell bends: a cantilever whose end sinks by a quarter of its thickness had a frequency 25 % too low, while the true one does not change. The missing part of the stiffness,
+:math:`Q = K_T(d) - K - K_G(d)`, is compared with the whole one in the modes, :math:`\phi^T Q\, \phi / \omega^2`. The limit is 3 %; below it the frequencies of 25 plates, strips and cylinders, also near buckling, were right to 1.6 %.
+
 *Soft supports.* See :meth:`structiga.Shell.fix`. The limit is 2 %.
 
 References
@@ -35,12 +38,14 @@ References
 .. [1] O. C. Zienkiewicz and J. Z. Zhu, "A simple error estimator and adaptive procedure for practical engineering analysis", *International Journal for Numerical Methods in Engineering* 24 (1987) 337-357. doi:10.1002/nme.1620240206
 """
 import contextlib
+import os
+import sys
 import warnings
 
 import numpy as np
 import scipy.sparse as sp
 
-MESH, STRESS, SOFT, EDGE, BED = 0.015, 0.05, 0.02, 0.03, 0.03              # limits
+MESH, STRESS, SOFT, EDGE, BED, BENT = 0.015, 0.05, 0.02, 0.03, 0.03, 0.03              # limits
 FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
 _seen, _off = set(), [False]
@@ -397,6 +402,50 @@ def foundation_error(result):
         if x.max() > worst:
             worst, place = float(x.max()), tuple(s.patch.evaluate(uv[[x.argmax()]])[0].tolist())
     return worst / max(size, 1e-300), place
+
+
+def _outside():
+    """`stacklevel` of the first caller outside of this package."""
+    here, n, f = os.path.dirname(os.path.abspath(__file__)) + os.sep, 1, sys._getframe(1)
+    while f.f_back is not None and os.path.abspath(f.f_code.co_filename).startswith(here):
+        f, n = f.f_back, n + 1
+    return n
+
+
+def bent(model, d, modes, squares):
+    """Warn if a linear state bends the shell too much to vibrate about it, see the notes of this module.
+
+    Parameters
+    ----------
+    model : Shell or Structure
+        The model.
+    d : array_like
+        Displacements of the linear state, shape (n,).
+    modes : numpy.ndarray
+        Modes about the state in the columns, with ``phi' M phi = 1``.
+    squares : array_like
+        Squares of their angular frequencies.
+
+    Returns
+    -------
+    float
+        The largest share of the missing stiffness in that of a mode.
+
+    Warns
+    -----
+    AccuracyWarning
+        Once for each size of the mesh.
+    """
+    key, d, V, w = ("bent", model.n, len(model.shells)), np.asarray(d, float), np.asarray(modes), np.asarray(squares)
+    use = w > 1e-8 * np.max(w, initial=0.0)                     # not the rigid motions
+    if key in _seen or not _wanted() or not use.any() or model._contacts:
+        return 0.0
+    Q = model.calc_KT(d) - model.calc_K0() - model.calc_KG(d)
+    x = float(np.max(np.abs(np.sum(V[:, use] * (Q @ V[:, use]), 0)) / w[use]))
+    if x > BENT:
+        _seen.add(key)
+        warnings.warn(f"the shell bends too much in the state of static() to vibrate about it: the stiffness that a linear state leaves out is {100 * x:.0f} % of that of a mode, so the frequencies can be wrong by about as much, mostly too low. Take the state of a nonlinear path, state=model.nonlinear()", AccuracyWarning, stacklevel=_outside())
+    return x
 
 
 def _on_bed(result, what, level):

@@ -1478,7 +1478,7 @@ class Model(Fixed):
         rotary : bool, optional
             Include rotary inertia. By default only in shells with transverse shear.
         state : Static, Nonlinear or tuple, optional
-            Loaded state of the same model about which it vibrates: the result of :meth:`static` for small prestresses, or of :meth:`nonlinear`, there the last step or, as ``(path, i)``,
+            Loaded state of the same model about which it vibrates: the result of :meth:`static` for loads that hardly bend the shell, see :mod:`structiga.checks`, or of :meth:`nonlinear`, there the last step or, as ``(path, i)``,
             the step i. By default the unloaded shell.
 
         Returns

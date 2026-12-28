@@ -184,3 +184,33 @@ def test_coarse_waves_on_a_foundation_warn():
     s = bedded(2, gone, "even")
     with pytest.warns(si.AccuracyWarning, match="in the linear solution"):
         s.nonlinear(initialInc=1.)
+
+
+def test_vibrations_about_a_linear_state_that_bends_warn():
+    """A cantilever keeps its frequency when its end sinks by a quarter of the thickness; about the state of static() it was 25 % lower, without a word, and a plate under pressure 12 % lower instead of 2 % higher."""
+    def loaded(F, axial=0.):
+        s = strip((8, 1))
+        s.clamp("u0")
+        s.add_edge_force("u1", (axial, 0, F))
+        return s
+    s = loaded(40.)
+    free = s.frequencies(1).values[0]
+    si.checks._seen.clear()
+    with pytest.warns(si.AccuracyWarning, match="bends too much"):
+        assert s.frequencies(1, state=s.static()).values[0] < .8 * free
+    assert s.frequencies(1, state=s.nonlinear(initialInc=.5)).values[0] == pytest.approx(free, rel=1e-3)
+    flow = s.without_loads()
+    flow.add_pressure(1.)
+    for run in (lambda: s.harmonic([.5 * free], loads=[(flow, 1.)], state=s.static()), lambda: s.transient([0, 1e-3], loads=[(flow, 1.)], linear=s.static(), step=1e-3)):
+        si.checks._seen.clear()
+        with pytest.warns(si.AccuracyWarning, match="bends too much") as w:
+            run()
+        assert w[0].filename == __file__
+    with pytest.warns(si.AccuracyWarning, match="not stable"):
+        r = loaded(200.)
+        r.harmonic([.5 * free], loads=[(r, 1.)], state=r.static())
+    si.checks._seen.clear()
+    with warnings.catch_warnings():                             # a load along the strip, up to half of buckling, does not bend it
+        warnings.simplefilter("error", si.AccuracyWarning)
+        s = loaded(0., -.5 * np.pi**2 / 4 * E * 1e-6 / 12)
+        assert s.frequencies(1, state=s.static()).values[0] == pytest.approx(s.frequencies(1, state=s.nonlinear(initialInc=.5)).values[0], rel=2e-3)

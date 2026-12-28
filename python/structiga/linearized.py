@@ -1,11 +1,13 @@
 """Matrices of small vibrations about a state, load cases, and derivatives of sums of products with them. Shared by the analyses in time and frequency."""
 import contextlib
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
 
 from . import gradients as gr
-from .analyses import Nonlinear, Static, _about, _tilts
+from .analyses import Frequencies, Nonlinear, Static, _about, _tilts
+from .checks import AccuracyWarning, _outside, _wanted
 from .patch import _plain
 from .transfer import _Forces
 
@@ -388,6 +390,11 @@ class Linear:
             self.K = model.calc_K0()
         elif isinstance(state, Static):
             self.K = _about(model, state)
+            if _wanted():
+                try:
+                    Frequencies(model, 7, rotary, state)        # warns if the shell bends too much for a linear state; six modes may be rigid
+                except ValueError as e:
+                    warnings.warn(f"vibrations about the state of static(): {e}", AccuracyWarning, stacklevel=_outside())
         else:
             self.K = state._jacobian(self.step)
         self.K = sp.csr_matrix(self.K)

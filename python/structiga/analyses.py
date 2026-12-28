@@ -20,6 +20,7 @@ from .joints import _held
 from .model import LinearState, SmallState, _marked
 from .view import Shown
 from .measures import smooth_maximum
+from .checks import bent
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
 from .sparse import Factor, reduced
@@ -1308,7 +1309,9 @@ class Frequencies(Eigenvalues):
         lam, V = lam[o], V[:, o]
         V = V / np.sqrt(np.sum(V * (M @ V), 0))
         if state is not None and lam[0] < -1e-9 * np.abs(lam).max():
-            raise ValueError(f"the loaded state is not stable: the square of the lowest frequency is {lam[0]:.6g}")
+            raise ValueError(f"the loaded state is not stable: the square of the lowest frequency is {lam[0]:.6g}" + (". The state of static() leaves out what holds a shell that bends: try state=model.nonlinear()" if isinstance(state, Static) else ""))
+        if isinstance(state, Static):
+            bent(shell, state.d, _modes(shell, V[:, :k]), lam[:k])
         # what the rounding of K leaves of a rigid motion is zero; compared with each other alone, several such numbers would look like frequencies
         lam = np.where(np.abs(lam) <= 2e-14 * np.sum(np.abs(V) * (abs(K) @ np.abs(V)), 0), 0.0, lam)
         self._eig = lam
