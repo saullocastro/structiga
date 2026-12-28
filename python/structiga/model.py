@@ -85,6 +85,14 @@ def _flat(d):
     return [] if d is None else np.asarray(d, float).ravel()
 
 
+def _own(model, d):
+    """The numbers of a vector of displacements that belongs to the model."""
+    d = np.asarray(_flat(d), float)
+    if len(d) != model.n:
+        raise ValueError(f"displacements: {len(d)} values, the model has {model.n} unknowns. They belong to another mesh or structure; model.transfer(d, other) gives those of a divided or refined one")
+    return d
+
+
 _WORDS = {"solve": "static, buckling, frequencies, nonlinear", "run": "static, buckling, frequencies, nonlinear", "modal": "frequencies", "eigenfrequencies": "frequencies", "vibration": "frequencies, harmonic, random, transient",
           "add_load": "add_point_force, add_edge_force, add_surface_force, add_pressure, add_gravity", "add_force": "add_point_force, add_edge_force, add_surface_force", "simply_supported": "fix(where, 'xyz')", "pin": "fix(where, 'xyz')", "hinge": "fix(where, 'xyz')",
           "stress": "stresses, resultants", "moments": "resultants", "strength": "static().strength(criterion)", "linear_buckling": "buckling", "dynamic": "transient", "plot": "the results: static().scene('von_mises_top').render(), .show(), .save('name.vtu')", "eigenvalues": "buckling, frequencies", "eig": "buckling, frequencies", "modes": "buckling, frequencies", "reactions": "static().reactions", "support": "fix, clamp, symmetry", "add_moment": "add_edge_moment"}
@@ -566,7 +574,8 @@ class Model(Fixed):
         --------
         structiga.Shell.add_foundation : An example.
         """
-        return [b.results(self, i, np.asarray(_flat(d))) for i, b in self._all_beds()]
+        d = _own(self, d)
+        return [b.results(self, i, d) for i, b in self._all_beds()]
 
     def calc_K0(self):
         """Linear stiffness, the tangent of the undeformed model.
@@ -1216,7 +1225,8 @@ class Model(Fixed):
         """
         if self._rubs():
             raise ValueError("the contact forces with friction depend on the steps before: use contact_results of the path, from quasistatic() or transient()")
-        return [c.results(_flat(d)) for c in self._contacts]
+        d = _own(self, d)
+        return [c.results(d) for c in self._contacts]
 
     def _rubs(self):
         """Whether a contact has friction, so that its forces depend on the last state."""

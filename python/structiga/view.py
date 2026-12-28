@@ -21,6 +21,8 @@ from importlib.util import find_spec
 
 import numpy as np
 
+from .model import _own
+
 COMPONENTS = {"N": ("N11", "N22", "N12"), "M": ("M11", "M22", "M12"), "stress_bottom": ("s11_bottom", "s22_bottom", "s12_bottom"), "stress_top": ("s11_top", "s22_top", "s12_top"), "displacement": ("x", "y", "z")}
 
 
@@ -100,7 +102,7 @@ class Grid:
         numpy.ndarray
             Shape (m, 3).
         """
-        d = np.asarray(d, float)
+        d = _own(self.model, d)
         return np.concatenate([s.displacement(d[self.model._places(i)], uv) for i, (s, uv) in enumerate(zip(self.model.shells, self.uv))])
 
     def fields(self, d, linear=True, load_factor=1.0, model=None):

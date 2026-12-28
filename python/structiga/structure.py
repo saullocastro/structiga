@@ -9,7 +9,7 @@ from ._fixed import spelled
 from .checks import read
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
-from .model import LinearState, Model, _flat, _force, _linear, recorded, unrecorded
+from .model import LinearState, Model, _flat, _force, _linear, _own, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _plain, _vector
 from .shell import Shell
@@ -696,7 +696,7 @@ class Structure(Model):
         list of numpy.ndarray
             One vector per shell, for the methods ``strains``, ``resultants`` and ``deformed`` of the shells.
         """
-        x = np.asarray(_flat(d), float)
+        x = _own(self, d)
         x = x.view(LinearState) if _linear(d) else x
         return [x[self._places(i)] for i in range(len(self.shells))]
 
@@ -817,7 +817,7 @@ class Structure(Model):
 
     def _link_state(self, i, d, warm, load):
         """Kernel's state of a link. For displacements of a linear analysis without the terms of second order: the state is computed for +-e times all, where those of even order cancel and the others vanish: e makes the largest displacement a small part, LINEAR, of the size of the shells, whatever the size of the load."""
-        x, parts, e = np.asarray(_flat(d), float), [], 1.0
+        x, parts, e = _own(self, d), [], 1.0
         if _linear(d) and np.any(x):
             e = LINEAR * _size([s.patch for s in self.shells]) / np.abs(x[:3 * self._first[-1]]).max(initial=1e-300)
         for e in (e, -e) if _linear(d) else (1.0,):

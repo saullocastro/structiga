@@ -214,3 +214,16 @@ def test_vibrations_about_a_linear_state_that_bends_warn():
         warnings.simplefilter("error", si.AccuracyWarning)
         s = loaded(0., -.5 * np.pi**2 / 4 * E * 1e-6 / 12)
         assert s.frequencies(1, state=s.static()).values[0] == pytest.approx(s.frequencies(1, state=s.nonlinear(initialInc=.5)).values[0], rel=2e-3)
+
+
+def test_displacements_of_another_mesh_are_refused():
+    """The states of a finer structure were read as if they belonged to this one: displacements, stresses and pictures of nothing."""
+    def pair(n):
+        s = si.Structure([si.Shell(si.Patch([[(x, 0, 0), (x, .4, 0)], [(x + .5, 0, 0), (x + .5, .4, 0)]], degree=1).refine(3, (n, n)), si.isotropic(E, .3, .01, 2700)) for x in (0, .5)])
+        s.shells[0].clamp("u0"), s.shells[1].add_pressure(100.), s.shells[0].add_foundation(1e5), s.shells[1].add_foundation(1e5)
+        return s
+    s, d = pair(2), pair(4).static().d
+    for f in (s.split, s.foundation_results, s.joint_results, lambda d: s.displacement(d, (.5, .5)), lambda d: s.resultants(d, (.5, .5), shell=1), si.view.Grid(s).displacement, lambda d: s.split(d[:-1])):
+        with pytest.raises(ValueError, match="another mesh"):
+            f(d)
+    assert len(s.foundation_results(s.static().d)) == 2
