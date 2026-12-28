@@ -15,7 +15,7 @@ is about the relative error of the work of the loads, of a load factor or of a s
 with an error of 44 % of the buckling load has 3 %, one with 1 % has 1 %. It costs a small part of the analysis and is no estimate to rely on: layers at supports, joints and very coarse meshes hide from it. :func:`structiga.refinement.estimate` solves on a finer mesh and gives the
 error of the result itself.
 
-Of ``buckling`` and ``frequencies`` all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of ``harmonic`` and ``transient`` it is a number of the states, of ``random`` the principal parts of the covariance, weighted with their strain energy.
+Of ``buckling`` and ``frequencies`` all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of ``harmonic`` and ``transient`` it is a number of the states, in time against the largest strain energy, of ``random`` the principal parts of the covariance, weighted with their strain energy.
 
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.
@@ -629,8 +629,8 @@ def motion(result, what, states, linear=True, together=False, level=3):
     part = lambda y: np.real(y) if np.linalg.norm(np.real(y)) >= np.linalg.norm(np.imag(y)) else np.imag(y)
     e, _, energy = np.array([_rough(model, np.array(part(x[i])), linear) for i in k if np.any(x[i])] or np.zeros((1, 3))).T
     k = np.array([i for i in k if np.any(x[i])] or [0])
-    if what == "transient":                                     # not those that have hardly begun to move
-        e = np.where(energy > 1e-2 * energy.max(), e, 0)
+    if what == "transient":                                     # against the largest energy: the first short waves of a blow matter less than what follows
+        e = e * energy / max(energy.max(), 1e-300)
     worst, i = (float(e @ energy / max(energy.sum(), 1e-300)), 0) if together else (float(e.max()), int(k[e.argmax()]))
     if worst > MESH:
         where = {"harmonic": lambda: f" at the angular frequency {result.frequencies[i]:.4g}", "transient": lambda: f" at the time {result.times[i]:.4g}", "random": lambda: ""}[what]()
