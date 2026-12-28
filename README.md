@@ -21,7 +21,7 @@ arrays; nonlinear paths and some eigenvalues are solved by [structsolve](https:/
 
 ## Install
 
-Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`.
+Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`, and for structures from CAD shapes structCAD from `git+https://github.com/saullocastro/structCAD`.
 
 ```
 python -m pip install "structiga[cad]"

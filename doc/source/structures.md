@@ -21,7 +21,7 @@ s.add_edge_force(("skin", "rib"), (0, 0, 10.0))          # the edges at which th
 s.add_pressure("skin", 1e3)                              # faces by tag, along their normals: out of a solid
 s.add_pressure("skin", 1e3, along=(0, 0, -1))            # the same downwards, whatever the normals are
 s.fix((0, 0, 0), "xyz")                                  # a vertex, or any other point of a face
-s.displacement(d, (0.3, 0.1, 0))                         # at a point in space
+s.displacement(s.static().d, (0.3, 0.1, 0))              # at a point in space
 ```
 
 Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use `Shape.fragment` in
@@ -205,6 +205,8 @@ With `sliding=True` the closest points are found again in every state, on all sh
 s.add_contact(0, [1, 2], sliding=True)                                 # over the joint of the shells 1 and 2
 s.add_contact([0], [0], sliding=True)                                  # a shell and itself; for a single Shell: add_contact("self")
 s.add_contact(0, body, friction=0.2, shear_limit=2e6)
+from structiga.dynamics import Point
+
 path = s.quasistatic((0, 1, 2), loads=[(s, press), (pull, drag)])      # factors as functions of the time
 path.gradient(Point((1, 0.5), (0, 0, 1)), time=2.0)                    # back through all steps
 path.contact_results(2.0)                                              # tractions, slip, places of the closest points
@@ -225,15 +227,16 @@ A body may move on a given way: its displacement and its turn are functions of t
 
 ```python
 punch = si.contact.Sphere(0.1, (0.5, 0.5, 0.11)).moving(lambda t: (0, 0, -0.02 * t), turn=lambda t: (0, 0, 0.3 * t))
-s.add_contact(punch, friction=0.1)
+s.add_contact(0, punch, friction=0.1)                                  # shell 0; for a single Shell: add_contact(punch, ...)
 path = s.quasistatic((0, 1))                                           # the way against the force: path.contact_results(1.0)[0]["force"]
 
 ball = si.contact.Sphere(si.Value(0.01, {"R": 1}), (0.5, 0.5, 0.02)).free(mass=si.Value(0.03, {"m": 1}), velocity=(0, 0, si.Value(-5.0, {"v": -1})))
-panel.add_contact(ball)
+panel.add_contact(0, ball)
 hit = panel.transient(times, step=1e-5)
 hit.bodies[0]["velocity"], hit.momentum(), hit.energies()              # with those of the ball
 hit.gradient(Point((0.5, 0.5), (0, 0, 1)), how="pnorm").parameters     # for m, v and R
-hit.gradient(RigidMotion((0, 0, 1), of="velocity"), time=times[-1])    # of the ball itself, from structiga.bodies
+from structiga.bodies import RigidMotion
+hit.gradient(RigidMotion((0, 0, 1), of="velocity"), time=times[-1])    # of the ball itself
 ```
 
 A sphere has the inertia of a full ball by default; other bodies turn only if `inertia` is given. Mass times acceleration, less the constant force, is the force of the contact. The bodies are rigid: the flattening after Hertz is not contained. With a moving

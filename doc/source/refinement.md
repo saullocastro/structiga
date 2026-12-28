@@ -4,8 +4,8 @@ Stresses at the edge of a hole, at a joint or beside a single force need small e
 
 ```python
 fine = panel.refined("holes", distance=0.01, levels=2)          # also "joints", "supports", "corners", "forces", "outline"; points; tags or rules of CAD edges
-fine = shell.refined((0.5, 0.2, 0), distance=0.05, size=0.01)   # until no side is longer than 0.01
-fine = shell.refined(elements=[14, 15])                         # the numbers of shell.patch.boxes
+near = shell.refined((0.5, 0.2, 0), distance=0.05, size=0.01)   # until no side is longer than 0.01
+near = shell.refined(elements=[14, 15])                         # the numbers of shell.patch.boxes
 other = panel_of_next_design.refined(like=fine)                 # the same division, for an optimisation or a difference
 d = panel.transfer(panel.static().d, fine)                      # exact: the coarse displacements are contained in the finer mesh
 ```
@@ -71,7 +71,7 @@ It holds for edges held by `clamp` and for supports that hold the rotation, in l
 The estimate below solves again on a finer mesh and is one.
 
 ```python
-from structiga import refinement as rf
+from structiga import refinement as rf, strength
 
 e = rf.estimate(panel, rf.StrengthBound(strength.tsai_wu().away_from("joints", "supports", distance=8e-3)))
 e.value, e.error, e.corrected                                   # the result, its estimated error with the sign, and the better value

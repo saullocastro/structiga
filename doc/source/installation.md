@@ -1,6 +1,6 @@
 # Installation
 
-Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`.
+Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`, and for structures from CAD shapes structCAD from `git+https://github.com/saullocastro/structCAD`.
 
 structiga needs Python 3.10 or later. NumPy, SciPy and [structsolve](https://github.com/saullocastro/structsolve) are installed with it:
 
