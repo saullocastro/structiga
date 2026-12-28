@@ -14,7 +14,7 @@ from . import gradients as gr
 from .analyses import Buckling, Eigenvalues, LimitPoint, Nonlinear, _lu, _modes, _settled, _tilts
 from .eigen import buckling
 from .imperfect import largest
-from .model import TURNING
+from .model import TURNING, LinearState, SmallState
 from .sparse import Factor
 
 __all__ = ["BranchPoint", "Branch", "Knockdown", "Koiter", "MultiplePoint", "StateBuckling", "critical_points", "knockdown"]
@@ -289,7 +289,7 @@ class BranchPoint:
         if abs(e[1]) < 1e-6:
             raise ValueError(f"several modes buckle together at the load factor {lam:.6g}: their branches cannot be told by one mode. Use a model of one symmetric part, an imperfection, or Koiter")
         size = largest(s, V)
-        self.mode, self.left = V / size, W / np.linalg.norm(W)
+        self.mode, self.left = (V / size).view(SmallState), W / np.linalg.norm(W)
         self._full, self._lu, self._b, self._n = full, lu, b, n
         c = self.mode @ (s.calc_K0() @ tau) / (self.mode @ (s.calc_K0() @ self.mode))
         self._tau, self.tangent = tau, tau - c * self.mode
@@ -537,7 +537,7 @@ class MultiplePoint:
         Z = shell.reduction[0]
         near = _near_null_general if _asymmetry(shell, self.d) else _near_null
         X = Z @ near(sp.csc_matrix(Z.T @ _tangent(shell, self.d, self.load_factor) @ Z), sp.csr_matrix(Z.T @ shell.calc_K0() @ Z), self.count)[1].real
-        self.modes = X / [largest(shell, x) for x in X.T]
+        self.modes = (X / [largest(shell, x) for x in X.T]).view(SmallState)
 
     def branch(self, *args, **options):
         """Refused: several branches leave the point.
@@ -955,7 +955,7 @@ class Koiter:
         p = -np.sum(X * (slope @ X), 0)
         if not np.all(p > 0):
             raise ValueError(f"the modes {pick} do not lose their stiffness with a growing load factor")
-        self.load_factors, self.modes, self.slope, self._at, self._base = lam, X, p, at, base
+        self.load_factors, self.modes, self.slope, self._at, self._base = lam, np.asarray(X).view(LinearState if state is None else SmallState), p, at, base
         N = Z.T @ (slope @ X) / np.sqrt(p)
         k = abs(J).max() / max(np.abs(N).max(), 1e-300)
         lu = _lu(sp.bmat([[sp.csc_matrix(Z.T @ J @ Z), sp.csc_matrix(k * N)], [sp.csc_matrix(k * N.T), None]]), N.shape[1])
@@ -1019,7 +1019,7 @@ class Koiter:
         """
         x = np.atleast_1d(np.asarray(xi, float))
         d = load_factor * self.linear.d if self.linear is not None else self._at + (load_factor - self._base) * self._rate
-        return d + self.modes @ x + np.einsum("i,j,ijn->n", x, x, self.second)
+        return np.asarray(d) + np.asarray(self.modes) @ x + np.einsum("i,j,ijn->n", x, x, self.second)
 
     def imperfection(self, shape):
         r"""Coefficients of an imperfection of any shape.
@@ -1234,7 +1234,7 @@ class StateBuckling(Eigenvalues):
         self._eig, self._all = mu, lam + mu
         self._zero, self._complete = 0.0, len(mu) < k + 3
         self._modes = _modes(shell, V)
-        self.modes, self.values = self._modes[:, :k], self._all[:k]
+        self.modes, self.values = self._modes[:, :k].view(SmallState), self._all[:k]
 
     def _pair(self, i, j, mean=None):
         s, a, b, mu, lam, d, rate = self.shell, self._modes[:, i], self._modes[:, j], self._eig[i] if mean is None else mean, self.load_factor, self.d, self.rate

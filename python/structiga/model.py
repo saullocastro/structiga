@@ -22,33 +22,66 @@ class LinearState(np.ndarray):
 
     The strains of such displacements are linear, and ``strains``, ``resultants``, ``stresses``, ``shear_forces`` and ``interlaminar`` leave out the terms of second order by themselves. Those terms belong to large
     displacements; in a linear solution they are an error: a panel that bends by its slope w' would show the membrane strain w'^2 / 2.
-    Parts, copies, multiples and sums with other linear states stay linear states. Everything else, for example a sum with a state of a nonlinear path, is a plain array.
+    Parts, copies, multiples and sums of linear states stay linear states, also ``sum([d1, d2])`` and ``modes @ q``. Everything else, for example a sum with a state of a nonlinear path, is a plain array.
     """
 
     def __array_ufunc__(self, ufunc, method, *inputs, out=None, **kwargs):
         plain = [np.asarray(x) if isinstance(x, LinearState) else x for x in inputs]
+        linear = [isinstance(x, LinearState) for x in inputs]
+        if ufunc in (np.add, np.subtract) and method == "__call__":             # a sum may start from zero. Looked at before the sum is made, which can be in the place of the zeros
+            keeps = all(k or not np.any(x) for k, x in zip(linear, plain))
+        elif ufunc in (np.multiply, np.matmul) and method == "__call__":
+            keeps = sum(linear) == 1
+        else:
+            keeps = linear[0] and (method == "__call__" and (ufunc is np.negative or ufunc is np.true_divide and not linear[1]) or method == "reduce" and ufunc is np.add)
         if out is not None:
             kwargs["out"] = tuple(np.asarray(x) if isinstance(x, LinearState) else x for x in out)
         r = getattr(ufunc, method)(*plain, **kwargs)
-        linear = [isinstance(x, LinearState) for x in inputs]
-        keeps = method == "__call__" and (ufunc is np.negative or (ufunc in (np.add, np.subtract) and all(linear)) or (ufunc is np.multiply and any(np.ndim(x) == 0 for x in inputs)) or (ufunc is np.true_divide and linear[0] and np.ndim(inputs[1]) == 0))
         if out is not None and len(out) == 1:                   # d += x: the name gets a plain array if x is another kind of state
             r = np.asarray(out[0])
-        return r.view(LinearState) if keeps and isinstance(r, np.ndarray) else r
+        return r.view(_kind(inputs)) if keeps and isinstance(r, np.ndarray) else r
 
     def __array_function__(self, func, types, args, kwargs):
-        plain = lambda x: np.asarray(x) if isinstance(x, LinearState) else type(x)(map(plain, x)) if type(x) in (list, tuple) else x
-        return func(*map(plain, args), **{k: plain(x) for k, x in kwargs.items()})
+        inside = []
+
+        def plain(x):
+            if isinstance(x, np.ndarray):
+                inside.append(x)
+            return np.asarray(x) if isinstance(x, LinearState) else type(x)(map(plain, x)) if type(x) in (list, tuple) else x
+        r = func(*map(plain, args), **{k: plain(x) for k, x in kwargs.items()})
+        keeps = func in _LINEAR and isinstance(r, np.ndarray) and all(isinstance(x, LinearState) or not np.any(x) for x in inside)
+        return r.view(_kind(inside)) if keeps else r
+
+
+class SmallState(LinearState):
+    """Small displacements about a state of a nonlinear path, or a mode there. Their strains depend on that state, which the array does not contain, so they are not computed without being told how."""
+
+
+_LINEAR = {np.sum, np.mean, np.copy, np.stack, np.vstack, np.hstack, np.column_stack, np.concatenate, np.reshape, np.ravel, np.transpose, np.real, np.imag}
+
+
+def _kind(arrays):
+    return SmallState if any(isinstance(x, SmallState) for x in arrays) else LinearState
+
+
+def _marked(d, state=None):
+    """Small displacements about a state (None: the unloaded shell; a linear solution; or a nonlinear path) with the mark that belongs to it."""
+    return np.asarray(d).view(SmallState if hasattr(state, "load_factors") else LinearState)
 
 
 def _linear(d, linear=None):
     """Whether the strains of `d` are the linear ones: as asked, or by default those of the analysis that `d` comes from."""
+    if linear is None and isinstance(d, SmallState):
+        raise ValueError("these are small displacements x about a state d of a nonlinear path, for example a mode there, and their strains and forces depend on that state: take the difference for a small number e, "
+                         "(shell.resultants(d + e * x, uv)[0] - shell.resultants(d, uv)[0]) / e. linear=True gives those of x about the unloaded shape")
     return isinstance(d, LinearState) if linear is None else bool(linear)
 
 
 def _flat(d):
     if hasattr(d, "d"):
         raise TypeError(f"displacements: give the attribute d of the result, not the {type(d).__name__} itself")
+    if np.iscomplexobj(d):
+        raise ValueError("displacements: these are complex amplitudes. Give the real and the imaginary part, d.real and d.imag, one after the other: the motion is d.real cos(w t) - d.imag sin(w t)")
     return [] if d is None else np.asarray(d, float).ravel()
 
 
@@ -1389,7 +1422,8 @@ class Model(Fixed):
             If the field is not contained in the finer model.
         """
         from .refinement import transfer
-        return transfer(self, finer) @ np.asarray(d, float).ravel()
+        x = transfer(self, finer) @ np.asarray(d, float).ravel()
+        return x.view(_kind([d])) if isinstance(d, LinearState) else x
 
     # -- analyses
     def static(self, inertia_relief=False):

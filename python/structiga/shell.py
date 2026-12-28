@@ -1059,7 +1059,7 @@ class Shell(Model):
         uv : array_like
             Places: parameters (u, v), shape (m, 2), or points (x, y, z) in space, shape (m, 3); one place may be given alone.
         linear : bool, optional
-            If True, only the part that is linear in `d`; if False, the strains of large displacements. By default as in the analysis that gave `d`: linear for ``static().d`` and for modes,
+            If True, only the part that is linear in `d`; if False, the strains of large displacements. By default as in the analysis that gave `d`: linear for ``static().d``, for modes and small vibrations,
             their parts, multiples and sums, complete for all other arrays, such as the states of a nonlinear path.
 
         Returns

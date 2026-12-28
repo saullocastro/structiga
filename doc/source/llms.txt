@@ -12,7 +12,7 @@
 - A patch needs degree 2 or more for a shell: `patch.refine(degree=3, elements=8)`. Take degree 3 or 4. `refine`, `refined`, `divided` return new objects.
 - `static().d` is the vector of all displacements. Functions of a place take it first: `shell.displacement(d, place)`. Never give them the result itself; the result has no `displacement` or `stresses`.
 - A place is a point (x, y, z) of the undeformed surface, or parameters (u, v), from 0 to 1 unless the knots say otherwise. In CAD structures take (x, y, z): `fragment` cuts a skin into several shells, so shell 0 need not be the skin. Stresses on a joint need `shell="skin"`. Results have one row for each point, also for a single one: `shell.displacement(d, (1, 0.5))[0, 2]` is z.
-- Strains, resultants, stresses and `joint_results` of `static().d` and of modes are linear by themselves, those of `path.d[i]` complete. A copy as a plain array needs `linear=True`.
+- Strains, resultants, stresses and `joint_results` of `static().d`, of modes and of `transient(linear=True).d` are linear by themselves, those of `path.d[i]` complete. A copy as a plain array needs `linear=True`.
 - After `shape.rebuild(...)` take thicknesses and loads with `si.cad.value(shape.model, expression)`.
 - Edges of a `Shell` are `"u0"`, `"u1"`, `"v0"`, `"v1"`, corners `"u0v0"`, ... In a structure from CAD, edges and faces are chosen by tags, by a rule such as `lambda e: abs(e.midpoint[0]) < 1e-9`, or as objects; vertices by their position (x, y, z).
 - `h` is the thickness, `rho` the density, `size` the largest side of the elements.

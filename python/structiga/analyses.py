@@ -17,7 +17,7 @@ from .condensed import Lost, balance
 from .eigen import buckling, fast_solver, frequencies
 from .gradients import RepeatedEigenvalueError
 from .joints import _held
-from .model import LinearState
+from .model import LinearState, SmallState, _marked
 from .view import Shown
 from .measures import smooth_maximum
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
@@ -1316,7 +1316,7 @@ class Frequencies(Eigenvalues):
         self._zero = 1e-5 * self._all.max()
         self._complete = m >= K.shape[0] - 2 and m < k + 3
         self._modes = _modes(shell, V)
-        self.values, self.modes = self._all[:k], self._modes[:, :k].view(LinearState)
+        self.values, self.modes = self._all[:k], _marked(self._modes[:, :k], state)
         self._k = k
 
     def _pair(self, i, j, mean=None):
@@ -2406,7 +2406,7 @@ class LimitPoint:
         if not np.isfinite(lam) or abs(lam) > 1e3 * max(abs(load_factor), 1e-300):
             raise RuntimeError(f"no limit point was found from the load factor {load_factor:.6g}: start closer to it")
         self.d, self.load_factor = Z @ q + lam * d0, lam
-        self.mode, self.left = v / np.linalg.norm(v), w / np.linalg.norm(w)
+        self.mode, self.left = (x.view(SmallState) for x in (v / np.linalg.norm(v), w / np.linalg.norm(w)))
         self._full = full
         self._work = float(self.left @ (f - full @ d0))
         if not abs(self._work) > 1e-7 * np.linalg.norm(f - full @ d0):

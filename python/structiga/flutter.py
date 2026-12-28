@@ -6,6 +6,7 @@ import scipy.sparse.linalg as spla
 from . import gradients as gr
 from .analyses import Frequencies, _d_prestressed, _Free, _lu, _prestressed, _tilts
 from .linearized import Linear, Pairs, cases_of, constraints_gradient, plus
+from .model import _marked
 from .patch import _plain
 
 __all__ = ["Flutter", "PanelFlutter", "piston_theory"]
@@ -120,6 +121,8 @@ class Flutter:
         self._refine(lam, unstable, V)
         self._confirm()
 
+    _about = None                                               # the loaded state of a panel in a flow
+
     def _damping(self, lam):
         """Damping matrix at a load factor, and its derivative: the part of a flow grows with the power `_rate` of the factor."""
         if self._D is None:
@@ -228,7 +231,7 @@ class Flutter:
         self.iterations, self._damped = k + 1, damped
         v, y = Z @ v, Z @ y
         v = v / v[np.abs(v).argmax()]
-        self.mode, self._left = v, y / np.linalg.norm(y)
+        self.mode, self._left = _marked(v, self._about), y / np.linalg.norm(y)
 
     @property
     def _damps(self):
@@ -432,7 +435,7 @@ class PanelFlutter(Flutter):
             raise ValueError("flow: a load case with flows alone is needed, model.without_loads() and then add_flow")
         self._S, D = -flow.calc_KL(lin.at), -flow.calc_CL(lin.at)
         free = Frequencies(shell, modes, rotary, None if state is None else (lin.state, lin.step))
-        self._full, Z = (lin.K, self._S, lin.M), lin.Z
+        self._full, Z, self._about = (lin.K, self._S, lin.M), lin.Z, lin.state
         self._K, self._Sr, self._M, S, D = (sp.csr_matrix(Z.T @ x @ Z) for x in (*self._full, lin.S, D))
         self._C, self._D = a * self._M + b * S, D if D.nnz and abs(D).max() > 0 else None
         self._solve(free, most, Z)

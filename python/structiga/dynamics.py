@@ -17,6 +17,7 @@ from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .bodies import Bodied, RigidMotion
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
+from .model import _marked
 from .patch import _axis, _place, _plain
 from .resolution import MOVING, STATIC, coarse, own_points, pressed, refine, tell, worst
 from .sparse import reduced
@@ -823,6 +824,8 @@ class Transient(Shown):
     def _store(self, kept):
         n, self.bodies = self.model.n, []
         self.d, self.v = (np.array([y[k][:n] for y in kept]) for k in (0, 1))
+        if self.linear:
+            self.d = _marked(self.d, self._eq.lin.state)
         self.a = None if self._keeps else np.array([y[3][:n] for y in kept])
         for k in range(len(self._eq.bodies) if self._loose else 0):
             i, Q = n + 6 * k, np.array([y[4][9 * k:9 * k + 9].reshape(3, 3) for y in kept])

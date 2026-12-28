@@ -18,6 +18,7 @@ from .analyses import Frequencies, Static, _lu, _measure
 from .dynamics import Bound, Point
 from .linearized import CaseSum, Linear, cases_of, constraints_gradient, Pairs, plus
 from .measures import FailureIndex, Measure, smooth_maximum
+from .model import _marked
 from .patch import _plain
 
 __all__ = ["Harmonic", "Random"]
@@ -271,7 +272,7 @@ class Harmonic:
             raise ValueError("the loads are zero")
         self._F = _basis(F)
         self._B, self._c = q.solve(self._F[0], self._F[1].T[:, :, None])
-        self.d = self._c[:, :, 0] @ self._B.T
+        self.d = _marked(self._c[:, :, 0] @ self._B.T, q.lin.state)
 
     @staticmethod
     def _amplitude(case, w):
