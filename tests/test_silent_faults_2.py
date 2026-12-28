@@ -82,3 +82,35 @@ def test_pressure_on_faces_of_one_plane_with_opposite_normals_warns():
         step = m.box(2, 1, 1).fuse(m.box(2, 1, 1, origin=(1, 0, 1)))                            # a solid with faces in one plane that look to different sides
         si.Structure.from_shape(step, si.isotropic(E, .3, .005, 2700), size=.5).add_pressure(lambda f: True, 1.)
     assert s.calc_fext()[2::3].sum() == pytest.approx(2.)
+
+
+def bent(degree=5, bend=1.6):
+    """Surface over an arc of 400 degrees and more, drawn with few control points: its lines bend back, and one element has much of them."""
+    t = np.pi * (1.4 * np.linspace(0, 1, degree + 1) - .2) * bend
+    C = np.stack([-np.cos(t), 0 * t, np.sin(t)], 1)
+    return si.Patch(np.stack([C, C + [0, .7, 0]], 1), (degree, 1)).refine((degree, 2))
+
+
+def test_points_of_bent_patches_are_found():
+    """Up to a third of the points of such a patch were refused, and transferred forces came to a wrong place without a word."""
+    rng, P = np.random.default_rng(3), bent()
+    X = P.evaluate(rng.random((300, 2)))
+    for shell in (si.Shell(P, si.isotropic(E, .3, .01)), si.Shell(P.refine((5, 2), (8, 3)), si.isotropic(E, .3, .01))):
+        uv = shell.locate(X)[1]
+        assert np.abs(shell.patch.evaluate(uv) - X).max() < 1e-12
+    shell.add_transfer(si.transfer.ForcePoints(X), np.tile([0, 0, 1.], (len(X), 1)))
+    assert shell.patch.P.reshape(-1, 3)[:, 0] @ shell.calc_fext()[2::3] == pytest.approx(X[:, 0].sum(), abs=1e-10)
+    g = np.stack(np.meshgrid(np.linspace(0, 1, 401), np.linspace(0, 1, 21), indexing="ij"), -1).reshape(-1, 2)
+    Y, S = X + rng.normal(size=X.shape) * .15, P.evaluate(g)
+    assert (P._closest(Y)[1] <= np.sqrt([((S - y)**2).sum(1).min() for y in Y]) * (1 + 1e-9)).all()
+
+
+def test_points_of_bent_edges_are_found():
+    """Some points of a curved edge were not found on it, by which joints are recognised."""
+    from structiga.joints import _Line
+    rng = np.random.default_rng(3)
+    for k in range(40):
+        c = rng.normal(size=(7, 3)).cumsum(0) * .3
+        P = si.Patch(np.stack([c, c + [0, 0, 5.]], 1), (6, 1)) if k % 2 else si.Patch(np.stack([c, c + [0, 0, 5.]], 1), (3, 1), (np.r_[[0] * 4, .25, .5, .75, [1] * 4], [0, 0, 1, 1]))
+        line = _Line(P, "v0")
+        assert line.project(line.points(rng.random(100))[0])[1].max() < 1e-10

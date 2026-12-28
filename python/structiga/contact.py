@@ -19,7 +19,6 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.spatial import cKDTree
 
 from . import gradients as gr
 from .resolution import Levels, parts, rule, spec
@@ -828,9 +827,7 @@ def _closest(P, X, B=None, start=None):
     B = P.P.reshape(-1, 3) if B is None else B
     rough = 1e-15 if start is None else 1e-11                  # the forces of sliding contact take one more step
     if start is None:
-        x = [np.unique(np.concatenate([np.linspace(s, t, 2 * p + 1) for s, t in zip(np.unique(U)[:-1], np.unique(U)[1:])])) for U, p in ((P.U, P.p), (P.V, P.q))]
-        g = np.stack(np.meshgrid(*x, indexing="ij"), -1).reshape(-1, 2)
-        start = g[cKDTree(P.evaluate(g)).query(X)[1]]
+        start = P._closest(X)[0]
     c = start.copy()
     lo, hi = np.array([P.U[0], P.V[0]]), np.array([P.U[-1], P.V[-1]])
     for _ in range(50):

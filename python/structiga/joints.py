@@ -189,20 +189,45 @@ class _Line:
 
     def project(self, X):
         """Parameters t of the closest points, and the distances."""
-        s = np.unique(np.concatenate([np.linspace(a, b, 9) for a, b in zip(self.knots[:-1], self.knots[1:])]))
+        p = max(self.patch.p, self.patch.q)
+        s = np.unique(np.concatenate([np.linspace(a, b, max(9, 2 * p + 1, 33 // (len(self.knots) - 1))) for a, b in zip(self.knots[:-1], self.knots[1:])]))
         S = self.points(s)[0]
-        t = s[[np.argmin(np.sum((S - x)**2, 1)) for x in X]]
-        for _ in range(30):
+        gap = np.linalg.norm(np.diff(S, axis=0), axis=1)
+        reach = 1.5 * np.maximum(np.r_[gap, 0], np.r_[0, gap])  # nothing between a sample and its neighbours is closer than the sample less this
+        D = np.linalg.norm(S[None] - np.asarray(X)[:, None], axis=2)
+        t, r = self._descend(X, s[D.argmin(1)])
+        low = np.ones(D.shape, bool)                            # the curve may bend back: other samples that are closer than their neighbours
+        low[:, 1:] &= D[:, 1:] <= D[:, :-1]
+        low[:, :-1] &= D[:, :-1] <= D[:, 1:]
+        i, k = np.nonzero(low & (D - reach < r[:, None] - 1e-9 * reach.max()))
+        if len(i):
+            u, q = self._descend(X[i], s[k])
+            for a in np.argsort(-q, kind="stable"):             # the closest one is written last
+                if q[a] < r[i[a]] * (1 - 1e-9):
+                    t[i[a]], r[i[a]] = u[a], q[a]
+        return self.uv(t), r
+
+    def _descend(self, X, t):
+        """Newton's method from the starts t, with steps that do not go away from the points."""
+        small = (1e-13 * np.linalg.norm(np.ptp(self.patch.P.reshape(-1, 3), 0)))**2
+        for _ in range(60):
             x, d, dd = self.points(t, 2)
             r = x - X
-            g, h = np.sum(r * d, 1), np.sum(d * d, 1)
+            g, h, now = np.sum(r * d, 1), np.sum(d * d, 1), np.sum(r * r, 1)
             full = h + np.sum(r * dd, 1)
-            new = np.clip(t - g / np.where(full > 0.1 * h, full, h), self.a, self.b)
-            done = np.abs(new - t).max() < 1e-15 * (self.b - self.a)
+            step = g / np.where(full > 0.1 * h, full, h)
+            new = np.clip(t - step, self.a, self.b)
+            for _ in range(20):
+                far = np.sum((self.points(new)[0] - X)**2, 1) > now * (1 + 1e-12) + small
+                if not far.any():
+                    break
+                step[far] *= 0.5
+                new = np.clip(t - step, self.a, self.b)
+            done = np.abs(new - t).max(initial=0) < 1e-15 * (self.b - self.a)
             t = new
             if done:
                 break
-        return self.uv(t), np.linalg.norm(self.points(t)[0] - X, axis=1)
+        return t, np.linalg.norm(self.points(t)[0] - X, axis=1)
 
 
 class _Surface:
@@ -211,17 +236,63 @@ class _Surface:
     def __init__(self, patch):
         self.patch = patch
         self.lo, self.hi = np.array([patch.U[0], patch.V[0]]), np.array([patch.U[-1], patch.V[-1]])
-        g = [np.unique(np.concatenate([np.linspace(a, b, 3) for a, b in zip(k[:-1], k[1:])])) for k in (np.unique(patch.U), np.unique(patch.V))]
+        g = [np.unique(np.concatenate([np.linspace(a, b, max(2 * p, 32 // (len(k) - 1)) + 1) for a, b in zip(k[:-1], k[1:])])) for k, p in ((np.unique(patch.U), patch.p), (np.unique(patch.V), patch.q))]
         g = [x if len(x) < 65 else np.linspace(x[0], x[-1], 65) for x in g]
         self.grid = np.stack(np.meshgrid(*g, indexing="ij"), -1).reshape(-1, 2)
         self.S = patch.evaluate(self.grid)
+        self.shape = tuple(len(x) for x in g)
+        S = self.S.reshape(*self.shape, 3)
+        reach = np.zeros(self.shape)                            # of every point of the grid to its neighbours: nothing between them is closer than the point less this
+        for k in (0, 1):
+            d = np.linalg.norm(np.diff(S, axis=k), axis=2)
+            for part in ((slice(1, None), slice(None)), (slice(None, -1), slice(None))):
+                part = part if k == 0 else part[::-1]
+                reach[part] = np.maximum(reach[part], d)
+        self.reach = 1.5 * reach.ravel()
+
+    def _starts(self, X):
+        """Points of the grid that are closer to a point than their neighbours: (point, place in the grid, distance), for each point the closest one first."""
+        r, (m, n), mid = [], self.shape, self.S.mean(0)
+        S = self.S - mid
+        square = np.sum(S * S, 1)
+        for a in range(0, len(X), 256):
+            x = X[a:a + 256] - mid
+            d = np.maximum(square - 2 * (x @ S.T) + np.sum(x * x, 1)[:, None], 0).reshape(len(x), m, n)
+            low = np.ones(d.shape, bool)
+            low[:, 1:] &= d[:, 1:] <= d[:, :-1]
+            low[:, :-1] &= d[:, :-1] <= d[:, 1:]
+            low[:, :, 1:] &= d[:, :, 1:] <= d[:, :, :-1]
+            low[:, :, :-1] &= d[:, :, :-1] <= d[:, :, 1:]
+            d = np.sqrt(d.reshape(len(x), -1))
+            i, k = np.nonzero(low.reshape(len(x), -1) & (d - self.reach <= d.min(1)[:, None]))
+            r.append((i + a, k, d[i, k]))
+        i, k, d = (np.concatenate(x) for x in zip(*r)) if r else (np.zeros(0, int),) * 2 + (np.zeros(0),)
+        o = np.lexsort((d, i))
+        return i[o], k[o], d[o]
 
     def project(self, X):
+        """Closest points and their distances. The surface may bend back, so all places are tried where the grid shows that it could be closest."""
+        i, k, d = self._starts(X)
+        first = np.r_[True, i[1:] != i[:-1]] if len(i) else np.zeros(0, bool)
+        uv, r = self._descend(X, self.grid[k[first]])
+        rest = np.flatnonzero(~first)
+        rest = rest[d[rest] - self.reach[k[rest]] < r[i[rest]] - 1e-9 * self.reach.max()]
+        if len(rest):
+            at, q = self._descend(X[i[rest]], self.grid[k[rest]])
+            for a in np.argsort(-q, kind="stable"):             # the closest one is written last
+                n = i[rest[a]]
+                if q[a] < r[n] * (1 - 1e-9):
+                    uv[n], r[n] = at[a], q[a]
+        return uv, r
+
+    def _descend(self, X, uv):
+        """Newton's method from the starts uv, with steps that do not go away from the points."""
         P = self.patch.P.reshape(-1, 3)
-        uv = self.grid[[np.argmin(np.sum((self.S - x)**2, 1)) for x in X]]
-        for _ in range(40):
-            R = self.patch.functions(uv)
-            r, a, b = R[0] @ P - X, R[1] @ P, R[2] @ P
+        small = (1e-13 * np.linalg.norm(np.ptp(P, 0)))**2
+        R = self.patch.functions(uv)
+        r = R[0] @ P - X
+        for _ in range(60):
+            a, b = R[1] @ P, R[2] @ P
             ga, gb = np.sum(r * a, 1), np.sum(r * b, 1)
             H = np.array([[np.sum(a * a, 1) + np.sum(r * (R[3] @ P), 1), np.sum(a * b, 1) + np.sum(r * (R[5] @ P), 1)], [np.zeros(len(X)), np.sum(b * b, 1) + np.sum(r * (R[4] @ P), 1)]])
             H[1, 0] = H[0, 1]
@@ -235,7 +306,20 @@ class _Surface:
             det = H[0, 0] * H[1, 1] - H[0, 1]**2
             step = np.stack([(H[1, 1] * ga - H[0, 1] * gb) / det, (H[0, 0] * gb - H[1, 0] * ga) / det], 1)
             new = np.clip(uv - step, self.lo, self.hi)
-            done = np.abs((new - uv) / (self.hi - self.lo)).max() < 1e-15
+            R = self.patch.functions(new)
+            s, now = R[0] @ P - X, np.sum(r * r, 1)
+            for _ in range(20):
+                far = np.flatnonzero(~(np.sum(s * s, 1) <= now * (1 + 1e-12) + small))
+                if not len(far):
+                    break
+                step[far] *= 0.5
+                new[far] = np.clip(uv[far] - step[far], self.lo, self.hi)
+                s[far] = self.patch.functions(new[far])[0] @ P - X[far]
+                R = None
+            if R is None:
+                R = self.patch.functions(new)
+            r = s
+            done = np.abs((new - uv) / (self.hi - self.lo)).max(initial=0) < 1e-15
             uv = new
             if done:
                 break
