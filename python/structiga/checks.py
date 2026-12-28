@@ -251,7 +251,8 @@ def support_moments(result):
     -------
     list of dict
         One for each edge that ``clamp`` holds, or whose rotation another support holds: ``shell``, its number; ``edge``, its name, or None for a support along a curve; ``uv``, places on the edge, shape (m, 2); ``error``, what has to be added to the moments there, relative to them, in the mean weighted by the
-        moments, so that ``(1 + error) * M`` is a better value; ``share``, the same relative to the moment that would strain the section as much as the most strained place of the model; ``size``, the moment of the edge in this measure. Edges without a moment, and those at which other supports leave no free turn, are left out.
+        moments, so that ``(1 + error) * M`` is a better value; ``share``, the same relative to the moment that would strain the section as much as the most strained place of the model; ``size``, the moment of the edge in this measure. Edges without a moment, and those at which other supports leave no free turn, are left out,
+        and so are those where a moment is applied or handed over by a joint on the same line, since the reaction contains it.
 
     See Also
     --------
@@ -272,6 +273,35 @@ def support_moments(result):
     48.7 51.5
     """
     return _edges(result.shell, result.d, result.K @ np.asarray(result.d) - result.f)
+
+
+def _shared(model, i, uv, work, d):
+    """Whether the reaction at a held line of the shell i holds more than the moment of this shell: a moment that is applied there, or that a joint on the same line hands over."""
+    from .patch import EDGES
+    s = model.shells[i]
+    P = s.patch
+    line = P.evaluate(uv[np.lexsort(uv.T)])
+    near = 1e-4 * np.linalg.norm(np.ptp(P.P.reshape(-1, 3), 0)) + 1.01 * np.linalg.norm(np.diff(line, axis=0), axis=1).max(initial=0)
+
+    def on(x):
+        """Points on the line, of which the two nearest known points span a chord."""
+        o = np.linalg.norm(x[:, None] - line, axis=2)
+        k = np.argsort(o, axis=1)[:, :2]
+        a, b = line[k[:, 0]], line[k[:, 1]]
+        off = np.linalg.norm(np.cross(b - a, x - a), axis=1) / np.linalg.norm(b - a, axis=1)
+        return (o.min(1) < near) & (off < 0.02 * near + 1e-4 * np.linalg.norm(np.ptp(line, axis=0)))
+    for kind, where, par, *_ in s._all_of("_loads"):
+        if kind == "moment" and np.any(par) and isinstance(where, str) and where in EDGES and on(P.evaluate(P._edge_points(where))).all():
+            return True
+    if model is s:
+        return False
+    if any(kind == "moment" and np.any(par) and on(model.shells[c.patch].patch.evaluate(np.asarray(c.uv))).all() for c, _, kind, par in model._all_of("_curves")):
+        return True
+    if not model.joints:
+        return False
+    x = model.joint_results(d)
+    here = on(x["x"])
+    return abs(np.sum((x["moment"] * x["length"])[here])) > 0.01 * abs(work)
 
 
 def _edges(model, d, r):
@@ -295,6 +325,8 @@ def _edges(model, d, r):
         M = abs(true) / turn
         most = np.sqrt(max(D * top, M**2))
         if not M > 1e-6 * most:                                 # nothing but rounding
+            continue
+        if _shared(model, i, uv, true / turn * w.sum(), d):
             continue
         out.append(dict(shell=i, edge=edge, uv=uv, error=float((true - read) / read) if read else np.inf, share=float((true - read) / turn / most), size=float(M / most)))
     return out
