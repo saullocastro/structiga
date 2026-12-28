@@ -16,6 +16,7 @@ The first release: isogeometric analysis of shells on the spline surfaces of the
 - **Accuracy.** Error estimates, local refinement, refinement to a tolerance.
 - **Loads and supports of daily use.** Loads as functions of the place, total forces, supports along the normal, straight edges, hard and soft supports, springs and masses at points, elastic foundations, loads that stay constant while others grow.
 - **Results out.** Files for ParaView, pictures and interactive views with structCAD.
-- **Warnings.** Coarse meshes, moments read on clamped edges and soft supports are told once with the size of the effect.
+- **Warnings.** Coarse meshes, also on elastic foundations, moments read on clamped edges, soft supports, pressures that push against each other, and vibrations about a linear state that bends too much are told once with the size of the effect.
+- **Refusals.** States of another mesh, strains of modes about a nonlinear state without saying which ones, and load steps in which a shell jumps over a rigid body or over itself.
 - **Speed.** A sparse solver with threads; results do not depend on their number.
 - **For language models.** The guide `llms.txt` in the documentation, whose examples are tested.

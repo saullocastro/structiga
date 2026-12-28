@@ -9,7 +9,7 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from . import _core
-from .model import Model, _flat, _force, _linear, recorded
+from .model import Model, _exact, _flat, _force, _linear, recorded
 from .checks import read
 from .hierarchy import LocalPatch
 from .joints import _normals
@@ -1234,8 +1234,11 @@ class Shell(Model):
         Returns
         -------
         float
-            Energy of the exact strains, by the quadrature of the elements. Fails like :meth:`strains`.
+            Energy of the exact strains, by the quadrature of the elements. Fails like :meth:`strains`. For a linear state half the work of the loads is meant as a rule, ``static().compliance / 2`` or
+            ``d @ (shell.calc_K0() @ d) / 2``: a warning tells where the two differ.
         """
+        _exact(self, d)
+        d = np.asarray(_flat(d), float)
         links = [self._k.joint(i, _flat(d), 1.0) for i in range(len(self._links))]
         contacts = [np.sum(x["pressure"] * np.maximum(-x["gap"], 0) * x["area"]) / 2 for x in self.contact_results(d)]
         return self._strain_energy(d) + float(sum(np.sum(x[5] * x[6]) for x in links) + sum(contacts)) + sum(x["energy"] for x in self.foundation_results(d))

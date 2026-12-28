@@ -11,7 +11,7 @@ import scipy.sparse as sp
 
 from . import _core
 from ._fixed import Fixed
-from .checks import look
+from .checks import look, motion
 from .patch import _place, _plain
 from .section import _rates
 from .supports import Extension, condition, reduce
@@ -83,6 +83,19 @@ def _flat(d):
     if np.iscomplexobj(d):
         raise ValueError("displacements: these are complex amplitudes. Give the real and the imaginary part, d.real and d.imag, one after the other: the motion is d.real cos(w t) - d.imag sin(w t)")
     return [] if d is None else np.asarray(d, float).ravel()
+
+
+def _exact(model, d):
+    """Say that the energy of the exact strains is not that of a linear state, where it is not."""
+    if not isinstance(d, LinearState) or not np.any(d):
+        return
+    from .checks import AccuracyWarning, _outside
+    x = np.array(d)
+    e = 1e-6 * max(np.ptp(s.patch.P.reshape(-1, 3), 0).max() for s in model.shells) / np.abs(x[:3 * model._first[-1]]).max(initial=1e-300)
+    small, whole = 0.5 * (model.energy(e * x) + model.energy(-e * x)) / e**2, model.energy(x)
+    if abs(whole - small) > 0.03 * small:
+        warnings.warn(f"energy: these are displacements of a linear analysis, and at their size the terms of second order make the energy {whole / small:.3g} times that of the linear theory, d @ (model.calc_K0() @ d) / 2, which is half the work of the loads. "
+                      "energy() always takes the exact strains", AccuracyWarning, stacklevel=_outside())
 
 
 def _own(model, d):
@@ -1544,7 +1557,8 @@ class Model(Fixed):
             States, energies, and gradients of results at one time, of integrals and of bounds over the time.
         """
         from .dynamics import Transient
-        return Transient(self, times, **options)
+        r = Transient(self, times, **options)
+        return motion(r, "transient", np.asarray(r.d), bool(r.linear))
 
     def quasistatic(self, times=(0.0, 1.0), **options):
         """Equilibrium states along a history of loads and prescribed displacements, for contact with friction.
@@ -1582,7 +1596,8 @@ class Model(Fixed):
             Complex amplitudes, and gradients.
         """
         from .vibration import Harmonic
-        return Harmonic(self, frequencies, loads, **options)
+        r = Harmonic(self, frequencies, loads, **options)
+        return motion(r, "harmonic", np.asarray(r.d))
 
     def random(self, spectrum, loads=None, **options):
         """Stationary random vibration under loads with given spectra.
@@ -1602,7 +1617,8 @@ class Model(Fixed):
             Root mean squares of displacements and stresses, and gradients.
         """
         from .vibration import Random
-        return Random(self, spectrum, loads, **options)
+        r = Random(self, spectrum, loads, **options)
+        return motion(r, "random", r._parts(), together=True)
 
     def panel_flutter(self, flow, **options):
         """Smallest dynamic pressure of a supersonic flow at which the shell flutters or diverges.

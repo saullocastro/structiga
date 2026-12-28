@@ -338,6 +338,18 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - `how="integral"` on locally refined trimmed shells: only cut elements need the fine rule, because only their points move. The lines of the smallest elements through the whole patch gave some 1e7 points.
 
 
+## Third audit (`audit_iga5`)
+
+- **Marks of linear states** (`model.LinearState`, `SmallState`). Sums, products with numbers and the functions in `_LINEAR` keep the mark; plain copies lose it and then need `linear=True`. A mode about a state of a nonlinear path is neither: its strains depend on that state, so they are refused with the way to compute them.
+- **Closest points** (`joints._Surface`): one start of Newton's method per point is not enough on patches that bend back. Several starts from a grid whose density follows the control points, steps that are halved until the distance falls, and the best of all ends.
+- **Elastic foundations**: the estimate of Zienkiewicz and Zhu does not see that a bed is not followed, since the stresses are smooth. `checks._on_bed` solves on halved elements, once per mesh size, up to 10 000 unknowns. The energy of the bed belongs into the denominator of `roughness`: an even pressure on an even bed strains nothing, and rounding was called a coarse mesh.
+- **Vibration about a linear state** (`checks.bent`): the stiffness that `static()` leaves out is measured on the modes, by the tangent at the state against that of the linear theory. In about 25 cases it found every error of the frequency above 1.6 %, and no good case.
+- **Steps over a body** (`contact._passed`). The solver sees only the ends of a step. A point is refused behind a sphere or a cylinder if the straight way from its last place goes through the body and the direction from the centre has turned by more than 90 degrees, or if it lies deeper than half the radius. A shell that slides around more than a quarter of the body in one step is
+  refused as well. Between shells the side of the last state does this work; for a shell on itself `follows` limits the step, now also the last one of a path. Points between the watched ones are not seen: a ball smaller than their distance can slip through.
+- **Moments at clamps** where a moment is applied, or handed over by a joint on the same line, are left out of `support_moments`: the reaction contains both.
+- **`energy(d)`** stays that of the exact strains. A warning tells where it is not half the work of a linear analysis.
+- **Higher modes and vibrations** (`checks.look`, `checks.motion`) are judged by the same `roughness` as the first mode; random vibrations by the principal parts of the covariance, weighted with their energy.
+
 ## Constant loads and elastic foundation
 
 - `hold_loads` moves the lists of loads of the model and its shells into `_other`. `Model._constant()` swaps them back for the length of a block, so that every function of loads (`calc_fext`, `calc_KL`, `gradients.d_fext`, `d_KL`) serves both kinds. No second model is copied.

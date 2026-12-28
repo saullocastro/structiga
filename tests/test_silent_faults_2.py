@@ -274,3 +274,41 @@ def test_reactions_that_hold_more_than_the_moment_of_the_shell():
     assert si.checks.support_moments(both.static()) == []
     both.shells[1].clamp("u0")
     assert [abs(x["error"]) < 1e-3 for x in si.checks.support_moments(both.static())] == [True, True]
+
+
+def heard(f):
+    """Texts of the warnings of accuracy, each analysis as if it were the first of its size."""
+    si.checks._seen.clear()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f()
+    return [str(x.message) for x in w if issubclass(x.category, si.AccuracyWarning)]
+
+
+def test_coarse_meshes_for_higher_modes_and_vibrations():
+    """With 5 elements the first frequency is right to 0.5 % and the eleventh 21 % too high; a harmonic response there was wrong by 84 %, a random one by 40 %, without a word."""
+    def model(n):
+        s = strip((n, 2))
+        s.clamp("u0")
+        s.add_edge_force("u1", (0, 0, 10.))
+        return s
+    c, f = model(5), model(16)
+    assert not heard(lambda: c.frequencies(3)) and not heard(lambda: f.frequencies(9))
+    assert any("number 12" in x for x in heard(lambda: c.frequencies(12)))
+    high = [500., 2850.]
+    for s, count in ((c, 1), (f, 0)):
+        assert len([x for x in heard(lambda: s.harmonic(high, damping=(5., 0))) if "coarse for this vibration" in x]) == count
+        assert len([x for x in heard(lambda: s.random(lambda w: 1., band=(3500., 5600.) if count else (30., 1700.), damping=(5., 0))) if "coarse for this vibration" in x]) == count
+    assert not heard(lambda: c.harmonic([20., 60.], damping=(5., 0)))
+
+
+def test_energy_of_linear_states():
+    """energy() takes the exact strains: for displacements of a linear analysis larger than the thickness it is not half the work of the loads, by factors up to 1e8, which nobody was told."""
+    s = strip()
+    s.clamp("u0")
+    s.add_edge_force("u1", (0, 0, .1))
+    r = s.static()
+    assert not heard(lambda: s.energy(r.d)) and np.isclose(s.energy(r.d), r.compliance / 2, rtol=1e-3)
+    s.add_edge_force("u1", (0, 0, 2000.))
+    r = s.static()
+    assert any("half the work" in x for x in heard(lambda: s.energy(r.d))) and not heard(lambda: s.energy(np.array(r.d)))

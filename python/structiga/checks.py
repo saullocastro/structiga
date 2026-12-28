@@ -1,6 +1,6 @@
 r"""What a user should hear without asking: the mesh is too coarse for a result, or a soft support of a shell with transverse shear is much softer than that of the handbooks.
 
-The analyses :meth:`structiga.Shell.static`, ``buckling``, ``frequencies`` and ``nonlinear`` and the ``strength`` of their results call :func:`look` themselves. Every warning comes once for meshes of the same size, so that an optimisation does not repeat it. To switch them off:
+The analyses :meth:`structiga.Shell.static`, ``buckling``, ``frequencies`` and ``nonlinear`` and the ``strength`` of their results call :func:`look` themselves; ``harmonic``, ``random`` and ``transient`` call :func:`motion`. Every warning comes once for meshes of the same size, so that an optimisation does not repeat it. To switch them off:
 ``warnings.simplefilter("ignore", si.AccuracyWarning)``; the estimates are then not computed.
 
 Notes
@@ -14,6 +14,8 @@ Notes
 is about the relative error of the work of the loads, of a load factor or of a squared frequency, as long as the error comes from strains that change too much from element to element. The limit is 1.5 %. It is found for waves that are too short for the mesh, the case with the largest errors: a cylinder
 with an error of 44 % of the buckling load has 3 %, one with 1 % has 1 %. It costs a small part of the analysis and is no estimate to rely on: layers at supports, joints and very coarse meshes hide from it. :func:`structiga.refinement.estimate` solves on a finer mesh and gives the
 error of the result itself.
+
+Of ``buckling`` and ``frequencies`` all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of ``harmonic`` and ``transient`` it is a number of the states, of ``random`` the principal parts of the covariance, weighted with their strain energy.
 
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.
@@ -129,6 +131,11 @@ def roughness(model, d, linear=True):
     >>> si.checks.roughness(plate, mode)[0] < 1e-4
     True
     """
+    return _rough(model, d, linear)[:2]
+
+
+def _rough(model, d, linear=True):
+    """As :func:`roughness`, and the energy to which the first number belongs."""
     parts = [_recovered(s, d[model._places(i)], linear) for i, s in enumerate(model.shells)]
     whole = sum(J @ e for J, e, _ in parts)
     if model._bedded:                                           # the bed has its part in the work of the loads. Under an even pressure it has all of it, and the strains are rounding
@@ -136,7 +143,7 @@ def roughness(model, d, linear=True):
         whole += float(x @ (model._soil() @ x))
     _, e, x = max(parts, key=lambda p: p[1].max())
     k = e.argmax()
-    return float(sum(J @ x for J, _, x in parts) / max(whole, 1e-300)), float(np.sqrt(x[k] / max(e[k], 1e-300)))
+    return float(sum(J @ x for J, _, x in parts) / max(whole, 1e-300)), float(np.sqrt(x[k] / max(e[k], 1e-300))), float(whole)
 
 
 def softness(model, d, work):
@@ -563,4 +570,70 @@ def look(result, what, d, linear=True, level=3):
     elif whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
         warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
+    elif what in ("buckling", "frequencies"):
+        k = np.flatnonzero(result.values > 1e-4 * np.max(result.values, initial=0.0))      # not a rigid motion; the first one is that of above
+        x = [(roughness(model, result.modes[:, i])[0], i) for i in _some(k[1:], model)]
+        if x and max(x)[0] > MESH:
+            x, i = max(x)
+            warnings.warn(f"the mesh is coarse for the higher ones of these results: the {'load factor' if what == 'buckling' else 'square of the frequency'} number {i + 1} is too large by about {100 * x:.0f} % or, on a very coarse mesh, much more; the first one passes. "
+                          "Use smaller elements or degree 4 if it matters, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
+    return result
+
+
+def _some(k, model, most=6):
+    """Some of the numbers k, with the last one: all in small models, where the estimate costs next to nothing."""
+    return k if model.n < FINE // 2 or len(k) <= most else k[np.unique(np.linspace(0, len(k) - 1, most).round().astype(int))]
+
+
+def motion(result, what, states, linear=True, together=False, level=3):
+    """Warn if the mesh is coarse for a vibration, by :func:`roughness` of its states.
+
+    Parameters
+    ----------
+    result : object
+        Result of ``harmonic``, ``random`` or ``transient``; it is returned.
+    what : str
+        Name of the analysis.
+    states : numpy.ndarray
+        Displacements at frequencies or times, shape (m, n), real or complex.
+    linear : bool, optional
+        Take the linear strains. True by default.
+    together : bool, optional
+        Whether the states are parts of one result, whose energies are added, as those of a random vibration. False by default: each one is judged.
+    level : int, optional
+        `stacklevel` of the warnings.
+
+    Returns
+    -------
+    object
+        The result.
+
+    Warns
+    -----
+    AccuracyWarning
+        Once for each analysis and size of the mesh.
+    """
+    model = result.model
+    mesh = what, model.n, len(model.shells)
+    if not _wanted() or mesh in _seen or model.n > LARGE or not np.any(states):
+        return result
+    _seen.add(mesh)
+    x = np.asarray(states)
+    if linear:
+        energy = np.sum(x.conj() * (model.calc_K0() @ x.T).T, 1).real
+        k = np.argsort(-energy)[:6 if together else 3]
+    else:                                                       # rotations have no energy that a matrix gives
+        k = np.zeros(0, int)
+    if not together:                                            # the most strained states, and some of all
+        k = np.unique(np.r_[k, np.linspace(0, len(x) - 1, 9).round().astype(int)])
+    part = lambda y: np.real(y) if np.linalg.norm(np.real(y)) >= np.linalg.norm(np.imag(y)) else np.imag(y)
+    e, _, energy = np.array([_rough(model, np.array(part(x[i])), linear) for i in k if np.any(x[i])] or np.zeros((1, 3))).T
+    k = np.array([i for i in k if np.any(x[i])] or [0])
+    if what == "transient":                                     # not those that have hardly begun to move
+        e = np.where(energy > 1e-2 * energy.max(), e, 0)
+    worst, i = (float(e @ energy / max(energy.sum(), 1e-300)), 0) if together else (float(e.max()), int(k[e.argmax()]))
+    if worst > MESH:
+        where = {"harmonic": lambda: f" at the angular frequency {result.frequencies[i]:.4g}", "transient": lambda: f" at the time {result.times[i]:.4g}", "random": lambda: ""}[what]()
+        warnings.warn(f"the mesh is coarse for this vibration: the waves{where} are too short for the elements, and their strain energy is wrong by about {100 * worst:.0f} %. The frequencies of such waves are too high, so near a resonance the response can be wrong by any factor. "
+                      "Use smaller elements or degree 4, and compare with halved ones, model.divided(...)", AccuracyWarning, stacklevel=level)
     return result

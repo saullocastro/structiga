@@ -9,7 +9,7 @@ from ._fixed import spelled
 from .checks import read
 from .varying import _Beside
 from .joints import Curve, Joint, _Line, _normals, _ending, _flux, _more, _stiff, _size, _soft, _tree, find_joint, find_joints
-from .model import LinearState, Model, _flat, _force, _linear, _own, recorded, unrecorded
+from .model import LinearState, Model, _exact, _flat, _force, _linear, _own, recorded, unrecorded
 from .placed import Spread, _Spread, _steady, components, force as _any_force
 from .patch import EDGES, _filled, _number, _place, _plain, _vector
 from .shell import Shell
@@ -902,8 +902,10 @@ class Structure(Model):
         Returns
         -------
         float
-            Energy. The share of the joints, ``sum(r["energy"] * r["length"])`` of :meth:`joint_results`, should be small.
+            Energy. The share of the joints, ``sum(r["energy"] * r["length"])`` of :meth:`joint_results`, should be small. It is that of the exact strains, also for a linear state; half the work of the loads is ``static().compliance / 2`` or
+            ``d @ (structure.calc_K0() @ d) / 2``, and a warning tells where the two differ.
         """
+        _exact(self, d)
         d = np.asarray(_flat(d), float)                          # with all terms, also for a linear state
         r = [self.joint_results(d), *self.support_results(d)]
         r += [dict(energy=x["pressure"] * np.maximum(-x["gap"], 0) / 2, length=x["area"]) for x in self.contact_results(d)]

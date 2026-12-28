@@ -509,6 +509,11 @@ class Random:
         k = t > 1e-15 * max(t[-1], 1e-300)
         return t[k], V[:, k] / n[:, None], V[:, k] * n[:, None]         # Q = B V t^1/2, and for u = B c: u = Q t^-1/2 W' c with W = V n^2
 
+    def _parts(self):
+        """States without correlation whose squares add up to the covariance of the displacements, shape (m, n)."""
+        t, V, _ = self._covariance(0)
+        return (self._B @ V * np.sqrt(t)).T
+
     def value(self, result):
         """Root of the mean square of a result.
 
