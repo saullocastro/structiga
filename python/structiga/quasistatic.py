@@ -194,6 +194,7 @@ class Quasistatic(Transient):
                 for s in np.linspace(0, 1, 9)[1:]:
                     self._carry(f, s)
                     d = self._solve(d + move / 8, [a + s * (b - a) for a, b in zip(before, f)] + f[len(before):])
+        self._outside(y[0], d)
         return d, self._slip(d) if self._slides else y[1], held, (d - y[0]) / h
 
     def _free(self, d):

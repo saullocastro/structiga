@@ -21,6 +21,7 @@ from .model import LinearState, SmallState, _marked
 from .view import Shown
 from .measures import smooth_maximum
 from .checks import bent
+from .contact import _faces_from, _passed
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
 from .sparse import Factor, reduced
@@ -1701,14 +1702,17 @@ class Nonlinear(Shown):
         last = {}
         least = 1e-14 * np.abs(shell.calc_K0().diagonal()).max() * max(np.ptp(x.patch.P.reshape(-1, 3), 0).max() for x in shell.shells) if self._bodies else 0.0
 
-        def calc_fint(c, silent=False, inc=1.0):
-            d = full(c, inc)
+        def follow():
             if slides and len(an.cs) != accepted[0]:            # the sides of the shells on which the points are, from the last state of the path
                 accepted[0] = len(an.cs)
                 for x in slides:
                     if not x.follows(full(an.cs[-1], an.increments[-1])):
-                        raise RuntimeError("a shell in contact with itself moves too far in a step to see what it passes: use a smaller maxInc, or quasistatic()")
+                        raise RuntimeError("a shell in contact with itself moves too far in a step to see what it passes: use a smaller initialInc and maxInc, or quasistatic()")
                     x.accept(full(an.cs[-1], an.increments[-1]), x.slip0)
+
+        def calc_fint(c, silent=False, inc=1.0):
+            d = full(c, inc)
+            follow()
             self._carry(inc)
             r = shell._inner_force(d)
             if self._bodies:                                    # a body may be the only load: then its force is what to compare with
@@ -1787,6 +1791,18 @@ class Nonlinear(Shown):
                     self._followed(an, method.removeprefix("arc_length_"), start, full, Z, d0, ref, q0)
                 else:
                     an.static(NLgeom=True, silent=True)
+        follow()                                                # also the last step, after which the solver asks for no more forces
+        solid = [c for c in shell._contacts if c.body is not None]
+        if solid and len(an.cs):
+            states = [(0.0, np.zeros(shell.n))] * (start is None) + [(lam, full(c, lam)) for lam, c in zip(an.increments, an.cs)]
+            for k, (lam, d) in enumerate(states):
+                self._carry(lam)
+                now = [_faces_from(c, d) for c in solid]
+                for c, x, y in zip(solid, now if k == 0 else before, now):
+                    message = _passed(c, x, y)
+                    if message:
+                        raise RuntimeError(f"{message}, between the load factors {states[k - 1][0]:.4g} and {lam:.4g}: use a smaller initialInc and maxInc, or quasistatic(), which shortens its steps")
+                before = now
         for x in slides:
             x.release()
         if start is not None:                                   # the state itself is the first of the path

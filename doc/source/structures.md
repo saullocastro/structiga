@@ -248,6 +248,8 @@ The force can only act at the watched points. If the contact is narrower than an
 solves again with more points near the contact where the error is above 2 % (5 % for the force in a time step). If that is not enough, or the density is given, a warning names the pair, the place, the error and the density that is enough. The estimate does not contain the error of the
 shell itself: a ball on a coarse mesh needs small elements as well. In long time integrations it is made at one step, that with the largest pressures. For differences or an optimisation give the density that was found, see {mod}`structiga.resolution`.
 
+Where a shell touches itself, the points of both faces are watched, and each face gives half of the force. The pressure between the faces is the sum of the `pressure` of both, about twice each of them.
+
 Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
 Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses.
 

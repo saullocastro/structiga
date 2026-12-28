@@ -812,6 +812,31 @@ class Contact(Levels):
                 warnings.warn(f"the shell {self.a} slides by {r['slip'][on].max():.3g} over the shell {self.b}, more than an element: the opponents are those of the start", RuntimeWarning, stacklevel=4)
 
 
+def _faces_from(c, d, pose=None):
+    """Points of the faces of a contact with a rigid body in a state, as the body sees them. pose: its place, by default the present one."""
+    if not hasattr(c, "group"):
+        return c.points.at(d)[:, :3]
+    x, b, pose = c._middle(d)[0], c.body, c.pose if pose is None else pose
+    if b.moves:
+        p = b._centre(b.par)
+        x = (x - pose[:3] - p) @ pose[3:].reshape(3, 3) + p
+    return x
+
+
+def _passed(c, x, y):
+    """Whether points went through a rigid body from x to y, the points of `_faces_from` in two states that follow each other: they are on the other side and the straight way between goes through the body, or they lie deep inside.
+
+    The solver only sees the two states. If it finds none of the points inside, it takes the far side for free space."""
+    b = c.body
+    if isinstance(b, Plane) or b.sign < 0:
+        return None
+    R = b.par[-1]
+    a, e = (b._across(x, b.par), b._across(y, b.par)) if isinstance(b, Cylinder) else (x - b.par[:3], y - b.par[:3])
+    t = np.clip(-_dot(a, e - a) / np.maximum(_dot(e - a, e - a), 1e-300), 0, 1)[:, None]
+    through = (_dot(a, e) < 0) & (np.linalg.norm(a + t * (e - a), axis=1) < R) | (_dot(e, e) < R * R / 4)        # or it stopped near the middle, from where the force may push to any side
+    return f"the shell {c.a} passes into or through the {type(b).__name__.lower()} of the radius {R:.4g} within a step" if through.any() else None
+
+
 def _partners(a, b, uv):
     """Closest points of the shell b in the reference, and whether they exist: inside the patch and inside its outline."""
     c, off = _closest(b.patch, a.patch.evaluate(uv))

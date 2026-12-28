@@ -227,3 +227,50 @@ def test_displacements_of_another_mesh_are_refused():
         with pytest.raises(ValueError, match="another mesh"):
             f(d)
     assert len(s.foundation_results(s.static().d)) == 2
+
+
+@pytest.mark.parametrize("sliding, step", [(False, 1.), (True, 1.), (True, .3)])
+def test_shells_do_not_jump_over_rigid_bodies(sliding, step):
+    """A cantilever pressed on a roller by one step of the load was found behind it: the end at -0.164 instead of -0.021, without any contact force."""
+    from structiga.contact import Cylinder
+
+    def pressed():
+        s = strip((10, 1))
+        s.clamp("u0")
+        s.add_edge_force("u1", (0, 0, -3000.))
+        s.add_contact(Cylinder(.02, (.7, 0, -.03), (0, 1, 0)), sliding=sliding, density=(3, 1))
+        return s
+    with pytest.raises(RuntimeError, match="passes into or through the cylinder"):
+        pressed().nonlinear(initialInc=step, maxInc=step)
+    if sliding and step == 1:                                   # the quasistatic path shortens the step by itself
+        s = pressed()
+        with pytest.warns(RuntimeWarning, match="too narrow"):
+            r = s.quasistatic(step=[0, 1.])
+        assert abs(s.displacement(r.d[-1], (1, .5))[0, 2] + .0208) < 2e-4
+
+
+def test_legs_do_not_jump_over_each_other():
+    """The last step of a path of a shell that touches itself was not checked: the legs of a hairpin passed each other by 37 mm in one step."""
+    from test_sliding import hairpin
+    s = hairpin(True, n=16)
+    with pytest.raises(RuntimeError, match="contact with itself moves too far"):
+        s.nonlinear(initialInc=1., maxInc=1.)
+
+
+def test_reactions_that_hold_more_than_the_moment_of_the_shell():
+    """A moment applied on a clamped edge, or handed over by a second shell that is joined there, was taken for an error of the moment that is read: -60 % and +70 % on fine meshes."""
+    def leg(x, n=16):
+        s = si.Shell(si.Patch([[(0, 0, 0), (0, .2, 0)], [(x, 0, 0), (x, .2, 0)]], degree=1).refine(3, (n, 2)), si.isotropic(E, 0., .01, 2700))
+        s.add_pressure(1e3)
+        return s
+    s = leg(1.)
+    s.clamp("u0")
+    assert abs(si.checks.support_moments(s.static())[0]["error"]) < 1e-3
+    s.add_edge_moment("u0", 300.)
+    r = s.static()
+    assert si.checks.support_moments(r) == [] and abs(s.resultants(r.d, (0, .5))[1][0, 0] + 500) < 1
+    both = si.Structure([leg(1.), leg(-1.)])
+    both.shells[0].clamp("u0")
+    assert si.checks.support_moments(both.static()) == []
+    both.shells[1].clamp("u0")
+    assert [abs(x["error"]) < 1e-3 for x in si.checks.support_moments(both.static())] == [True, True]

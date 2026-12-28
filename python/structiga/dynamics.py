@@ -15,6 +15,7 @@ from . import gradients as gr
 from . import resolution
 from .analyses import Nonlinear, Static, _Factor, _lu, _measure
 from .bodies import Bodied, RigidMotion
+from .contact import _faces_from, _passed
 from .linearized import CaseSum, Linear, Pairs, cases_of, constraints_gradient, mass_gradient, mass_matrix, massive, plus, rate_gradient
 from .measures import smooth_maximum
 from .model import _marked
@@ -522,7 +523,16 @@ class Transient(Shown):
         if self._loose:
             self._eq.put(z[0])
             z = (*z, self._eq.turns(z[0]))
+        self._outside(y[0], z[0])
         return (*z, self._slip(z[0])) if self._slides else z
+
+    def _outside(self, d0, d):
+        """Refuse a step from d0 to d within which the shell went through a rigid body: a shorter one finds the contact."""
+        for c in self.model._contacts:
+            if c.body is not None:
+                message = _passed(c, _faces_from(c, d0[:self.model.n], getattr(c, "pose0", None)), _faces_from(c, d[:self.model.n]))
+                if message:
+                    raise _Step(message)
 
     # -- contacts with friction: the elastic slip of all points is the last part of a state
     def _accept(self, y, f=None):

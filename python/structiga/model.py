@@ -1222,6 +1222,11 @@ class Model(Fixed):
         ------
         ValueError
             If a contact has friction, since its forces depend on the steps before.
+
+        Notes
+        -----
+        Where a shell touches itself, or two shells are given to each other both ways, the points of both faces are watched, and those of each face give half of the force. The pressure between the faces is then the sum of the numbers
+        of both, about twice each of them; ``sum(pressure * area)`` over both faces is the force that presses them together, and ``force`` is that of the points of the shell alone, without what they push in return on other places of the same shell.
         """
         if self._rubs():
             raise ValueError("the contact forces with friction depend on the steps before: use contact_results of the path, from quasistatic() or transient()")
