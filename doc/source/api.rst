@@ -63,6 +63,8 @@ Warnings
 
 .. autofunction:: structiga.checks.softness
 
+.. autofunction:: structiga.checks.foundation_error
+
 .. autofunction:: structiga.checks.support_moments
 
 .. autofunction:: structiga.checks.read

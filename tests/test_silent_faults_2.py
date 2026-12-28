@@ -114,3 +114,73 @@ def test_points_of_bent_edges_are_found():
         P = si.Patch(np.stack([c, c + [0, 0, 5.]], 1), (6, 1)) if k % 2 else si.Patch(np.stack([c, c + [0, 0, 5.]], 1), (3, 1), (np.r_[[0] * 4, .25, .5, .75, [1] * 4], [0, 0, 1, 1]))
         line = _Line(P, "v0")
         assert line.project(line.points(rng.random(100))[0])[1].max() < 1e-10
+
+
+def bedded(n, bed=1e8, kind="point"):
+    """Plate 2 x 1 x 0.01 on a bed whose length (4 D / k)^(1/4) is 0.13."""
+    s = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(2, 0, 0), (2, 1, 0)]], degree=1).refine(3, (2 * n, n)), si.isotropic(E, .3, .01))
+    s.fix(["u0", "u1", "v0", "v1"], "xy")
+    s.add_foundation(bed)
+    s.add_pressure(-1e3) if kind == "even" else s.add_surface_force((0, 0, lambda x: -1e4 * np.exp(-((x[:, 0] - .9)**2 + (x[:, 1] - .45)**2) / .02)))
+    return s
+
+
+def told(s):
+    si.checks._seen.clear()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        d = s.static().d
+    return d, [str(x.message) for x in w if issubclass(x.category, si.AccuracyWarning)]
+
+
+def test_coarse_mesh_on_a_foundation_warns():
+    """The strains of a dimple that the elements smear are smooth, so nothing was said, or only of the work."""
+    fine = bedded(20)
+    with si.checks.quiet():
+        w = fine.displacement(fine.static().d, (.9, .45, 0))[0, 2]
+    for n, coarse in ((2, True), (4, True), (10, False)):
+        s = bedded(n)
+        d, text = told(s)
+        error, place = si.checks.foundation_error(s.static())
+        true = 1 - s.displacement(d, (.9, .45, 0))[0, 2] / w
+        assert any("elastic foundation" in t for t in text) == coarse
+        assert abs(true) < 2 * error + .01 and (not coarse or np.linalg.norm(np.subtract(place, (.9, .45, 0))) < .5)
+    # a part of the bed is taken away: 14 % of the largest displacement are missing, with an error of the work of 0.8 %
+    gone = lambda x: 1e8 * (np.hypot(x[:, 0] - 1, x[:, 1] - .4) > .35)
+    s = bedded(2, 1e8, "even")
+    s.static()                                                  # the even bed does not use up the warning of the other one
+    with pytest.warns(si.AccuracyWarning, match="elastic foundation"):
+        bedded(2, gone, "even").static()
+
+
+def test_even_pressure_on_a_bed_is_no_coarse_mesh():
+    """The plate sinks as a rigid body, exactly on any mesh; rounding was compared with rounding, "too small by about 10 %"."""
+    for n in (2, 4, 8, 16):
+        d, text = told(bedded(n, kind="even"))
+        assert np.allclose(d[2::3], -1e-5, rtol=1e-9) and not text
+
+
+def test_coarse_waves_on_a_foundation_warn():
+    """Buckling of a strip on a bed, 2 sqrt(k E I): 39 % too large on 6 elements without a word, and 6 % on 10. The path of a plate likewise."""
+    def strip_on_bed(n):
+        s = si.Shell(si.Patch([[(0, 0, 0), (0, .2, 0)], [(3, 0, 0), (3, .2, 0)]], degree=1).refine(3, (n, 1)), si.isotropic(E, 0., .01, 2700))
+        s.fix("u0")
+        s.fix("u1", "yz")
+        s.add_foundation(1e8)
+        s.add_edge_force("u1", (-1., 0, 0))
+        return s
+    exact = 2 * np.sqrt(1e8 * E * 1e-6 / 12)
+    for n, coarse in ((6, True), (10, True), (30, False)):
+        si.checks._seen.clear()
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            b = strip_on_bed(n).buckling(1).values[0] / exact - 1
+        assert any("elastic foundation" in str(x.message) for x in w) == coarse and (b > .03) == coarse
+    free = si.Shell(si.Patch([[(0, 0, 0), (0, .2, 0)], [(3, 0, 0), (3, .2, 0)]], degree=1).refine(3, (4, 1)), si.isotropic(E, 0., .01, 2700))
+    free.add_foundation(lambda x: 1e8 * (abs(x[:, 0] - 1.5) > 1.2))
+    with pytest.warns(si.AccuracyWarning, match="the first frequency changes"):
+        assert (free.frequencies(5).values < 1e-3).sum() == 3       # it may slide and turn on the bed
+    gone = lambda x: 1e8 * (np.hypot(x[:, 0] - 1, x[:, 1] - .4) > .35)
+    s = bedded(2, gone, "even")
+    with pytest.warns(si.AccuracyWarning, match="in the linear solution"):
+        s.nonlinear(initialInc=1.)

@@ -24,6 +24,10 @@ the moment :math:`M_h` that was read, :math:`\theta \approx M_h`, so that nothin
 strain the section as much as the most strained place of the shell. In 40 cases, plates, skew and twisted ones, tubes, tanks and a box with 4 to 32 elements of degree 3 and 4, the estimate was 1 to 1.8 times the error, measured with a much finer mesh, wherever it was above the limit; beside free edges, where the moment has a peak at the corner, it can be several times an error of less than 1 %. No warning was false. One was missing: a skew plate with 4 elements, two clamps and an error of 10 %. The limit for `share` is 3 %. The analysis itself stays silent, for its displacements and its work may be good to four digits all the same; those hear it who read
 ``resultants`` or ``stresses`` on such an edge from ``static().d``, or ask for the strength while the moment of the edge gives more than half of the largest strains.
 
+*Elastic foundations.* A foundation holds the displacement itself, over the length :math:`(4 D / k)^{1/4}`. Elements that are much larger smear the dimple below a load or the part that lifts off, and the strains of such a solution are small and smooth: a tank whose edge rose by 29 mm on 6 elements
+and by 45 mm on fine ones passed the first estimate, and so did a strip whose waves of buckling were half as long as its elements, with a load factor 39 % too large. So results on a foundation are computed again with halved elements, up to 10 000 unknowns. For ``static``, and for ``nonlinear`` with the linear solution under the same loads, :func:`foundation_error` compares the
+displacements; for ``buckling`` and ``frequencies`` it is the first value. The limit is 3 %. This costs several times the analysis, so it is done once for each size of the mesh, and again where the foundation got another pattern, as in a loop that removes it where it pulls.
+
 *Soft supports.* See :meth:`structiga.Shell.fix`. The limit is 2 %.
 
 References
@@ -36,7 +40,8 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
-MESH, STRESS, SOFT, EDGE = 0.015, 0.05, 0.02, 0.03                          # limits
+MESH, STRESS, SOFT, EDGE, BED = 0.015, 0.05, 0.02, 0.03, 0.03              # limits
+FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
 _seen, _off = set(), [False]
 
@@ -121,6 +126,9 @@ def roughness(model, d, linear=True):
     """
     parts = [_recovered(s, d[model._places(i)], linear) for i, s in enumerate(model.shells)]
     whole = sum(J @ e for J, e, _ in parts)
+    if model._bedded:                                           # the bed has its part in the work of the loads. Under an even pressure it has all of it, and the strains are rounding
+        x = np.asarray(d, float)
+        whole += float(x @ (model._soil() @ x))
     _, e, x = max(parts, key=lambda p: p[1].max())
     k = e.argmax()
     return float(sum(J @ x for J, _, x in parts) / max(whole, 1e-300)), float(np.sqrt(x[k] / max(e[k], 1e-300)))
@@ -340,6 +348,88 @@ def read(model, d, shell, uv, level=4):
         _told(rows, "the moments and bending stresses at", level)
 
 
+def foundation_error(result):
+    """How much the displacements of a static solution change with halved elements.
+
+    Parameters
+    ----------
+    result : structiga.analyses.Static
+        Result of ``static()``, on an elastic foundation or not.
+
+    Returns
+    -------
+    tuple
+        The largest change of a displacement relative to the largest displacement, about the error of the mesh; and the point (x, y, z) where it is.
+
+    Raises
+    ------
+    ValueError
+        If the model cannot be repeated on a finer mesh.
+
+    See Also
+    --------
+    refinement.estimate : The error of one result, for any analysis that is linear.
+
+    Examples
+    --------
+    A force on a plate that lies on a bed. The dimple has the size (4 D / k)^(1/4) = 0.13, the elements 0.25:
+
+    >>> import structiga as si
+    >>> plate = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(2, 0, 0), (2, 1, 0)]], degree=1).refine(degree=3, elements=(8, 4)), si.isotropic(70e9, 0.3, 0.01))
+    >>> plate.fix(["u0", "u1", "v0", "v1"], "xy")
+    >>> plate.add_foundation(1e8)
+    >>> plate.add_point_force((1.03, 0.47, 0), (0, 0, -500))
+    >>> with si.checks.quiet():
+    ...     error, place = si.checks.foundation_error(plate.static())
+    >>> error > 0.1
+    True
+    """
+    from .refinement import rebuilt, transfer
+    model = result.shell
+    fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+    d = np.asarray(type(result)(fine).d)
+    change = d - transfer(model, fine) @ np.asarray(result.d)
+    size, worst, place = 0.0, -1.0, None
+    for i, s in enumerate(fine.shells):
+        uv, at = s.points[0], fine._places(i)
+        u, x = (np.linalg.norm(s.displacement(y[at], uv), axis=1) for y in (d, change))
+        size = max(size, float(u.max()))
+        if x.max() > worst:
+            worst, place = float(x.max()), tuple(s.patch.evaluate(uv[[x.argmax()]])[0].tolist())
+    return worst / max(size, 1e-300), place
+
+
+def _on_bed(result, what, level):
+    """Compare a result on a foundation with that of halved elements, see the notes of this module."""
+    model = result.shell
+    mesh = "bed", what, model.n, len(model.shells)
+    if model.n > FINE or mesh in _seen or model._contacts:
+        return
+    k = np.concatenate([np.concatenate([x for x, _ in b.at]) for _, b in model._all_beds()])
+    pattern = (*mesh, hash(np.round(np.log2(np.maximum(k / k.max(), 1e-6))).tobytes()))
+    if pattern in _seen:
+        return
+    _seen.add(pattern)
+    from . import refinement
+    from .analyses import Static
+    try:
+        with quiet():
+            if what in ("static", "nonlinear"):
+                x, place = foundation_error(result if what == "static" else Static(model))
+                text = f"{'' if what == 'static' else 'in the linear solution '}a displacement near ({', '.join(f'{c:.4g}' for c in place)}) changes by {100 * x:.0f} % of the largest one"
+            else:
+                first = 0 if what == "buckling" else int(np.argmax(result.values > result._zero))       # not a rigid motion along the bed
+                e = refinement.estimate(model, refinement.BucklingLoad() if what == "buckling" else refinement.Frequency(first), result)
+                x = abs(e.error / e.value)
+                text = f"the first {'load factor' if what == 'buckling' else 'frequency'} changes by {100 * x:.0f} %"
+    except (ValueError, RuntimeError):                          # supports or loads by numbers of unknowns: there is no finer mesh
+        return
+    if x > BED:
+        _seen.add(mesh)
+        warnings.warn(f"the mesh is coarse for the elastic foundation: with halved elements {text}. A foundation is felt over the length (4 D / k)^(1/4), and elements where the displacements change, "
+                      "as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.foundation_error(static) or refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level + 1)
+
+
 def look(result, what, d, linear=True, level=3):
     """Warn if the mesh is coarse for a result, or a soft support matters.
 
@@ -375,6 +465,8 @@ def look(result, what, d, linear=True, level=3):
         if x > SOFT:
             _seen.add(soft)
             warnings.warn(f"the edges held with fix(...) are soft supports, on which the director can turn along the edge: about {100 * x:.0f} % softer here than the hard supports of handbooks and of the thin theory. Say which one is meant: fix(edge, 'z', hard=True) or hard=False", AccuracyWarning, stacklevel=level)
+    if what != "strength" and model._bedded:
+        _on_bed(result, what, level)
     if mesh in _seen or model.n > LARGE:
         return result
     _seen.add(mesh)

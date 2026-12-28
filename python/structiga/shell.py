@@ -567,7 +567,7 @@ class Shell(Model):
         **It pulls as well as it pushes.** A foundation from which the shell can lift off is not offered here: contact of a shell is with rigid bodies or other shells, and has no stiffness per area that could be given. Where ``pressure`` of
         ``foundation_results`` is negative on the side of the ground, or the weight does not press the shell down, the results of a ground without tension are others. The foundation acts at the reference surface, not at the lower face.
 
-        A bed is felt over the length :math:`(4 D / k)^{1/4}`, with the bending stiffness D: elements must be smaller than that.
+        A bed is felt over the length :math:`(4 D / k)^{1/4}`, with the bending stiffness D: elements must be smaller than that where the displacements change. ``static`` compares with halved elements and warns, see :func:`structiga.checks.foundation_error`.
 
         Examples
         --------
