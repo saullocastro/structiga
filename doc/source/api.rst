@@ -67,6 +67,8 @@ Warnings
 
 .. autofunction:: structiga.checks.support_moments
 
+.. autofunction:: structiga.checks.crimping
+
 .. autofunction:: structiga.checks.bent
 
 .. autofunction:: structiga.checks.read

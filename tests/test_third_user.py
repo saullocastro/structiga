@@ -101,3 +101,26 @@ def test_strengths_of_the_material_that_thin_shells_do_not_need():
             full.strength(strength.tsai_wu(dict(known, S23=60e6)))
         with pytest.raises(ValueError, match="S23 = Yc / 2"):
             plain.strength(strength.hashin())
+
+
+def test_shear_crimping_that_no_mesh_shows():
+    face, core = dict(E1=70e9, E2=70e9, nu12=0.3, G12=27e9, G13=27e9, G23=27e9), dict(E1=1e6, E2=1e6, nu12=0.3, G12=4e5, G13=2e7, G23=2e7)
+
+    def strip(core=core, load=-1e5, elements=(8, 4)):
+        s = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(3, elements), si.Laminate([si.Ply(h=0.001, **face), si.Ply(h=0.02, **core), si.Ply(h=0.001, **face)]), theory="shear")
+        s.fix(["u0", "u1", "v0", "v1"], "z", hard=True), s.fix("u0", "x"), s.fix(["u0", "u1"], "y"), s.add_edge_force("u1", (load, 0, 0))
+        return s
+    crimps = lambda told: [x for x in told if "shear crimping" in x]
+    b, told = said(lambda: strip().buckling(1))
+    S = b.shell.section.shear[0, 0] / 1e5
+    assert np.isclose(checks.crimping(b)["factor"], S, rtol=0.03)          # the held ends raise the force a little
+    assert b.values[0] > 1.2 * S and crimps(told)               # Navier: S (k_x^2 + k_y^2) / k_x^2 falls to S for short waves
+    fine = strip(elements=(48, 4)).buckling(1).values[0]
+    assert 0.97 * S < fine < 0.8 * b.values[0]
+    stiff = dict(core, G13=2e9, G23=2e9)
+    b, told = said(lambda: strip(stiff).buckling(1))
+    assert not crimps(told) and b.values[0] < checks.crimping(b)["factor"]
+    assert checks.crimping(strip(load=1e5).buckling(1)) is None or checks.crimping(strip(load=1e5).buckling(1))["factor"] > 10 * S     # tension
+    held = strip(load=-0.4e5)
+    held.hold_loads(), held.add_edge_force("u1", (-1e5, 0, 0))
+    assert np.isclose(checks.crimping(held.buckling(1))["factor"], S - 0.4, rtol=0.03)

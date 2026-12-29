@@ -561,6 +561,13 @@ def look(result, what, d, linear=True, level=3):
             warnings.warn(f"the edges held with fix(...) are soft supports, on which the director can turn along the edge: about {100 * x:.0f} % softer here than the hard supports of handbooks and of the thin theory. Say which one is meant: fix(edge, 'z', hard=True) or hard=False", AccuracyWarning, stacklevel=level)
     if what != "strength" and model._bedded:
         _on_bed(result, what, level)
+    if what == "buckling" and ("crimping", mesh) not in _seen and any(s.theory == "shear" for s in model.shells) and np.any(result.values > 0):
+        x, first = crimping(result), float(result.values[result.values > 0].min())
+        if x is not None and first > 1.001 * x["factor"]:       # at every design: the mesh may stay while the core changes
+            _seen.add(("crimping", mesh))
+            place = ", ".join(f"{c:.4g}" for c in x["x"])
+            warnings.warn(f"the lowest load factor {first:.4g} is not the lowest one: waves too short for these elements buckle the shell {x['shell']} at {x['factor']:.4g} or below by its transverse shear, near ({place}). This shear crimping of soft cores falls out of every mesh "
+                          "that is coarser than the waves: take checks.crimping(result)['factor'] as the limit", AccuracyWarning, stacklevel=level)
     if mesh in _seen or model.n > LARGE:
         return result
     _seen.add(mesh)
@@ -588,9 +595,68 @@ def look(result, what, d, linear=True, level=3):
         x = [(roughness(model, result.modes[:, i])[0], i) for i in _some(k[1:], model)]
         if x and max(x)[0] > MESH:
             x, i = max(x)
-            warnings.warn(f"the mesh is coarse for the higher ones of these results: the {'load factor' if what == 'buckling' else 'square of the frequency'} number {i + 1} is too large by about {100 * x:.0f} % or, on a very coarse mesh, much more; the first one passes. "
+            warnings.warn(f"the mesh is coarse for the higher ones of these results: the {'load factor' if what == 'buckling' else 'square of the frequency'} number {i + 1} is too large by about {100 * x:.0f} % or, on a very coarse mesh, much more. The first one shows no such sign, which is no proof. "
                           "Use smaller elements or degree 4 if it matters, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
     return result
+
+
+def crimping(result):
+    r"""Load factor at which a shell with transverse shear buckles in waves of vanishing length, an upper bound of the lowest one.
+
+    Parameters
+    ----------
+    result : structiga.analyses.Buckling
+        Result of ``buckling()``.
+
+    Returns
+    -------
+    dict or None
+        ``factor``, the bound; ``shell`` and ``x``, the number of the shell and the place where the waves start. None without ``theory="shear"``, without compression, and with constant loads and a temperature together.
+
+    Notes
+    -----
+    A short wave of the deflection w in the direction n, in which the director stands still, has the energy :math:`(S_{nn} + \lambda N_{nn})\, w_{,n}^2 / 2` per area, with the shear stiffness S of the section and the membrane force N for the factor 1. The bending stiffness has no part in it. So the lowest load
+    factor cannot be above
+
+    .. math::
+
+        \lambda = \min_{x, n} \frac{S_{nn}}{-N_{nn}} .
+
+    In sandwiches with a soft core this shear crimping can come first. A mesh does not show it before its elements are as small as the waves; until then its load factors fall slowly with every finer mesh, and nothing in the smooth modes gives this away. Forces beside corners and single loads have no limit, so the
+    value is the one that is reached on an area of :math:`(2 h)^2`, with :math:`h^2 = 12 D_{11} / A_{11}`, the square of the thickness of a plate: a shorter wave is none of a shell.
+
+    Examples
+    --------
+    >>> import structiga as si
+    >>> face, core = dict(E1=70e9, E2=70e9, nu12=0.3, G12=27e9, G13=27e9, G23=27e9), dict(E1=1e6, E2=1e6, nu12=0.3, G12=4e5, G13=2e7, G23=2e7)
+    >>> sandwich = si.Laminate([si.Ply(h=0.001, **face), si.Ply(h=0.02, **core), si.Ply(h=0.001, **face)])
+    >>> plate = si.Patch([[(0, 0, 0), (0, 0.2, 0)], [(1, 0, 0), (1, 0.2, 0)]], degree=1).refine(3, (24, 6))
+    >>> strip = si.Shell(plate, sandwich, theory="shear")
+    >>> strip.fix(["u0", "u1", "v0", "v1"], "z", hard=True), strip.fix("u0", "x"), strip.fix("u0v0", "y")
+    (None, None, None)
+    >>> strip.add_edge_force("u1", (-1e5, 0, 0))
+    >>> print(round(si.checks.crimping(strip.buckling(1))["factor"] / (sandwich.shear[0, 0] / 1e5), 6))
+    1.0
+    """
+    model, still, grow = result.shell, result._steady, result._grow
+    best = None
+    for i, s in enumerate(model.shells):
+        if s.theory != "shear" or still is not None and any(float(x) for x in s._warmth()):
+            continue
+        (uv, w), at, P = s.points, model._places(i), s.patch
+        square = lambda N: N[:, [0, 2, 2, 1]].reshape(-1, 2, 2)
+        force = lambda d: square(s._forces(np.array(d)[at], uv, True, 1.0)[0])
+        S = np.asarray(s._laws[0].shear if s._varies else s.section.shear, float) + (0.0 if still is None else force(still.d))
+        a = np.linalg.eigvals(np.linalg.solve(np.broadcast_to(S, (len(uv), 2, 2)), -force(grow.d))).real.max(axis=1)        # 1 / factor
+        R, X = P.functions(uv), P.P.reshape(-1, 3)
+        k = np.argsort(-a)
+        area = np.cumsum((w * np.linalg.norm(np.cross(R[1] @ X, R[2] @ X), axis=1))[k])
+        C = np.mean(s._laws[0].C, 0) if s._varies else np.asarray(s.section.C)
+        h = float(np.sqrt(12 * C[3, 3] / C[0, 0]))              # of a plate; about 1.7 times the core of a sandwich
+        j = k[min(np.searchsorted(area, 4 * h * h), len(k) - 1)]
+        if a[j] > 0 and (best is None or 1 / a[j] < best["factor"]):
+            best = dict(factor=float(1 / a[j]), shell=i, x=(R[0][[j]] @ X)[0])
+    return best
 
 
 def _some(k, model, most=6):
