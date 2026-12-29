@@ -580,7 +580,7 @@ def look(result, what, d, linear=True, level=3):
         if rows:
             x = max(rows, key=lambda x: abs(x["share"]))
             where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
-            warnings.warn(f"the elements are too large for the bending beside {where}, where it is held against rotation: the moment there is wrong by about {100 * abs(x['error']):.0f} %, and displacements and forces beside it can be wrong by several percent, in curved shells far from it as well. "
+            warnings.warn(f"the elements are too large for the bending beside {where}, where it is held against rotation: the moment there is wrong by about {100 * abs(x['error']):.0f} %, and displacements and forces can be wrong by several percent or much more, in curved shells also far from it. "
                           "Use smaller elements there, as model.refined('supports', distance=..., levels=2): in a curved shell of the radius R and the thickness h the layer is about sqrt(R h) wide", AccuracyWarning, stacklevel=level)
     elif what in ("buckling", "frequencies"):
         k = np.flatnonzero(result.values > 1e-4 * np.max(result.values, initial=0.0))      # not a rigid motion; the first one is that of above
