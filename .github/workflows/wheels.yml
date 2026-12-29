@@ -1,5 +1,5 @@
 # Builds the source package and the wheels of the three systems, and checks each one.
-# A version tag also publishes them on PyPI (trusted publishing, environment "pypi": no password is stored) and makes the GitHub release.
+# A version tag also publishes them on PyPI (secret PYPI_API_TOKEN, environment "pypi") and makes the GitHub release.
 # docs/RELEASE.md says how a release is made. A branch ci-wheels* does everything except publishing.
 name: wheels
 
@@ -82,8 +82,7 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/project/structiga/
-    permissions:
-      id-token: write
+    permissions: {}
     steps:
     - uses: actions/download-artifact@v4
       with:
@@ -92,6 +91,8 @@ jobs:
         merge-multiple: true
     - uses: pypa/gh-action-pypi-publish@release/v1
       with:
+        password: ${{ secrets.PYPI_API_TOKEN }}
+        attestations: false                                 # they need trusted publishing
         skip-existing: true                                 # when this job is run again after an interrupted upload
 
   # a job of its own: it can be run again when the files are already on PyPI, where nothing can be uploaded twice

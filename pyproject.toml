@@ -57,7 +57,7 @@ input = "python/structiga/__init__.py"
 wheel.packages = ["python/structiga"]
 cmake.version = ">=3.18"
 sdist.include = ["/README.md", "/CHANGELOG.md", "/CITATION.cff"]
-sdist.exclude = ["/.github", "/.gitignore", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "/verification", "*.so"]
+sdist.exclude = ["/.github", "/.zenodo.json", "/.gitignore", "/doc", "/docs", "/jobs", "/notebooks", "/tests", "/verification", "*.so"]
 
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"

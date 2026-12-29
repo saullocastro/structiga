@@ -10,6 +10,7 @@ which gets the tag, and the start of the next version with the ending .dev0. Not
 import argparse
 import datetime
 import glob
+import json
 import os
 import re
 import subprocess
@@ -21,6 +22,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 INIT = glob.glob(os.path.join(ROOT, "python", "*", "__init__.py"))[0]
 NAME = os.path.basename(os.path.dirname(INIT))
 LOG, CITATION = os.path.join(ROOT, "CHANGELOG.md"), os.path.join(ROOT, "CITATION.cff")
+ZENODO = os.path.join(ROOT, ".zenodo.json")
 NUMBER = r"\d+\.\d+\.\d+"
 SYSTEMS = ["manylinux.*x86_64", "manylinux.*aarch64", "macosx.*arm64", "macosx.*x86_64", "win_amd64"]
 PYTHONS = ["cp310", "cp311", "cp312", "cp313", "cp314"]
@@ -51,6 +53,25 @@ def notes(v):
     return m[1].strip() if m else ""
 
 
+def check_zenodo():
+    """What does not fit between .zenodo.json and CITATION.cff. Zenodo reads only the first, GitHub only the second; a file that is not valid stops the archive of a release."""
+    try:
+        z = json.loads(text(ZENODO))
+        title, creators = z["title"], z["creators"]
+        orcids, licence = [c["orcid"] for c in creators if "orcid" in c], z["license"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f".zenodo.json: {type(e).__name__} {e}"]
+    s, bad = text(CITATION), []
+    if f"title: \"{title}\"" not in s or f"\nlicense: {licence}\n" not in s:
+        bad.append(".zenodo.json has another title or licence than CITATION.cff")
+    names = [n.split(", ")[0] for n in re.findall(r"^  (?:- name|  family-names): (.*)$", s, re.M)]
+    if names != [c["name"].split(", ")[0] for c in creators] or orcids != re.findall(r"orcid.org/([\dX-]+)", s):
+        bad.append(".zenodo.json has other authors than CITATION.cff, or another order")
+    if "version" in z or "publication_date" in z:
+        bad.append(".zenodo.json names a version or a date: Zenodo takes both from the release")
+    return bad
+
+
 def check(v):
     """What does not fit to the tag v."""
     bad = []
@@ -62,6 +83,7 @@ def check(v):
         bad.append(f"CHANGELOG.md has no section '## {v} (date)', or an empty one")
     if f"\nversion: {v}\n" not in text(CITATION) or "\ndate-released: " not in text(CITATION):
         bad.append(f"CITATION.cff has no 'version: {v}' with 'date-released:'")
+    bad += check_zenodo()
     for f in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")):
         if "git+https" in text(f):
             bad.append(f"{os.path.basename(f)} installs a package from its repository and not from PyPI, see docs/RELEASE.md")
