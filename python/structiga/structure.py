@@ -756,15 +756,23 @@ class Structure(Model):
         done = [done]
         while rest:                                             # from each shell to the nearest one that is left, at their nearest points
             gap, i, j, p, q = min((float(x.min()), i, j, *np.unravel_index(x.argmin(), x.shape)) for i in done for j in rest for x in (np.linalg.norm(a[rows[i]][:, None] - a[rows[j]], axis=2),))
-            turn = np.einsum("kc,kc->k", axes[i][p], axes[j][q])
-            if turn.min() < 0.9:
-                what = "normals" if turn[2] < 0.9 else "material axes"
+            (a1, _, n1), (b1, _, n2) = axes[i][p], axes[j][q]
+            cos, k = float(n1 @ n2), np.cross(n1, n2)
+            a1 = cos * a1 + np.cross(k, a1) + k * (k @ a1) / max(1 + cos, 1e-9)          # carried along with the normal, as on a developable surface; on others it may turn by about the square of the bend
+            if cos < 0.9 or a1 @ b1 < np.cos(0.03 + (1 - cos)):
+                what = "normals" if cos < 0.9 else "material axes"
                 raise ValueError(f"the points lie on the shells {sorted(rows)}, and the {what} of the shells {i} and {j} differ from {tuple(a[rows[i][p]].tolist())} to {tuple(a[rows[j][q]].tolist())}, so that their components cannot stand in one array: ask for the points of one shell at a time with shell=, "
                                  "or give the sections direction=(x, y, z) and the faces equal normals")
             rest.remove(j), done.append(j)
         first = parts[done[0]]
         if any(x.shape[1:] != y.shape[1:] for r in parts.values() for x, y in zip(r, first)):
             raise ValueError(f"the points lie on the shells {sorted(rows)}, whose sections have different numbers of plies or theories: ask for the points of one shell at a time with shell=")
+        if name == "stresses":                                  # in the axes of the plies
+            angles = {i: self.shells[i].section._base[1] for i in done if hasattr(self.shells[i].section, "_base")}
+            for i, x in angles.items():
+                turn = np.abs((x - angles[done[0]] + 90) % 180 - 90) if done[0] in angles else np.zeros(1)
+                if turn.max() > 1:
+                    raise ValueError(f"the points lie on the shells {sorted(rows)}, and the ply {int(turn.argmax())} has the angle {angles[done[0]][turn.argmax()]:.6g} in the shell {done[0]} and {x[turn.argmax()]:.6g} in the shell {i}, so that its stresses cannot stand in one array: ask for the points of one shell at a time with shell=")
         out = tuple(np.empty((len(a), *x.shape[1:])) for x in first)
         for i, r in parts.items():
             for x, y in zip(out, r):
@@ -793,7 +801,7 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ, for stresses also the angles of the plies.
         """
         several = self._pieces(uv, shell)
         if several:
@@ -825,7 +833,7 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ, for stresses also the angles of the plies.
         """
         several = self._pieces(uv, shell)
         if several:
@@ -858,7 +866,7 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ, for stresses also the angles of the plies.
         """
         several = self._pieces(uv, shell)
         if several:

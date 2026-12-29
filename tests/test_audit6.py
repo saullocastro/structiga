@@ -79,3 +79,32 @@ def test_stresses_on_the_edges_of_elements(tmp_path):
         for c in (measures.von_mises(1.0), strength.max_stress(dict(Xt=1.0, Xc=1.0, Yt=1.0, Yc=1.0, S12=1.0))):
             q = r.strength(c)
             assert abs(q.at_edges()["index"] / 3e7 - 1) < 0.012 < 0.03 < 1 - q.index / 3e7
+
+
+@pytest.mark.parametrize("kind", ["axes", "plies"])
+def test_lines_of_points_do_not_mix_axes(kind):
+    """Shells whose axes differed by up to 25 degrees, and plies of other angles, were put in one array without a word: N11 beside a force across it."""
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    parts = [m.line((x, 0, 0), (x + 0.5, 0, 0)).extrude((0, 1, 0)).tag(n) for x, n in ((0, "a"), (0.5, "b"))]
+    iso = lambda a: si.isotropic(h=0.01, direction=(np.cos(np.radians(a)), np.sin(np.radians(a)), 0), **ALU)
+    layup = lambda *a: si.Laminate([si.Ply(h=0.001, angle=x, E1=140e9, E2=10e9, nu12=0.3, G12=5e9, G13=5e9, G23=3e9) for x in a], direction=(1, 0, 0))
+    X = [(0.2, 0.5, 0), (0.45, 0.5, 0), (0.55, 0.5, 0)]
+    shape = m.fragment(parts)
+
+    def model(a, b):
+        s = si.Structure.from_shape(shape, {"a": a, "b": b}, size=0.5)
+        return s, np.zeros(s.n)
+    if kind == "axes":
+        s, d = model(iso(0), iso(0.5))
+        assert len(s.resultants(d, X)[0]) == 3
+        s, d = model(iso(0), iso(20))
+        with pytest.raises(ValueError, match="material axes"):
+            s.resultants(d, X)
+    else:
+        s, d = model(layup(0, 90, 90, 0), layup(0, 90, 90, 180))
+        assert len(s.stresses(d, X)) == 3
+        s, d = model(layup(0, 90, 90, 0), layup(90, 0, 0, 90))
+        assert len(s.resultants(d, X)[0]) == 3                  # these are of the whole section
+        with pytest.raises(ValueError, match="the angle 0 in the shell 0 and 90"):
+            s.stresses(d, X)
