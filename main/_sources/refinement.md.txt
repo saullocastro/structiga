@@ -58,7 +58,18 @@ Who does not ask gets a warning, {class}`structiga.AccuracyWarning`, if the stra
 This look is blind where a shell has only one or two elements, for inside of an element the strains are always smooth. *One element of degree 2 for the whole web of a box beam* makes the deflection 23 % too small. So models up to 3000 unknowns, and up to 10 000 if they have four elements or less for each shell, are solved once more with halved elements, and a change above 2 %
 of the largest displacement, of a load factor or of a frequency is told; `nonlinear` is judged by the linear solution. It also finds elements that are too large for the bending beside a clamped edge, which in a curved shell dies out over about {math}`\sqrt{R h}`: a water tank with elements of three times this length had 7 % too much ring force, although the work of its loads was right to 1.4 %.
 
-**Silence is no proof.** Errors up to about 4 % pass, in shells of one element 6 %, and larger ones in models above these sizes, beside holes that are smaller than the elements: a channel with three such holes was 2.1 % too stiff without a word. Forces and stresses are less accurate than displacements: in a cylinder under a side load, with 3 elements over the length 2 R, the membrane force N11 at 0.1 R from the clamp was twice the true one, while halved elements changed the displacements by 1 % only. The call that shows the error, for any size, is
+**Forces and moments** are less accurate than displacements. In a tube with R / h = 50 under a side load, clamped at one end, with 14 cubic elements along the length 4 R, the membrane force N11 at 0.14 R from the clamp was twice the true one, while halved elements moved the displacements by 1.6 % only. So `static` also tells if halved elements change the membrane forces or the moments by more than 10 % of the largest ones, on more than 2 % of the area. Corners, point forces, springs and the ends of joints and supports, where forces may have no limit, are left out. In 158 models judged by
+much finer meshes (`verification/coarse_forces.py`), it spoke in 93 of the 98 whose forces were wrong by more than 10 %; the other 5 were wrong by 10 to 14 %, and one warning was false, at 9 %.
+
+**Silence is no proof.** Errors up to about 4 % of displacements and 14 % of forces pass, in shells of one element 6 % of displacements, and larger ones in models above these sizes, beside holes that are smaller than the elements, and in layers beside clamps that are narrower than 2 % of the area. With 16 elements the same tube is silent: N11, which is a quarter of N22 there, is wrong by 25 %, and the moment at the clamp by half. Forces are compared in `static` only, not on foundations and not on paths. To look at a force of any model, ask for it on halved elements at a few places, not in corners and not below point forces:
+
+```python
+finer = shell.divided((2, 2))
+N, M = shell.resultants(shell.static().d, at)                  # at: parameters (u, v), or points in space for a structure
+N2, M2 = finer.resultants(finer.static().d, at)                # the differences are about the errors
+```
+
+The largest change of a displacement, for any size, is
 
 ```python
 error, place = si.checks.mesh_error(shell.static())             # largest change of a displacement with halved elements, relative to the largest displacement, and where
