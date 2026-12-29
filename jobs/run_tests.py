@@ -13,7 +13,15 @@ import time
 LIMIT, SIDE_BY_SIDE = 280, int(os.environ.get("NP", 3))            # seconds for a part, processes
 G, C, P = "tests/test_trimmed_gradients.py", "tests/test_contact.py", "tests/test_postbuckling.py"
 NAMED = [G, C, P] + [f"tests/test_{n}.py" for n in ("nitsche_orders", "nonlinear", "imperfect", "structure_gradients", "shear_gradients", "structure_nonlinear", "varying", "critical_points", "strength", "flutter", "interlaminar_varying", "refinement", "dynamics", "vibration", "panel_flutter", "transfer", "sliding", "resolution", "bodies", "default_joints", "placed", "checks_and_view")]
+FIRST, JOINED, OTHERS = ([f"tests/test_{n}.py" for n in names] for names in (
+    ("docs", "problems", "silent_faults", "silent_faults_2"),
+    ("nitsche", "nitsche_kinds", "nitsche_supports", "robust_joints", "trimmed", "audit_trimmed"),
+    ("material", "condensed", "benchmarks", "sparse", "poles", "accuracy", "hold_loads", "thermal_relief")))
+NAMED += FIRST + JOINED + OTHERS
 PARTS = [
+    FIRST,
+    JOINED,
+    OTHERS,
     ["tests"] + [f"--ignore={f}" for f in NAMED],
     [G, "-k", "built_again and wing or high_order"],
     ["tests/test_nitsche_orders.py", "-k", "fields"],

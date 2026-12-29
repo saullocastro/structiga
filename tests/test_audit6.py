@@ -4,6 +4,7 @@ import warnings
 import numpy as np
 import pytest
 
+import shapes  # noqa: F401  sets the paths
 import structiga as si
 from structiga import checks
 
