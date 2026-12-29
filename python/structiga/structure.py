@@ -728,6 +728,49 @@ class Structure(Model):
             r[n == i] = self.shells[i].displacement(d[i], at[n == i])
         return r
 
+    def _pieces(self, place, shell):
+        """Points in space on several shells: the points, the numbers of their shells and (u, v); None if one shell has all."""
+        a, use = _place(place), self._which(shell)
+        if a.shape[1] == 2 or len(a) < 2 or len(use) < 2:
+            return None
+        n, uv = self.locate(a, shell)
+        if np.ptp(n) == 0:
+            return None
+        for i, on in self._others(a, n, shell).items():
+            if np.any(on):
+                k = np.argmax(on)
+                raise ValueError(f"the point {tuple(a[k].tolist())} lies where the shells {sorted((int(n[k]), i))} meet, whose values differ there: move it a little to one side, or ask for the points of each shell with shell=")
+        return a, n, uv
+
+    def _together(self, name, d, pieces, linear, *load):
+        """Results at points of several shells in the order of the points. The axes of neighbours must agree, or the components of one row would not be those of the next."""
+        a, n, uv = pieces
+        parts, rows, axes, split = {}, {}, {}, self.split(d)
+        for i in np.unique(n).tolist():
+            rows[i] = np.flatnonzero(n == i)
+            if name != "strains":
+                read(self, d, i, uv[rows[i]], 5)
+            r = getattr(self.shells[i], name)(split[i], uv[rows[i]], linear, *load)
+            parts[i], axes[i] = r if isinstance(r, tuple) else (r,), self.shells[i].strains(np.zeros(self.shells[i].n), uv[rows[i]])[1]
+        done, *rest = rows
+        done = [done]
+        while rest:                                             # from each shell to the nearest one that is left, at their nearest points
+            gap, i, j, p, q = min((float(x.min()), i, j, *np.unravel_index(x.argmin(), x.shape)) for i in done for j in rest for x in (np.linalg.norm(a[rows[i]][:, None] - a[rows[j]], axis=2),))
+            turn = np.einsum("kc,kc->k", axes[i][p], axes[j][q])
+            if turn.min() < 0.9:
+                what = "normals" if turn[2] < 0.9 else "material axes"
+                raise ValueError(f"the points lie on the shells {sorted(rows)}, and the {what} of the shells {i} and {j} differ from {tuple(a[rows[i][p]].tolist())} to {tuple(a[rows[j][q]].tolist())}, so that their components cannot stand in one array: ask for the points of one shell at a time with shell=, "
+                                 "or give the sections direction=(x, y, z) and the faces equal normals")
+            rest.remove(j), done.append(j)
+        first = parts[done[0]]
+        if any(x.shape[1:] != y.shape[1:] for r in parts.values() for x, y in zip(r, first)):
+            raise ValueError(f"the points lie on the shells {sorted(rows)}, whose sections have different numbers of plies or theories: ask for the points of one shell at a time with shell=")
+        out = tuple(np.empty((len(a), *x.shape[1:])) for x in first)
+        for i, r in parts.items():
+            for x, y in zip(out, r):
+                x[rows[i]] = y
+        return out if name != "stresses" else out[0]
+
     def strains(self, d, uv, shell=None, linear=None):
         """Strains and axes of one shell, see ``Shell.strains``.
 
@@ -736,7 +779,7 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+            Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
@@ -750,8 +793,11 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
         """
+        several = self._pieces(uv, shell)
+        if several:
+            return self._together('strains', d, several, linear)
         uv, shell = self._spot(uv, shell)
         return self.shells[shell].strains(self.split(d)[shell], uv, linear)
 
@@ -763,7 +809,7 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+            Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
@@ -779,8 +825,11 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
         """
+        several = self._pieces(uv, shell)
+        if several:
+            return self._together('resultants', d, several, linear, load_factor)
         uv, shell = self._spot(uv, shell)
         read(self, d, shell, uv)
         return self.shells[shell].resultants(self.split(d)[shell], uv, linear, load_factor)
@@ -793,7 +842,7 @@ class Structure(Model):
         d : array_like
             Displacements of the structure, shape (n,).
         uv : array_like
-            Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.
+            Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.
         shell : int or str, optional
             Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.
         linear : bool, optional
@@ -809,8 +858,11 @@ class Structure(Model):
         Raises
         ------
         ValueError
-            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given.
+            If the shell does not exist, a point in space is not on the surface, or it is on a joint and `shell` is not given; if points lie on several shells whose axes, normals or numbers of plies differ.
         """
+        several = self._pieces(uv, shell)
+        if several:
+            return self._together('stresses', d, several, linear, load_factor)
         uv, shell = self._spot(uv, shell)
         read(self, d, shell, uv)
         return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)

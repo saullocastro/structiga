@@ -8,6 +8,7 @@ Three complete tasks with their checks, and short ways for things that most mode
 |---|---|
 | a result at a point in space | `s.displacement(d, (x, y, z))`; the same for stresses, resultants, gradients and estimates. At a joint stresses need `shell="skin"` |
 | a rib or a skin that `fragment` has cut into several faces | `s.shells_at("skin")` gives the numbers of all; do not count on `shell=0` |
+| forces or stresses along a line through several shells, as up a tank of several courses | `s.resultants(d, points)` with points (x, y, z) beside the joints, if the axes and normals of the shells agree: give the sections `direction=` |
 | several edges of a `Shell` | `s.clamp(["u0", "u1"])` |
 | a total force on an edge, also if its length depends on the design | `s.add_edge_force(edge, (0, 0, -1000), total=True)`: spread evenly over all given edges |
 | a pressure or a force that changes from place to place | a function of the positions in the place of the number: `s.add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `s.add_edge_force(edge, (0, 0, lambda x: 50 * x[:, 0]))`; with `si.FunctionField(f, H=2.0)` H is a design parameter |
