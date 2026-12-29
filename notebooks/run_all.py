@@ -43,8 +43,8 @@ def joined(nb):
 
 
 def printed(nb):
-    """The lines that the cells print, with the numbers of the cells."""
-    return [f"cell {i}: {line}" for i, c in enumerate(nb.cells) for o in c.get("outputs", []) if o.output_type == "stream" for line in o.text.splitlines()]
+    """The lines that the cells print, with the numbers of the cells, without what Matplotlib says once on a new computer."""
+    return [f"cell {i}: {line}" for i, c in enumerate(nb.cells) for o in c.get("outputs", []) if o.output_type == "stream" for line in o.text.splitlines() if "building the font cache" not in line]
 
 
 def run(name, check=False):
