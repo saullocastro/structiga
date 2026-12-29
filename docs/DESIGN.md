@@ -358,3 +358,11 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - Once loads are held, calls on the shells of a structure are noted by the structure (`_on_shell`): a replay on another mesh must keep their order.
 - `_state()` counts both kinds, so a swap does not make the structure compute its joints again; only a varying laminate with a temperature does.
 - `foundation.Bed` is a sparse matrix made in Python once: linear in the displacements, so it has no part in the third derivatives. `Model._tangent` adds it; do not call `_k.tangent` directly. One-sided beds were left out: they need the iterations of the contact with a stiffness given by the user.
+
+## Checks of forces (`repairs_iga1`)
+
+- `checks._Fields` holds states at the quadrature points of the coarse mesh, so meshes are compared at the same (u, v). The energy norms of N and M are taken apart: forces of a plate in bending are rounding, and neither may hide the other.
+- Singular places are not recognised from two solutions: a layer that is too thin for the mesh grows like a singularity. They are taken from the model (`checks._singular`), and the share of the area does the rest.
+- `checks._doubled` is a Galerkin solution in a subspace: `T' K T` with the matrix of knot insertion, so joints, loads and supports need not be made again. The rows of `Extension` of cut shells are left out there: they tie functions across a hole, and the larger functions around it with them (6 % of the energy).
+- `checks._Seen` knows a design by a key, what an optimiser cannot change, and a vector, what it changes in small steps. Each design is kept as it was told and as it was seen last, so a slow walk never hears a warning twice and the number of warnings is bounded.
+- The limit of `at_edges` is 10 %. The message of commit 92d1325 says 5 %, which is wrong: of 29 meshes whose forces were right to 5 %, 11 had an index at the edges more than 5 % above that inside, 2 more than 10 %.

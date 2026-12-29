@@ -1,6 +1,6 @@
 r"""What a user should hear without asking: the mesh is too coarse for a result, or a soft support of a shell with transverse shear is much softer than that of the handbooks.
 
-The analyses :meth:`structiga.Shell.static`, ``buckling``, ``frequencies`` and ``nonlinear`` and the ``strength`` of their results call :func:`look` themselves; ``harmonic``, ``random`` and ``transient`` call :func:`motion`. Every warning comes once for meshes of the same size, so that an optimisation does not repeat it. To switch them off:
+The analyses :meth:`structiga.Shell.static`, ``buckling``, ``frequencies`` and ``nonlinear`` and the ``strength`` of their results call :func:`look` themselves; ``harmonic``, ``random`` and ``transient`` call :func:`motion`. Every warning comes once for a model. One with the same mesh, supports and kinds of loads hears it again if its shape differs by more than 4 % of its size, the thickness by a factor of more than 1.4, or if the loads act in another direction, but not at the end of a chain of small steps: so an optimisation does not repeat it, except after a leap. To switch them off:
 ``warnings.simplefilter("ignore", si.AccuracyWarning)``; the estimates are then not computed.
 
 Notes
@@ -23,7 +23,11 @@ re-entrant corner; this is worth knowing as well. The strength is judged at poin
 *Few elements.* Inside of one element strains are always smooth, so a shell of one or two elements shows nothing: a box beam whose webs are one element of degree 2 has a deflection 23 % too small, the quarter that a parabola misses of a cubic line, and the ratio above is zero. Models up to 3000 unknowns, and up to 10 000 with four elements
 or less for each shell, are therefore compared with the same model with halved elements: the displacements of ``static``, with :func:`mesh_error`, and all load factors and frequencies that were asked for; for ``nonlinear`` the linear solution under the same loads. The limit is 2 %. In 130 cases, plates, webs, box, I and T beams, stiffened panels, arches, roofs, tanks and tubes
 with degree 2 to 4, the change of displacements and frequencies was mostly 0.5 to 1 times the true error where this was above 2 %, for load factors on very coarse meshes down to a fifth, and no warning was false; errors up to about 4 %, or 6 % in shells of one element, can pass. A singular stress, as beside holes smaller than the elements, hides more: a channel with three holes was 2.1 % too stiff and changed by 0.9 %.
-It takes up to four times the time of the analysis, once for each size of the mesh.
+For ``static`` the forces and moments are compared as well, for they can be wrong while the displacements are right: in a tube with R / h = 50 and the length 4 R under a side load, with 14 cubic elements along it, N11 was twice the true one at 0.14 R from the clamp, and halved elements moved the displacements by 1.6 %. The measure is :math:`\sqrt{\Delta N^T A^{-1} \Delta N}` for the forces, and the same with D for the moments, relative to the value that 1 % of the area passes; forces or moments that strain the section less than a tenth
+of the other kind do not count. Places without a limit must not give an alarm: points closer than the radius of an element to a corner, a point force, a spring, or an end of a joint or of a support along a curve are left out, and the change must be above the limit of 10 % on 2 % of the area. In 158 cases (``verification/coarse_forces.py``: tubes, plates, beams, ribs, roofs, arches, bowls, plates with holes and notches), judged on meshes with 8 or 16 times as many elements in each direction, 98 had forces wrong by more than 10 % there, and ``static`` spoke in 93 of them;
+the errors of the 5 others were 10 to 14 %. One alarm was false, at an error of 9 %. Of the 78 cases with displacements right to 2 % it found 17 of 21. Narrower layers pass, and so do single components that are small beside the others: with 16 elements the tube above had N11, a quarter of N22, wrong by 25 % and the moment at the clamp by half, without a word. Each component by its own size was tried: it warned of beams and strips that nobody calls coarse, and missed more.
+
+The finer model takes three to eight times the time of the analysis, once for each model. So a smaller one is asked first: the same equations with the functions of elements twice as large, which are combinations of those of the model, or of one degree less where there is only one element. If this changes the displacements by less than 1 % and the forces by less than 12 %, halved elements change them less, and the finer model is not made. This held in all 33 of 168 cases where it was so: the forces changed by 7 % at most. It is not done with holes smaller than two elements, which hide from both meshes.
 
 *Layers at supports.* In a curved shell the bending beside a clamped edge dies out over about :math:`\sqrt{R h}`. Elements that are much larger smooth it away, and the smooth field with it: the work of the loads is right to 1 %, but the ring forces and the displacements
 nearby are not. The reaction of the clamp gives it away, see the next paragraph: more than 45 % of the moment, in the measure `share`, is missing. In flat webs this is a peak at a corner that harms nothing, so it is the reason that is named if the comparison with halved elements finds an error, and a sign of its own only where there is no such comparison.
@@ -36,7 +40,7 @@ strain the section as much as the most strained place of the shell. In 40 cases,
 
 *Elastic foundations.* A foundation holds the displacement itself, over the length :math:`(4 D / k)^{1/4}`. Elements that are much larger smear the dimple below a load or the part that lifts off, and the strains of such a solution are small and smooth: a tank whose edge rose by 29 mm on 6 elements
 and by 45 mm on fine ones passed the first estimate, and so did a strip whose waves of buckling were half as long as its elements, with a load factor 39 % too large. So results on a foundation are computed again with halved elements, up to 10 000 unknowns. For ``static``, and for ``nonlinear`` with the linear solution under the same loads, :func:`foundation_error` compares the
-displacements; for ``buckling`` and ``frequencies`` it is the first value. The limit is 3 %. This costs several times the analysis, so it is done once for each size of the mesh, and again where the foundation got another pattern, as in a loop that removes it where it pulls.
+displacements; for ``buckling`` and ``frequencies`` it is the first value. The limit is 3 %. This costs several times the analysis, so it is done once for each model, and again where the foundation got another pattern, as in a loop that removes it where it pulls.
 
 *Vibrations about a linear state.* ``state=model.static()`` has the stresses of the loads and the first effect of their displacements, not the second one, which is as large where the shell bends: a cantilever whose end sinks by a quarter of its thickness had a frequency 25 % too low, while the true one does not change. The missing part of the stiffness,
 :math:`Q = K_T(d) - K - K_G(d)`, is compared with the whole one in the modes, :math:`\phi^T Q\, \phi / \omega^2`. The limit is 3 %; below it the frequencies of 25 plates, strips and cylinders, also near buckling, were right to 1.6 %.
@@ -48,22 +52,118 @@ References
 .. [1] O. C. Zienkiewicz and J. Z. Zhu, "A simple error estimator and adaptive procedure for practical engineering analysis", *International Journal for Numerical Methods in Engineering* 24 (1987) 337-357. doi:10.1002/nme.1620240206
 """
 import contextlib
+import inspect
 import os
 import sys
 import warnings
+from collections import OrderedDict
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
+
+from . import _core
+from .sparse import Factor, reduced
 
 MESH, HALF, STRESS, RIM, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.02, 0.05, 0.1, 0.02, 0.03, 0.45, 0.03, 0.03  # limits
+FORCE, AREA, PEAK, PART = 0.1, 0.02, 0.01, 0.1                  # forces and moments: limit of their change, share of the area that must be above it, share that is above the largest value, and what counts beside the other kind
 SMALL = 3000                                                    # unknowns up to which a result is compared with that of halved elements
 FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
+KEPT = 256                                                      # kinds of meshes and results that are remembered
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
-_seen, _off, _seldom = set(), [False], [False]
+_off, _seldom = [False], [False]
 
 
 class AccuracyWarning(UserWarning):
     """A result is less accurate, or a support softer, than a user may expect: see :mod:`structiga.checks`."""
+
+
+PLACES = "where", "uv", "edge", "edges", "place", "shell", "shells", "patch", "faces", "curve", "curves"      # arguments that say where something is
+
+
+def _numbers(x):
+    """An argument of a call as its kind and its numbers."""
+    if x is None or isinstance(x, (str, bool)):
+        return x, []
+    if hasattr(x, "midpoint"):                                  # an edge of a CAD shape
+        return type(x).__name__, [float(y) for y in x.midpoint]
+    if type(x) in (list, tuple):
+        r = [_numbers(y) for y in x]
+        return tuple(k for k, _ in r), [y for _, v in r for y in v]
+    try:
+        y = np.asarray(x, float)
+        return y.shape, y.ravel().tolist()
+    except (TypeError, ValueError):
+        code = getattr(x, "__code__", None)                     # a function that the same line of a program makes again and again
+        return (type(x).__name__, code.co_filename, code.co_firstlineno, code.co_name) if code is not None else type(x).__name__, []
+
+
+def _design(model, loads=True):
+    """What tells one model from another: what cannot change in an optimisation, as a key, and what changes a little from step to step, as one vector in which a difference of 1 is another model."""
+    kinds, numbers = [], {}
+    P = np.concatenate([s.patch.P.reshape(-1, 3) for s in model.shells])
+    size = max(np.linalg.norm(np.ptp(P, 0)), 1e-300)
+    for i, m in enumerate([*model.shells, *([] if model.shells[0] is model else [model])]):
+        for name, args, given in m._log:
+            if name == "_on_shell":
+                (i, name, args, given), of = args, model.shells[args[0]]
+            else:
+                of = m
+            load = name.startswith("add_") and name not in ("add_support", "add_spring", "add_joint", "add_mass", "add_contact", "add_foundation") or name == "hold_loads"
+            if load and not loads:
+                continue
+            names = list(inspect.signature(getattr(type(of), name)).parameters)[1:]
+            for k, x in (*zip(names, args), *given.items()):
+                kind, v = _numbers(x)
+                kinds.append((i, name, k, kind))
+                numbers.setdefault((name, k in PLACES), []).extend(v)
+    part = [(P - P.mean(0)).ravel() / (0.04 * size)]            # 4 % of the size
+    for (_, place), v in numbers.items():
+        v = np.array(v)
+        part.append(v / (0.1 * max(np.abs(v).max(initial=0), 1e-300)) if place else v / (0.3 * max(np.linalg.norm(v), 1e-300)))
+    for s in model.shells:
+        C = np.mean(s._laws[0].C, 0) if s._varies else np.asarray(s.section.C)[:6, :6]
+        A, D = C[:3, :3] / np.trace(C[:3, :3]), C[3:, 3:] / np.trace(C[3:, 3:])
+        part += [[np.log2(np.trace(C[3:, 3:]) / np.trace(C[:3, :3]) / size**2)], A.ravel() / 0.3, D.ravel() / 0.3]              # 1.4 times the thickness, or other directions of the fibres
+    key = model.n, len(model.shells), tuple(s.theory for s in model.shells), tuple((s.patch.p, s.patch.q, len(s.patch.U), len(s.patch.V)) for s in model.shells)
+    return (*key, hash(repr(kinds))), np.nan_to_num(np.concatenate(part)).astype(np.float32)
+
+
+class _Seen:
+    """What was looked at or told. A model is known if one with the same mesh, supports and kinds of loads was seen whose shape, sections and loads differ little from its own, or if a chain of small steps leads there, as in an optimisation."""
+
+    def __init__(self):
+        self.of = OrderedDict()
+
+    def __bool__(self):
+        return bool(self.of)
+
+    def clear(self):
+        self.of.clear()
+
+    def knows(self, design, *what):
+        rows = self.of.get((what, design[0]), ())
+        for r in rows:
+            if any(len(x) == len(design[1]) and np.abs(x - design[1]).max(initial=0) < 1 for x in r):
+                r[1] = design[1]                                # the place where it was seen first, and that of the last step
+                return True
+        return False
+
+    def add(self, design, *what):
+        self.of.setdefault((what, design[0]), []).append([design[1], design[1]])
+        self.of.move_to_end((what, design[0]))
+        while len(self.of) > KEPT:
+            self.of.popitem(last=False)
+
+    def drop(self, design, *what):
+        """Take back the last `add`."""
+        rows = self.of[what, design[0]]
+        rows.pop()
+        if not rows:
+            del self.of[what, design[0]]
+
+
+_seen = _Seen()
 
 
 @contextlib.contextmanager
@@ -386,10 +486,10 @@ def read(model, d, shell, uv, level=4):
     Warns
     -----
     AccuracyWarning
-        Once for each size of the mesh.
+        Once for each model.
     """
-    r, key = getattr(d, "_reactions", None), ("edge", model.n, len(model.shells))
-    if r is None or key in _seen or model.n > LARGE or not _wanted():
+    r = getattr(d, "_reactions", None)
+    if r is None or model.n > LARGE or not _wanted():
         return
     s = model.shells[shell]
     P, uv = s.patch, np.atleast_2d(np.asarray(uv, float))
@@ -406,11 +506,22 @@ def read(model, d, shell, uv, level=4):
     if not any(lines):
         return
     if not hasattr(d, "_errors"):
+        if _seen.knows(_design(model), "edge"):
+            return
         d._errors = _edges(model, d, r)
     rows = [x for x in d._errors if x["shell"] == shell and abs(x["share"]) > EDGE]
-    if rows:
-        _seen.add(key)
+    if rows and not _seen.knows(design := _design(model), "edge"):
+        _seen.add(design, "edge")
         _told(rows, "the moments and bending stresses at", level)
+
+
+def _halves(model):
+    """The model with halved elements. Whole patches get knot lines: the same functions as those of a local refinement, in a third of the time."""
+    from .hierarchy import LocalPatch
+    from .refinement import divided, rebuilt
+    if any(isinstance(s.patch, LocalPatch) for s in model.shells):
+        return rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+    return divided(model, (2, 2), None)
 
 
 def mesh_error(result):
@@ -451,15 +562,16 @@ def mesh_error(result):
     >>> error > 0.1
     True
     """
-    from .refinement import rebuilt, transfer
+    from .refinement import transfer
     model = result.shell
-    fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+    fine = _halves(model)
     d = np.asarray(type(result)(fine).d)
     change = d - transfer(model, fine) @ np.asarray(result.d)
     size, worst, place = 0.0, -1.0, None
     for i, s in enumerate(fine.shells):
         uv, at = s.points[0], fine._places(i)
-        u, x = (np.linalg.norm(s.displacement(y[at], uv), axis=1) for y in (d, change))
+        x = s.patch._net_at(uv, np.concatenate([s._net(y[at]).reshape(-1, 3) for y in (d, change)], 1), 1)[0]
+        u, x = np.linalg.norm(x[:, :3], axis=1), np.linalg.norm(x[:, 3:], axis=1)
         size = max(size, float(u.max()))
         if x.max() > worst:
             worst, place = float(x.max()), tuple(s.patch.evaluate(uv[[x.argmax()]])[0].tolist())
@@ -469,19 +581,163 @@ def mesh_error(result):
 foundation_error = mesh_error                                   # its name for results on a foundation
 
 
+def _singular(model):
+    """Places in space where forces and moments may have no limit: corners, point forces and springs, ends of joints and of supports along curves."""
+    from .strength import _Zone
+    z = object.__new__(_Zone)
+    z.model, z.of = model, []
+    z._corners(), z._forces()
+    X = [model.shells[i].patch.evaluate(uv) for i, uv, _, _ in z.of]
+    X += [model.shells[l["a"]].patch.evaluate(np.asarray(l["uv"][0])[slice(None) if l["single"] else [0, -1]]) for l in model._links]
+    return np.concatenate(X)
+
+
+class _Fields:
+    """Displacements, membrane forces and moments of states of a model at the quadrature points, for comparisons with other meshes, see the notes of this module."""
+
+    def __init__(self, model):
+        self.at, self.inverse, near = [s.points[0] for s in model.shells], [], cKDTree(_singular(model))
+        area, X, free = [], [], []
+        for s, uv in zip(model.shells, self.at):
+            C = np.asarray(s._laws[0].C if s._varies else s.section.C)
+            self.inverse.append(np.linalg.inv(C[..., :6, :6]))
+            A = s.patch._net_at(uv, s.patch.P.reshape(-1, 3), 3)
+            area.append(s.points[1] * np.linalg.norm(np.cross(A[1], A[2]), axis=1)), X.append(A[0])
+            free.append(near.query(A[0])[0] > _radii(s.patch)[s.patch.element_at(uv)])
+        self.area, self.X, self.free = map(np.concatenate, (area, X, free))
+        self.first = np.cumsum([0] + [len(uv) for uv in self.at])
+
+    def of(self, model, d):
+        """Displacements (m, 3) and forces and moments (m, 6)."""
+        r = []
+        for i, (s, uv) in enumerate(zip(model.shells, self.at)):
+            q = np.asarray(d)[model._places(i)]
+            r.append(np.concatenate([s.patch._net_at(uv, s._net(q).reshape(-1, 3), 1)[0], *s._forces(q, uv, True, 1.0)], 1))
+        return np.concatenate(r)
+
+    def _most(self, x, share):
+        """The value that x passes on this share of the area."""
+        k = np.argsort(-x)
+        a = np.cumsum(self.area[k])
+        return float(x[k[min(np.searchsorted(a, share * a[-1]), len(k) - 1)]]) if len(k) else 0.0
+
+    def change(self, a, b):
+        """From the state a to b: the largest change of a displacement relative to the largest one, with its place, and that of the forces or moments, with the place and the name."""
+        size, u = np.linalg.norm(b[:, :3], axis=1).max(), np.linalg.norm((a - b)[:, :3], axis=1)
+        strain, part = 0.0, []
+        for name, k in (("forces N", slice(0, 3)), ("moments M", slice(3, 6))):
+            norm = lambda x: np.concatenate([np.sqrt(np.maximum(np.einsum("mi,...ij,mj->m", y, C[..., k, k], y), 0)) for y, C in ((x[i:j, 3:][:, k], C) for i, j, C in zip(self.first[:-1], self.first[1:], self.inverse))])
+            part.append((self._most(norm(b), PEAK), norm(a - b), name))
+            if k.start == 0:
+                strain = max(np.abs(np.einsum("...ij,mj->mi", C[..., k, k], b[i:j, 3:6])).max(initial=0) for i, j, C in zip(self.first[:-1], self.first[1:], self.inverse))
+        size = max(size, 1e-9 * strain * np.linalg.norm(np.ptp(self.X, 0)), 1e-300)        # a heated plate between rigid walls: its displacements are rounding
+        worst, top = (0.0, None, ""), max(t for t, _, _ in part)
+        for t, x, name in part:
+            if t > PART * top and self.free.any():              # forces of a plate in bending are rounding
+                e = self._most(np.where(self.free, x, 0), AREA) / t
+                if e > worst[0]:
+                    worst = e, tuple(self.X[np.argmax(np.where(self.free, x, 0))].tolist()), name
+        return float(u.max() / size), tuple(self.X[u.argmax()].tolist()), worst
+
+
+def _radii(patch):
+    from .refinement import _extent
+    return _extent(patch)[1]
+
+
+def _wide(shell):
+    """Whether every hole of a cut shell is wider than two of its elements: a smaller one hides from meshes of larger elements as well."""
+    if not shell.trimmed:
+        return True
+    if getattr(shell, "_spline", None) is None:
+        return False
+    B, loops = shell.patch.boxes, {}
+    size = (B[:, 2:] - B[:, :2]).max(0)
+    for c in shell._spline.outline:
+        if not c.slit:
+            loops.setdefault(c.loop, []).append(c.point_at(np.linspace(0, 1, 9))[0])
+    return all(np.all(np.ptp(np.concatenate(uv), axis=0) > 2 * size) for uv in loops.values())
+
+
+def _doubled(result):
+    """The static solution with the functions of a mesh of elements twice as large, or None if there is no such mesh. These are combinations of the functions of the model: nothing is assembled, and joints, loads and supports stay.
+    Along a direction with one element they are the polynomials of one degree less."""
+    from .hierarchy import LocalPatch
+    from .supports import reduce
+    model = result.shell
+    if any(isinstance(s.patch, LocalPatch) or not _wide(s) for s in model.shells):
+        return None
+    blocks, shear = [], []
+    for s in model.shells:
+        P, r = s.patch, []
+        for U, p in ((P.U, P.p), (P.V, P.q)):
+            x, m = np.unique(U, return_counts=True)
+            single = 1 + np.flatnonzero(m[1:-1] == 1)
+            if len(x) == 2:
+                q, V = p - 1, np.repeat(x, m - 1)
+            elif len(single):
+                m[single[::2]] = 0
+                q, V = p, np.repeat(x, m)
+            else:
+                return None
+            i, j, v = _core.refine(V, q, U, p)
+            r.append(sp.csr_matrix((v, (i, j)), shape=(len(U) - p - 1, len(V) - q - 1)))
+        C = sp.diags(1 / P.w.ravel()) @ sp.kron(*r)
+        blocks.append(sp.kron(C, sp.identity(3)))
+        if s.theory == "shear":
+            shear.append(sp.kron(C, sp.identity(2)))
+    T = sp.block_diag(blocks + shear, format="csr")
+    rows, values = model._constraints()
+    m = len(rows) - len(model._extensions(rows))                # those of cut shells tie functions across a hole, and would hold the larger ones around it
+    Z, d0 = reduce(sp.vstack(rows[:m]) @ T, np.concatenate(values[:m]), T.shape[1]) if m else (sp.identity(T.shape[1], format="csr"), np.zeros(T.shape[1]))
+    return _solution(sp.csr_matrix(T @ Z), T @ d0, result.K, result.f)
+
+
+def _solution(Z, d0, K, f):
+    """Displacements Z q + d0 without a look at the rounding, which is far below the changes that are looked for."""
+    A = reduced(Z, K)
+    size = A.diagonal()
+    use = np.flatnonzero(size > 1e-13 * size.max(initial=0.0))  # functions that a cut shell hardly touches
+    if len(use) < len(size):
+        A, Z = A[use][:, use], Z[:, use]
+    return Z @ Factor(A, pivoting=False).once(Z.T @ (f - K @ d0)) + d0
+
+
+def _static_change(result):
+    """The changes of :meth:`_Fields.change` with halved elements; None if they are small for certain."""
+    model = result.shell
+    fields = _Fields(model)
+    here = fields.of(model, result.d)
+    try:
+        d = _doubled(result)
+    except (ValueError, RuntimeError):                          # supports with values that larger elements cannot follow
+        d = None
+    if d is not None:
+        u, _, force = fields.change(fields.of(model, d), here)
+        if u < HALF / 2 and force[0] < 1.2 * FORCE:             # the error falls with each halving, and so does the change
+            return None
+    fine = _halves(model)
+    Z, d0 = fine.reduction
+    return fields.change(here, fields.of(fine, _solution(Z, d0, fine.calc_K0(), fine.calc_fext() + fine._held_force())))
+
+
 def _finer(result, what):
-    """Largest change of a result with halved elements, and in words what changes; None if there is no such model."""
+    """Largest change of a result with halved elements, relative to its limit, and in words what changes; None if there is no such model."""
     from .analyses import Nonlinear, Static
-    from .refinement import rebuilt
     model, state = result.shell, getattr(result, "state", None)
     if model._contacts or isinstance(state, Nonlinear):
         return None
     try:
         with quiet():
             if what in ("static", "nonlinear"):
-                x, place = mesh_error(result if what == "static" else Static(model))
-                return x, f"{'' if what == 'static' else 'in the linear solution '}the displacement near ({', '.join(f'{c:.4g}' for c in place)}) changes by {100 * x:.0f} % of the largest one"
-            fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+                x = _static_change(result if what == "static" else Static(model))
+                if x is None:
+                    return 0.0, ""
+                x, place, (force, near, name) = x
+                if what == "static" and force > FORCE and not x > HALF:
+                    return force / FORCE, f"the {name} near ({', '.join(f'{c:.4g}' for c in near)}) change by {100 * force:.0f} % of the largest ones, though the displacements are right to about {max(100 * x, 0.1):.1g} %"
+                return x / HALF, f"{'' if what == 'static' else 'in the linear solution '}the displacement near ({', '.join(f'{c:.4g}' for c in place)}) changes by {100 * x:.0f} % of the largest one"
+            fine = _halves(model)
             k = len(result.values)
             if what == "buckling":
                 pair = [np.sort(r.values[r.values > 0]) for r in (result, type(result)(fine, k, result._with))]
@@ -492,7 +748,7 @@ def _finer(result, what):
                 return None
             x = np.abs(pair[1][:k] / pair[0][:k] - 1)
             i = int(np.argmax(x > HALF)) if np.any(x > HALF) else 0
-            return x[i], f"the {'load factor' if what == 'buckling' else 'frequency'} number {i + 1} changes by {100 * x[i]:.0f} %"
+            return x[i] / HALF, f"the {'load factor' if what == 'buckling' else 'frequency'} number {i + 1} changes by {100 * x[i]:.0f} %"
     except (ValueError, RuntimeError):                          # supports or loads by numbers of unknowns, a second analysis that fails
         return None
 
@@ -527,31 +783,30 @@ def bent(model, d, modes, squares):
     Warns
     -----
     AccuracyWarning
-        Once for each size of the mesh.
+        Once for each model.
     """
-    key, d, V, w = ("bent", model.n, len(model.shells)), np.asarray(d, float), np.asarray(modes), np.asarray(squares)
+    d, V, w = np.asarray(d, float), np.asarray(modes), np.asarray(squares)
     use = w > 1e-8 * np.max(w, initial=0.0)                     # not the rigid motions
-    if key in _seen or not _wanted() or not use.any() or model._contacts:
+    if not _wanted() or not use.any() or model._contacts or _seen.knows(design := _design(model), "bent"):
         return 0.0
     Q = model.calc_KT(d) - model.calc_K0() - model.calc_KG(d)
     x = float(np.max(np.abs(np.sum(V[:, use] * (Q @ V[:, use]), 0)) / w[use]))
     if x > BENT:
-        _seen.add(key)
+        _seen.add(design, "bent")
         warnings.warn(f"the shell bends too much in the state of static() to vibrate about it: the stiffness that a linear state leaves out is {100 * x:.0f} % of that of a mode, so the frequencies can be wrong by about as much, mostly too low. Take the state of a nonlinear path, state=model.nonlinear()", AccuracyWarning, stacklevel=_outside())
     return x
 
 
-def _on_bed(result, what, level):
+def _on_bed(result, what, level, design):
     """Compare a result on a foundation with that of halved elements, see the notes of this module."""
     model = result.shell
-    mesh = "bed", what, model.n, len(model.shells)
-    if model.n > FINE or mesh in _seen or model._contacts:
+    if model.n > FINE or model._contacts or _seen.knows(design, "bed", what):
         return
     k = np.concatenate([np.concatenate([x for x, _ in b.at]) for _, b in model._all_beds()])
-    pattern = (*mesh, hash(np.round(np.log2(np.maximum(k / k.max(), 1e-6))).tobytes()))
-    if pattern in _seen:
+    pattern = "bed", what, hash(np.round(np.log2(np.maximum(k / k.max(), 1e-6))).tobytes())
+    if _seen.knows(design, *pattern):
         return
-    _seen.add(pattern)
+    _seen.add(design, *pattern)
     from . import refinement
     from .analyses import Static
     try:
@@ -567,7 +822,7 @@ def _on_bed(result, what, level):
     except (ValueError, RuntimeError):                          # supports or loads by numbers of unknowns: there is no finer mesh
         return
     if x > BED:
-        _seen.add(mesh)
+        _seen.add(design, "bed", what)
         warnings.warn(f"the mesh is coarse for the elastic foundation: with halved elements {text}. A foundation is felt over the length (4 D / k)^(1/4), and elements where the displacements change, "
                       "as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.mesh_error(static) or refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level + 1)
 
@@ -596,24 +851,24 @@ def look(result, what, d, linear=True, level=3):
     Warns
     -----
     AccuracyWarning
-        Once for each kind of result and size of the mesh.
+        Once for each kind of result and model.
     """
     model = result.shell
-    mesh, soft = (what, model.n, len(model.shells)), ("soft", model.n, len(model.shells))
     if not _wanted() or not np.any(d):
         return result
-    if soft not in _seen and what != "strength" and any(s._soft_edges for s in model.shells):
+    design = _design(model, what != "frequencies" or getattr(result, "state", None) is not None)
+    if what != "strength" and any(s._soft_edges for s in model.shells) and not _seen.knows(support := _design(model, False), "soft"):
         x = softness(model, d, d @ (model.calc_K0() @ d))
         if x > SOFT:
-            _seen.add(soft)
+            _seen.add(support, "soft")
             warnings.warn(f"the edges held with fix(...) are soft supports, on which the director can turn along the edge: about {100 * x:.0f} % softer here than the hard supports of handbooks and of the thin theory. Say which one is meant: fix(edge, 'z', hard=True) or hard=False", AccuracyWarning, stacklevel=level)
     if what != "strength" and model._bedded:
-        _on_bed(result, what, level)
+        _on_bed(result, what, level, design)
     if what in ("buckling", "nonlinear"):
         crimped(result, what, level + 1)
-    if mesh in _seen or model.n > LARGE:
+    if model.n > LARGE or _seen.knows(design, what):
         return result
-    _seen.add(mesh)
+    _seen.add(design, what)
     whole, peak, _, top = _rough(model, d, linear)
     if what == "strength":
         if peak > STRESS:
@@ -650,10 +905,10 @@ def look(result, what, d, linear=True, level=3):
         rows = layer()
         few = model.n <= FINE and (rows or sum(len(s.patch.boxes) for s in model.shells) <= 4 * len(model.shells))
     if few and _seldom[0]:                                      # the result that is built on this one is compared; this one is looked at when it is asked for
-        _seen.discard(mesh)
+        _seen.drop(design, what)
         return result
     change = _finer(result, what) if few and not model._bedded else None
-    if change is None or change[0] > HALF:
+    if change is None or change[0] > 1:
         rows = layer() if rows is None else rows
         if rows:
             x = max(rows, key=lambda x: abs(x["share"]))
@@ -684,13 +939,12 @@ def crimped(result, what, level=3):
         The result.
     """
     model = result.shell
-    key = "crimping", what, model.n, len(model.shells)
-    if not _wanted() or key in _seen or not any(s.theory == "shear" for s in model.shells) or what == "buckling" and not np.any(result.values > 0):
+    if not _wanted() or not any(s.theory == "shear" for s in model.shells) or what == "buckling" and not np.any(result.values > 0) or _seen.knows(design := _design(model), "crimping", what):
         return result
     x = crimping(result)
     first = float(result.values[result.values > 0].min()) if what == "buckling" else np.inf
     if x is not None and first > 1.001 * x["factor"]:           # at every design: the mesh may stay while the core changes
-        _seen.add(key)
+        _seen.add(design, "crimping", what)
         place = ", ".join(f"{c:.4g}" for c in x["x"])
         start = f"the lowest load factor {first:.4g} is not the lowest one" if what == "buckling" else "the shell does not carry the loads of this path up to its end"
         warnings.warn(f"{start}: waves too short for these elements buckle the shell {x['shell']} at {x['factor']:.4g} or below by its transverse shear, near ({place}). This shear crimping of soft cores falls out of every mesh "
@@ -817,13 +1071,12 @@ def motion(result, what, states, linear=True, together=False, level=3):
     Warns
     -----
     AccuracyWarning
-        Once for each analysis and size of the mesh.
+        Once for each analysis and model.
     """
     model = result.model
-    mesh = what, model.n, len(model.shells)
-    if not _wanted() or mesh in _seen or model.n > LARGE or not np.any(states):
+    if not _wanted() or model.n > LARGE or not np.any(states) or _seen.knows(design := _design(model), what):
         return result
-    _seen.add(mesh)
+    _seen.add(design, what)
     x = np.asarray(states)
     if linear:
         energy = np.sum(x.conj() * (model.calc_K0() @ x.T).T, 1).real

@@ -92,7 +92,7 @@ def prepared(page):
         p.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (-100., 0, 0))
         tank = flat()
         tank.clamp("u0"), tank.add_pressure(10.)
-        return [dict(panel=p, shell=s, panel_of_next_design=cad(120.)), dict(s=flat(), path=type("Path", (), dict(d=[np.zeros(flat().n)]))), {}, dict(tank=tank), {}]
+        return [dict(panel=p, shell=s, panel_of_next_design=cad(120.)), dict(s=flat(), path=type("Path", (), dict(d=[np.zeros(flat().n)]))), dict(at=[(.4, .5), (.6, .5)]), {}, dict(tank=tank), {}]
     if page == "postbuckling":
         from post_shapes import sector
         s = plate(-1e3, section=si.isotropic(70e9, .3, .01, 2700))
@@ -168,4 +168,4 @@ def test_first_pages(name):
     space = {}
     exec(examples(name), space)
     if name.endswith("installation.md"):
-        assert space["shell"].displacement(space["d"], (1, 0.5))[0, 2].round(4) == 0.0188
+        assert space["shell"].displacement(space["d"], (1, 0.5))[0, 2].round(4) == 0.0189

@@ -230,6 +230,14 @@ class _Line:
         return t, np.linalg.norm(self.points(t)[0] - X, axis=1)
 
 
+def _surface(patch):
+    """The patch as a place to look for points, made once."""
+    known = patch.__dict__.get("_surface")
+    if known is None or known.patch is not patch:               # a copy with other control points has the surface of the first
+        known = patch.__dict__["_surface"] = _Surface(patch)
+    return known
+
+
 class _Surface:
     """The whole patch as the place where a curve is looked for."""
 
@@ -435,7 +443,7 @@ def find_joint(patches, a, b, tol=None, arms=(0.0, 0.0)):
     line, q = _Line(patches[i], where), patches[j]
     ea, eb = (float(e) for e in arms)
     points = lambda t: line.points(t)[0] + (ea * _normals(line.patch, line.uv(t)) if ea else 0.0)
-    other = _Surface(q) if there is None else _Line(q, there)
+    other = _surface(q) if there is None else _Line(q, there)
     L = _size([patches[i], q])
     tol = 1e-6 * L if tol is None else tol
     t = np.unique(np.concatenate([line.knots, np.linspace(line.a, line.b, STATIONS)]))
@@ -526,7 +534,7 @@ def find_joints(patches, tol=None):
                 if i == j or np.any(X.max(0) < boxes[j][0] - far) or np.any(X.min(0) > boxes[j][1] + far):
                     continue
                 if j not in surfaces:
-                    surfaces[j] = _Surface(q)
+                    surfaces[j] = _surface(q)
                 uv, d = surfaces[j].project(X)
                 near = d <= t
                 gap = (d > t) & (d <= far)

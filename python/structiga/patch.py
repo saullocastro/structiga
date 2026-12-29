@@ -415,11 +415,8 @@ class Patch(Fixed):
 
     def _closest(self, X):
         """Parameters of the closest points of the surface, and the distances."""
-        from .joints import _Surface
-        known = self.__dict__.get("_surface")
-        if known is None or known.patch is not self:            # a copy with other control points has the surface of the first
-            known = self.__dict__["_surface"] = _Surface(self)
-        return known.project(X)
+        from .joints import _surface
+        return _surface(self).project(X)
 
     def _net_at(self, uv, B, orders=6):
         """The products of `functions` with values at the control points (n, k) or (n,), without sparse matrices: shape (orders, m, k) or (orders, m)."""
