@@ -8,7 +8,7 @@ Notes
 The surface is drawn with flat quadrilaterals and triangles, on which displacements and stresses are exact at the corners. Every shell has its own points, so that stresses may jump at joints. A shell of a CAD shape takes the mesh of its face from structCAD, others a grid with some points in every element.
 
 The file is an *unstructured grid* in XML [1]_ with these arrays at the points: ``displacement``; ``N`` and ``M`` with the components 11, 22, 12 of :meth:`structiga.Shell.resultants`; ``stress_bottom`` and ``stress_top`` with 11, 22, 12 in the axes of the lowest and the highest ply, and ``von_mises_bottom``,
-``von_mises_top``; ``normal``; at the cells ``shell``, the number. Modes are ``mode_1``, ``mode_2``, ... and their values are in the names of the field data ``values``. A path or a response in time becomes one file per step and a ``.pvd`` file with the load factors or times: open that one. In ParaView, *Warp By Vector* shows the
+``von_mises_top``; ``normal``; at the cells ``shell``, the number. The points include the edges of the shells, so the largest value can be above that of ``strength``, which looks inside the elements: see :meth:`structiga.strength.Strength.at_edges`. Modes are ``mode_1``, ``mode_2``, ... and their values are in the names of the field data ``values``. A path or a response in time becomes one file per step and a ``.pvd`` file with the load factors or times: open that one. In ParaView, *Warp By Vector* shows the
 deformed shape.
 
 References

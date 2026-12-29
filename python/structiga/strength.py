@@ -467,8 +467,8 @@ class _Mean:
 
 # ---- results ----
 class _On:
-    def __init__(self, shell):
-        self.shell = shell
+    def __init__(self, shell, strength):
+        self.shell, self.strength = shell, strength
 
 
 class Strength:
@@ -492,7 +492,7 @@ class Strength:
     Attributes
     ----------
     index : float
-        Largest index at the points that are watched: the quadrature points; in elements cut by a moving outline the middles of small cells, of which at least a half lies in the shell.
+        Largest index at the points that are watched: the quadrature points, which lie inside the elements (see :meth:`at_edges` for the others); in elements cut by a moving outline the middles of small cells, of which at least a half lies in the shell.
     reserve_factor : float
         ``1 / index``.
     place : dict
@@ -550,7 +550,7 @@ class Strength:
         self.reserve_factor = 1 / self.index if self.index > 0 else np.inf
         self.excess = self.bound / self.index if self.index > 0 else np.inf
         p = (20.0 if how == "pnorm" else 50.0) if parameter is None else float(parameter)
-        look(_On(model), "strength", d, step is None, 4)
+        look(_On(model, self), "strength", d, step is None, 4)
         self.most = self.count**(1 / p) if how == "pnorm" else 1 + np.log(self.count) / p / self.index if self.index > 0 else np.inf
 
     @property
@@ -568,6 +568,55 @@ class Strength:
             use = self.criterion._used(self.criterion._of(s))
             r.update(ply=use[k[0] // 3], position=("bottom", "middle", "top")[k[0] % 3], mode=self.criterion.modes[k[1]] if len(k) > 1 else self.criterion.modes[0])
         return r
+
+    def at_edges(self):
+        """Largest index at the corners of the elements and along cut outlines, where `index` does not look.
+
+        The points that `index` and `bound` watch lie inside the elements, and the stresses are often largest beside them: on a clamped edge, at a joint, at the rim of a hole. The files for ParaView and the pictures show these places. In smooth fields the difference vanishes with smaller elements.
+
+        Returns
+        -------
+        dict
+            ``index``; ``reserve_factor``; ``shell``, ``uv`` and ``X``, the place. The index is 0 if all such places are left out by ``away_from``, or if the criterion takes means over a distance.
+
+        Examples
+        --------
+        A clamped strip under pressure has the stress 3 p L^2 / h^2 at the clamp:
+
+        >>> import structiga as si
+        >>> strip = si.Shell(si.Patch([[(0, 0, 0), (0, 0.1, 0)], [(1, 0, 0), (1, 0.1, 0)]], degree=1).refine(degree=3, elements=(8, 1)), si.isotropic(70e9, 0.0, 0.01))
+        >>> strip.clamp("u0")
+        >>> strip.add_pressure(1e3)
+        >>> r = strip.static().strength(si.measures.von_mises(3e7))
+        >>> print(round(r.index, 3), round(r.at_edges()["index"], 3))
+        0.981 0.997
+        """
+        from .analyses import _seen, _zone
+        from .cad import _Outline
+        model, c, best = self.result.shell, self.criterion, dict(index=0.0)
+        zone, d = _zone(model, c), np.asarray(self.result.d if self.step is None else self.result.d[self.step])
+        if getattr(c, "_distance", None):
+            return dict(index=0.0, reserve_factor=np.inf)
+        with model._warmed(1.0 if self.step is None else float(self.result.load_factors[self.step])) as load, np.errstate(all="ignore"):
+            for i in model._which(self._shell):
+                s = model.shells[i]
+                B = s.patch.boxes
+                uv = np.unique(np.concatenate([B[:, [j, k]] for j in (0, 2) for k in (1, 3)]), axis=0)
+                lo, hi = uv.min(0), uv.max(0)
+                if s.trimmed:
+                    uv = uv[_Outline(s._spline)(uv)] if getattr(s, "_spline", None) is not None else uv[:0]
+                if s.outline is not None:
+                    uv = np.concatenate([uv, s.outline[0]])
+                if not len(uv):
+                    continue
+                at = np.clip(uv, lo + 1e-7 * (hi - lo), hi - 1e-7 * (hi - lo))          # beside a pole, where the strains exist
+                v = c._value(c._at(s, d[model._places(i)], at, self.step is None, load)[0])[0].reshape(len(uv), -1).max(1)
+                v = np.nan_to_num(v if zone is None else v * _seen(zone, s, uv)[1].ravel(), nan=0.0, posinf=0.0)
+                k = int(v.argmax())
+                if v[k] > best["index"]:
+                    best = dict(index=float(v[k]), shell=i, uv=tuple(uv[k].tolist()), X=s.patch.evaluate(uv[[k]])[0])
+        best["reserve_factor"] = 1 / best["index"] if best["index"] > 0 else np.inf
+        return best
 
     def by_ply(self):
         """Largest index of every ply.

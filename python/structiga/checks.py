@@ -18,7 +18,7 @@ error of the result itself.
 Of ``buckling`` and ``frequencies`` all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of ``harmonic`` and ``transient`` it is a number of the states, in time against the largest strain energy, of ``random`` the principal parts of the covariance, weighted with their strain energy.
 
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
-re-entrant corner; this is worth knowing as well.
+re-entrant corner; this is worth knowing as well. The strength is judged at points inside the elements, while the peak is often on an edge: if the largest index at the corners of the elements and on cut outlines, :meth:`structiga.strength.Strength.at_edges`, is more than 5 % above it, this is told too.
 
 *Few elements.* Inside of one element strains are always smooth, so a shell of one or two elements shows nothing: a box beam whose webs are one element of degree 2 has a deflection 23 % too small, the quarter that a parabola misses of a cubic line, and the ratio above is zero. Models up to 3000 unknowns, and up to 10 000 with four elements
 or less for each shell, are therefore compared with the same model with halved elements: the displacements of ``static``, with :func:`mesh_error`, and all load factors and frequencies that were asked for; for ``nonlinear`` the linear solution under the same loads. The limit is 2 %. In 130 cases, plates, webs, box, I and T beams, stiffened panels, arches, roofs, tanks and tubes
@@ -624,6 +624,12 @@ def look(result, what, d, linear=True, level=3):
         if peak > STRESS:
             warnings.warn(f"the largest stresses change by about {100 * peak:.0f} % from one element to the next: the true ones may be much higher. Use smaller elements there, as model.refined('holes', distance=..., levels=2), and check with refinement.estimate(model, StrengthBound(criterion)). "
                           "At re-entrant corners, ends of joints and point forces they have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
+            return result
+        edge, inside = result.strength.at_edges(), result.strength.index
+        if edge["index"] > (1 + STRESS) * inside:
+            place = ", ".join(f"{c:.4g}" for c in edge["X"])
+            warnings.warn(f"the largest index is {edge['index']:.4g} at ({place}), a corner of an element or the rim of a cutout, {100 * (edge['index'] / inside - 1):.0f} % above `index`, which looks at points inside the elements as `bound` does: the reserve factor is {edge['reserve_factor']:.4g} there, see at_edges(). "
+                          "Use smaller elements at this place. At corners of supports, ends of joints and point forces the stresses have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
         elif getattr(d, "_reactions", None) is not None:
             rows = [x for x in _edges(model, d, d._reactions) if abs(x["share"]) > EDGE and x["size"] > 0.5]
             if rows:

@@ -51,3 +51,31 @@ def test_one_element_for_a_web():
     assert any("near (" in x for x in told(plate.static)[1])    # 10 % of the largest displacement
     with checks.quiet():
         assert not told(plate.static)[1]
+
+
+def test_stresses_on_the_edges_of_elements(tmp_path):
+    """The file for ParaView shows the edges, where the stress is largest; the index looked at points inside the elements only and was 16 % lower."""
+    sc = pytest.importorskip("structcad")
+    from structiga import measures, strength, view
+    m = sc.Model()
+    ribs = [m.line((0, y, 0), (0.3, y, 0)).extrude((0, 0, -0.05)) for y in (0.2, 0.6)]
+    s = si.Structure.from_shape(m.fragment([m.rect(0.3, 0.8), *ribs]), si.isotropic(h=0.004, direction=(1, 0, 0), limit=100e6, **ALU), size=0.1)
+    s.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), [x.add_surface_force((0, 0, -2e3)) for x in s.shells]
+    with checks.quiet():
+        r = s.static()
+    x, said = told(lambda: r.strength(measures.von_mises()))
+    f = view.Grid(s).fields(r.d)
+    top = max(f["von_mises_top"].max(), f["von_mises_bottom"].max()) / 100e6
+    e = x.at_edges()
+    assert top > 1.15 * x.index and np.isclose(e["index"], top, rtol=1e-6) and np.isclose(e["reserve_factor"], 1 / top, rtol=1e-6)
+    assert np.allclose(e["X"][[0, 2]], (0, -0.05), atol=1e-6) and any("at_edges" in t for t in said)
+    away = r.strength(measures.von_mises().away_from("supports", distance=0.05))
+    assert away.at_edges()["index"] < 0.9 * top and away.at_edges()["X"][0] > 0.049
+    # against the formula, for all layers and a criterion with strengths
+    strip = si.Shell(flat((0, 0, 0), (1, 0, 0), (0, 0.1, 0), 3, (4, 1)), si.isotropic(70e9, 0.0, 0.01))
+    strip.clamp("u0"), strip.add_pressure(1e3)
+    with checks.quiet():
+        r = strip.static()
+        for c in (measures.von_mises(1.0), strength.max_stress(dict(Xt=1.0, Xc=1.0, Yt=1.0, Yc=1.0, S12=1.0))):
+            q = r.strength(c)
+            assert abs(q.at_edges()["index"] / 3e7 - 1) < 0.012 < 0.03 < 1 - q.index / 3e7
