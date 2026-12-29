@@ -572,7 +572,7 @@ class Strength:
     def at_edges(self):
         """Largest index at the corners of the elements and along cut outlines, where `index` does not look.
 
-        The points that `index` and `bound` watch lie inside the elements, and the stresses are often largest beside them: on a clamped edge, at a joint, at the rim of a hole. The files for ParaView and the pictures show these places. In smooth fields the difference vanishes with smaller elements.
+        The points that `index` and `bound` watch lie inside the elements, and the stresses are often largest beside them: on a clamped edge, at a joint, at the rim of a hole. The files for ParaView and the pictures show these places. In smooth fields the difference vanishes with smaller elements. ``strength`` warns if this index is more than 10 % above `index`; 4 % is usual on a good mesh.
 
         Returns
         -------
