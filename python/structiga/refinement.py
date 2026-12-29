@@ -100,7 +100,7 @@ def rebuilt(model, patches):
         elif model.shells[0] is model:
             new = shell(model, perfect[0])
         else:
-            new = Structure([shell(s, p) for s, p in zip(model.shells, perfect)], model._auto, model.penalty, model.tol, model.coupling)
+            new = Structure([shell(s, p) for s, p in zip(model.shells, perfect)], model._auto, model.penalty, model.tol, coupling=model.coupling)
             for s, t in zip(new.shells, model.shells):
                 s._log = list(t._log)
         if model.shells[0] is not model:

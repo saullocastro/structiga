@@ -46,7 +46,7 @@ The largest index has no derivative where its place jumps. The p-norm and the fu
 
 The quadrature points of a trimmed shell move with its outline, so elements that are cut are watched at the middles of small cells that stay where they are. The weight follows the share of the cell that lies in the shell: 1 from a half on, 0 up to a quarter. The bound holds for the cells with a half or more, and it changes smoothly as the outline moves over the cells;
 the right-hand inequalities hold if no cell with a smaller share has a larger value. The bound says nothing about places between the points, and all of them lie inside the elements. On a clamped edge, at a joint and at the rim of a hole the stress is larger: a shelf with ribs had an index 16 % below the largest stress in its file for ParaView, which shows these places. {meth}`~structiga.strength.Strength.at_edges` gives the
-largest index at the corners of the elements and on cut outlines, and a warning comes if it is more than 5 % above `index`. The difference vanishes with smaller elements where the stress has a limit. In an optimisation of a rim that moves, take the mean `how="integral"` of {meth}`structiga.analyses.Static.measure_gradient`, see [](first_tasks.md).
+largest index at the corners of the elements and on cut outlines, and a warning comes if it is more than 10 % above `index`. The difference vanishes with smaller elements where the stress has a limit. In an optimisation of a rim that moves, take the mean `how="integral"` of {meth}`structiga.analyses.Static.measure_gradient`, see [](first_tasks.md).
 
 ## Where the stresses have no limit
 

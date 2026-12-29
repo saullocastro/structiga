@@ -163,3 +163,40 @@ def test_moments_of_supports_along_curves(held):
     with checks.quiet():
         x = s.static().support_force()
     assert np.allclose(x["force"], -load, atol=1e-6) and np.allclose(x["moment"], -np.cross(at, load), atol=1e-4)
+
+
+def test_crimping_on_paths_with_states_and_temperature():
+    """Short waves take the shear stiffness S away at S = N, whatever led to the forces N; only linear buckling said so, and not with constant loads and a temperature."""
+    face, core = dict(E1=70e9, E2=70e9, nu12=0.3, G12=27e9, G13=27e9, G23=27e9), dict(E1=1e6, E2=1e6, nu12=0.3, G12=4e5, G13=1e7, G23=4e7)
+    faces, inside = si.Ply(h=0.001, alpha1=23e-6, alpha2=23e-6, **face), si.Ply(h=0.02, **core)
+    S = si.Laminate([faces, inside, faces])
+
+    def strip(*loads, held=None, heat=None, hot=None):
+        s = si.Shell(flat((0, 0, 0), (1, 0, 0), (0, 0.1, 0), 3, (8, 4)), S, theory="shear")
+        s.fix(["u0", "u1", "v0", "v1"], "z", hard=True), s.fix("u0", "x"), s.fix("u0v0", "y")
+        if hot is not None:                                     # between rigid ends: the force is that of the held strain
+            s.fix("u1", "x")
+        if held:
+            s.add_edge_force("u1", (held, 0, 0))
+        if heat:
+            s.add_temperature(heat)
+        if held or heat:
+            s.hold_loads()
+        if hot:
+            s.add_temperature(hot)
+        for x in loads:
+            s.add_edge_force("u1", (x, 0, 0))
+        return s
+    limit = S.shear[0, 0]
+    crimps = lambda said: [x for x in said if "shear crimping" in x]
+    s = strip(-1e5)
+    path, said = told(lambda: s.nonlinear(initialInc=0.5, maxInc=0.5))
+    assert not crimps(said) and checks.crimping(path) is None
+    b, said = told(lambda: s.buckling(1, state=path))
+    assert len(crimps(said)) == 1 and np.isclose(checks.crimping(b)["factor"], limit / 1e5, rtol=5e-3) and b.values[0] > 1.2 * limit / 1e5
+    path, said = told(lambda: strip(-1.2 * limit).nonlinear(initialInc=0.5, maxInc=0.5))
+    assert len(crimps(said)) == 1 and np.isclose(checks.crimping(path)["factor"], 1 / 1.2, rtol=5e-3)
+    N = -strip(hot=1.0).static().shell.resultants(strip(hot=1.0).static().d, (0.5, 0.5))[0][0, 0]
+    assert np.isclose(checks.crimping(strip(hot=1.0).buckling(1))["factor"], limit / N, rtol=0.01)
+    b, said = told(lambda: strip(held=-0.3 * limit, hot=1.0, heat=0.2 * limit / N).buckling(1))
+    assert np.isclose(checks.crimping(b)["factor"], 0.8 * limit / N, rtol=0.01) and len(crimps(said)) == 1         # the ends are held: the force on them does nothing

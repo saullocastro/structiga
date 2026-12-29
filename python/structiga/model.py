@@ -11,7 +11,7 @@ import scipy.sparse as sp
 
 from . import _core
 from ._fixed import Fixed
-from .checks import look, motion
+from .checks import crimped, look, motion
 from .joints import _size
 from .patch import _place, _plain
 from .section import _rates
@@ -1581,7 +1581,7 @@ class Model(Fixed):
         """
         if state is not None:
             from .postbuckling import StateBuckling
-            return StateBuckling(self, k, *(state if isinstance(state, tuple) else (state,)))
+            return crimped(StateBuckling(self, k, *(state if isinstance(state, tuple) else (state,))), "buckling")
         from .analyses import Buckling
         r = Buckling(self, k, displacements)
         return look(r, "buckling", r.modes[:, 0]) if r.modes.shape[1] else r

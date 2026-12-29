@@ -18,7 +18,7 @@ error of the result itself.
 Of ``buckling`` and ``frequencies`` all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of ``harmonic`` and ``transient`` it is a number of the states, in time against the largest strain energy, of ``random`` the principal parts of the covariance, weighted with their strain energy.
 
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
-re-entrant corner; this is worth knowing as well. The strength is judged at points inside the elements, while the peak is often on an edge: if the largest index at the corners of the elements and on cut outlines, :meth:`structiga.strength.Strength.at_edges`, is more than 5 % above it, this is told too.
+re-entrant corner; this is worth knowing as well. The strength is judged at points inside the elements, while the peak is often on an edge: if the largest index at the corners of the elements and on cut outlines, :meth:`structiga.strength.Strength.at_edges`, is more than 10 % above it, this is told too.
 
 *Few elements.* Inside of one element strains are always smooth, so a shell of one or two elements shows nothing: a box beam whose webs are one element of degree 2 has a deflection 23 % too small, the quarter that a parabola misses of a cubic line, and the ratio above is zero. Models up to 3000 unknowns, and up to 10 000 with four elements
 or less for each shell, are therefore compared with the same model with halved elements: the displacements of ``static``, with :func:`mesh_error`, and all load factors and frequencies that were asked for; for ``nonlinear`` the linear solution under the same loads. The limit is 2 %. In 130 cases, plates, webs, box, I and T beams, stiffened panels, arches, roofs, tanks and tubes
@@ -55,7 +55,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
-MESH, HALF, STRESS, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.02, 0.05, 0.02, 0.03, 0.45, 0.03, 0.03  # limits
+MESH, HALF, STRESS, RIM, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.02, 0.05, 0.1, 0.02, 0.03, 0.45, 0.03, 0.03  # limits
 SMALL = 3000                                                    # unknowns up to which a result is compared with that of halved elements
 FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
@@ -609,13 +609,8 @@ def look(result, what, d, linear=True, level=3):
             warnings.warn(f"the edges held with fix(...) are soft supports, on which the director can turn along the edge: about {100 * x:.0f} % softer here than the hard supports of handbooks and of the thin theory. Say which one is meant: fix(edge, 'z', hard=True) or hard=False", AccuracyWarning, stacklevel=level)
     if what != "strength" and model._bedded:
         _on_bed(result, what, level)
-    if what == "buckling" and ("crimping", mesh) not in _seen and any(s.theory == "shear" for s in model.shells) and np.any(result.values > 0):
-        x, first = crimping(result), float(result.values[result.values > 0].min())
-        if x is not None and first > 1.001 * x["factor"]:       # at every design: the mesh may stay while the core changes
-            _seen.add(("crimping", mesh))
-            place = ", ".join(f"{c:.4g}" for c in x["x"])
-            warnings.warn(f"the lowest load factor {first:.4g} is not the lowest one: waves too short for these elements buckle the shell {x['shell']} at {x['factor']:.4g} or below by its transverse shear, near ({place}). This shear crimping of soft cores falls out of every mesh "
-                          "that is coarser than the waves: take checks.crimping(result)['factor'] as the limit", AccuracyWarning, stacklevel=level)
+    if what in ("buckling", "nonlinear"):
+        crimped(result, what, level + 1)
     if mesh in _seen or model.n > LARGE:
         return result
     _seen.add(mesh)
@@ -625,15 +620,16 @@ def look(result, what, d, linear=True, level=3):
             warnings.warn(f"the largest stresses change by about {100 * peak:.0f} % from one element to the next: the true ones may be much higher. Use smaller elements there, as model.refined('holes', distance=..., levels=2), and check with refinement.estimate(model, StrengthBound(criterion)). "
                           "At re-entrant corners, ends of joints and point forces they have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
             return result
-        edge, inside = result.strength.at_edges(), result.strength.index
-        if edge["index"] > (1 + STRESS) * inside:
-            place = ", ".join(f"{c:.4g}" for c in edge["X"])
-            warnings.warn(f"the largest index is {edge['index']:.4g} at ({place}), a corner of an element or the rim of a cutout, {100 * (edge['index'] / inside - 1):.0f} % above `index`, which looks at points inside the elements as `bound` does: the reserve factor is {edge['reserve_factor']:.4g} there, see at_edges(). "
-                          "Use smaller elements at this place. At corners of supports, ends of joints and point forces the stresses have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
-        elif getattr(d, "_reactions", None) is not None:
+        if getattr(d, "_reactions", None) is not None:
             rows = [x for x in _edges(model, d, d._reactions) if abs(x["share"]) > EDGE and x["size"] > 0.5]
             if rows:
                 _told(rows, "the strength may be judged by stresses that are wrong: the moments at", level + 1)
+                return result
+        edge, inside = result.strength.at_edges(), result.strength.index
+        if edge["index"] > (1 + RIM) * inside:
+            place = ", ".join(f"{c:.4g}" for c in edge["X"])
+            warnings.warn(f"the largest index is {edge['index']:.4g} at ({place}), a corner of an element or the rim of a cutout, {100 * (edge['index'] / inside - 1):.0f} % above `index`, which looks at points inside the elements as `bound` does: the reserve factor is {edge['reserve_factor']:.4g} there, see at_edges(). "
+                          "Use smaller elements at this place. At corners of supports, ends of joints and point forces the stresses have no limit: leave these out with criterion.away_from(...)", AccuracyWarning, stacklevel=level)
         return result
     if whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
@@ -670,18 +666,50 @@ def look(result, what, d, linear=True, level=3):
     return result
 
 
+def crimped(result, what, level=3):
+    """Warn if short waves, which no ordinary mesh shows, buckle a shell with transverse shear below a result, see :func:`crimping`.
+
+    Parameters
+    ----------
+    result : object
+        Result of ``buckling`` or ``nonlinear``; it is returned.
+    what : str
+        ``"buckling"`` or ``"nonlinear"``.
+    level : int, optional
+        `stacklevel` of the warning.
+
+    Returns
+    -------
+    object
+        The result.
+    """
+    model = result.shell
+    key = "crimping", what, model.n, len(model.shells)
+    if not _wanted() or key in _seen or not any(s.theory == "shear" for s in model.shells) or what == "buckling" and not np.any(result.values > 0):
+        return result
+    x = crimping(result)
+    first = float(result.values[result.values > 0].min()) if what == "buckling" else np.inf
+    if x is not None and first > 1.001 * x["factor"]:           # at every design: the mesh may stay while the core changes
+        _seen.add(key)
+        place = ", ".join(f"{c:.4g}" for c in x["x"])
+        start = f"the lowest load factor {first:.4g} is not the lowest one" if what == "buckling" else "the shell does not carry the loads of this path up to its end"
+        warnings.warn(f"{start}: waves too short for these elements buckle the shell {x['shell']} at {x['factor']:.4g} or below by its transverse shear, near ({place}). This shear crimping of soft cores falls out of every mesh "
+                      "that is coarser than the waves: take checks.crimping(result)['factor'] as the limit", AccuracyWarning, stacklevel=level)
+    return result
+
+
 def crimping(result):
     r"""Load factor at which a shell with transverse shear buckles in waves of vanishing length, an upper bound of the lowest one.
 
     Parameters
     ----------
-    result : structiga.analyses.Buckling
-        Result of ``buckling()``.
+    result : structiga.analyses.Buckling, structiga.postbuckling.StateBuckling or structiga.analyses.Nonlinear
+        Result of ``buckling()``, also with ``state=``, or a path of ``nonlinear()``.
 
     Returns
     -------
     dict or None
-        ``factor``, the bound; ``shell`` and ``x``, the number of the shell and the place where the waves start. None without ``theory="shear"``, without compression, and with constant loads and a temperature together.
+        ``factor``, the bound; ``shell`` and ``x``, the number of the shell and the place where the waves start. None without ``theory="shear"`` and without compression. For a path the load factor at which its forces reach the limit for the first time, between two steps in proportion; None if they do not.
 
     Notes
     -----
@@ -708,18 +736,47 @@ def crimping(result):
     >>> print(round(si.checks.crimping(strip.buckling(1))["factor"] / (sandwich.shear[0, 0] / 1e5), 6))
     1.0
     """
-    model, still, grow = result.shell, result._steady, result._grow
+    from .analyses import Nonlinear
+    model = result.shell
+    if hasattr(result, "_grow"):                                # linear buckling
+        d0, d1 = (np.zeros(model.n) if x is None else np.array(x.d) for x in (result._steady, result._grow))
+        return _crimps(model, lambda s, at, uv: (s._forces(d0[at], uv, True, 0.0)[0], s._forces((d0 + d1)[at], uv, True, 1.0)[0]))
+    if isinstance(result, Nonlinear):                           # the first step at which short waves need no more load
+        last, before = None, 0.0
+        for i, l in enumerate(result.load_factors):
+            d = np.array(result.d[i])
+            x = _crimps(model, lambda s, at, uv: (0.0, s._forces(d[at], uv, False, float(l))[0]))
+            now = 0.0 if x is None else 1 / x["factor"]
+            if now >= 1:                                        # between two steps in proportion
+                start = float(result.load_factors[i - 1]) if i else 0.0
+                return dict(x, factor=start + (float(l) - start) * (1 - before) / (now - before))
+            last, before = x, now
+        return None
+    d, l = np.array(result.d), result.load_factor               # a loaded state and its rate; the strains are quadratic, so a central difference is exact
+    e = 1e-3 * np.abs(d).max() / max(np.abs(result.rate).max(), 1e-300) or 1e-3
+
+    def forces(s, at, uv):
+        a, b, c = (s._forces((d + x * result.rate)[at], uv, False, l + x)[0] for x in (-e, 0.0, e))
+        return b, b + (c - a) / (2 * e)
+    x = _crimps(model, forces)
+    return x and dict(x, factor=l + x["factor"])
+
+
+def _crimps(model, forces):
+    """Smallest factor at which the membrane forces, given by a function as those for the factors 0 and 1 between which they are linear, take the shear stiffness away on the smallest area that counts; its shell and place. None if there is none."""
     best = None
+    square = lambda N: N[:, [0, 2, 2, 1]].reshape(-1, 2, 2)
     for i, s in enumerate(model.shells):
-        if s.theory != "shear" or still is not None and any(float(x) for x in s._warmth()):
+        if s.theory != "shear":
             continue
-        (uv, w), at, P = s.points, model._places(i), s.patch
-        square = lambda N: N[:, [0, 2, 2, 1]].reshape(-1, 2, 2)
-        force = lambda d: square(s._forces(np.array(d)[at], uv, True, 1.0)[0])
-        S = np.asarray(s._laws[0].shear if s._varies else s.section.shear, float) + (0.0 if still is None else force(still.d))
-        a = np.linalg.eigvals(np.linalg.solve(np.broadcast_to(S, (len(uv), 2, 2)), -force(grow.d))).real.max(axis=1)        # 1 / factor
+        (uv, w), P = s.points, s.patch
+        N0, N1 = forces(s, model._places(i), uv)
+        S = np.broadcast_to(np.asarray(s._laws[0].shear if s._varies else s.section.shear, float), (len(uv), 2, 2)) + (square(N0) if np.ndim(N0) else 0.0)
+        firm = np.linalg.eigvalsh((S + S.transpose(0, 2, 1)) / 2)[:, 0] > 0             # else the forces for the factor 0 are too large already
+        a = np.full(len(uv), np.inf)
+        a[firm] = np.linalg.eigvals(np.linalg.solve(S[firm], -square(N1 - N0)[firm])).real.max(axis=1)        # 1 / factor
         R, X = P.functions(uv), P.P.reshape(-1, 3)
-        k = np.argsort(-a)
+        k = np.argsort(-a, kind="stable")
         area = np.cumsum((w * np.linalg.norm(np.cross(R[1] @ X, R[2] @ X), axis=1))[k])
         C = np.mean(s._laws[0].C, 0) if s._varies else np.asarray(s.section.C)
         h = float(np.sqrt(12 * C[3, 3] / C[0, 0]))              # of a plate; about 1.7 times the core of a sandwich
