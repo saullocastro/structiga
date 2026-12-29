@@ -25,7 +25,7 @@ g = run.gradient(Bound(si.measures.von_mises(300e6), how="cells", parameter=40))
 g.parameters, g.loads, run.load_times
 ```
 
-The motion starts at rest, at a loaded state or at given displacements and velocities. Loads of the model itself, like the compression here, act all the time. Without `step` the size of the steps follows from an estimate of the error.
+`run.d` has the states at the times that were asked for, here three, and `run.history` all steps: for the largest stress over the time ask for many times or take a `Bound`. The motion starts at rest, at a loaded state or at given displacements and velocities. Loads of the model itself, like the compression here, act all the time. Without `step` the size of the steps follows from an estimate of the error.
 
 **Two schemes.** The *generalized-alpha* scheme is the default: it damps vibrations that the steps cannot follow and leaves the others alone. In a linear system it is stable with any step. With large rotations this is not proven, and with long steps the energy can grow. The *energy-momentum* scheme
 (`scheme="energy-momentum"`) keeps the momentum, the angular momentum and the energy of a free shell to rounding with steps of any size, thin shells included. It does not damp fast vibrations and refuses contact. Joints by Nitsche's method, the default, hinder it no more than penalties: a tumbling ring of four shells takes the same steps and iterations with both, and 1.3 to 1.5 times as long.

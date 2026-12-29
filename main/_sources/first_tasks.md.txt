@@ -8,6 +8,7 @@ Three complete tasks with their checks, and short ways for things that most mode
 |---|---|
 | a result at a point in space | `s.displacement(d, (x, y, z))`; the same for stresses, resultants, gradients and estimates. At a joint stresses need `shell="skin"` |
 | a rib or a skin that `fragment` has cut into several faces | `s.shells_at("skin")` gives the numbers of all; do not count on `shell=0` |
+| forces or stresses along a line through several shells, as up a tank of several courses | `s.resultants(d, points)` with points (x, y, z) beside the joints, if the axes and normals of the shells agree: give the sections `direction=` |
 | several edges of a `Shell` | `s.clamp(["u0", "u1"])` |
 | a total force on an edge, also if its length depends on the design | `s.add_edge_force(edge, (0, 0, -1000), total=True)`: spread evenly over all given edges |
 | a pressure or a force that changes from place to place | a function of the positions in the place of the number: `s.add_pressure(lambda x: 9810 * (H - x[:, 2]))`, `s.add_edge_force(edge, (0, 0, lambda x: 50 * x[:, 0]))`; with `si.FunctionField(f, H=2.0)` H is a design parameter |
@@ -23,6 +24,8 @@ Three complete tasks with their checks, and short ways for things that most mode
 | a tube in torsion whose end stays round but turns | close it with a disc 20 times as thick, joined by `hinges=`, and put the forces around its edge |
 | the edge of a sandwich as in handbooks | `fix(edges, "z", hard=True)`. Otherwise the support is soft: a sandwich of 0.8 x 1 m was 14 % softer. A warning says how much it is |
 | edges that are pushed but stay straight | `s.straight(edge, "x")` with the force `total=True`; or a given displacement, `fix(edge, "x", value=-1e-3)`, whose reactions are the load |
+| the stress at the rim of a small hole in a bent plate | `theory="shear"` if the radius is only a few thicknesses: with 2.5 thicknesses the thin theory gave 4 % less than it and than shear deformable finite elements |
+| may I trust the linear result? | look at `s.buckling(1).values[0]` for thin walls: a wing box whose skin buckles at 0.4 of the load twists by a third more at the full load, `s.nonlinear()` |
 | is the mesh fine enough? | {func}`structiga.refinement.estimate`; quote its `margin`. The errors of the shell theory are not in it |
 
 ## A bracket from a solid

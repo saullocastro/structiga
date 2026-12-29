@@ -610,52 +610,61 @@
 <tr class="row-odd"><td><p>a rib or a skin that <code class="docutils literal notranslate"><span class="pre">fragment</span></code> has cut into several faces</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.shells_at(&quot;skin&quot;)</span></code> gives the numbers of all; do not count on <code class="docutils literal notranslate"><span class="pre">shell=0</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>several edges of a <code class="docutils literal notranslate"><span class="pre">Shell</span></code></p></td>
+<tr class="row-even"><td><p>forces or stresses along a line through several shells, as up a tank of several courses</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">s.resultants(d,</span> <span class="pre">points)</span></code> with points (x, y, z) beside the joints, if the axes and normals of the shells agree: give the sections <code class="docutils literal notranslate"><span class="pre">direction=</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>several edges of a <code class="docutils literal notranslate"><span class="pre">Shell</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.clamp([&quot;u0&quot;,</span> <span class="pre">&quot;u1&quot;])</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>a total force on an edge, also if its length depends on the design</p></td>
+<tr class="row-even"><td><p>a total force on an edge, also if its length depends on the design</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.add_edge_force(edge,</span> <span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">-1000),</span> <span class="pre">total=True)</span></code>: spread evenly over all given edges</p></td>
 </tr>
-<tr class="row-even"><td><p>a pressure or a force that changes from place to place</p></td>
+<tr class="row-odd"><td><p>a pressure or a force that changes from place to place</p></td>
 <td><p>a function of the positions in the place of the number: <code class="docutils literal notranslate"><span class="pre">s.add_pressure(lambda</span> <span class="pre">x:</span> <span class="pre">9810</span> <span class="pre">*</span> <span class="pre">(H</span> <span class="pre">-</span> <span class="pre">x[:,</span> <span class="pre">2]))</span></code>, <code class="docutils literal notranslate"><span class="pre">s.add_edge_force(edge,</span> <span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">lambda</span> <span class="pre">x:</span> <span class="pre">50</span> <span class="pre">*</span> <span class="pre">x[:,</span> <span class="pre">0]))</span></code>; with <code class="docutils literal notranslate"><span class="pre">si.FunctionField(f,</span> <span class="pre">H=2.0)</span></code> H is a design parameter</p></td>
 </tr>
-<tr class="row-odd"><td><p>a thickness that changes from place to place</p></td>
+<tr class="row-even"><td><p>a thickness that changes from place to place</p></td>
 <td><p>the same: <code class="docutils literal notranslate"><span class="pre">si.isotropic(E,</span> <span class="pre">nu,</span> <span class="pre">si.FunctionField(lambda</span> <span class="pre">x,</span> <span class="pre">t:</span> <span class="pre">t</span> <span class="pre">*</span> <span class="pre">(2</span> <span class="pre">-</span> <span class="pre">x[:,</span> <span class="pre">0]),</span> <span class="pre">t=0.01))</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>pressure to one side, although the normals of the faces differ</p></td>
+<tr class="row-odd"><td><p>pressure to one side, although the normals of the faces differ</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.add_pressure(faces,</span> <span class="pre">p,</span> <span class="pre">along=(0,</span> <span class="pre">0,</span> <span class="pre">-1))</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>a design with other values of its parameters</p></td>
+<tr class="row-even"><td><p>a design with other values of its parameters</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">new</span> <span class="pre">=</span> <span class="pre">shape.rebuild(H=0.5)</span></code>, and its thicknesses with <code class="docutils literal notranslate"><span class="pre">si.cad.value(new.model,</span> <span class="pre">t)</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>an elastic foundation</p></td>
+<tr class="row-odd"><td><p>an elastic foundation</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.add_foundation(k)</span></code>, stiffness per area along the normal; the second number is that along the surface</p></td>
 </tr>
-<tr class="row-odd"><td><p>a constant load while another one grows, also to buckling</p></td>
+<tr class="row-even"><td><p>a constant load while another one grows, also to buckling</p></td>
 <td><p>add the constant ones, <code class="docutils literal notranslate"><span class="pre">s.hold_loads()</span></code>, then the others, see <a class="reference internal" href="analyses.html"><span class="std std-doc">Analyses</span></a></p></td>
 </tr>
-<tr class="row-even"><td><p>a load measured at points</p></td>
+<tr class="row-odd"><td><p>a load measured at points</p></td>
 <td><p><a class="reference internal" href="api.html#structiga.transfer.PressurePoints" title="structiga.transfer.PressurePoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.transfer.PressurePoints</span></code></a>, <a class="reference internal" href="api.html#structiga.transfer.ForcePoints" title="structiga.transfer.ForcePoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.transfer.ForcePoints</span></code></a></p></td>
 </tr>
-<tr class="row-odd"><td><p>an edge that stays round but may turn, or slides on an oblique face</p></td>
+<tr class="row-even"><td><p>an edge that stays round but may turn, or slides on an oblique face</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.fix(edge,</span> <span class="pre">&quot;normal&quot;)</span></code>; also <code class="docutils literal notranslate"><span class="pre">&quot;across&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;along&quot;</span></code> the edge</p></td>
 </tr>
-<tr class="row-even"><td><p>a spring to the ground, a mass that is carried</p></td>
+<tr class="row-odd"><td><p>a spring to the ground, a mass that is carried</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.add_spring(place,</span> <span class="pre">k,</span> <span class="pre">&quot;z&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">s.add_mass(place,</span> <span class="pre">m)</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>a picture, a file for ParaView</p></td>
+<tr class="row-even"><td><p>a picture, a file for ParaView</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">static.scene(&quot;von_mises_top&quot;).render()</span></code>, <code class="docutils literal notranslate"><span class="pre">static.show()</span></code>, <code class="docutils literal notranslate"><span class="pre">static.save(&quot;a.vtu&quot;)</span></code>, see <a class="reference internal" href="api.html#module-structiga.view" title="structiga.view"><code class="xref py py-mod docutils literal notranslate"><span class="pre">structiga.view</span></code></a></p></td>
 </tr>
-<tr class="row-even"><td><p>a tube in torsion whose end stays round but turns</p></td>
+<tr class="row-odd"><td><p>a tube in torsion whose end stays round but turns</p></td>
 <td><p>close it with a disc 20 times as thick, joined by <code class="docutils literal notranslate"><span class="pre">hinges=</span></code>, and put the forces around its edge</p></td>
 </tr>
-<tr class="row-odd"><td><p>the edge of a sandwich as in handbooks</p></td>
+<tr class="row-even"><td><p>the edge of a sandwich as in handbooks</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">fix(edges,</span> <span class="pre">&quot;z&quot;,</span> <span class="pre">hard=True)</span></code>. Otherwise the support is soft: a sandwich of 0.8 x 1 m was 14 % softer. A warning says how much it is</p></td>
 </tr>
-<tr class="row-even"><td><p>edges that are pushed but stay straight</p></td>
+<tr class="row-odd"><td><p>edges that are pushed but stay straight</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">s.straight(edge,</span> <span class="pre">&quot;x&quot;)</span></code> with the force <code class="docutils literal notranslate"><span class="pre">total=True</span></code>; or a given displacement, <code class="docutils literal notranslate"><span class="pre">fix(edge,</span> <span class="pre">&quot;x&quot;,</span> <span class="pre">value=-1e-3)</span></code>, whose reactions are the load</p></td>
 </tr>
-<tr class="row-odd"><td><p>is the mesh fine enough?</p></td>
+<tr class="row-even"><td><p>the stress at the rim of a small hole in a bent plate</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">theory=&quot;shear&quot;</span></code> if the radius is only a few thicknesses: with 2.5 thicknesses the thin theory gave 4 % less than it and than shear deformable finite elements</p></td>
+</tr>
+<tr class="row-odd"><td><p>may I trust the linear result?</p></td>
+<td><p>look at <code class="docutils literal notranslate"><span class="pre">s.buckling(1).values[0]</span></code> for thin walls: a wing box whose skin buckles at 0.4 of the load twists by a third more at the full load, <code class="docutils literal notranslate"><span class="pre">s.nonlinear()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>is the mesh fine enough?</p></td>
 <td><p><a class="reference internal" href="api.html#structiga.refinement.estimate" title="structiga.refinement.estimate"><code class="xref py py-func docutils literal notranslate"><span class="pre">structiga.refinement.estimate()</span></code></a>; quote its <code class="docutils literal notranslate"><span class="pre">margin</span></code>. The errors of the shell theory are not in it</p></td>
 </tr>
 </tbody>

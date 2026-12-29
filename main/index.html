@@ -553,8 +553,8 @@
   <section class="tex2jax_ignore mathjax_ignore" id="structiga">
 <h1>structiga<a class="headerlink" href="#structiga" title="Link to this heading">#</a></h1>
 <p>Isogeometric shell analysis for structural design. The spline surfaces of the CAD model are the finite elements, and the
-control points are the unknowns: there is no mesh between the geometry and the analysis, and the derivative of a result with respect to the
-shape is the derivative with respect to numbers that the CAD model already has.</p>
+control points are the unknowns: elements are divisions of the surface itself, so that a coarse model still has the exact shape, and the derivative of a result with respect to the
+shape is the derivative with respect to numbers that the CAD model already has. How fine the divisions must be is still a question for <a class="reference internal" href="refinement.html"><span class="std std-doc">every result</span></a>.</p>
 <p>A model has three parts: a <a class="reference internal" href="api.html#structiga.Patch" title="structiga.Patch"><code class="xref py py-class docutils literal notranslate"><span class="pre">Patch</span></code></a> (geometry), a <a class="reference internal" href="api.html#structiga.Section" title="structiga.Section"><code class="xref py py-class docutils literal notranslate"><span class="pre">Section</span></code></a> (stiffness and mass) and a
 <a class="reference internal" href="api.html#structiga.Shell" title="structiga.Shell"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell</span></code></a> (supports, loads, analyses, results). Several shells form a <a class="reference internal" href="api.html#structiga.Structure" title="structiga.Structure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code></a>, which can be made
 from a CAD shape in one call.</p>

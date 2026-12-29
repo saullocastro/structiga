@@ -619,7 +619,7 @@
 <td><p><span class="math notranslate nohighlight">\(\sigma_1^2/X^2 - \sigma_1 \sigma_2/X^2 + \sigma_2^2/Y^2 + \tau^2/S^2 = 1\)</span> with the strengths for the signs of the stresses</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="api.html#structiga.strength.hashin" title="structiga.strength.hashin"><code class="xref py py-func docutils literal notranslate"><span class="pre">hashin()</span></code></a></p></td>
-<td><p>four modes: fibre and matrix, in tension and in compression. The plies need the strength <code class="docutils literal notranslate"><span class="pre">S23</span></code> as well</p></td>
+<td><p>four modes: fibre and matrix, in tension and in compression. The plies need the strength <code class="docutils literal notranslate"><span class="pre">S23</span></code> as well; if it was not measured, <span class="math notranslate nohighlight">\(S_{23} = Y_c / 2\)</span> leaves <span class="math notranslate nohighlight">\((\sigma_2 / Y_c)^2 + (\tau / S)^2 = 1\)</span> for the matrix in compression</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="api.html#structiga.strength.max_stress" title="structiga.strength.max_stress"><code class="xref py py-func docutils literal notranslate"><span class="pre">max_stress()</span></code></a>, <a class="reference internal" href="api.html#structiga.strength.max_strain" title="structiga.strength.max_strain"><code class="xref py py-func docutils literal notranslate"><span class="pre">max_strain()</span></code></a></p></td>
 <td><p>each component on its own</p></td>
@@ -630,6 +630,7 @@
 </tbody>
 </table>
 </div>
+<p>The strengths <code class="docutils literal notranslate"><span class="pre">S13</span></code> and <code class="docutils literal notranslate"><span class="pre">S23</span></code> of the plies may be given for all criteria. Those that do not need them, and thin shells, leave them out.</p>
 <p>The failure index is not the left side of these conditions. It is the number I for which the stresses <span class="math notranslate nohighlight">\(\sigma / I\)</span> fulfil the condition. So it is proportional to the load, 1 at failure, and <span class="math notranslate nohighlight">\(1 / I\)</span> is the factor by which all stresses can grow. For a condition with linear and quadratic terms,
 <span class="math notranslate nohighlight">\(a I^{-2} + b I^{-1} = 1\)</span>, the index is <span class="math notranslate nohighlight">\(I = b/2 + \sqrt{b^2/4 + a}\)</span>.</p>
 </section>

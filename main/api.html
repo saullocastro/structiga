@@ -3956,7 +3956,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.</p>
 </dd>
 <dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
@@ -3972,7 +3972,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given; if points lie on several shells whose axes, normals or numbers of plies differ.</p>
 </dd>
 </dl>
 </dd>
@@ -3988,7 +3988,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.</p>
 </dd>
 <dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
@@ -4006,7 +4006,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given; if points lie on several shells whose axes, normals or numbers of plies differ.</p>
 </dd>
 </dl>
 </dd>
@@ -4022,7 +4022,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 <dd class="field-odd"><dl class="simple">
 <dt><strong>d</strong><span class="classifier">array_like</span></dt><dd><p>Displacements of the structure, shape (n,).</p>
 </dd>
-<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places on one shell: points (x, y, z) in space, shape (m, 3), or parameters (u, v), shape (m, 2); one place may be given alone.</p>
+<dt><strong>uv</strong><span class="classifier">array_like</span></dt><dd><p>Places: points (x, y, z) in space, shape (m, 3), also on several shells that continue each other, as the parts of a skin; or parameters (u, v) of one shell, shape (m, 2); one place may be given alone.</p>
 </dd>
 <dt><strong>shell</strong><span class="classifier">int or str, optional</span></dt><dd><p>Number of the shell, or in a structure from CAD the tag of its face. By default the first for parameters (u, v), and for points in space the one that is there. A point on a joint belongs to several shells and needs it.</p>
 </dd>
@@ -4040,7 +4040,7 @@ fourth order that linear analyses do not show. A single point has the stiffness 
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given.</p>
+<dt>ValueError</dt><dd><p>If the shell does not exist, a point in space is not on the surface, or it is on a joint and <span class="math notranslate nohighlight">\(shell\)</span> is not given; if points lie on several shells whose axes, normals or numbers of plies differ.</p>
 </dd>
 </dl>
 </dd>
@@ -5798,6 +5798,9 @@ error of the result itself.</p>
 <p>Of <code class="docutils literal notranslate"><span class="pre">buckling</span></code> and <code class="docutils literal notranslate"><span class="pre">frequencies</span></code> all values that were asked for are looked at (six in models above 5000 unknowns): the first ones can be right to 1 % while the eleventh is 21 % too high. Of <code class="docutils literal notranslate"><span class="pre">harmonic</span></code> and <code class="docutils literal notranslate"><span class="pre">transient</span></code> it is a number of the states, in time against the largest strain energy, of <code class="docutils literal notranslate"><span class="pre">random</span></code> the principal parts of the covariance, weighted with their strain energy.</p>
 <p><em>Stresses.</em> The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as <span class="math notranslate nohighlight">\(\sqrt{\cdot}\)</span>, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.</p>
+<p><em>Layers at supports.</em> In a curved shell the bending beside a clamped edge dies out over about <span class="math notranslate nohighlight">\(\sqrt{R h}\)</span>. Elements that are much larger smooth it away, and the smooth field with it: the work of the loads is right to 1 %, but the ring forces and the displacements
+nearby are not. The reaction of the clamp gives it away, see the next paragraph: if more than 45 % of the moment, in the measure <span class="math notranslate nohighlight">\(share\)</span>, is missing, <code class="docutils literal notranslate"><span class="pre">static</span></code> says so. In tanks, plates, arches and box beams with 57 meshes of degree 2 to 4, displacements or forces were wrong by 0.2 to 85 % above this limit,
+and in tanks by less than 0.6 % below 0.25.</p>
 <p><em>Moments at clamped edges.</em> An edge is the worst place to read a moment: the strains come from the elements on one side only, their error is there of the order p - 1, and a layer at the edge is steepest there. The two estimates above do not see it, since the smooth field has the same error and the layer
 has little energy. But the moment is known a second time, as the reaction <span class="math notranslate nohighlight">\(r = K d - f\)</span> of the clamp: for any displacement v that turns the edge by <span class="math notranslate nohighlight">\(\theta\)</span> without moving it or breaking another support, <span class="math notranslate nohighlight">\(r \cdot v = \int M_n \theta\, dL\)</span>, with an error of about the order 2 (p - 1). <a class="reference internal" href="#structiga.checks.support_moments" title="structiga.checks.support_moments"><code class="xref py py-func docutils literal notranslate"><span class="pre">support_moments()</span></code></a> takes the turn that is nearest to
 the moment <span class="math notranslate nohighlight">\(M_h\)</span> that was read, <span class="math notranslate nohighlight">\(\theta \approx M_h\)</span>, so that nothing is inverted and the peaks at corners with a free edge cannot spread; where the rotation is held by a penalty or by Nitsche’s method, the moment of the support is compared at its points. The difference to <span class="math notranslate nohighlight">\(\int M_h \theta\, dL\)</span> is the error, divided by the moment, or, as <span class="math notranslate nohighlight">\(share\)</span>, by the one that would
@@ -5971,6 +5974,46 @@ and so are those where a moment is applied or handed over by a joint on the same
 <span class="gp">&gt;&gt;&gt; </span><span class="n">error</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">checks</span><span class="o">.</span><span class="n">support_moments</span><span class="p">(</span><span class="n">result</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"error"</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">M</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">error</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span>
 <span class="go">48.7 51.5</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="structiga.checks.crimping">
+<span class="sig-prename descclassname"><span class="pre">structiga.checks.</span></span><span class="sig-name descname"><span class="pre">crimping</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#structiga.checks.crimping" title="Link to this definition">#</a></dt>
+<dd><p>Load factor at which a shell with transverse shear buckles in waves of vanishing length, an upper bound of the lowest one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>result</strong><span class="classifier">structiga.analyses.Buckling</span></dt><dd><p>Result of <code class="docutils literal notranslate"><span class="pre">buckling()</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>dict or None</dt><dd><p><code class="docutils literal notranslate"><span class="pre">factor</span></code>, the bound; <code class="docutils literal notranslate"><span class="pre">shell</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code>, the number of the shell and the place where the waves start. None without <code class="docutils literal notranslate"><span class="pre">theory=&quot;shear&quot;</span></code>, without compression, and with constant loads and a temperature together.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A short wave of the deflection w in the direction n, in which the director stands still, has the energy <span class="math notranslate nohighlight">\((S_{nn} + \lambda N_{nn})\, w_{,n}^2 / 2\)</span> per area, with the shear stiffness S of the section and the membrane force N for the factor 1. The bending stiffness has no part in it. So the lowest load
+factor cannot be above</p>
+<div class="math notranslate nohighlight">
+\[\lambda = \min_{x, n} \frac{S_{nn}}{-N_{nn}} .\]</div>
+<p>In sandwiches with a soft core this shear crimping can come first. A mesh does not show it before its elements are as small as the waves; until then its load factors fall slowly with every finer mesh, and nothing in the smooth modes gives this away. Forces beside corners and single loads have no limit, so the
+value is the one that is reached on an area of <span class="math notranslate nohighlight">\((2 h)^2\)</span>, with <span class="math notranslate nohighlight">\(h^2 = 12 D_{11} / A_{11}\)</span>, the square of the thickness of a plate: a shorter wave is none of a shell.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">face</span><span class="p">,</span> <span class="n">core</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">E1</span><span class="o">=</span><span class="mf">70e9</span><span class="p">,</span> <span class="n">E2</span><span class="o">=</span><span class="mf">70e9</span><span class="p">,</span> <span class="n">nu12</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">G12</span><span class="o">=</span><span class="mf">27e9</span><span class="p">,</span> <span class="n">G13</span><span class="o">=</span><span class="mf">27e9</span><span class="p">,</span> <span class="n">G23</span><span class="o">=</span><span class="mf">27e9</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">E1</span><span class="o">=</span><span class="mf">1e6</span><span class="p">,</span> <span class="n">E2</span><span class="o">=</span><span class="mf">1e6</span><span class="p">,</span> <span class="n">nu12</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">G12</span><span class="o">=</span><span class="mf">4e5</span><span class="p">,</span> <span class="n">G13</span><span class="o">=</span><span class="mf">2e7</span><span class="p">,</span> <span class="n">G23</span><span class="o">=</span><span class="mf">2e7</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sandwich</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Laminate</span><span class="p">([</span><span class="n">si</span><span class="o">.</span><span class="n">Ply</span><span class="p">(</span><span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="o">**</span><span class="n">face</span><span class="p">),</span> <span class="n">si</span><span class="o">.</span><span class="n">Ply</span><span class="p">(</span><span class="n">h</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="o">**</span><span class="n">core</span><span class="p">),</span> <span class="n">si</span><span class="o">.</span><span class="n">Ply</span><span class="p">(</span><span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="o">**</span><span class="n">face</span><span class="p">)])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">plate</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Patch</span><span class="p">([[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]],</span> <span class="n">degree</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">refine</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="p">(</span><span class="mi">24</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">strip</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Shell</span><span class="p">(</span><span class="n">plate</span><span class="p">,</span> <span class="n">sandwich</span><span class="p">,</span> <span class="n">theory</span><span class="o">=</span><span class="s2">"shear"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">strip</span><span class="o">.</span><span class="n">fix</span><span class="p">([</span><span class="s2">"u0"</span><span class="p">,</span> <span class="s2">"u1"</span><span class="p">,</span> <span class="s2">"v0"</span><span class="p">,</span> <span class="s2">"v1"</span><span class="p">],</span> <span class="s2">"z"</span><span class="p">,</span> <span class="n">hard</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="n">strip</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="s2">"u0"</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">),</span> <span class="n">strip</span><span class="o">.</span><span class="n">fix</span><span class="p">(</span><span class="s2">"u0v0"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">)</span>
+<span class="go">(None, None, None)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">strip</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">(</span><span class="s2">"u1"</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="mf">1e5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">si</span><span class="o">.</span><span class="n">checks</span><span class="o">.</span><span class="n">crimping</span><span class="p">(</span><span class="n">strip</span><span class="o">.</span><span class="n">buckling</span><span class="p">(</span><span class="mi">1</span><span class="p">))[</span><span class="s2">"factor"</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">sandwich</span><span class="o">.</span><span class="n">shear</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mf">1e5</span><span class="p">),</span> <span class="mi">6</span><span class="p">))</span>
+<span class="go">1.0</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -6964,7 +7007,7 @@ its place.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>strengths</strong><span class="classifier">dict or sequence, optional</span></dt><dd><p>Strengths of all plies, or one entry per ply, with None for plies that are not checked. A dictionary has any of the keys <code class="docutils literal notranslate"><span class="pre">Xt,</span> <span class="pre">Xc</span></code> (tension and compression along
 the fibres), <code class="docutils literal notranslate"><span class="pre">Yt,</span> <span class="pre">Yc</span></code> (across), <code class="docutils literal notranslate"><span class="pre">S12</span></code>, <code class="docutils literal notranslate"><span class="pre">S13</span></code>, <code class="docutils literal notranslate"><span class="pre">S23</span></code> (shear), all positive. Stresses without a strength are ignored. <code class="docutils literal notranslate"><span class="pre">S13,</span> <span class="pre">S23</span></code> alone check the shear between and in the plies.
-By default the strengths that the plies bring themselves, see <a class="reference internal" href="#structiga.Ply" title="structiga.Ply"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Ply</span></code></a>.</p>
+By default the strengths that the plies bring themselves, see <a class="reference internal" href="#structiga.Ply" title="structiga.Ply"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Ply</span></code></a>; thin shells, whose theory has no stresses 13 and 23, then leave <code class="docutils literal notranslate"><span class="pre">S13</span></code> and <code class="docutils literal notranslate"><span class="pre">S23</span></code> out, and refuse them if they are given here.</p>
 </dd>
 <dt><strong>interaction</strong><span class="classifier">float, optional</span></dt><dd><p>The number c in <span class="math notranslate nohighlight">\(F_{12} = c \sqrt{F_{11} F_{22}}\)</span>, -0.5 by default, between -1 and 1. It can only be measured under biaxial stress.</p>
 </dd>
@@ -7160,7 +7203,8 @@ work wherever a measure of <a class="reference internal" href="#module-structiga
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>strengths</strong><span class="classifier">dict or sequence, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Xt,</span> <span class="pre">Xc,</span> <span class="pre">Yt,</span> <span class="pre">Yc,</span> <span class="pre">S12,</span> <span class="pre">S13,</span> <span class="pre">S23</span></code> for all plies, or one entry per ply, None for plies that are not checked. By default those of the plies.</p>
+<dt><strong>strengths</strong><span class="classifier">dict or sequence, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Xt,</span> <span class="pre">Xc,</span> <span class="pre">Yt,</span> <span class="pre">Yc,</span> <span class="pre">S12,</span> <span class="pre">S13,</span> <span class="pre">S23</span></code> for all plies, or one entry per ply, None for plies that are not checked. By default those of the plies; thin shells
+then leave <code class="docutils literal notranslate"><span class="pre">S13</span></code> and <code class="docutils literal notranslate"><span class="pre">S23</span></code> out, as they have no such stresses.</p>
 </dd>
 <dt><strong>interaction</strong><span class="classifier">float, optional</span></dt><dd><p>The number c in <span class="math notranslate nohighlight">\(F_{12} = c \sqrt{F_{11} F_{22}}\)</span>, -0.5 by default.</p>
 </dd>
@@ -9378,7 +9422,7 @@ doi:10.1016/j.cma.2016.10.023</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>float</dt><dd><p>Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force.</p>
+<dt>float</dt><dd><p>Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force, and of the force of a contact with moving bodies.</p>
 </dd>
 </dl>
 </dd>
@@ -12866,6 +12910,7 @@ The matrix <span class="math notranslate nohighlight">\(K + \sigma G\)</span> ha
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.softness"><code class="docutils literal notranslate"><span class="pre">softness()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.foundation_error"><code class="docutils literal notranslate"><span class="pre">foundation_error()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.support_moments"><code class="docutils literal notranslate"><span class="pre">support_moments()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.crimping"><code class="docutils literal notranslate"><span class="pre">crimping()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.bent"><code class="docutils literal notranslate"><span class="pre">bent()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.read"><code class="docutils literal notranslate"><span class="pre">read()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#structiga.checks.look"><code class="docutils literal notranslate"><span class="pre">look()</span></code></a></li>
