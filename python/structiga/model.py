@@ -12,9 +12,12 @@ import scipy.sparse as sp
 from . import _core
 from ._fixed import Fixed
 from .checks import look, motion
+from .joints import _size
 from .patch import _place, _plain
 from .section import _rates
 from .supports import Extension, condition, reduce
+
+LINEAR = 1e-4                                                   # displacement, as a part of the size, for which the joints of a linear solution are evaluated
 
 
 class LinearState(np.ndarray):
@@ -1215,6 +1218,93 @@ class Model(Fixed):
                 r = (condition(self.calc_K0(), r[0]), r[1])
             self._red = (key,) + r
         return self._red[1:] if not self._swapped else (self._red[1], 0 * self._red[2])         # prescribed displacements belong to the growing loads
+
+    def _link_state(self, i, d, warm, load):
+        """Kernel's state of a link. For displacements of a linear analysis without the terms of second order: the state is computed for +-e times all, where those of even order cancel and the others vanish: e makes the largest displacement a small part, LINEAR, of the size of the shells, whatever the size of the load."""
+        x, parts, e = _own(self, d), [], 1.0
+        if _linear(d) and np.any(x):
+            e = LINEAR * _size([s.patch for s in self.shells]) / np.abs(x[:3 * self._first[-1]]).max(initial=1e-300)
+        for e in (e, -e) if _linear(d) else (1.0,):
+            if warm is not None:
+                self._k.warm = e * warm
+            parts.append([np.asarray(y) for y in self._k.joint(i, e * x, e * load)])
+        if warm is not None:
+            self._k.warm = warm
+        if len(parts) == 1:
+            return parts[0]
+        a, b = parts
+        return [a[0], *((q - p) / (2 * e) for p, q in zip(a[1:5], b[1:5])), (a[5] + b[5]) / (2 * e**2), a[6]]      # e is the last, negative one
+
+    def support_results(self, d, load_factor=1.0):
+        """Forces of the supports made by :meth:`add_support`, and of the springs among them.
+
+        Parameters
+        ----------
+        d : array_like
+            Solution, shape (n,).
+        load_factor : float, optional
+            Factor of the prescribed displacements, 1 by default.
+
+        Returns
+        -------
+        list of dict
+            For every support and every direction of a spring, in the order of the calls: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
+            ``moment``, ``energy`` (per length) and ``length``, one row per point.
+        """
+        return self._support_states(d, load_factor)
+
+    def _support_states(self, d, load_factor, only=None):
+        """As :meth:`support_results`. only: a rule for the supports that are wanted, None for the others."""
+        r = []
+        for i, l in enumerate(self._links):
+            if l["b"] is None and only is not None and not only(l):
+                r.append(None)
+            elif l["b"] is None:
+                x, jump, angle, force, moment, energy, length = self._link_state(i, d, None, float(load_factor))
+                r.append(dict(x=x.reshape(-1, 3), slip=jump.reshape(-1, 3), angle=angle, force=-force.reshape(-1, 3), moment=-moment, energy=energy, length=length))
+        return r
+
+    def _support_force(self, r, d, load, where, about, moved):
+        """Force and moment of the supports: r, the forces that hold control points; moved: take the places in the deformed state."""
+        about, F, M = np.asarray(about, float).ravel(), np.zeros(3), np.zeros(3)
+        if about.shape != (3,):
+            raise ValueError(f"about={about.tolist()}: a point (x, y, z) is needed")
+
+        def chosen(X):
+            if where is None:
+                return np.ones(len(X), bool)
+            if not callable(where):
+                raise TypeError(f"where={where!r}: a rule for places is needed, as lambda x: x[:, 0] < 0.5")
+            on = np.asarray(where(X))
+            if on.dtype != bool or on.shape != (len(X),):
+                raise ValueError(f"where: the rule must give True or False for each of the {len(X)} places in the rows of its argument, as lambda x: x[:, 0] < 0.5")
+            return on
+        found = False
+        for i, s in enumerate(self.shells):                     # a rigid motion of the shell is that of its control points, so their forces have the resultant of the support
+            X, at = s.patch.P.reshape(-1, 3), self._places(i)
+            f, u = (np.asarray(y)[at][:3 * s.patch.n].reshape(-1, 3) for y in (r, d))
+            on = chosen(X)
+            F += f[on].sum(0)
+            M += np.cross(X[on] + (u[on] if moved else 0) - about, f[on]).sum(0)
+            found |= bool(on.any())
+        if self._links:
+            for l, z in zip([l for l in self._links if l["b"] is None], self.support_results(d, load)):
+                X, f = z["x"], z["force"] * np.ravel(z["length"])[:, None]
+                on, s = chosen(X), self.shells[l["a"]]
+                u = s.displacement(np.asarray(d)[self._places(l["a"])], np.asarray(l["uv"][0]))
+                F += f[on].sum(0)
+                M += np.cross(X[on] + (u[on] if moved else 0) - about, f[on]).sum(0)
+                if l["rotation"]:
+                    uv, t = np.asarray(l["uv"][0]), np.asarray(l["tangents"], float)
+                    R, P = s.patch.functions(uv), s.patch.P.reshape(-1, 3)
+                    if moved:
+                        P = P + np.asarray(d)[self._places(l["a"])][:3 * s.patch.n].reshape(-1, 3)
+                    e = t[:, :1] * (R[1] @ P) + t[:, 1:] * (R[2] @ P)
+                    M -= (np.ravel(z["moment"]) * np.ravel(z["length"]))[on] @ (e / np.linalg.norm(e, axis=1)[:, None])[on]
+                found |= bool(on.any())
+        if not found:
+            raise ValueError("where: the rule chooses no place of the shells")
+        return dict(force=F, moment=M)
 
     def contact_results(self, d):
         """Contact pressures of a state.

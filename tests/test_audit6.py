@@ -108,3 +108,58 @@ def test_lines_of_points_do_not_mix_axes(kind):
         assert len(s.resultants(d, X)[0]) == 3                  # these are of the whole section
         with pytest.raises(ValueError, match="the angle 0 in the shell 0 and 90"):
             s.stresses(d, X)
+
+
+@pytest.mark.parametrize("kind", ["shell", "shear", "spring", "prescribed", "trimmed", "penalty", "path"])
+def test_support_forces_balance_the_loads(kind):
+    """Force and moment of all supports against the loads, and of a part of them against statics."""
+    load, at = np.array([30.0, -20.0, 50.0]), np.array([1.0, 0.25, 0.0])
+    if kind in ("trimmed", "penalty"):
+        sc = pytest.importorskip("structcad")
+        m = sc.Model()
+        s = si.Structure.from_shape(m.rect(1, 0.5) - m.disk(0.1, (0.0, 0.25, 0)), si.isotropic(h=0.01, **ALU), size=0.25)
+        end = lambda x: lambda e: abs(e.midpoint[0] - x) < 1e-9 and e.length < 0.6
+        s.clamp(end(0), **({} if kind == "trimmed" else dict(exact=False)))
+        s.add_edge_force(end(1), tuple(load), total=True)
+    else:
+        s = si.Shell(flat((0, 0, 0), (1, 0, 0), (0, 0.5, 0), 3, (6, 3)), si.isotropic(h=0.01, **ALU), theory="shear" if kind == "shear" else "thin")
+        s.clamp("u0"), s.add_edge_force("u1", tuple(load), total=True)
+    if kind == "spring":
+        s.add_spring((1, 0.25, 0), 2e4)
+    if kind == "prescribed":
+        s.fix("u1", "z", value=1e-3)
+    with checks.quiet():
+        r = s.nonlinear(initialInc=0.5) if kind == "path" else s.static()
+    x = r.support_force()
+    assert np.allclose(x["force"], -load, atol=1e-7)
+    if kind == "path":                                          # the force moves with the shell
+        at = at + s.displacement(r.d[-1], (1, 0.5))[0]
+        assert np.allclose(x["moment"], -np.cross(at, load), atol=2e-2) and np.linalg.norm(at - (1, 0.25, 0)) > 1e-3
+        return
+    assert np.allclose(x["moment"], -np.cross(at, load), atol=1e-6)
+    assert np.allclose(r.support_force(about=at)["moment"], 0, atol=1e-6)
+    if kind in ("spring", "prescribed"):
+        a, b = (r.support_force(f)["force"] for f in (lambda x: x[:, 0] < 0.5, lambda x: x[:, 0] > 0.5))
+        assert np.allclose(a + b, -load, atol=1e-7) and abs(b[2]) > 1
+        if kind == "spring":
+            assert np.allclose(b, -2e4 * s.displacement(r.d, (1, 0.5))[0], rtol=1e-9)
+    with pytest.raises(ValueError, match="chooses no place"):
+        r.support_force(lambda x: x[:, 0] > 5)
+    with pytest.raises(ValueError, match="True or False"):
+        r.support_force(lambda x: x[:, 0])
+
+
+@pytest.mark.parametrize("held", ["rim", "left", "right", "low", "slope"])
+def test_moments_of_supports_along_curves(held):
+    sc = pytest.importorskip("structcad")
+    m = sc.Model()
+    shape = m.polygon([(0, 0, 0), (1, 0, 0), (1, 0.5, 0), (0.3, 0.6, 0), (0, 0.4, 0)]) - m.disk(0.1, (0.5, 0.25, 0))
+    s = si.Structure.from_shape(shape, si.isotropic(h=0.01, **ALU), size=0.2)
+    rim = lambda e: np.linalg.norm(np.array(e.point_at(0.3)) - (0.5, 0.25, 0)) < 0.11
+    on = dict(rim=rim, left=lambda e: abs(e.midpoint[0]) < 1e-9, right=lambda e: abs(e.midpoint[0] - 1) < 1e-9, low=lambda e: abs(e.midpoint[1]) < 1e-9, slope=lambda e: abs(e.midpoint[1] - 0.5) < 0.01 and e.midpoint[0] < 0.2)[held]
+    s.clamp(on, exact=False)
+    at, load = np.array([0.7, 0.4, 0]), np.array([30.0, -20.0, 50.0])
+    s.add_point_force(tuple(at), tuple(load))
+    with checks.quiet():
+        x = s.static().support_force()
+    assert np.allclose(x["force"], -load, atol=1e-6) and np.allclose(x["moment"], -np.cross(at, load), atol=1e-4)

@@ -29,8 +29,6 @@ def _projector(directions):
     n = n / np.linalg.norm(n)
     return np.outer(n, n)
 
-LINEAR = 1e-4                                                   # displacement, as a part of the size, for which the joints of a linear solution are evaluated
-
 
 class Structure(Model):
     r"""Several shells joined along curves: folded plates, boxes, stiffened panels.
@@ -875,22 +873,6 @@ class Structure(Model):
         read(self, d, shell, uv)
         return self.shells[shell].stresses(self.split(d)[shell], uv, linear, load_factor)
 
-    def _link_state(self, i, d, warm, load):
-        """Kernel's state of a link. For displacements of a linear analysis without the terms of second order: the state is computed for +-e times all, where those of even order cancel and the others vanish: e makes the largest displacement a small part, LINEAR, of the size of the shells, whatever the size of the load."""
-        x, parts, e = _own(self, d), [], 1.0
-        if _linear(d) and np.any(x):
-            e = LINEAR * _size([s.patch for s in self.shells]) / np.abs(x[:3 * self._first[-1]]).max(initial=1e-300)
-        for e in (e, -e) if _linear(d) else (1.0,):
-            if warm is not None:
-                self._k.warm = e * warm
-            parts.append([np.asarray(y) for y in self._k.joint(i, e * x, e * load)])
-        if warm is not None:
-            self._k.warm = warm
-        if len(parts) == 1:
-            return parts[0]
-        a, b = parts
-        return [a[0], *((q - p) / (2 * e) for p, q in zip(a[1:5], b[1:5])), (a[5] + b[5]) / (2 * e**2), a[6]]      # e is the last, negative one
-
     def joint_results(self, d, joint=None, load_factor=1.0):
         r"""Opening of the joints, and the forces that they transmit.
 
@@ -927,35 +909,6 @@ class Structure(Model):
             for k, v in zip(r, (np.full(len(length), n), np.full(len(length), side), x.reshape(-1, 3), jump.reshape(-1, 3), angle, force.reshape(-1, 3), moment, energy, length)):
                 r[k].append(v)
         return {k: np.concatenate(v) if v else np.zeros(0) for k, v in r.items()}
-
-    def support_results(self, d, load_factor=1.0):
-        """Forces of the supports made by :meth:`add_support`, and of the springs among them.
-
-        Parameters
-        ----------
-        d : array_like
-            Solution, shape (n,).
-        load_factor : float, optional
-            Factor of the prescribed displacements, 1 by default.
-
-        Returns
-        -------
-        list of dict
-            For every support and every direction of a spring, in the order of the calls: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
-            ``moment``, ``energy`` (per length) and ``length``, one row per point.
-        """
-        return self._support_states(d, load_factor)
-
-    def _support_states(self, d, load_factor, only=None):
-        """As :meth:`support_results`. only: a rule for the supports that are wanted, None for the others."""
-        r = []
-        for i, l in enumerate(self._links):
-            if l["b"] is None and only is not None and not only(l):
-                r.append(None)
-            elif l["b"] is None:
-                x, jump, angle, force, moment, energy, length = self._link_state(i, d, None, float(load_factor))
-                r.append(dict(x=x.reshape(-1, 3), slip=jump.reshape(-1, 3), angle=angle, force=-force.reshape(-1, 3), moment=-moment, energy=energy, length=length))
-        return r
 
     def energy(self, d):
         """Strain energy of the shells and the energy of the joints, supports, springs, foundations and contacts.

@@ -314,9 +314,46 @@ class Static(Shown):
         -------
         numpy.ndarray
             ``K d - f``, shape (n,): the forces that hold control points. Those of springs, ``-k u``, and of the supports along cut edges and at points are not in it: they are parts of ``K d``, and
-            ``support_results`` of a structure has them.
+            ``support_results`` has them. :meth:`support_force` gives the resultant of all.
         """
         return self.K @ self.d - self.f
+
+    def support_force(self, where=None, about=(0.0, 0.0, 0.0)):
+        """Total force and moment that the supports give to the shell.
+
+        Parameters
+        ----------
+        where : callable, optional
+            Rule for a part of the supports: it takes places (m, 3) of the undeformed model and gives True or False for each, as ``lambda x: x[:, 0] < 0.5``. All supports by default. The places are the control points and the points of the supports along curves; a clamp also holds the second row of control
+            points beside the edge, so let the rule reach some way into the shell.
+        about : array_like, optional
+            Point (x, y, z) of the moment, the origin by default.
+
+        Returns
+        -------
+        dict
+            ``force`` and ``moment``, three components each: those of ``fix``, ``clamp``, ``symmetry``, springs and supports along curves. With foundations and contacts, whose forces ``foundation_results`` and ``contact_results`` give, they balance the loads.
+
+        Raises
+        ------
+        ValueError
+            If the rule chooses no place, or gives something else than True or False for each.
+
+        Examples
+        --------
+        >>> import numpy as np, structiga as si
+        >>> plate = si.Shell(si.Patch([[(0, 0, 0), (0, 1, 0)], [(2, 0, 0), (2, 1, 0)]], degree=1).refine(degree=3, elements=(6, 3)), si.isotropic(70e9, 0.3, 0.01))
+        >>> plate.clamp("u0"), plate.fix("u1", "z")
+        (None, None)
+        >>> plate.add_pressure(-1000)
+        >>> r = plate.static()
+        >>> bool(np.isclose(r.support_force()["force"][2], 2000)), bool(np.isclose(r.support_force()["moment"][1], -2000))         # p a b, and p a b times the arm 1 about the axis y
+        (True, True)
+        >>> left, right = (r.support_force(f)["force"][2] for f in (lambda x: x[:, 0] < 1, lambda x: x[:, 0] > 1))
+        >>> print(round(left / 2000, 2), round(right / 2000, 2))                # a beam: 5/8 and 3/8
+        0.63 0.37
+        """
+        return self.shell._support_force(np.asarray(self.reactions), self.d, 1.0, where, about, False)
 
     @property
     def compliance(self):
@@ -2052,6 +2089,34 @@ class Nonlinear(Shown):
             J = s._inner_tangent(d) if np.any(d) or s._contacts or s._holds else s.calc_K0()
             self._kept = key, J - lam * s.calc_KL(d) if s.follower else J
         return self._kept[1]
+
+    def support_force(self, i=-1, where=None, about=(0.0, 0.0, 0.0)):
+        """Total force and moment that the supports give to the shell at a step.
+
+        Parameters
+        ----------
+        i : int, optional
+            Number of the step, the last by default.
+        where : callable, optional
+            Rule for a part of the supports: it takes places (m, 3) of the undeformed model and gives True or False for each, as ``lambda x: x[:, 0] < 0.5``. All supports by default. The places are the control points and the points of the supports along curves; a clamp also holds the second row of control
+            points beside the edge, so let the rule reach some way into the shell.
+        about : array_like, optional
+            Point (x, y, z) of the moment, the origin by default.
+
+        Returns
+        -------
+        dict
+            ``force`` and ``moment``, three components each: those of ``fix``, ``clamp``, ``symmetry``, springs and supports along curves. With foundations and contacts, whose forces ``foundation_results`` and ``contact_results`` give, they balance the loads.
+
+        Raises
+        ------
+        ValueError
+            If the rule chooses no place, or gives something else than True or False for each.
+        """
+        self._carry(self.load_factors[i])
+        d = np.asarray(self.d[i])
+        r = self.shell._inner_force(d) - self.load_factors[i] * self.shell.calc_fext(d)
+        return self.shell._support_force(r, d, float(self.load_factors[i]), where, about, True)
 
     @own_points
     def residual(self, i=-1):
