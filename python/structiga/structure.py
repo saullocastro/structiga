@@ -936,9 +936,15 @@ class Structure(Model):
             For every support and every direction of a spring, in the order of the calls: ``x`` (reference position), ``slip`` (displacement less the prescribed one, in the directions that are held), ``angle``, ``force`` (on the shell, per length or at a point),
             ``moment``, ``energy`` (per length) and ``length``, one row per point.
         """
+        return self._support_states(d, load_factor)
+
+    def _support_states(self, d, load_factor, only=None):
+        """As :meth:`support_results`. only: a rule for the supports that are wanted, None for the others."""
         r = []
         for i, l in enumerate(self._links):
-            if l["b"] is None:
+            if l["b"] is None and only is not None and not only(l):
+                r.append(None)
+            elif l["b"] is None:
                 x, jump, angle, force, moment, energy, length = self._link_state(i, d, None, float(load_factor))
                 r.append(dict(x=x.reshape(-1, 3), slip=jump.reshape(-1, 3), angle=angle, force=-force.reshape(-1, 3), moment=-moment, energy=energy, length=length))
         return r

@@ -139,7 +139,7 @@ def roughness(model, d, linear=True):
 
 
 def _rough(model, d, linear=True):
-    """As :func:`roughness`, and the energy to which the first number belongs."""
+    """As :func:`roughness`, the energy to which the first number belongs, and twice the largest density of the strain energy."""
     parts = [_recovered(s, d[model._places(i)], linear) for i, s in enumerate(model.shells)]
     whole = sum(J @ e for J, e, _ in parts)
     if model._bedded:                                           # the bed has its part in the work of the loads. Under an even pressure it has all of it, and the strains are rounding
@@ -147,7 +147,7 @@ def _rough(model, d, linear=True):
         whole += float(x @ (model._soil() @ x))
     _, e, x = max(parts, key=lambda p: p[1].max())
     k = e.argmax()
-    return float(sum(J @ x for J, _, x in parts) / max(whole, 1e-300)), float(np.sqrt(x[k] / max(e[k], 1e-300))), float(whole)
+    return float(sum(J @ x for J, _, x in parts) / max(whole, 1e-300)), float(np.sqrt(x[k] / max(e[k], 1e-300))), float(whole), float(e[k])
 
 
 def softness(model, d, work):
@@ -315,14 +315,16 @@ def _shared(model, i, uv, work, d):
     return abs(np.sum((x["moment"] * x["length"])[here])) > 0.01 * abs(work)
 
 
-def _edges(model, d, r):
+def _edges(model, d, r, least=0.0, top=None):
+    """Rows of :func:`support_moments`. least: those with a smaller share are left out before the joints are asked, which takes the most time; top: twice the largest density of the strain energy, if it is known."""
     from .supports import Tilt
     d = d.view(type(d))                                         # without the mark that would lead here again
     found = [(i, t.edge, _clamped(model, i, j, t, d, r)) for i, s in enumerate(model.shells) for j, t in s._tilts if isinstance(t, Tilt)]
     links = [l for l in getattr(model, "_links", ()) if l["b"] is None]
     if any(l["rotation"] for l in links):
-        found += [(l["a"], None, _held(model, l, z, d)) for l, z in zip(links, model.support_results(d)) if l["rotation"]]
-    top = max(float(_recovered(s, d[model._places(i)], True)[1].max()) for i, s in enumerate(model.shells)) if found else 0.0
+        found += [(l["a"], None, _held(model, l, z, d)) for l, z in zip(links, model._support_states(d, 1.0, lambda l: l["rotation"])) if l["rotation"]]
+    if top is None:
+        top = max(float(_recovered(s, d[model._places(i)], True)[1].max()) for i, s in enumerate(model.shells)) if found else 0.0
     out = []
     for i, edge, x in found:
         if x is None:
@@ -337,7 +339,7 @@ def _edges(model, d, r):
         most = np.sqrt(max(D * top, M**2))
         if not M > 1e-6 * most:                                 # nothing but rounding
             continue
-        if _shared(model, i, uv, true / turn * w.sum(), d):
+        if abs(true - read) / turn <= least * most or _shared(model, i, uv, true / turn * w.sum(), d):
             continue
         out.append(dict(shell=i, edge=edge, uv=uv, error=float((true - read) / read) if read else np.inf, share=float((true - read) / turn / most), size=float(M / most)))
     return out
@@ -562,7 +564,7 @@ def look(result, what, d, linear=True, level=3):
     if mesh in _seen or model.n > LARGE:
         return result
     _seen.add(mesh)
-    whole, peak = roughness(model, d, linear)
+    whole, peak, _, top = _rough(model, d, linear)
     if what == "strength":
         if peak > STRESS:
             warnings.warn(f"the largest stresses change by about {100 * peak:.0f} % from one element to the next: the true ones may be much higher. Use smaller elements there, as model.refined('holes', distance=..., levels=2), and check with refinement.estimate(model, StrengthBound(criterion)). "
@@ -575,8 +577,7 @@ def look(result, what, d, linear=True, level=3):
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
         warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
     elif what == "static" and getattr(d, "_reactions", None) is not None:
-        d._errors = _edges(model, d, d._reactions)
-        rows = [x for x in d._errors if abs(x["share"]) > LAYER]
+        rows = _edges(model, d, d._reactions, LAYER, top)
         if rows:
             x = max(rows, key=lambda x: abs(x["share"]))
             where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
@@ -639,7 +640,7 @@ def motion(result, what, states, linear=True, together=False, level=3):
     if not together:                                            # the most strained states, and some of all
         k = np.unique(np.r_[k, np.linspace(0, len(x) - 1, 9).round().astype(int)])
     part = lambda y: np.real(y) if np.linalg.norm(np.real(y)) >= np.linalg.norm(np.imag(y)) else np.imag(y)
-    e, _, energy = np.array([_rough(model, np.array(part(x[i])), linear) for i in k if np.any(x[i])] or np.zeros((1, 3))).T
+    e, _, energy = np.array([_rough(model, np.array(part(x[i])), linear)[:3] for i in k if np.any(x[i])] or np.zeros((1, 3))).T
     k = np.array([i for i in k if np.any(x[i])] or [0])
     if what == "transient":                                     # against the largest energy: the first short waves of a blow matter less than what follows
         e = e * energy / max(energy.max(), 1e-300)
