@@ -620,9 +620,7 @@ the derivatives of a harder impact for mass, speed and radius of the ball and th
 <p>The bodies are rigid. The flattening of the ball at the point of contact (Hertz) is not contained, which is right for thin plates only.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">structiga.bodies</span><span class="w"> </span><span class="kn">import</span> <span class="n">RigidMotion</span>
@@ -632,7 +630,6 @@ the derivatives of a harder impact for mass, speed and radius of the ball and th
 <span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
                      <span class="s2">"axes.titlesize"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"axes.titlelocation"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
-<span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
 <span class="n">E</span><span class="p">,</span> <span class="n">NU</span><span class="p">,</span> <span class="n">RHO</span><span class="p">,</span> <span class="n">L</span> <span class="o">=</span> <span class="mf">70e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">2700.0</span><span class="p">,</span> <span class="mf">0.2</span>
 
 
@@ -738,7 +735,7 @@ and Latcha, <em>J. Acoust. Soc. Am.</em> 74 (1983) 641,</p>
 largest force 208 N, error by the watched points 0.48 % of it
 </pre></div>
 </div>
-<img alt="../_images/4b484a1df56fc1769ae0080b437032c71ae255969af8943df9566e2df6ea1a0a.png" src="../_images/4b484a1df56fc1769ae0080b437032c71ae255969af8943df9566e2df6ea1a0a.png" />
+<img alt="../_images/2d2c89f76aeb728554db47aa2d820461e8dcd88774c53c04227a9cb409e99f62.png" src="../_images/2d2c89f76aeb728554db47aa2d820461e8dcd88774c53c04227a9cb409e99f62.png" />
 </div>
 </div>
 </section>
@@ -757,7 +754,7 @@ largest force 208 N, error by the watched points 0.48 % of it
 <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"h"</span><span class="p">,):</span>
     <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="p">(</span><span class="n">impact</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">size</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">k</span> <span class="o">*</span> <span class="n">x</span><span class="p">)},</span> <span class="n">steps</span><span class="o">=</span><span class="n">run</span><span class="o">.</span><span class="n">steps</span><span class="p">)</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">middle</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"pnorm"</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
     <span class="n">difference</span> <span class="o">=</span> <span class="p">(</span><span class="n">hi</span> <span class="o">-</span> <span class="n">lo</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">x</span> <span class="o">*</span> <span class="n">size</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
-    <span class="nb">print</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">"difference"</span><span class="p">,</span> <span class="n">difference</span><span class="p">,</span> <span class="s2">"derivative"</span><span class="p">,</span> <span class="n">g</span><span class="o">.</span><span class="n">parameters</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: difference </span><span class="si">{</span><span class="n">difference</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">, derivative </span><span class="si">{</span><span class="n">g</span><span class="o">.</span><span class="n">parameters</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">difference</span> <span class="o">/</span> <span class="n">g</span><span class="o">.</span><span class="n">parameters</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-3</span>
 </pre></div>
 </div>
@@ -766,9 +763,7 @@ largest force 208 N, error by the watched points 0.48 % of it
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>change by 1 % more of:                m         v         R         h
 deflection, p-norm (um)          11.201    13.198     0.005   -15.351
 speed of the ball (mm/s)          2.003    42.778     0.029    71.217
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>h difference -1.5351472375420283 derivative -1.5351472383431377
+h: difference -1.535147, derivative -1.535147
 </pre></div>
 </div>
 </div>
@@ -793,7 +788,6 @@ speed of the ball (mm/s)          2.003    42.778     0.029    71.217
 <span class="n">a</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="n">INK</span><span class="p">)</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 <span class="k">assert</span> <span class="n">F</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">energies</span><span class="p">()[</span><span class="s2">"friction"</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -802,9 +796,6 @@ speed of the ball (mm/s)          2.003    42.778     0.029    71.217
 </pre></div>
 </div>
 <img alt="../_images/4c03483b801132ff8807fcd3eb0d1665c15c87b5b88c737e557e362a5e49105b.png" src="../_images/4c03483b801132ff8807fcd3eb0d1665c15c87b5b88c737e557e362a5e49105b.png" />
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>34 s
-</pre></div>
-</div>
 </div>
 </div>
 </section>

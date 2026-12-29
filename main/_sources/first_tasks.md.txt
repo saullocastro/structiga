@@ -20,6 +20,7 @@ Three complete tasks with their checks, and short ways for things that most mode
 | a load measured at points | {class}`structiga.transfer.PressurePoints`, {class}`structiga.transfer.ForcePoints` |
 | an edge that stays round but may turn, or slides on an oblique face | `s.fix(edge, "normal")`; also `"across"` and `"along"` the edge |
 | a spring to the ground, a mass that is carried | `s.add_spring(place, k, "z")`, `s.add_mass(place, m)` |
+| the force of the supports | `static.support_force()`, or of a part of them `static.support_force(lambda x: x[:, 0] < 0.5)` |
 | a picture, a file for ParaView | `static.scene("von_mises_top").render()`, `static.show()`, `static.save("a.vtu")`, see {mod}`structiga.view` |
 | a tube in torsion whose end stays round but turns | close it with a disc 20 times as thick, joined by `hinges=`, and put the forces around its edge |
 | the edge of a sandwich as in handbooks | `fix(edges, "z", hard=True)`. Otherwise the support is soft: a sandwich of 0.8 x 1 m was 14 % softer. A warning says how much it is |

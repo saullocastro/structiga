@@ -630,7 +630,8 @@ finite elements, the gradients with rebuilt models, and the gradients then impro
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">tol</span><span class="p">):</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">46s</span><span class="si">}{</span><span class="n">value</span><span class="si">:</span><span class="s2">14.7g</span><span class="si">}</span><span class="s2">   </span><span class="si">{</span><span class="n">reference</span><span class="si">:</span><span class="s2">14.7g</span><span class="si">}</span><span class="s2">   relative difference </span><span class="si">{</span><span class="nb">abs</span><span class="p">(</span><span class="n">value</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">reference</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">abs</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">e</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">value</span> <span class="o">-</span> <span class="n">reference</span><span class="p">)</span> <span class="o">/</span> <span class="nb">abs</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">46s</span><span class="si">}{</span><span class="n">value</span><span class="si">:</span><span class="s2">14.6g</span><span class="si">}</span><span class="s2">   </span><span class="si">{</span><span class="n">reference</span><span class="si">:</span><span class="s2">14.6g</span><span class="si">}</span><span class="s2">   relative difference "</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">e</span><span class="si">:</span><span class="s2">.0e</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">e</span> <span class="o">&gt;</span> <span class="mf">1e-6</span> <span class="k">else</span> <span class="s2">"below 1e-6"</span><span class="p">))</span>
     <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">value</span> <span class="o">-</span> <span class="n">reference</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tol</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -741,10 +742,10 @@ parameters: ('height', 'position')
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling load 1 (N)                                    72267            71923   relative difference 4.8e-03
-buckling load 2 (N)                                 75509.02            74883   relative difference 8.4e-03
-buckling load 3 (N)                                 77711.32            77535   relative difference 2.3e-03
-buckling load 4 (N)                                 85462.71            85023   relative difference 5.2e-03
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>buckling load 1 (N)                                    72267            71923   relative difference 5e-03
+buckling load 2 (N)                                    75509            74883   relative difference 8e-03
+buckling load 3 (N)                                  77711.3            77535   relative difference 2e-03
+buckling load 4 (N)                                  85462.7            85023   relative difference 5e-03
 share of the joints in the strain energy of mode 1: 5.5e-04
 </pre></div>
 </div>
@@ -773,7 +774,7 @@ share of the joints in the strain energy of mode 1: 5.5e-04
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/e2b03f36d5fee50517facd671597328a7b8cae6caf9a71ff419ebc60638f1911.png" src="../_images/e2b03f36d5fee50517facd671597328a7b8cae6caf9a71ff419ebc60638f1911.png" />
+<img alt="../_images/d98ecee3ac9f8a1db621fa3d8c97d5a7203bf72339b19d544d1e5a14c7c58afa.png" src="../_images/d98ecee3ac9f8a1db621fa3d8c97d5a7203bf72339b19d544d1e5a14c7c58afa.png" />
 </div>
 </div>
 <p>The black lines are the blades: the skin buckles between them.</p>
@@ -805,44 +806,22 @@ and through the penalty factors of the joints; all three parts are in the gradie
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d buckling load / d height                          667807.5         667807.5   relative difference 1.9e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d buckling load / d position                       -937972.7        -937972.7   relative difference 1.2e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d buckling load / d skin                        8.776591e+07     8.776591e+07   relative difference 2.0e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d buckling load / d blade                       1.358698e+07     1.358698e+07   relative difference 9.2e-11
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d height                       4413.572         4413.572   relative difference 2.9e-09
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d position                    -16801.36        -16801.36   relative difference 8.0e-11
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d skin                         673546.1         673546.1   relative difference 2.4e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d lowest frequency / d blade                           61056            61056   relative difference 1.7e-09
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d end shortening / d height                    -4.696159e-08    -4.696159e-08   relative difference 1.5e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d end shortening / d position: zero in both
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d end shortening / d skin                      -2.348079e-06    -2.348079e-06   relative difference 8.7e-10
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d end shortening / d blade                     -4.696159e-07    -4.696159e-07   relative difference 4.2e-10
-d mass / d height                                      12.15            12.15   relative difference 9.4e-14
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>d buckling load / d height                            667807           667807   relative difference below 1e-6
+d buckling load / d position                         -937973          -937973   relative difference below 1e-6
+d buckling load / d skin                         8.77659e+07      8.77659e+07   relative difference below 1e-6
+d buckling load / d blade                         1.3587e+07       1.3587e+07   relative difference below 1e-6
+d lowest frequency / d height                        4413.57          4413.57   relative difference below 1e-6
+d lowest frequency / d position                     -16801.4         -16801.4   relative difference below 1e-6
+d lowest frequency / d skin                           673546           673546   relative difference below 1e-6
+d lowest frequency / d blade                           61056            61056   relative difference below 1e-6
+d end shortening / d height                     -4.69616e-08     -4.69616e-08   relative difference below 1e-6
+d end shortening / d position: zero in both
+d end shortening / d skin                       -2.34808e-06     -2.34808e-06   relative difference below 1e-6
+d end shortening / d blade                      -4.69616e-07     -4.69616e-07   relative difference below 1e-6
+d mass / d height                                      12.15            12.15   relative difference below 1e-6
 d mass / d position: zero in both
-d mass / d skin                                        607.5            607.5   relative difference 1.6e-14
-d mass / d blade                                       121.5            121.5   relative difference 9.4e-14
+d mass / d skin                                        607.5            607.5   relative difference below 1e-6
+d mass / d blade                                       121.5            121.5   relative difference below 1e-6
 </pre></div>
 </div>
 </div>
@@ -904,24 +883,12 @@ raise the lowest load until the next mode comes close; from there on, both modes
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  30.000 mm  position 150.000 mm  skin   2.000 mm  blade   3.000 mm   mass 1.5795 kg   loads (kN) [72.27 75.51]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  29.813 mm  position 145.500 mm  skin   2.005 mm  blade   2.995 mm   mass 1.5795 kg   loads (kN) [76.96 80.02]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  29.633 mm  position 141.135 mm  skin   2.009 mm  blade   2.990 mm   mass 1.5795 kg   loads (kN) [82.01 84.57]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  29.459 mm  position 136.901 mm  skin   2.013 mm  blade   2.987 mm   mass 1.5795 kg   loads (kN) [87.41 89.36]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  29.244 mm  position 132.794 mm  skin   2.019 mm  blade   2.979 mm   mass 1.5795 kg   loads (kN) [93.23 94.53]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>height  29.036 mm  position 128.810 mm  skin   2.025 mm  blade   2.973 mm   mass 1.5795 kg   loads (kN) [99.3  99.97]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>gain of the buckling load: 37.4 %, change of the mass: 0.00 %
+height  29.813 mm  position 145.500 mm  skin   2.005 mm  blade   2.995 mm   mass 1.5795 kg   loads (kN) [76.96 80.02]
+height  29.633 mm  position 141.135 mm  skin   2.009 mm  blade   2.990 mm   mass 1.5795 kg   loads (kN) [82.01 84.57]
+height  29.459 mm  position 136.901 mm  skin   2.013 mm  blade   2.987 mm   mass 1.5795 kg   loads (kN) [87.41 89.36]
+height  29.244 mm  position 132.794 mm  skin   2.019 mm  blade   2.979 mm   mass 1.5795 kg   loads (kN) [93.23 94.53]
+height  29.036 mm  position 128.810 mm  skin   2.025 mm  blade   2.973 mm   mass 1.5795 kg   loads (kN) [99.3  99.97]
+gain of the buckling load: 37.4 %, change of the mass: 0.00 %
 </pre></div>
 </div>
 </div>
@@ -969,10 +936,10 @@ buckled state. The reference is a nonlinear analysis with 40 x 36 Quad4 elements
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>end force at 0.63 mm (kN)                           96.21303           96.516   relative difference 3.1e-03
-deflection at 0.63 mm (mm)                          1.940629           1.9338   relative difference 3.5e-03
-end force at 0.90 mm (kN)                           128.4312          128.931   relative difference 3.9e-03
-deflection at 0.90 mm (mm)                          3.045722           3.0352   relative difference 3.5e-03
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>end force at 0.63 mm (kN)                             96.213           96.516   relative difference 3e-03
+deflection at 0.63 mm (mm)                           1.94063           1.9338   relative difference 4e-03
+end force at 0.90 mm (kN)                            128.431          128.931   relative difference 4e-03
+deflection at 0.90 mm (mm)                           3.04572           3.0352   relative difference 3e-03
 </pre></div>
 </div>
 <img alt="../_images/d9b8774138cdd9028e1ea7b88581be3b00b6425d3c6b5265ceecc0a6c74fe8ce.png" src="../_images/d9b8774138cdd9028e1ea7b88581be3b00b6425d3c6b5265ceecc0a6c74fe8ce.png" />

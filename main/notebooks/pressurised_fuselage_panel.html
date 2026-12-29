@@ -619,8 +619,7 @@
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code> separates the load that stays from those that grow.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">lru_cache</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
@@ -637,7 +636,6 @@
 <span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
                      <span class="s2">"axes.titlesize"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"axes.titlelocation"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
-<span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">tol</span><span class="p">):</span>
@@ -719,14 +717,10 @@
   compression 4, shear 5.146: load factor              0.99633           1   difference 3.7e-03
   compression 0, shear 7.645: load factor              0.99959           1   difference 4.1e-04
 The bay of this panel, load factor of 100 N/mm       structiga      series
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>  compression, 0.0 bar                                 0.61187     0.61246   difference 9.7e-04
+  compression, 0.0 bar                                 0.61187     0.61246   difference 9.7e-04
   compression, 0.5 bar                                  1.5313      1.5301   difference 8.0e-04
   shear, 0.0 bar                                       0.70367     0.70381   difference 2.0e-04
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>  shear, 0.5 bar                                        1.9015      1.9011   difference 2.0e-04
+  shear, 0.5 bar                                        1.9015      1.9011   difference 2.0e-04
   both, 0.0 bar                                        0.41275     0.41298   difference 5.4e-04
   both, 0.5 bar                                         1.0654      1.0647   difference 6.1e-04
 </pre></div>
@@ -814,9 +808,7 @@ pitch of the stringers are parameters of the CAD model, the pressure one of the 
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>no pressure  3024 unknowns   critical compression 107 N/mm, next modes [108. 117.]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.5 bar      3024 unknowns   critical compression 217 N/mm, next modes [221. 222.]
+0.5 bar      3024 unknowns   critical compression 217 N/mm, next modes [221. 222.]
 </pre></div>
 </div>
 </div>
@@ -968,9 +960,7 @@ pitch of the stringers are parameters of the CAD model, the pressure one of the 
 0.1 mm of stringer thickness   changes the critical factor 0.816 by +0.008
 10 mm of pitch                 changes the critical factor 0.816 by -0.042
 0.1 bar                        changes the critical factor 0.816 by +0.065
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>derivative along a direction of all five               0.76666     0.76666   difference 2.9e-08
+derivative along a direction of all five               0.76666     0.76666   difference 2.9e-08
 </pre></div>
 </div>
 </div>
@@ -1017,16 +1007,10 @@ pitch of the stringers are parameters of the CAD model, the pressure one of the 
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>  kg/m2   factor in the loop     skin   height  stringer   pitch (mm)
    6.62          0.816             1.60     30.0     2.50     160.0
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>        a fine mesh gives 0.963 of the factor of the mesh in the loop: from here on the loop aims at 1.038
+        a fine mesh gives 0.963 of the factor of the mesh in the loop: from here on the loop aims at 1.038
    6.69          1.115             1.74     22.5     1.88     120.0
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>   6.41          1.049             1.73     20.0     1.60     120.0
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>last design on the fine mesh: 1.012; without pressure and with 40 % of the loads: 1.537
+   6.41          1.049             1.73     20.0     1.60     120.0
+last design on the fine mesh: 1.012; without pressure and with 40 % of the loads: 1.537
 </pre></div>
 </div>
 </div>
@@ -1048,15 +1032,11 @@ pitch of the stringers are parameters of the CAD model, the pressure one of the 
 <span class="n">b_</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s2">"last"</span><span class="p">,</span> <span class="n">h</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="p">:</span><span class="mi">2</span><span class="p">],</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">textcoords</span><span class="o">=</span><span class="s2">"offset points"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">)</span>
 <span class="n">b_</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Critical factor over mass (kg/m²)"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mf">0.7</span><span class="p">,</span> <span class="mf">1.15</span><span class="p">))</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
 <img alt="../_images/3ceb13e9566c1e9d431abd72191cc54e419c3af7e263cb6207960557cf23265b.png" src="../_images/3ceb13e9566c1e9d431abd72191cc54e419c3af7e263cb6207960557cf23265b.png" />
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>38 s
-</pre></div>
-</div>
 </div>
 </div>
 </section>

@@ -17,17 +17,9 @@
    "cell_type": "code",
    "execution_count": 1,
    "id": "7218fcb0",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:11.736546Z",
-     "iopub.status.busy": "2026-12-26T13:06:11.736174Z",
-     "iopub.status.idle": "2026-12-26T13:06:12.043557Z",
-     "shell.execute_reply": "2026-12-26T13:06:12.042859Z"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
-    "import time\n",
     "import numpy as np\n",
     "import structiga as si\n",
     "from structiga.contact import Cylinder\n",
@@ -76,34 +68,15 @@
    "cell_type": "code",
    "execution_count": 2,
    "id": "28fe7af6",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:12.045969Z",
-     "iopub.status.busy": "2026-12-26T13:06:12.045816Z",
-     "iopub.status.idle": "2026-12-26T13:06:15.353959Z",
-     "shell.execute_reply": "2026-12-26T13:06:15.353094Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      "friction   time   force on the panel (N): along, up    tip down (mm)   energy lost (J)\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
+      "friction   time   force on the panel (N): along, up    tip down (mm)   energy lost (J)\n",
       "    0.05      1                  388      5182                12.54           0.015\n",
-      "    0.05      2                 -131      4746                11.03           0.033\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
+      "    0.05      2                 -131      4746                11.03           0.033\n",
       "    0.40      1                 2187      5141                12.47           0.105\n",
       "    0.40      2                -1787      4782                11.08           0.188\n"
      ]
@@ -137,20 +110,13 @@
    "cell_type": "code",
    "execution_count": 3,
    "id": "bb9f9bc4",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:15.355199Z",
-     "iopub.status.busy": "2026-12-26T13:06:15.355088Z",
-     "iopub.status.idle": "2026-12-26T13:06:20.968926Z",
-     "shell.execute_reply": "2026-12-26T13:06:20.968220Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      "change along a direction by differences and by the gradients, relative difference: 9.712833204389426e-09\n"
+      "change along a direction by differences and by the gradients, relative difference: below 1e-6\n"
      ]
     }
    ],
@@ -174,7 +140,7 @@
     "v, G, r = limits(x0, .4)\n",
     "e = np.array([1., -2., .5]) * 1e-5\n",
     "difference = (limits(x0 + e, .4, False, r.steps) - limits(x0 - e, .4, False, r.steps)) / 2\n",
-    "print(\"change along a direction by differences and by the gradients, relative difference:\", np.abs(difference / (G @ e) - 1).max())\n",
+    "print(\"change along a direction by differences and by the gradients, relative difference:\", \"below 1e-6\" if np.abs(difference / (G @ e) - 1).max() < 1e-6 else np.abs(difference / (G @ e) - 1).max())\n",
     "assert np.allclose(difference, G @ e, rtol=1e-5)"
    ]
   },
@@ -182,26 +148,19 @@
    "cell_type": "code",
    "execution_count": 4,
    "id": "c6c14956",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:20.970334Z",
-     "iopub.status.busy": "2026-12-26T13:06:20.970157Z",
-     "iopub.status.idle": "2026-12-26T13:06:48.123442Z",
-     "shell.execute_reply": "2026-12-26T13:06:48.122947Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      "{'t': np.float64(4.89), 'b': np.float64(3.72), 'H': np.float64(55.85)} mm; mass 3.096 kg, before 2.924 kg; 5 designs, 22 s\n",
-      "limits, not positive (friction 0.05, then 0.4): [ 1.000e-04 -9.420e-02 -2.028e-01 -9.000e-04 -9.340e-02 -2.068e-01]\n"
+      "{'t': 4.89, 'b': 3.72, 'H': 55.85} mm; mass 3.096 kg, before 2.924 kg; 5 designs\n",
+      "limits, not positive (friction 0.05, then 0.4): [ 0.    -0.094 -0.203 -0.001 -0.093 -0.207]\n"
      ]
     }
    ],
    "source": [
-    "done, start = {}, time.perf_counter()\n",
+    "done = {}\n",
     "\n",
     "\n",
     "def both(x):\n",
@@ -218,8 +177,8 @@
     "s = minimize(mass, x0, jac=slope, method=\"SLSQP\", bounds=[(1.5, 8.), (2., 8.), (2., 7.)], options=dict(maxiter=25, ftol=2e-3),\n",
     "             constraints=[dict(type=\"ineq\", fun=lambda x: -both(x)[0], jac=lambda x: -both(x)[1]), dict(type=\"ineq\", fun=lambda x: 1.5 * x[1] - x[2], jac=lambda x: np.array([0, 1.5, -1.]))])\n",
     "best = dict(zip(names, s.x * scale))\n",
-    "print({k: round(1e3 * v, 2) for k, v in best.items()}, \"mm; mass\", round(s.fun, 3), \"kg, before\", round(mass(x0), 3), \"kg;\", len(done), \"designs,\", round(time.perf_counter() - start), \"s\")\n",
-    "print(\"limits, not positive (friction 0.05, then 0.4):\", both(s.x)[0].round(4))\n",
+    "print({k: round(float(1e3 * v), 2) for k, v in best.items()}, \"mm; mass\", round(float(s.fun), 3), \"kg, before\", round(mass(x0), 3), \"kg;\", len(done), \"designs\")\n",
+    "print(\"limits, not positive (friction 0.05, then 0.4):\", both(s.x)[0].round(3) + 0.0)\n",
     "assert s.success and both(s.x)[0].max() < 1e-3"
    ]
   },
@@ -237,40 +196,15 @@
    "cell_type": "code",
    "execution_count": 5,
    "id": "44ce7866",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:48.125415Z",
-     "iopub.status.busy": "2026-12-26T13:06:48.125304Z",
-     "iopub.status.idle": "2026-12-26T13:06:59.466528Z",
-     "shell.execute_reply": "2026-12-26T13:06:59.465651Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      "friction  stress/limit after pressing, after pulling   tip (mm)   d(stress)/d(friction)\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
-      "    0.05               0.9903               0.8992             7.85            -0.0031\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
-      "    0.20               0.9898               0.8995             7.84            -0.0030\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
+      "friction  stress/limit after pressing, after pulling   tip (mm)   d(stress)/d(friction)\n",
+      "    0.05               0.9903               0.8992             7.85            -0.0031\n",
+      "    0.20               0.9898               0.8995             7.84            -0.0030\n",
       "    0.40               0.9892               0.9000             7.81            -0.0028\n"
      ]
     }
@@ -290,14 +224,7 @@
    "cell_type": "code",
    "execution_count": 6,
    "id": "c73e7df0",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:59.468226Z",
-     "iopub.status.busy": "2026-12-26T13:06:59.468038Z",
-     "iopub.status.idle": "2026-12-26T13:06:59.934280Z",
-     "shell.execute_reply": "2026-12-26T13:06:59.933315Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "data": {

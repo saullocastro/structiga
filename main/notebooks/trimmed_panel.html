@@ -619,6 +619,7 @@ of the blades ends in the middle of it. The mass is then minimised with constrai
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -778,21 +779,19 @@ load factor 3           2.5634   finer mesh     2.5507
 <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">names</span><span class="p">):</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">12s</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="si">:</span><span class="s2">13.5g</span><span class="si">}{</span><span class="n">b</span><span class="si">:</span><span class="s2">13.5g</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">slope</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="p">])))</span>
 <span class="n">scale</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">START</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span> <span class="o">/</span> <span class="n">value</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"largest difference, relative to value / parameter:"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">((</span><span class="n">slope</span> <span class="o">-</span> <span class="n">D</span><span class="p">)</span> <span class="o">*</span> <span class="n">scale</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"largest difference, relative to value / parameter: </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">((</span><span class="n">slope</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">D</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">scale</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">.0e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">((</span><span class="n">slope</span> <span class="o">-</span> <span class="n">D</span><span class="p">)</span> <span class="o">*</span> <span class="n">scale</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">3e-3</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>                                 d/d y                     d/d x                     d/d h                     d/d t                    d/d tb
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mass           2.6645e-15            0       -0.243       -0.243       11.502       11.502       626.79       626.79       115.02       115.02
+mass           2.6645e-15            0       -0.243       -0.243       11.502       11.502       626.79       626.79       115.02       115.02
 stress            -1.2964      -1.2964        1.783       1.7831       1.2962       1.2962      -310.15      -310.15      -43.612      -43.612
 factor 1          -18.378      -18.378       1.8059       1.8056       7.6499       7.6499       2250.7       2250.7       407.41       407.41
 factor 2          -29.375      -29.375      -3.0335      -3.0336       6.1402       6.1402       2493.7       2493.7       398.54       398.54
 factor 3          -48.671       -48.67      -1.0248      -1.0249       8.0319       8.0319       2738.8       2738.8       339.26       339.26
-largest difference, relative to value / parameter: 2.7866268750352238e-05
+largest difference, relative to value / parameter: 3e-05
 </pre></div>
 </div>
 </div>
@@ -803,9 +802,11 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 <section id="optimisation">
 <h2>Optimisation<a class="headerlink" href="#optimisation" title="Link to this heading">#</a></h2>
 <p>The mass is minimised with SLSQP. All three load factors must be at least 1.5, so that modes that change places do no harm, and the stress measure at most 1. The variables are divided by their first values.</p>
+<p>The mesh of the optimisation is a compromise. Against halved elements the load factors change by 1 to 2 % and the displacement beside the hole by 2 to 4 %; structiga warns of this for each new size of the mesh, which is said once here and switched off in the loop.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">first</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">START</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">AccuracyWarning</span><span class="p">)</span>
+<span class="n">first</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">START</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
 <span class="n">bounds</span> <span class="o">=</span> <span class="p">[(</span><span class="mf">0.05</span> <span class="o">/</span> <span class="mf">0.09</span><span class="p">,</span> <span class="mf">0.14</span> <span class="o">/</span> <span class="mf">0.09</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.15</span> <span class="o">/</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.38</span> <span class="o">/</span> <span class="mf">0.25</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.6</span><span class="p">,</span> <span class="mf">1.4</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.6</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">)]</span>
 <span class="n">history</span><span class="p">,</span> <span class="n">store</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">{}</span>
 
@@ -875,9 +876,7 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>optimum on a finer mesh: mass 1.5009 kg, stress 0.9826, factors 1.482 1.771 1.815
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest von Mises stress at an integration point: 60 MPa, mean of order 8: 29 MPa
+largest von Mises stress at an integration point: 60 MPa, mean of order 8: 29 MPa
 </pre></div>
 </div>
 </div>
@@ -951,13 +950,13 @@ the error of the quadrature, less than 1 %. The others agree to the precision of
     <span class="n">path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"panel.step"</span><span class="p">)</span>
     <span class="n">shape</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="s2">"m"</span><span class="p">)</span>
     <span class="n">again</span> <span class="o">=</span> <span class="n">sc</span><span class="o">.</span><span class="n">Model</span><span class="p">()</span><span class="o">.</span><span class="n">read_step</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="s2">"m"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">getsize</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">//</span> <span class="mi">1000</span><span class="p">,</span> <span class="s2">"kB,"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">again</span><span class="o">.</span><span class="n">faces</span><span class="p">),</span> <span class="s2">"faces, area"</span><span class="p">,</span> <span class="n">again</span><span class="o">.</span><span class="n">area</span><span class="p">,</span> <span class="s2">"against"</span><span class="p">,</span> <span class="n">shape</span><span class="o">.</span><span class="n">area</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">getsize</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">//</span> <span class="mi">1000</span><span class="p">,</span> <span class="s2">"kB,"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">again</span><span class="o">.</span><span class="n">faces</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"faces, area </span><span class="si">{</span><span class="n">again</span><span class="o">.</span><span class="n">area</span><span class="si">:</span><span class="s2">.8f</span><span class="si">}</span><span class="s2"> against </span><span class="si">{</span><span class="n">shape</span><span class="o">.</span><span class="n">area</span><span class="si">:</span><span class="s2">.8f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">again</span><span class="o">.</span><span class="n">faces</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">shape</span><span class="o">.</span><span class="n">faces</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">again</span><span class="o">.</span><span class="n">area</span> <span class="o">/</span> <span class="n">shape</span><span class="o">.</span><span class="n">area</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-6</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>6 kB, 6 faces, area 0.2586720114386123 against 0.2586720114386125
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>6 kB, 6 faces, area 0.25867201 against 0.25867201
 </pre></div>
 </div>
 </div>

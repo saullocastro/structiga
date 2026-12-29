@@ -619,8 +619,7 @@
 (<a class="reference internal" href="../api.html#structiga.cad.CadStructure.add_foundation" title="structiga.cad.CadStructure.add_foundation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_foundation()</span></code></a>), the water a pressure that depends on the height. A closed solution for wall, plate and bed together checks the model.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -634,7 +633,6 @@
 <span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
                      <span class="s2">"axes.titlesize"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"axes.titlelocation"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
-<span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">tol</span><span class="p">):</span>
@@ -830,12 +828,8 @@ needs a clamp, so it does not apply to the corner on the sand; there the closed 
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>closed solution 6245 N
 elements per course   moment read   corrected with the estimate
            4                 4611                6278
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>           6                 5829                6244
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>           8                 6116                6245
+           6                 5829                6244
+           8                 6116                6245
 The sand gives way: the corner of the real tank carries 14% of the moment on a rigid ring.
 </pre></div>
 </div>
@@ -870,12 +864,8 @@ The sand gives way: the corner of the real tank carries 14% of the moment on a r
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>sand, 50 MN/m³               smallest pressure of the ground    101.6 kPa, closed solution    101.6 kPa
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>gravel, 200 MN/m³            smallest pressure of the ground     71.6 kPa, closed solution     71.5 kPa
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>concrete on rock, 2 GN/m³    smallest pressure of the ground   -114.4 kPa, closed solution   -114.4 kPa
+gravel, 200 MN/m³            smallest pressure of the ground     71.6 kPa, closed solution     71.5 kPa
+concrete on rock, 2 GN/m³    smallest pressure of the ground   -114.4 kPa, closed solution   -114.4 kPa
 </pre></div>
 </div>
 <img alt="../_images/c0f63292793e2c5d95598640c17a4b7ba7478e4aece2bb07088cb14ef1945982.png" src="../_images/c0f63292793e2c5d95598640c17a4b7ba7478e4aece2bb07088cb14ef1945982.png" />
@@ -943,28 +933,24 @@ flow in a rigid tank with a free surface without waves; sloshing, which is slow,
 </div>
 </div>
 <div class="cell_output docutils container">
+<div class="output stderr highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>line 38: AccuracyWarning: the mesh is coarse for the elastic foundation: with halved elements a displacement near (14.94, 1.302, 11.99) changes by 23 % of the largest one. A foundation is felt over the length (4 D / k)^(1/4), and elements where the displacements change, as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.mesh_error(static) or refinement.estimate(model, goal)
+  result = half.static()
+</pre></div>
+</div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 0:  2.54 m2 of the half are in the air, smallest pressure  -174.3 kPa, edge    3.5 mm up
 </pre></div>
 </div>
+<div class="output stderr highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>line 38: AccuracyWarning: the mesh is coarse for the elastic foundation: with halved elements a displacement near (9.921, 11.25, 11.99) changes by 16 % of the largest one. A foundation is felt over the length (4 D / k)^(1/4), and elements where the displacements change, as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.mesh_error(static) or refinement.estimate(model, goal)
+  result = half.static()
+</pre></div>
+</div>
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 1:  4.03 m2 of the half are in the air, smallest pressure  -274.5 kPa, edge   17.3 mm up
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 2:  4.85 m2 of the half are in the air, smallest pressure  -224.9 kPa, edge   31.2 mm up
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 3:  5.39 m2 of the half are in the air, smallest pressure  -132.0 kPa, edge   39.6 mm up
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 4:  5.54 m2 of the half are in the air, smallest pressure   -62.0 kPa, edge   42.9 mm up
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 5:  5.61 m2 of the half are in the air, smallest pressure    -6.1 kPa, edge   43.3 mm up
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>The edge rises by 43.3 mm; the bed that pulls says 3.5 mm, and 6 elements around the half instead of 16 say 28.9 mm.
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>von Mises stress over the allowed one, bottom at the edge: 3.7, foot of the wall: 1.7
+step 2:  4.85 m2 of the half are in the air, smallest pressure  -224.9 kPa, edge   31.2 mm up
+step 3:  5.39 m2 of the half are in the air, smallest pressure  -132.0 kPa, edge   39.6 mm up
+step 4:  5.54 m2 of the half are in the air, smallest pressure   -62.0 kPa, edge   42.9 mm up
+step 5:  5.61 m2 of the half are in the air, smallest pressure    -6.1 kPa, edge   43.3 mm up
+The edge rises by 43.3 mm; the bed that pulls says 3.5 mm, and 6 elements around the half instead of 16 say 28.9 mm.
+von Mises stress over the allowed one, bottom at the edge: 3.7, foot of the wall: 1.7
 </pre></div>
 </div>
 </div>
@@ -1061,21 +1047,11 @@ settlement under the wall per mm of thickness (mm): {'t1': 0.162, 't2': -0.034, 
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>124.29 t   courses [12. 10.  8.  6.] mm, bottom 8.00 mm   stress / allowed [0.976 0.795 0.651 0.415 0.588]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>113.36 t   courses [11.67  8.    6.4   5.  ] mm, bottom 8.00 mm   stress / allowed [1.001 0.999 0.816 0.501 0.618]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>111.07 t   courses [11.68  7.99  5.38  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    0.978 0.532 0.619]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>110.80 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.001 0.537 0.62 ]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>110.81 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.    0.537 0.62 ]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest stress on a finer mesh: 1.000 of the allowed one
+113.36 t   courses [11.67  8.    6.4   5.  ] mm, bottom 8.00 mm   stress / allowed [1.001 0.999 0.816 0.501 0.618]
+111.07 t   courses [11.68  7.99  5.38  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    0.978 0.532 0.619]
+110.80 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.001 0.537 0.62 ]
+110.81 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.    0.537 0.62 ]
+largest stress on a finer mesh: 1.000 of the allowed one
 </pre></div>
 </div>
 </div>
@@ -1094,15 +1070,11 @@ settlement under the wall per mm of thickness (mm): {'t1': 0.162, 't2': -0.034, 
 <span class="n">b</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">history</span><span class="p">)[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mf">1e3</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">mec</span><span class="o">=</span><span class="s2">"white"</span><span class="p">)</span>
 <span class="n">b</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Steel (t)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"step"</span><span class="p">)</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
 <img alt="../_images/8ede8d28926fc94242dad4d15386f1080f21a4fc6b4bc068ccaf9b0a0fff28fd.png" src="../_images/8ede8d28926fc94242dad4d15386f1080f21a4fc6b4bc068ccaf9b0a0fff28fd.png" />
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>33 s
-</pre></div>
-</div>
 </div>
 </div>
 </section>

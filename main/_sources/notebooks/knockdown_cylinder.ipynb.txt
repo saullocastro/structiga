@@ -15,14 +15,7 @@
    "cell_type": "code",
    "execution_count": 1,
    "id": "kd01",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:02:20.443786Z",
-     "iopub.status.busy": "2026-12-26T13:02:20.443553Z",
-     "iopub.status.idle": "2026-12-26T13:02:20.963874Z",
-     "shell.execute_reply": "2026-12-26T13:02:20.963325Z"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "import matplotlib.pyplot as plt\n",
@@ -53,14 +46,7 @@
    "cell_type": "code",
    "execution_count": 2,
    "id": "kd03",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:02:20.966390Z",
-     "iopub.status.busy": "2026-12-26T13:02:20.966185Z",
-     "iopub.status.idle": "2026-12-26T13:02:21.441033Z",
-     "shell.execute_reply": "2026-12-26T13:02:21.440454Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -114,14 +100,7 @@
    "cell_type": "code",
    "execution_count": 3,
    "id": "kd05",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:02:21.442945Z",
-     "iopub.status.busy": "2026-12-26T13:02:21.442838Z",
-     "iopub.status.idle": "2026-12-26T13:03:32.984849Z",
-     "shell.execute_reply": "2026-12-26T13:03:32.984111Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -151,14 +130,7 @@
    "cell_type": "code",
    "execution_count": 4,
    "id": "kd06",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:03:32.986652Z",
-     "iopub.status.busy": "2026-12-26T13:03:32.986403Z",
-     "iopub.status.idle": "2026-12-26T13:04:18.970663Z",
-     "shell.execute_reply": "2026-12-26T13:04:18.969780Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -185,14 +157,7 @@
    "cell_type": "code",
    "execution_count": 5,
    "id": "kd07",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:04:18.972330Z",
-     "iopub.status.busy": "2026-12-26T13:04:18.972211Z",
-     "iopub.status.idle": "2026-12-26T13:04:19.096977Z",
-     "shell.execute_reply": "2026-12-26T13:04:19.096253Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "data": {
@@ -231,14 +196,7 @@
    "cell_type": "code",
    "execution_count": 6,
    "id": "kd09",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:04:19.098960Z",
-     "iopub.status.busy": "2026-12-26T13:04:19.098847Z",
-     "iopub.status.idle": "2026-12-26T13:04:19.101315Z",
-     "shell.execute_reply": "2026-12-26T13:04:19.100976Z"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "closed, windows = (capacity[r] / linear[r].values[0] for r in shells)\n",
@@ -261,14 +219,7 @@
    "cell_type": "code",
    "execution_count": 7,
    "id": "kd11",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:04:19.103103Z",
-     "iopub.status.busy": "2026-12-26T13:04:19.103002Z",
-     "iopub.status.idle": "2026-12-26T13:04:51.652858Z",
-     "shell.execute_reply": "2026-12-26T13:04:51.652277Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -303,14 +254,7 @@
    "cell_type": "code",
    "execution_count": 8,
    "id": "dc68c87f",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:04:51.654233Z",
-     "iopub.status.busy": "2026-12-26T13:04:51.654120Z",
-     "iopub.status.idle": "2026-12-26T13:04:55.692133Z",
-     "shell.execute_reply": "2026-12-26T13:04:55.691703Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -363,14 +307,7 @@
    "cell_type": "code",
    "execution_count": 9,
    "id": "c654fa3e",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:04:55.694224Z",
-     "iopub.status.busy": "2026-12-26T13:04:55.694110Z",
-     "iopub.status.idle": "2026-12-26T13:05:17.678109Z",
-     "shell.execute_reply": "2026-12-26T13:05:17.677198Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
@@ -424,40 +361,15 @@
    "cell_type": "code",
    "execution_count": 10,
    "id": "kd13",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:05:17.679733Z",
-     "iopub.status.busy": "2026-12-26T13:05:17.679596Z",
-     "iopub.status.idle": "2026-12-26T13:06:03.470562Z",
-     "shell.execute_reply": "2026-12-26T13:06:03.469690Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",
      "output_type": "stream",
      "text": [
-      "load factor 0.33167\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
-      "d load / d r:    -6.0414 per m, difference    -6.0394\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
-      "d load / d t:   258.0134 per m, difference   258.0134\n"
-     ]
-    },
-    {
-     "name": "stdout",
-     "output_type": "stream",
-     "text": [
+      "load factor 0.33167\n",
+      "d load / d r:    -6.0414 per m, difference    -6.0394\n",
+      "d load / d t:   258.0134 per m, difference   258.0134\n",
       "d load / d a:    -0.7910 per m, difference    -0.7910\n"
      ]
     }
@@ -497,14 +409,7 @@
    "cell_type": "code",
    "execution_count": 11,
    "id": "kd15",
-   "metadata": {
-    "execution": {
-     "iopub.execute_input": "2026-12-26T13:06:03.471897Z",
-     "iopub.status.busy": "2026-12-26T13:06:03.471773Z",
-     "iopub.status.idle": "2026-12-26T13:06:10.692782Z",
-     "shell.execute_reply": "2026-12-26T13:06:10.692067Z"
-    }
-   },
+   "metadata": {},
    "outputs": [
     {
      "name": "stdout",

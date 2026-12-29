@@ -620,7 +620,6 @@ an imperfection of a stated size into the constraints: the nonlinear path of the
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -636,7 +635,6 @@ an imperfection of a stated size into the constraints: the nonlinear path of the
 <span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
                      <span class="s2">"axes.titlesize"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"axes.titlelocation"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
-<span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
 </pre></div>
 </div>
 </div>
@@ -792,43 +790,21 @@ collapse and 10 % for the strength.</p>
     <span class="n">A</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">NEEDED</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">NEEDED</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">r</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">NEEDED</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">-</span> <span class="n">RESERVE</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">NEEDED</span><span class="p">])</span>
     <span class="n">change</span> <span class="o">=</span> <span class="n">linprog</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"d_mass"</span><span class="p">]</span> <span class="o">/</span> <span class="n">r</span><span class="p">[</span><span class="s2">"mass"</span><span class="p">],</span> <span class="mi">10</span><span class="p">],</span> <span class="n">A_ub</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">c_</span><span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">3</span><span class="p">)],</span> <span class="n">b_ub</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">[</span><span class="o">*</span><span class="nb">zip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">LOW</span> <span class="o">-</span> <span class="n">x</span><span class="p">,</span> <span class="o">-</span><span class="n">limit</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">HIGH</span> <span class="o">-</span> <span class="n">x</span><span class="p">,</span> <span class="n">limit</span><span class="p">)),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">)])</span><span class="o">.</span><span class="n">x</span>        <span class="c1"># the last number: what cannot be fulfilled in one step</span>
     <span class="n">x</span><span class="p">,</span> <span class="n">move</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">change</span><span class="p">[:</span><span class="mi">7</span><span class="p">],</span> <span class="mf">0.8</span> <span class="o">*</span> <span class="n">move</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mass kg  buckling  strength  collapse   design (0.1 mm, 10 mm)
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.9041     0.721     0.909     1.300    [ 2.5  2.5  5.   2.5 15.   2.5  7.5]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.9733     0.831     1.161     1.300    [ 2.12  2.    6.    3.   18.    3.    7.  ]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8753     0.681     1.028     1.300    [ 1.9   1.68  5.04  2.52 20.    2.87  7.37]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8663     0.679     0.996     1.300    [ 1.97  1.46  5.69  2.2  20.    2.5   7.1 ]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8729     0.683     0.991     1.300    [ 2.17  1.31  5.9   1.97 20.    2.33  6.85]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8825     0.686     1.009     1.300    [ 2.    1.21  6.17  2.13 20.    2.52  6.69]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8920     0.720     1.082     1.300    [ 2.13  1.2   5.77  2.26 20.    2.68  6.84]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.8799     0.686     1.022     1.300    [ 2.02  1.2   6.05  2.15 20.    2.54  6.74]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.9186     0.789     1.102     1.300    [ 2.1   1.25  6.3   2.24 20.    2.65  6.83]
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>0.9025     0.733     1.081     1.300    [ 2.03  1.21  6.09  2.16 20.    2.73  6.76]
-75 s
+0.9041     0.721     0.909     1.300    [ 2.5  2.5  5.   2.5 15.   2.5  7.5]
+0.9733     0.831     1.161     1.300    [ 2.12  2.    6.    3.   18.    3.    7.  ]
+0.8753     0.681     1.028     1.300    [ 1.9   1.68  5.04  2.52 20.    2.87  7.37]
+0.8663     0.679     0.996     1.300    [ 1.97  1.46  5.69  2.2  20.    2.5   7.1 ]
+0.8729     0.683     0.991     1.300    [ 2.17  1.31  5.9   1.97 20.    2.33  6.85]
+0.8825     0.686     1.009     1.300    [ 2.    1.21  6.17  2.13 20.    2.52  6.69]
+0.8920     0.720     1.082     1.300    [ 2.13  1.2   5.77  2.26 20.    2.68  6.84]
+0.8799     0.686     1.022     1.300    [ 2.02  1.2   6.05  2.15 20.    2.54  6.74]
+0.9186     0.789     1.102     1.300    [ 2.1   1.25  6.3   2.24 20.    2.65  6.83]
+0.9025     0.733     1.081     1.300    [ 2.03  1.21  6.09  2.16 20.    2.73  6.76]
 </pre></div>
 </div>
 </div>
@@ -886,31 +862,21 @@ the value of the finest uniform one with a seventh of its unknowns.</p>
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="k">for</span> <span class="n">mesh</span> <span class="ow">in</span> <span class="p">[(</span><span class="mi">18</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">26</span><span class="p">,</span> <span class="mi">22</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="mi">84</span><span class="p">,</span> <span class="mi">70</span><span class="p">,</span> <span class="mi">11</span><span class="p">),</span> <span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mi">4</span><span class="p">)]:</span>
-    <span class="n">t</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span> <span class="n">panel</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">mesh</span><span class="p">)</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">panel</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">mesh</span><span class="p">)</span>
     <span class="n">table</span><span class="p">[</span><span class="n">mesh</span><span class="p">]</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">CRITERION</span><span class="p">)</span><span class="o">.</span><span class="n">index</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">3d</span><span class="si">}</span><span class="s2"> x </span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2"> elements"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">", halved </span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="si">}</span><span class="s2"> times at the hole"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span> <span class="k">else</span> <span class="s2">", uniform"</span> <span class="o">+</span> <span class="mi">18</span> <span class="o">*</span> <span class="s2">" "</span><span class="p">)</span> <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">n</span><span class="si">:</span><span class="s2">7d</span><span class="si">}</span><span class="s2"> unknowns   index </span><span class="si">{</span><span class="n">table</span><span class="p">[</span><span class="n">mesh</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">   </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">3d</span><span class="si">}</span><span class="s2"> x </span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2"> elements"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">", halved </span><span class="si">{</span><span class="n">mesh</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="si">}</span><span class="s2"> times at the hole"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span> <span class="k">else</span> <span class="s2">", uniform"</span> <span class="o">+</span> <span class="mi">18</span> <span class="o">*</span> <span class="s2">" "</span><span class="p">)</span> <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">n</span><span class="si">:</span><span class="s2">7d</span><span class="si">}</span><span class="s2"> unknowns   index </span><span class="si">{</span><span class="n">table</span><span class="p">[</span><span class="n">mesh</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="n">best</span> <span class="o">=</span> <span class="n">table</span><span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mi">4</span><span class="p">]</span>
 <span class="k">assert</span> <span class="n">table</span><span class="p">[</span><span class="mi">18</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">0.75</span> <span class="o">*</span> <span class="n">best</span> <span class="ow">and</span> <span class="n">table</span><span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.9</span> <span class="o">*</span> <span class="n">best</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">table</span><span class="p">[</span><span class="mi">84</span><span class="p">,</span> <span class="mi">70</span><span class="p">,</span> <span class="mi">11</span><span class="p">]</span> <span class="o">/</span> <span class="n">best</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.05</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 18 x 15 elements, uniform                     4158 unknowns   index 0.514   0.4 s
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 26 x 22 elements, uniform                     7743 unknowns   index 0.515   0.6 s
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 84 x 70 elements, uniform                    64467 unknowns   index 0.770   7.9 s
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.696   0.5 s
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.761   0.8 s
-</pre></div>
-</div>
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 12 x 10 elements, halved 4 times at the hole   9243 unknowns   index 0.771   1.7 s
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> 18 x 15 elements, uniform                     4158 unknowns   index 0.514
+ 26 x 22 elements, uniform                     7743 unknowns   index 0.515
+ 84 x 70 elements, uniform                    64467 unknowns   index 0.770
+ 12 x 10 elements, halved 2 times at the hole   3051 unknowns   index 0.696
+ 12 x 10 elements, halved 3 times at the hole   4581 unknowns   index 0.761
+ 12 x 10 elements, halved 4 times at the hole   9243 unknowns   index 0.771
 </pre></div>
 </div>
 </div>
@@ -946,15 +912,13 @@ the index leaves the straight line of the linear analysis. The collapse is far b
 <span class="n">place</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">CRITERION</span><span class="p">,</span> <span class="n">first</span><span class="o">.</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">place</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"first failure: ply"</span><span class="p">,</span> <span class="n">place</span><span class="p">[</span><span class="s2">"ply"</span><span class="p">],</span> <span class="n">place</span><span class="p">[</span><span class="s2">"position"</span><span class="p">],</span> <span class="s2">"at"</span><span class="p">,</span> <span class="n">place</span><span class="p">[</span><span class="s2">"X"</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="s2">"m, hole edge at a radius of"</span><span class="p">,</span> <span class="n">HOLE</span><span class="p">,</span> <span class="s2">"m from"</span><span class="p">,</span> <span class="p">(</span><span class="n">L</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"0.1 mm more imperfection changes the load factor of first failure by </span><span class="si">{</span><span class="mf">0.1e-3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">whole</span><span class="p">[</span><span class="s1">'d_size'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s in all"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/8b566b2eef099e001d21145898b087cd1c38c473fd125926ef62cca5b7f9a881.png" src="../_images/8b566b2eef099e001d21145898b087cd1c38c473fd125926ef62cca5b7f9a881.png" />
+<img alt="../_images/ca1db7eacedbd93ba34fd0ee6d6a117d05f1fe6c727491560cfa367ca402d5c8.png" src="../_images/ca1db7eacedbd93ba34fd0ee6d6a117d05f1fe6c727491560cfa367ca402d5c8.png" />
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>first failure: ply 0 bottom at [ 0.308 -0.024  0.001] m, hole edge at a radius of 0.025 m from (0.3, 0)
 0.1 mm more imperfection changes the load factor of first failure by -0.0138
-132 s in all
 </pre></div>
 </div>
 </div>

@@ -298,4 +298,4 @@ an undivided skin does not, and `parameters` refuses it with the distance by whi
 
 ## Threads
 
-{func}`structiga.threads` sets the number of threads for the matrices, the gradients and the solution of the equations, see [](speed.md). The results are equal to the last bit for any number.
+{func}`structiga.threads` sets the number of threads for the matrices, the gradients and the solution of the equations, see [](speed.md). The results are equal to the last bit for any number. The threads of the BLAS that NumPy uses are another matter: they change the last digits of what is done outside of structiga, and an optimiser that is stopped early can end at a slightly other design; `OPENBLAS_NUM_THREADS=1` or `MKL_NUM_THREADS=1` holds them.

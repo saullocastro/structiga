@@ -18,6 +18,10 @@ What comes after buckling, and what imperfections do, has its own page: [](postb
 estimates the relative error of the displacements that rounding in the stiffness matrix causes. It solves again with entries changed in the last place. A slender structure is sensitive although its equations are solved well: a cantilever 4 m long
 with a section of 50 mm, modelled as shells, has a backward error of 1e-14 and an accuracy of 2e-5, and agrees with beam theory. If `accuracy` is not small enough, use fewer or larger elements of a higher degree.
 
+A linear state knows nothing of buckling: `static()` gives the same displacements per load far beyond the critical one, and says nothing, since loads are often units that are scaled later. **For thin walls look at `shell.buckling(1).values[0]`: below 1 the linear state is not reached.** The skin of a wing box that buckled at 0.4 of the load let it twist by a third more than the linear solution.
+
+The force of the supports is `static().support_force()`, with its moment about a point, and `static().support_force(lambda x: x[:, 0] < 0.5)` that of the supports in a part of the space. Paths have the same method for each step.
+
 ## Linear buckling
 
 The geometric stiffness contains the stresses of the linear solution and not its displacements. This is the classical definition, also used by finite element programs. With `displacements=True` the derivative of the complete
