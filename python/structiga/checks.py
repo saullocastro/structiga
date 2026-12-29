@@ -20,6 +20,10 @@ Of ``buckling`` and ``frequencies`` all values that were asked for are looked at
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.
 
+*Layers at supports.* In a curved shell the bending beside a clamped edge dies out over about :math:`\sqrt{R h}`. Elements that are much larger smooth it away, and the smooth field with it: the work of the loads is right to 1 %, but the ring forces and the displacements
+nearby are not. The reaction of the clamp gives it away, see the next paragraph: if more than 45 % of the moment, in the measure `share`, is missing, ``static`` says so. In tanks, plates, arches and box beams with 42 meshes of degree 2 to 4, displacements and forces were wrong by 0.1 to 70 % above this limit,
+and in tanks by less than 0.6 % below 0.25.
+
 *Moments at clamped edges.* An edge is the worst place to read a moment: the strains come from the elements on one side only, their error is there of the order p - 1, and a layer at the edge is steepest there. The two estimates above do not see it, since the smooth field has the same error and the layer
 has little energy. But the moment is known a second time, as the reaction :math:`r = K d - f` of the clamp: for any displacement v that turns the edge by :math:`\theta` without moving it or breaking another support, :math:`r \cdot v = \int M_n \theta\, dL`, with an error of about the order 2 (p - 1). :func:`support_moments` takes the turn that is nearest to
 the moment :math:`M_h` that was read, :math:`\theta \approx M_h`, so that nothing is inverted and the peaks at corners with a free edge cannot spread; where the rotation is held by a penalty or by Nitsche's method, the moment of the support is compared at its points. The difference to :math:`\int M_h \theta\, dL` is the error, divided by the moment, or, as `share`, by the one that would
@@ -47,7 +51,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
-MESH, STRESS, SOFT, EDGE, BED, BENT = 0.015, 0.05, 0.02, 0.03, 0.03, 0.03              # limits
+MESH, STRESS, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.05, 0.02, 0.03, 0.45, 0.03, 0.03              # limits
 FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
 _seen, _off = set(), [False]
@@ -570,6 +574,14 @@ def look(result, what, d, linear=True, level=3):
     elif whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
         warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
+    elif what == "static" and getattr(d, "_reactions", None) is not None:
+        d._errors = _edges(model, d, d._reactions)
+        rows = [x for x in d._errors if abs(x["share"]) > LAYER]
+        if rows:
+            x = max(rows, key=lambda x: abs(x["share"]))
+            where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
+            warnings.warn(f"the elements are too large for the bending beside {where}, where it is held against rotation: the moment there is wrong by about {100 * abs(x['error']):.0f} %, and displacements and forces beside it can be wrong by several percent, in curved shells far from it as well. "
+                          "Use smaller elements there, as model.refined('supports', distance=..., levels=2): in a curved shell of the radius R and the thickness h the layer is about sqrt(R h) wide", AccuracyWarning, stacklevel=level)
     elif what in ("buckling", "frequencies"):
         k = np.flatnonzero(result.values > 1e-4 * np.max(result.values, initial=0.0))      # not a rigid motion; the first one is that of above
         x = [(roughness(model, result.modes[:, i])[0], i) for i in _some(k[1:], model)]
