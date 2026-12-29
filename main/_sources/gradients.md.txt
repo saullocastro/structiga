@@ -77,7 +77,7 @@ of {math}`K`. Nothing of third order is stored. All results below use it. For on
 ```python
 from structiga import measures
 static.measure_gradient(measures.stress("11", ply=0, position="bottom"), (0.5, 0.5))
-index = measures.FailureIndex(dict(Xt=1500, Xc=1200, Yt=50, Yc=200, S12=80, S13=80))
+index = measures.FailureIndex(dict(Xt=1500, Xc=1200, Yt=50, Yc=200, S12=80))         # S13 and S23 as well with theory="shear"
 static.measure_gradient(index)                         # p-norm over all quadrature points, plies and positions
 static.measure_gradient(index, how="ks", parameter=50)
 ```

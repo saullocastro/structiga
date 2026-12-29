@@ -65,6 +65,8 @@ mesh than the critical load.
 `knockdown` follows the path of each imperfect shell to its first critical point:
 
 ```python
+from structiga.postbuckling import knockdown
+
 k = knockdown(shell, modes[:, 0], [0.1 * h, 0.5 * h, h])
 k.factors                                    # parts of the linear buckling load
 k.gradient(1).parameters                     # derivatives, also {"imperfection": ...}

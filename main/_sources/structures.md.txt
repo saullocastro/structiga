@@ -21,7 +21,7 @@ s.add_edge_force(("skin", "rib"), (0, 0, 10.0))          # the edges at which th
 s.add_pressure("skin", 1e3)                              # faces by tag, along their normals: out of a solid
 s.add_pressure("skin", 1e3, along=(0, 0, -1))            # the same downwards, whatever the normals are
 s.fix((0, 0, 0), "xyz")                                  # a vertex, or any other point of a face
-s.displacement(d, (0.3, 0.1, 0))                         # at a point in space
+s.displacement(s.static().d, (0.3, 0.1, 0))              # at a point in space
 ```
 
 Every face is one shell. All edges that faces share become joints, also T and cross joints, kinks, edges on the outline of a hole and lines inside a patch. So the faces must share their edges: use `Shape.fragment` in
@@ -197,6 +197,8 @@ s.contact_results(path.d[-1])                                          # pressur
 The faces touch, not the reference surfaces. The pressure is the overlap times a stiffness that follows from the sections and the mesh; there is nothing to choose, see {mod}`structiga.contact`. Rigid bodies allow any sliding. Between
 shells the opponent of a point is found once, before the load: the shells may move and turn as far as they like together, but slide little. A warning says when they slide farther than an element.
 
+The solver sees the shell only at the ends of a load step. A step in which it jumps over a sphere or a cylinder, or over itself, is refused by `nonlinear`: take a smaller `initialInc` and `maxInc`. `quasistatic` and `transient` shorten the step themselves. A body that is smaller than the distance of the watched points can still slip through.
+
 ### Large sliding and friction
 
 With `sliding=True` the closest points are found again in every state, on all shells that are given as opponents. With `friction` they slide in any case:
@@ -205,6 +207,8 @@ With `sliding=True` the closest points are found again in every state, on all sh
 s.add_contact(0, [1, 2], sliding=True)                                 # over the joint of the shells 1 and 2
 s.add_contact([0], [0], sliding=True)                                  # a shell and itself; for a single Shell: add_contact("self")
 s.add_contact(0, body, friction=0.2, shear_limit=2e6)
+from structiga.dynamics import Point
+
 path = s.quasistatic((0, 1, 2), loads=[(s, press), (pull, drag)])      # factors as functions of the time
 path.gradient(Point((1, 0.5), (0, 0, 1)), time=2.0)                    # back through all steps
 path.contact_results(2.0)                                              # tractions, slip, places of the closest points
@@ -225,15 +229,16 @@ A body may move on a given way: its displacement and its turn are functions of t
 
 ```python
 punch = si.contact.Sphere(0.1, (0.5, 0.5, 0.11)).moving(lambda t: (0, 0, -0.02 * t), turn=lambda t: (0, 0, 0.3 * t))
-s.add_contact(punch, friction=0.1)
+s.add_contact(0, punch, friction=0.1)                                  # shell 0; for a single Shell: add_contact(punch, ...)
 path = s.quasistatic((0, 1))                                           # the way against the force: path.contact_results(1.0)[0]["force"]
 
 ball = si.contact.Sphere(si.Value(0.01, {"R": 1}), (0.5, 0.5, 0.02)).free(mass=si.Value(0.03, {"m": 1}), velocity=(0, 0, si.Value(-5.0, {"v": -1})))
-panel.add_contact(ball)
+panel.add_contact(0, ball)
 hit = panel.transient(times, step=1e-5)
 hit.bodies[0]["velocity"], hit.momentum(), hit.energies()              # with those of the ball
 hit.gradient(Point((0.5, 0.5), (0, 0, 1)), how="pnorm").parameters     # for m, v and R
-hit.gradient(RigidMotion((0, 0, 1), of="velocity"), time=times[-1])    # of the ball itself, from structiga.bodies
+from structiga.bodies import RigidMotion
+hit.gradient(RigidMotion((0, 0, 1), of="velocity"), time=times[-1])    # of the ball itself
 ```
 
 A sphere has the inertia of a full ball by default; other bodies turn only if `inertia` is given. Mass times acceleration, less the constant force, is the force of the contact. The bodies are rigid: the flattening after Hertz is not contained. With a moving
@@ -244,6 +249,8 @@ body `nonlinear` knows load control alone, without limit points, branches, frequ
 The force can only act at the watched points. If the contact is narrower than an element, as at a small support or under a ball, it is wrong. Every analysis estimates this error from its own solution (`error` in `contact_results` of the analysis). With `density="auto"`, the default, it
 solves again with more points near the contact where the error is above 2 % (5 % for the force in a time step). If that is not enough, or the density is given, a warning names the pair, the place, the error and the density that is enough. The estimate does not contain the error of the
 shell itself: a ball on a coarse mesh needs small elements as well. In long time integrations it is made at one step, that with the largest pressures. For differences or an optimisation give the density that was found, see {mod}`structiga.resolution`.
+
+Where a shell touches itself, the points of both faces are watched, and each face gives half of the force. The pressure between the faces is the sum of the `pressure` of both, about twice each of them.
 
 Limits: the opponents need sections that do not vary and functions without corners at knots. A shell that touches itself does not see an opponent closer than about five thicknesses along the surface, and two of its edges that meet edge on are not looked for from afar.
 Refused as well: the energy-momentum scheme, a damping by the stiffness, and all linear analyses.

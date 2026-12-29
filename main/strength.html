@@ -600,7 +600,7 @@
 <span class="n">r</span> <span class="o">=</span> <span class="n">shell</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">strength</span><span class="o">.</span><span class="n">tsai_wu</span><span class="p">())</span>            <span class="c1"># the strengths are those of the plies: Ply(..., strengths=dict(Xt=, Xc=, Yt=, Yc=, S12=))</span>
 <span class="n">r</span><span class="o">.</span><span class="n">reserve_factor</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">place</span>                                  <span class="c1"># load factor of first ply failure, and where</span>
 <span class="n">r</span><span class="o">.</span><span class="n">reserve_gradient</span><span class="p">()</span><span class="o">.</span><span class="n">parameters</span>                            <span class="c1"># derivatives of a value on the safe side</span>
-<span class="n">path</span><span class="o">.</span><span class="n">first_failure</span><span class="p">(</span><span class="n">strength</span><span class="o">.</span><span class="n">hashin</span><span class="p">(),</span> <span class="s2">"pnorm"</span><span class="p">)</span><span class="o">.</span><span class="n">load_factor</span> <span class="c1"># on a nonlinear path</span>
+<span class="n">path</span><span class="o">.</span><span class="n">first_failure</span><span class="p">(</span><span class="n">strength</span><span class="o">.</span><span class="n">tsai_hill</span><span class="p">(),</span> <span class="s2">"pnorm"</span><span class="p">)</span><span class="o">.</span><span class="n">load_factor</span>   <span class="c1"># on a nonlinear path</span>
 </pre></div>
 </div>
 <section id="criteria">
@@ -619,7 +619,7 @@
 <td><p><span class="math notranslate nohighlight">\(\sigma_1^2/X^2 - \sigma_1 \sigma_2/X^2 + \sigma_2^2/Y^2 + \tau^2/S^2 = 1\)</span> with the strengths for the signs of the stresses</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="api.html#structiga.strength.hashin" title="structiga.strength.hashin"><code class="xref py py-func docutils literal notranslate"><span class="pre">hashin()</span></code></a></p></td>
-<td><p>four modes: fibre and matrix, in tension and in compression</p></td>
+<td><p>four modes: fibre and matrix, in tension and in compression. The plies need the strength <code class="docutils literal notranslate"><span class="pre">S23</span></code> as well</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="api.html#structiga.strength.max_stress" title="structiga.strength.max_stress"><code class="xref py py-func docutils literal notranslate"><span class="pre">max_stress()</span></code></a>, <a class="reference internal" href="api.html#structiga.strength.max_strain" title="structiga.strength.max_strain"><code class="xref py py-func docutils literal notranslate"><span class="pre">max_strain()</span></code></a></p></td>
 <td><p>each component on its own</p></td>

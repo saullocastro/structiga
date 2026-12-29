@@ -107,8 +107,8 @@ The residual of a thin shell may go up and down before it falls. By default load
 
 ## Vibration of a loaded shell
 
-`shell.frequencies(k, state=path)` gives the frequencies about the last state of a nonlinear path, `state=(path, i)` about step i, and `state=shell.static()` about a linear state, for loads far below
-buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
+`shell.frequencies(k, state=path)` gives the frequencies about the last state of a nonlinear path, `state=(path, i)` about step i, and `state=shell.static()` about a linear state, for loads that hardly bend
+the shell: a linear state leaves out the second effect of the displacements, and a cantilever whose end sinks by a quarter of its thickness gets a frequency 25 % too low. An `AccuracyWarning` comes when this part reaches 3 % of the stiffness of a mode, in `frequencies` and wherever a `state` is given; a nonlinear path is right then. Loads in the plane of a plate may come close to buckling. The square of the lowest frequency of a column falls in proportion to the load and is zero at the buckling load. A state that is not stable is refused.
 `path.frequencies(k)` returns the frequencies of all stable states of a path. `shell.buckling(k, state=(path, i))` estimates the buckling load from such a state: the rotations up to there are in it, and the estimate becomes better the closer the state is. All have gradients,
 which contain the change of the state.
 
