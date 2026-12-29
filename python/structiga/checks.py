@@ -21,7 +21,7 @@ Of ``buckling`` and ``frequencies`` all values that were asked for are looked at
 re-entrant corner; this is worth knowing as well.
 
 *Layers at supports.* In a curved shell the bending beside a clamped edge dies out over about :math:`\sqrt{R h}`. Elements that are much larger smooth it away, and the smooth field with it: the work of the loads is right to 1 %, but the ring forces and the displacements
-nearby are not. The reaction of the clamp gives it away, see the next paragraph: if more than 45 % of the moment, in the measure `share`, is missing, ``static`` says so. In tanks, plates, arches and box beams with 42 meshes of degree 2 to 4, displacements and forces were wrong by 0.1 to 70 % above this limit,
+nearby are not. The reaction of the clamp gives it away, see the next paragraph: if more than 45 % of the moment, in the measure `share`, is missing, ``static`` says so. In tanks, plates, arches and box beams with 57 meshes of degree 2 to 4, displacements or forces were wrong by 0.2 to 85 % above this limit,
 and in tanks by less than 0.6 % below 0.25.
 
 *Moments at clamped edges.* An edge is the worst place to read a moment: the strains come from the elements on one side only, their error is there of the order p - 1, and a layer at the edge is steepest there. The two estimates above do not see it, since the smooth field has the same error and the layer

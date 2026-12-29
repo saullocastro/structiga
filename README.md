@@ -5,23 +5,25 @@ control points are the unknowns. Geometry comes from [structCAD](https://github.
 arrays; nonlinear paths and some eigenvalues are solved by [structsolve](https://github.com/saullocastro/structsolve).
 
 - linear static, linear buckling, natural frequency and geometrically nonlinear static analyses, with large displacements and rotations
-- exact gradients of the stiffness, mass and geometric stiffness matrices, of the internal forces and of the results, with respect to
+- exact gradients (of the discrete equations, not differences) of the stiffness, mass and geometric stiffness matrices, of the internal forces and of the results, with respect to
   control points and to the design parameters of the CAD model
 - thin shells and shells with transverse shear for thick laminates and sandwiches, free of shear locking
 - stresses, limit loads and the strength of laminates (Tsai-Wu, Tsai-Hill, Hashin, largest stress and strain): reserve factors, first ply failure on nonlinear paths, one bound for all plies and points, zones and means where stresses have no limit, with gradients as well
 - stability under forces that turn with the shell: flutter and divergence, with damping
-- response in time with large displacements, with a scheme that conserves momentum and energy; harmonic and random vibration of loaded shells; flutter of panels in supersonic flow; pressures and forces from measurements or from another mesh; all with gradients
-- post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, all with exact derivatives
-- laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for hundreds of values at the price of one; thickness and curvature of steered tows
+- response in time with large displacements, with a scheme that damps fast vibrations or, without contact, with one that conserves momentum and energy; harmonic and random vibration of loaded shells; flutter of panels in supersonic flow; pressures and forces from measurements or from another mesh; all with gradients
+- post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, with derivatives
+- laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for a thousand values in the time of ten; thickness and curvature of steered tows
 - local refinement at holes, joints, supports or anywhere else without a change of the geometry, error estimates for displacements, buckling loads, frequencies and the failure index, and refinement to a tolerance
 - frequencies and buckling about loaded states, temperatures, inertia relief
 - contact with rigid bodies, between shells and of a shell with itself, with large sliding and friction, with rigid bodies that move on a given way or fly freely (forming, indentation, impact), an estimate of the error of narrow contacts, and gradients through the whole path of the loads
 - structures of several patches with different meshes: folded plates, boxes, stiffened panels
-- shells directly from any CAD shape of structCAD, with holes and trimmed faces, joined at all common edges; gradients also for holes, ribs and stiffeners that move over the faces
+- shells directly from the faces of a CAD shape of structCAD, with holes and trimmed faces, joined at their common edges; gradients also for holes, ribs and stiffeners that move over the faces
+
+Not contained: solid and beam elements, plasticity and damage (materials are linear elastic, strength ends at the first failure of a ply), contact with deformable solids, and a user interface: models are Python scripts.
 
 ## Install
 
-Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`, and for structures from CAD shapes structCAD from `git+https://github.com/saullocastro/structCAD`.
+Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`, and for structures from CAD shapes structCAD from `git+https://github.com/saullocastro/structCAD`. Install structCAD first if you want `[cad]` or `[test]`: pip does not find it by its name yet.
 
 ```
 python -m pip install "structiga[cad]"
@@ -67,11 +69,11 @@ https://saullocastro.github.io/structiga/main/, built after every push. The menu
 
 ## State
 
-Working: Kirchhoff-Love and shear deformable shells with laminates, joints of any angle between two or more patches, trimmed patches and structures from CAD shapes, all analyses above with gradients. The design is in `docs/DESIGN.md`; the theory, the verification and the worked examples are in the documentation.
+All of the above works and is tested; the pages say for each analysis what is refused and where no gradient exists. The package is young: the interface may still change before version 1.0, and `CHANGELOG.md` says so when it does. The comparisons with closed solutions and published values, also those that differ, are on the page [Verification](https://saullocastro.github.io/structiga/main/verification.html). The design is in `docs/DESIGN.md`.
 
 ## Build from the source
 
-For the development version or a system without a wheel, with a compiler for C++17 (GCC 9 or later, Clang; on Windows set `CMAKE_GENERATOR_TOOLSET=ClangCL` first):
+For the development version or a system without a wheel, with a compiler for C++17 (GCC 9 or later, Clang; on Windows set `CMAKE_GENERATOR_TOOLSET=ClangCL` first). The build takes some minutes. The tests need structCAD, see above. On Linux with a glibc older than 2.28 add `--only-binary=numpy,scipy`, since the newest NumPy and SciPy have no wheels there and pip would try to compile them:
 
 ```
 git clone https://github.com/saullocastro/structiga && cd structiga
