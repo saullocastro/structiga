@@ -1815,7 +1815,7 @@ class Nonlinear(Shown):
             raise RuntimeError("no step converged: try a smaller initialInc")
         self.d = np.array([full(c, l) for c, l in zip(an.cs, self.load_factors)])
         worst = max(range(len(self.d)), key=self.residual)
-        if self.residual(worst) > 1e-4:
+        if self.residual(worst) > 1e-4 and self._balance(worst)[0] > least * np.sqrt(shell.n):          # not where a moving body has hardly touched and only rounding is left
             warnings.warn(f"step {worst} at the load factor {self.load_factors[worst]:.6g} has a relative residual of {self.residual(worst):.2g}: reduce relTOL", RuntimeWarning, stacklevel=3)
         if method in ("NR", "stabilized_NR") and an.stop_criterion is None and abs(self.load_factors[-1] - an.final_load_factor) > 1e-9:
             on = "" if opt.get("too_slow_TOL", 0) <= -1e8 and opt.get("maxNumIter", 0) >= 80 else "let the iterations go on with too_slow_TOL=-1e9, maxNumIter=80, or "      # not what was tried already
@@ -2064,15 +2064,24 @@ class Nonlinear(Shown):
         Returns
         -------
         float
-            Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force.
+            Norm of the residual on the free displacements, divided by the largest of the norms of the internal and external force, and of the force of a contact with moving bodies.
         """
+        r, size = self._balance(i)
+        return r / size
+
+    def _balance(self, i):
+        """Norms of the residual of a step and of the forces to compare it with."""
         Z = self.shell.reduction[0]
         self._carry(self.load_factors[i])
         a, b, s = self.shell._inner_force(self.d[i]), self.load_factors[i] * self.shell.calc_fext(self.d[i]), 1.0
         if any(x.trimmed for x in self.shell.shells):           # the unknowns of a trimmed model are scaled, and so are the forces
             k = self.shell.calc_K0().diagonal()
             s = np.where(k > 0, 1 / np.sqrt(np.where(k > 0, k, 1)), 0)
-        return float(np.linalg.norm(Z.T @ (a - b)) / max(np.linalg.norm(s * a), np.linalg.norm(s * b), 1e-300))
+        f = np.zeros(self.shell.n)
+        if self._bodies:                                        # a moving body may be the only load: its force and that of the shell cancel in a
+            for x in self.shell._contacts:
+                x.points.add_force(np.asarray(self.d[i]), f)
+        return float(np.linalg.norm(Z.T @ (a - b))), float(max(*(np.linalg.norm(s * x) for x in (a, b, f)), 1e-300))
 
     @own_points
     def gradient(self, l, i=-1):
