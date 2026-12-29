@@ -63,7 +63,8 @@ class Criterion(FailureIndex):
                 raise ValueError(f"strength {k} = {v}: it must be positive")
         missing = [k for k in self._keys[:self._need] + (("S23",) if self.name == "hashin" else ()) if k not in s]
         if missing and s:
-            raise ValueError(f"{self.name} needs the strengths {missing}, got {sorted(s)}")
+            raise ValueError(f"{self.name} needs the strengths {missing}, got {sorted(s)}" + (": S23 is the shear strength across the fibres, for the matrix in compression. If it was not measured, S23 = Yc / 2 makes the linear term of that mode vanish, "
+                             "which leaves (sigma_2 / Yc)^2 + (tau_12 / S12)^2 = 1; or take tsai_wu() or max_stress(), which do without" if missing == ["S23"] else ""))
         if self.name == "tsai_hill" and s and not max(s["Yt"], s["Yc"]) < 2 * min(s["Xt"], s["Xc"]):
             raise ValueError(f"tsai_hill with the strengths {s}: across the fibres they must be below twice those along the fibres, or the criterion has no closed surface")
 
@@ -163,7 +164,8 @@ def tsai_wu(strengths=None, interaction=-0.5):
     Parameters
     ----------
     strengths : dict or sequence, optional
-        ``Xt, Xc, Yt, Yc, S12, S13, S23`` for all plies, or one entry per ply, None for plies that are not checked. By default those of the plies.
+        ``Xt, Xc, Yt, Yc, S12, S13, S23`` for all plies, or one entry per ply, None for plies that are not checked. By default those of the plies; thin shells
+        then leave ``S13`` and ``S23`` out, as they have no such stresses.
     interaction : float, optional
         The number c in :math:`F_{12} = c \sqrt{F_{11} F_{22}}`, -0.5 by default.
 

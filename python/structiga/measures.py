@@ -450,7 +450,7 @@ class FailureIndex(Measure):
     strengths : dict or sequence, optional
         Strengths of all plies, or one entry per ply, with None for plies that are not checked. A dictionary has any of the keys ``Xt, Xc`` (tension and compression along
         the fibres), ``Yt, Yc`` (across), ``S12``, ``S13``, ``S23`` (shear), all positive. Stresses without a strength are ignored. ``S13, S23`` alone check the shear between and in the plies.
-        By default the strengths that the plies bring themselves, see :class:`structiga.Ply`.
+        By default the strengths that the plies bring themselves, see :class:`structiga.Ply`; thin shells, whose theory has no stresses 13 and 23, then leave ``S13`` and ``S23`` out, and refuse them if they are given here.
     interaction : float, optional
         The number c in :math:`F_{12} = c \sqrt{F_{11} F_{22}}`, -0.5 by default, between -1 and 1. It can only be measured under biaxial stress.
 
@@ -548,7 +548,11 @@ class FailureIndex(Measure):
         """Matrices of the criterion for the plies that are checked, and their numbers."""
         use = self._used(s)
         if thin and any(k in e for e in s if e for k in ("S13", "S23")):
-            raise ValueError("strengths S13 and S23 need a shell with theory='shear'")
+            if self.strengths is not None:                      # asked for here, not only known of the material
+                raise ValueError("strengths S13 and S23 need a shell with theory='shear': thin shells have no such stresses here. Leave them out, or see measures.delamination for the stresses between the plies")
+            s = [e and {k: v for k, v in e.items() if k not in ("S13", "S23")} for e in s]
+            if any(not s[k] for k in use):
+                raise ValueError("a ply has the strengths S13 or S23 only, which need a shell with theory='shear'")
         self._F, self._f = (np.repeat(a, 3, 0) for a in map(np.array, zip(*[self._form(s[k]) for k in use])))
         return use
 

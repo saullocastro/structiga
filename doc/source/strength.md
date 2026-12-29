@@ -17,9 +17,11 @@ path.first_failure(strength.tsai_hill(), "pnorm").load_factor   # on a nonlinear
 |---|---|
 | {func}`~structiga.strength.tsai_wu` | {math}`F_1 \sigma_1 + F_2 \sigma_2 + F_{11} \sigma_1^2 + F_{22} \sigma_2^2 + F_{66} \tau^2 + 2 F_{12} \sigma_1 \sigma_2 = 1` |
 | {func}`~structiga.strength.tsai_hill` | {math}`\sigma_1^2/X^2 - \sigma_1 \sigma_2/X^2 + \sigma_2^2/Y^2 + \tau^2/S^2 = 1` with the strengths for the signs of the stresses |
-| {func}`~structiga.strength.hashin` | four modes: fibre and matrix, in tension and in compression. The plies need the strength `S23` as well |
+| {func}`~structiga.strength.hashin` | four modes: fibre and matrix, in tension and in compression. The plies need the strength `S23` as well; if it was not measured, {math}`S_{23} = Y_c / 2` leaves {math}`(\sigma_2 / Y_c)^2 + (\tau / S)^2 = 1` for the matrix in compression |
 | {func}`~structiga.strength.max_stress`, {func}`~structiga.strength.max_strain` | each component on its own |
 | {func}`~structiga.measures.von_mises` | the equivalent stress, for metals, over the `limit` of the section or a given one |
+
+The strengths `S13` and `S23` of the plies may be given for all criteria. Those that do not need them, and thin shells, leave them out.
 
 The failure index is not the left side of these conditions. It is the number I for which the stresses {math}`\sigma / I` fulfil the condition. So it is proportional to the load, 1 at failure, and {math}`1 / I` is the factor by which all stresses can grow. For a condition with linear and quadratic terms,
 {math}`a I^{-2} + b I^{-1} = 1`, the index is {math}`I = b/2 + \sqrt{b^2/4 + a}`.
