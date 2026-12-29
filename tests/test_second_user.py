@@ -1,4 +1,6 @@
 """What the second test with the eyes of a new user brought to light: results that were wrong without a word."""
+import warnings
+
 import numpy as np
 import pytest
 
@@ -88,7 +90,10 @@ def _two_halves(turned=True):
     m = sc.Model()
     left = m.line((0, 0, 0), (0, 1, 0)).extrude((0.5, 0, 0)).tag("left")
     right = (m.line((1, 0, 0), (1, 1, 0)).extrude((-0.5, 0, 0)) if turned else m.line((0.5, 0, 0), (0.5, 1, 0)).extrude((0.5, 0, 0))).tag("right")
-    s = si.Structure.from_shape(m.fragment([left, right]), si.isotropic(70e9, 0.3, 0.01, alpha=1e-5), size=0.12)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "fragment: sheets with their normals")                    # structCAD says it too; here it is meant
+        plate = m.fragment([left, right])
+    s = si.Structure.from_shape(plate, si.isotropic(70e9, 0.3, 0.01, alpha=1e-5), size=0.12)
     s.fix(lambda e: min(abs(e.midpoint[0]), abs(e.midpoint[0] - 1), abs(e.midpoint[1]), abs(e.midpoint[1] - 1)) < 1e-9)
     return s
 
