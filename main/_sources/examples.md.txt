@@ -17,4 +17,6 @@ notebooks/steered_panel
 notebooks/sized_panel
 notebooks/flutter_and_blast_panel
 notebooks/impact_on_panel
+notebooks/pressurised_fuselage_panel
+notebooks/tank_on_soil
 ```

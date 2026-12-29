@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>A water tank on soil &#8212; structiga main</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  
+  <link href="../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  
+  <script defer src="../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
+
+    <script src="../_static/documentation_options.js?v=3ce10a4d"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'notebooks/tank_on_soil';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.26.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/structiga/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="API" href="../api.html" />
+    <link rel="prev" title="A fuselage panel under cabin pressure" href="pressurised_fuselage_panel.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">structiga main</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../speed.html">
+    Speed
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="../examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../api.html">
+    API
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../first_tasks.html">
+    First tasks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../geometry.html">
+    Geometry: patches, refinement and parameters
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../shell.html">
+    The shell
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../structures.html">
+    Structures of several patches
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../analyses.html">
+    Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../refinement.html">
+    Local refinement and error estimates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../postbuckling.html">
+    Post-buckling and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../dynamics.html">
+    Dynamics
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../strength.html">
+    Strength of laminates
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../gradients.html">
+    Gradients with respect to the shape
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../speed.html">
+    Speed
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Documentation version: Choose version"
+  >
+    Choose version  <!-- this text may get changed later by JavaScript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by JavaScript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="linear_analyses.html">Linear analyses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="large_rotations.html">Large rotations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="shape_gradients.html">Gradients with respect to the shape of a CAD part</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stiffened_panel.html">A stiffened panel: joints, buckling, postbuckling and design gradients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sandwich_panel.html">A sandwich panel: transverse shear, stresses, and a stress constraint with its gradient</a></li>
+<li class="toctree-l1"><a class="reference internal" href="trimmed_panel.html">From a trimmed CAD model to an optimised panel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contact.html">Shells in contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_over_support.html">A stiffened panel pressed over a round support, sized with friction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="panel_onto_support.html">A stiffened panel that buckles onto a rigid support</a></li>
+<li class="toctree-l1"><a class="reference internal" href="knockdown_cylinder.html">Knock-down factor of a cylinder with cutouts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="steered_panel.html">Lightest panel with a hole: steered fibres and local thickness</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sized_panel.html">Lightest stiffened panel with an imperfection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="flutter_and_blast_panel.html">A stiffened panel for buckling, flutter and a blast</a></li>
+<li class="toctree-l1"><a class="reference internal" href="impact_on_panel.html">A ball hits a panel, and a punch presses it</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pressurised_fuselage_panel.html">A fuselage panel under cabin pressure</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">A water tank on soil</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../examples.html" class="nav-link">Worked examples</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">A water tank on soil</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="a-water-tank-on-soil">
+<h1>A water tank on soil<a class="headerlink" href="#a-water-tank-on-soil" title="Link to this heading">#</a></h1>
+<p>A steel tank of 30 m diameter stands with its thin bottom plate directly on compacted sand. How far does it settle, what does the corner between wall and bottom carry, does the bottom lift off the ground, and how thick must the wall be? The soil is an elastic bed
+(<a class="reference internal" href="../api.html#structiga.cad.CadStructure.add_foundation" title="structiga.cad.CadStructure.add_foundation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add_foundation()</span></code></a>), the water a pressure that depends on the height. A closed solution for wall, plate and bed together checks the model.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">structcad</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sc</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">structiga</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">si</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">linprog</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">iv</span><span class="p">,</span> <span class="n">ive</span><span class="p">,</span> <span class="n">ivp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">structiga.gradients</span><span class="w"> </span><span class="kn">import</span> <span class="n">d_mass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">structiga.measures</span><span class="w"> </span><span class="kn">import</span> <span class="n">von_mises</span>
+
+<span class="n">INK</span><span class="p">,</span> <span class="n">MUTED</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">GREEN</span> <span class="o">=</span> <span class="s2">"#191919"</span><span class="p">,</span> <span class="s2">"#666666"</span><span class="p">,</span> <span class="s2">"#e6e6e6"</span><span class="p">,</span> <span class="s2">"#257de0"</span><span class="p">,</span> <span class="s2">"#f47230"</span><span class="p">,</span> <span class="s2">"#2f9e6e"</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"figure.dpi"</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"font.size"</span><span class="p">:</span> <span class="mi">9</span><span class="p">,</span> <span class="s2">"axes.edgecolor"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.labelcolor"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"xtick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"ytick.color"</span><span class="p">:</span> <span class="n">MUTED</span><span class="p">,</span> <span class="s2">"axes.titlecolor"</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
+                     <span class="s2">"axes.titlesize"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"axes.titlelocation"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"axes.grid"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grid.color"</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">"axes.axisbelow"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"axes.spines.top"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"axes.spines.right"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
+<span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">tol</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">52s</span><span class="si">}{</span><span class="n">value</span><span class="si">:</span><span class="s2">12.5g</span><span class="si">}{</span><span class="n">reference</span><span class="si">:</span><span class="s2">12.5g</span><span class="si">}</span><span class="s2">   difference </span><span class="si">{</span><span class="nb">abs</span><span class="p">(</span><span class="n">value</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">reference</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">abs</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">value</span> <span class="o">-</span> <span class="n">reference</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tol</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">reference</span><span class="p">),</span> <span class="n">name</span>
+
+
+<span class="n">E</span><span class="p">,</span> <span class="n">NU</span><span class="p">,</span> <span class="n">STEEL</span><span class="p">,</span> <span class="n">WATER</span><span class="p">,</span> <span class="n">G</span> <span class="o">=</span> <span class="mf">210e9</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">7850.0</span><span class="p">,</span> <span class="mf">1000.0</span><span class="p">,</span> <span class="mf">9.81</span>      <span class="c1"># Pa, kg/m3, m/s2</span>
+<span class="n">R</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">SAND</span> <span class="o">=</span> <span class="mf">15.0</span><span class="p">,</span> <span class="mf">12.0</span><span class="p">,</span> <span class="mf">5e7</span>                                    <span class="c1"># m, m, N/m3</span>
+<span class="n">ALLOWED</span> <span class="o">=</span> <span class="mf">160e6</span>                                                <span class="c1"># Pa</span>
+</pre></div>
+</div>
+</div>
+</div>
+<section id="the-model">
+<h2>The model<a class="headerlink" href="#the-model" title="Link to this heading">#</a></h2>
+<p>The wall has four courses of 3 m. The thicknesses and the stiffness of the sand are design parameters. The outer 1.5 m of the bottom and the lowest 1.5 m of the wall get small elements, because the bending from the corner dies out within a few times
+<span class="math notranslate nohighlight">\(\sqrt{R t} \approx 0.4\)</span> m in the wall and <span class="math notranslate nohighlight">\((4D/k)^{1/4} \approx 0.2\)</span> m in the bottom. A quarter of the tank with two planes of symmetry is enough for the water, a half for the earthquake.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">NAMES</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"t1"</span><span class="p">,</span> <span class="s2">"t2"</span><span class="p">,</span> <span class="s2">"t3"</span><span class="p">,</span> <span class="s2">"t4"</span><span class="p">,</span> <span class="s2">"tb"</span><span class="p">]</span>
+<span class="n">START</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">t1</span><span class="o">=</span><span class="mf">12e-3</span><span class="p">,</span> <span class="n">t2</span><span class="o">=</span><span class="mf">10e-3</span><span class="p">,</span> <span class="n">t3</span><span class="o">=</span><span class="mf">8e-3</span><span class="p">,</span> <span class="n">t4</span><span class="o">=</span><span class="mf">6e-3</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mf">8e-3</span><span class="p">)</span>
+<span class="n">PARTS</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">inner</span><span class="o">=</span><span class="s2">"tb"</span><span class="p">,</span> <span class="n">rim</span><span class="o">=</span><span class="s2">"tb"</span><span class="p">,</span> <span class="n">foot</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">course1</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">course2</span><span class="o">=</span><span class="s2">"t2"</span><span class="p">,</span> <span class="n">course3</span><span class="o">=</span><span class="s2">"t3"</span><span class="p">,</span> <span class="n">course4</span><span class="o">=</span><span class="s2">"t4"</span><span class="p">)</span>
+<span class="n">GROUND</span><span class="p">,</span> <span class="n">WALL</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"inner"</span><span class="p">,</span> <span class="s2">"rim"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"foot"</span><span class="p">,</span> <span class="s2">"course1"</span><span class="p">,</span> <span class="s2">"course2"</span><span class="p">,</span> <span class="s2">"course3"</span><span class="p">,</span> <span class="s2">"course4"</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">tank</span><span class="p">(</span><span class="n">design</span><span class="o">=</span><span class="n">START</span><span class="p">,</span> <span class="n">soil</span><span class="o">=</span><span class="n">SAND</span><span class="p">,</span> <span class="n">turn</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">around</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">fine</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">sideways</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">sc</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="o">**</span><span class="n">design</span><span class="p">)</span>
+    <span class="n">ring</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">tag</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">line</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">revolve</span><span class="p">(</span><span class="n">turn</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
+    <span class="n">z</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">12</span><span class="p">]</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="n">ring</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">"inner"</span><span class="p">),</span> <span class="n">ring</span><span class="p">((</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">"rim"</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[</span><span class="n">ring</span><span class="p">((</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">tag</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">tag</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">z</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">WALL</span><span class="p">)]</span>
+    <span class="n">sheet</span> <span class="o">=</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">fragment</span><span class="p">(</span><span class="o">*</span><span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span>
+    <span class="n">elements</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">inner</span><span class="o">=</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="n">around</span><span class="p">),</span> <span class="n">rim</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="n">fine</span><span class="p">),</span> <span class="n">foot</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="mi">12</span><span class="p">),</span> <span class="n">course1</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">course2</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="n">course3</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="n">course4</span><span class="o">=</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="o">.</span><span class="n">from_shape</span><span class="p">(</span><span class="n">sheet</span><span class="p">,</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">NU</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">cad</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">m</span><span class="p">[</span><span class="n">t</span><span class="p">]),</span> <span class="n">STEEL</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">ALLOWED</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">PARTS</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span> <span class="n">elements</span><span class="o">=</span><span class="n">elements</span><span class="p">,</span> <span class="n">degree</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+    <span class="n">flat</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">axis</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">midpoint</span><span class="p">[</span><span class="n">axis</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">symmetry</span><span class="p">(</span><span class="n">flat</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="s2">"y"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">turn</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">symmetry</span><span class="p">(</span><span class="n">flat</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="s2">"x"</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_foundation</span><span class="p">(</span><span class="n">GROUND</span><span class="p">,</span> <span class="n">soil</span><span class="p">,</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">sideways</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="mf">0.3</span> <span class="o">*</span> <span class="n">SAND</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_gravity</span><span class="p">((</span><span class="mi">0</span> <span class="k">if</span> <span class="n">sideways</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="o">-</span><span class="n">sideways</span> <span class="o">*</span> <span class="n">G</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">G</span><span class="p">))</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="n">GROUND</span><span class="p">,</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">H</span><span class="p">,</span> <span class="n">along</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="n">WALL</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="p">(</span><span class="n">H</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]))</span>
+    <span class="k">return</span> <span class="n">s</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="settlement-and-corner-against-a-closed-solution">
+<h2>Settlement and corner, against a closed solution<a class="headerlink" href="#settlement-and-corner-against-a-closed-solution" title="Link to this heading">#</a></h2>
+<p>The wall obeys <span class="math notranslate nohighlight">\(D\, w^{(4)} + E t\, w / R^2 = p(z)\)</span> with four constants for every course, the bottom <span class="math notranslate nohighlight">\(D\, \nabla^4 v + k v = -p\)</span> with <span class="math notranslate nohighlight">\(v = -p/k + \mathrm{Re}\,(C\, I_0(c\, r))\)</span>, <span class="math notranslate nohighlight">\(c^4 = -k/D\)</span>. At the corner the angle stays and the moments are in balance; the bottom carries the weight of the wall and
+holds its foot like an elastic disc. That is one small linear system.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">closed</span><span class="p">(</span><span class="n">design</span><span class="o">=</span><span class="n">START</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="n">SAND</span><span class="p">,</span> <span class="n">clamped</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Deflection w(z) of the wall outwards, v(r) of the bottom upwards, and the moment at the foot of the wall."""</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">tb</span> <span class="o">=</span> <span class="p">[</span><span class="n">design</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">NAMES</span><span class="p">[:</span><span class="mi">4</span><span class="p">]],</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span> <span class="o">*</span> <span class="mf">3.0</span><span class="p">,</span> <span class="n">design</span><span class="p">[</span><span class="s2">"tb"</span><span class="p">]</span>
+    <span class="n">D</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">E</span> <span class="o">*</span> <span class="n">t</span><span class="o">**</span><span class="mi">3</span> <span class="o">/</span> <span class="mi">12</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">NU</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">weight</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">i</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">STEEL</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="p">((</span><span class="n">z</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">*</span> <span class="n">t</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">+</span> <span class="mi">3</span> <span class="o">*</span> <span class="nb">sum</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:]))</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">i</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">R</span><span class="o">**</span><span class="mi">2</span> <span class="o">/</span> <span class="n">E</span> <span class="o">/</span> <span class="n">t</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="p">([</span><span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="p">(</span><span class="n">H</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="n">NU</span> <span class="o">*</span> <span class="n">weight</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">/</span> <span class="n">R</span><span class="p">,</span> <span class="o">-</span><span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">-</span> <span class="n">NU</span> <span class="o">*</span> <span class="n">STEEL</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">t</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">/</span> <span class="n">R</span><span class="p">][</span><span class="n">d</span><span class="p">]</span> <span class="k">if</span> <span class="n">d</span> <span class="o">&lt;</span> <span class="mi">2</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">)</span>      <span class="c1"># the part without bending</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">rows</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">d</span><span class="p">):</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">NU</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">R</span> <span class="o">*</span> <span class="n">t</span><span class="p">[</span><span class="n">i</span><span class="p">])</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span><span class="o">**</span><span class="mf">0.25</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="p">[(</span><span class="n">q</span> <span class="o">*</span> <span class="n">b</span><span class="p">)</span><span class="o">**</span><span class="n">d</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">q</span> <span class="o">*</span> <span class="n">b</span> <span class="o">*</span> <span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">z</span><span class="p">[</span><span class="n">j</span><span class="p">]))</span> <span class="k">for</span> <span class="n">q</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">((</span><span class="o">-</span><span class="mi">1</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))]</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">imag</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">imag</span><span class="p">])</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">k</span> <span class="o">/</span> <span class="n">D</span><span class="p">(</span><span class="n">tb</span><span class="p">))</span><span class="o">**</span><span class="mf">0.25</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.25</span><span class="n">j</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
+    <span class="n">I</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">n</span><span class="p">,</span> <span class="n">r</span><span class="p">:</span> <span class="n">ive</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">c</span> <span class="o">*</span> <span class="n">r</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">((</span><span class="n">c</span> <span class="o">*</span> <span class="p">(</span><span class="n">r</span> <span class="o">-</span> <span class="n">R</span><span class="p">))</span><span class="o">.</span><span class="n">real</span><span class="p">)</span>
+    <span class="n">two</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">x</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">imag</span><span class="p">])</span>
+    <span class="n">disc</span> <span class="o">=</span> <span class="n">E</span> <span class="o">*</span> <span class="n">tb</span> <span class="o">/</span> <span class="n">R</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">NU</span><span class="p">)</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">f</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">18</span><span class="p">,</span> <span class="mi">18</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">18</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">clamped</span><span class="p">:</span>                                                                <span class="c1"># a wall on a rigid ring</span>
+        <span class="n">A</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">16</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">17</span><span class="p">]</span> <span class="o">=</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="o">-</span><span class="n">p</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="o">-</span><span class="n">p</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">A</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">D</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="o">+</span> <span class="n">disc</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="o">-</span><span class="n">disc</span> <span class="o">*</span> <span class="n">p</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>                          <span class="c1"># horizontal force</span>
+        <span class="n">A</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">16</span><span class="p">:],</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">two</span><span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">I</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">R</span><span class="p">)),</span> <span class="o">-</span><span class="n">p</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>                                     <span class="c1"># angle</span>
+        <span class="n">A</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">16</span><span class="p">:]</span> <span class="o">=</span> <span class="n">D</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">D</span><span class="p">(</span><span class="n">tb</span><span class="p">)</span> <span class="o">*</span> <span class="n">two</span><span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">I</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">R</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">NU</span><span class="p">)</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">I</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">R</span><span class="p">)</span> <span class="o">/</span> <span class="n">R</span><span class="p">)</span>     <span class="c1"># moment</span>
+        <span class="n">A</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">16</span><span class="p">:],</span> <span class="n">f</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">D</span><span class="p">(</span><span class="n">tb</span><span class="p">)</span> <span class="o">*</span> <span class="n">two</span><span class="p">(</span><span class="n">c</span><span class="o">**</span><span class="mi">3</span> <span class="o">*</span> <span class="n">I</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">R</span><span class="p">)),</span> <span class="n">weight</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>                                                  <span class="c1"># vertical force</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">):</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">d</span> <span class="o">&lt;</span> <span class="mi">2</span> <span class="k">else</span> <span class="p">(</span><span class="n">D</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">i</span><span class="p">]),</span> <span class="n">D</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]))</span>
+            <span class="n">A</span><span class="p">[</span><span class="mi">4</span> <span class="o">+</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="n">d</span><span class="p">,</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">i</span><span class="p">:</span><span class="mi">4</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">8</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">a</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">z</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">d</span><span class="p">),</span> <span class="o">-</span><span class="n">b</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">z</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">d</span><span class="p">)]</span>
+            <span class="n">f</span><span class="p">[</span><span class="mi">4</span> <span class="o">+</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="n">d</span><span class="p">]</span> <span class="o">=</span> <span class="n">b</span> <span class="o">*</span> <span class="n">p</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">z</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">d</span><span class="p">)</span> <span class="o">-</span> <span class="n">a</span> <span class="o">*</span> <span class="n">p</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">z</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">d</span><span class="p">)</span>
+    <span class="n">A</span><span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">12</span><span class="p">:</span><span class="mi">16</span><span class="p">],</span> <span class="n">A</span><span class="p">[</span><span class="mi">17</span><span class="p">,</span> <span class="mi">12</span><span class="p">:</span><span class="mi">16</span><span class="p">]</span> <span class="o">=</span> <span class="n">rows</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">rows</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+    <span class="n">size</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">A</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">A</span> <span class="o">/</span> <span class="n">size</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">f</span> <span class="o">/</span> <span class="n">size</span><span class="p">)</span>
+    <span class="n">course</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">y</span><span class="p">:</span> <span class="nb">min</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">y</span> <span class="o">//</span> <span class="mi">3</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span>
+    <span class="n">wall</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">y</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">rows</span><span class="p">(</span><span class="n">course</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">q</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">@</span> <span class="n">x</span><span class="p">[</span><span class="mi">4</span> <span class="o">*</span> <span class="n">course</span><span class="p">(</span><span class="n">q</span><span class="p">):</span><span class="mi">4</span> <span class="o">*</span> <span class="n">course</span><span class="p">(</span><span class="n">q</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span><span class="p">]</span> <span class="o">+</span> <span class="n">p</span><span class="p">(</span><span class="n">course</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">q</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">y</span><span class="p">])</span>
+    <span class="n">bottom</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="o">-</span><span class="p">(</span><span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">H</span> <span class="o">+</span> <span class="n">STEEL</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">tb</span><span class="p">)</span> <span class="o">/</span> <span class="n">k</span> <span class="o">+</span> <span class="n">x</span><span class="p">[</span><span class="mi">16</span><span class="p">:]</span> <span class="o">@</span> <span class="n">two</span><span class="p">(</span><span class="n">I</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">r</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">wall</span><span class="p">,</span> <span class="n">bottom</span><span class="p">,</span> <span class="n">D</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">*</span> <span class="n">rows</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span> <span class="o">@</span> <span class="n">x</span><span class="p">[:</span><span class="mi">4</span><span class="p">]</span>
+
+
+<span class="n">quarter</span> <span class="o">=</span> <span class="n">tank</span><span class="p">()</span>
+<span class="n">full</span> <span class="o">=</span> <span class="n">quarter</span><span class="o">.</span><span class="n">static</span><span class="p">()</span>
+<span class="n">wall</span><span class="p">,</span> <span class="n">bottom</span><span class="p">,</span> <span class="n">corner</span> <span class="o">=</span> <span class="n">closed</span><span class="p">()</span>
+<span class="n">along</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="mf">0.7</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mf">0.7</span><span class="p">)])</span>
+<span class="n">at</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">r</span><span class="p">,</span> <span class="n">z</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="o">*</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">along</span><span class="p">),</span> <span class="n">b</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">z</span><span class="p">)])</span>
+<span class="n">out</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">s</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">z</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">at</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">z</span><span class="p">))[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">@</span> <span class="n">along</span>
+<span class="n">up</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">s</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">r</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">at</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))[:,</span> <span class="mi">2</span><span class="p">]</span>
+<span class="n">moment</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">s</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="o">-</span><span class="n">s</span><span class="o">.</span><span class="n">resultants</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">at</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mf">1e-9</span><span class="p">),</span> <span class="n">shell</span><span class="o">=</span><span class="s2">"foot"</span><span class="p">)[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">quarter</span><span class="o">.</span><span class="n">n</span><span class="si">}</span><span class="s2"> unknowns</span><span class="si">{</span><span class="s1">''</span><span class="si">:</span><span class="s2">37s</span><span class="si">}{</span><span class="s1">'structiga'</span><span class="si">:</span><span class="s2">&gt;16s</span><span class="si">}{</span><span class="s1">'closed'</span><span class="si">:</span><span class="s2">&gt;12s</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">ground</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="s2">"force"</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">quarter</span><span class="o">.</span><span class="n">foundation_results</span><span class="p">(</span><span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">))</span>
+<span class="n">compare</span><span class="p">(</span><span class="s2">"force of the ground on the quarter, N"</span><span class="p">,</span> <span class="n">ground</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">R</span><span class="o">**</span><span class="mi">2</span> <span class="o">*</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">H</span> <span class="o">+</span> <span class="n">quarter</span><span class="o">.</span><span class="n">mass</span><span class="p">()</span> <span class="o">*</span> <span class="n">G</span><span class="p">,</span> <span class="mf">1e-9</span><span class="p">)</span>
+<span class="n">compare</span><span class="p">(</span><span class="s2">"settlement in the middle, mm"</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">up</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">bottom</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">]))[</span><span class="mi">0</span><span class="p">],</span> <span class="mf">1e-3</span><span class="p">)</span>
+<span class="n">compare</span><span class="p">(</span><span class="s2">"settlement under the wall, mm"</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">up</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">R</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">bottom</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">R</span><span class="p">]))[</span><span class="mi">0</span><span class="p">],</span> <span class="mf">1e-3</span><span class="p">)</span>
+<span class="n">compare</span><span class="p">(</span><span class="s2">"largest bulge of the wall, mm"</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">out</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="mi">97</span><span class="p">))</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">wall</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="mi">97</span><span class="p">))</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="mf">2e-3</span><span class="p">)</span>
+<span class="n">compare</span><span class="p">(</span><span class="s2">"moment at the foot of the wall, N"</span><span class="p">,</span> <span class="n">moment</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">),</span> <span class="n">corner</span><span class="p">,</span> <span class="mf">0.03</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>1404 unknowns                                            structiga      closed
+force of the ground on the quarter, N                 2.1108e+07  2.1108e+07   difference 1.8e-11
+settlement in the middle, mm                             -2.3667     -2.3667   difference 4.4e-06
+settlement under the wall, mm                            -5.5745     -5.5746   difference 2.5e-05
+largest bulge of the wall, mm                             10.449      10.449   difference 1.5e-05
+moment at the foot of the wall, N                          844.3      850.19   difference 6.9e-03
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">structiga.view</span><span class="w"> </span><span class="kn">import</span> <span class="n">Grid</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">picture</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">view</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span>
+    <span class="n">stress</span> <span class="o">=</span> <span class="n">Grid</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">)</span><span class="o">.</span><span class="n">fields</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">)[</span><span class="s2">"von_mises_top"</span><span class="p">]</span> <span class="o">/</span> <span class="mf">1e6</span>
+    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">scene</span><span class="p">(</span><span class="n">stress</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="n">scale</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="n">view</span><span class="p">,</span> <span class="n">legend</span><span class="o">=</span><span class="s2">"von Mises</span><span class="se">\n</span><span class="s2">inside</span><span class="se">\n</span><span class="s2">(MPa)"</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="mi">900</span><span class="p">,</span> <span class="mi">540</span><span class="p">)</span>
+
+
+<span class="n">picture</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="p">(</span><span class="mi">22</span><span class="p">,</span> <span class="o">-</span><span class="mi">128</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/55b1840a36f7f5018dfe7971ef7695e3d949d43664e9c091f6cacff369081860.jpg" src="../_images/55b1840a36f7f5018dfe7971ef7695e3d949d43664e9c091f6cacff369081860.jpg" />
+</div>
+</div>
+<p>The quarter from inside, displacements 60 times enlarged. Water stretches the wall like a barrel, the corner holds it back, and the weight of the wall presses the edge of the bottom into the sand.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">r</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.5</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="mi">61</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">61</span><span class="p">)</span>
+<span class="n">fig</span><span class="p">,</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">8.0</span><span class="p">,</span> <span class="mf">3.2</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">bottom</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"closed solution"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">[::</span><span class="mi">3</span><span class="p">],</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">up</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">r</span><span class="p">[::</span><span class="mi">3</span><span class="p">]),</span> <span class="s2">"o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"structiga"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bottom, deflection (mm)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"distance from the axis (m)"</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">wall</span><span class="p">(</span><span class="n">z</span><span class="p">),</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">z</span><span class="p">[::</span><span class="mi">3</span><span class="p">],</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">out</span><span class="p">(</span><span class="n">quarter</span><span class="p">,</span> <span class="n">full</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">z</span><span class="p">[::</span><span class="mi">3</span><span class="p">]),</span> <span class="s2">"o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Foot of the wall, deflection outwards (mm)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"height (m)"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="n">INK</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/74dbb1a290f02f12a6cc0a5d854812f354a9249181f6f50940e8c362eee3925e.png" src="../_images/74dbb1a290f02f12a6cc0a5d854812f354a9249181f6f50940e8c362eee3925e.png" />
+</div>
+</div>
+</section>
+<section id="how-good-is-a-moment-that-is-read-at-an-edge">
+<h2>How good is a moment that is read at an edge?<a class="headerlink" href="#how-good-is-a-moment-that-is-read-at-an-edge" title="Link to this heading">#</a></h2>
+<p>A handbook takes the wall as clamped on a rigid ring. The moment at a clamp is the last number that a mesh gets right: it is the second derivative at the end of a spline. <a class="reference internal" href="../api.html#structiga.checks.support_moments" title="structiga.checks.support_moments"><code class="xref py py-func docutils literal notranslate"><span class="pre">support_moments()</span></code></a> compares it with the reaction of the clamp and tells the error without a finer mesh. It
+needs a clamp, so it does not apply to the corner on the sand; there the closed solution and a finer mesh judge.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">ring_wall</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">sc</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="o">**</span><span class="n">START</span><span class="p">)</span>
+    <span class="n">courses</span> <span class="o">=</span> <span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">line</span><span class="p">((</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">i</span><span class="p">),</span> <span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">))</span><span class="o">.</span><span class="n">revolve</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">NAMES</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)]</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">si</span><span class="o">.</span><span class="n">Structure</span><span class="o">.</span><span class="n">from_shape</span><span class="p">(</span><span class="n">courses</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">fragment</span><span class="p">(</span><span class="o">*</span><span class="n">courses</span><span class="p">[</span><span class="mi">1</span><span class="p">:]),</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">si</span><span class="o">.</span><span class="n">isotropic</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">NU</span><span class="p">,</span> <span class="n">START</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">STEEL</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">NAMES</span><span class="p">[:</span><span class="mi">4</span><span class="p">]},</span> <span class="n">elements</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">degree</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">symmetry</span><span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">midpoint</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">),</span> <span class="n">s</span><span class="o">.</span><span class="n">symmetry</span><span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">midpoint</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">midpoint</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_gravity</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">G</span><span class="p">)),</span> <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="n">NAMES</span><span class="p">[:</span><span class="mi">4</span><span class="p">],</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="p">(</span><span class="n">H</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]))</span>
+    <span class="k">return</span> <span class="n">s</span>
+
+
+<span class="n">rigid</span> <span class="o">=</span> <span class="n">closed</span><span class="p">(</span><span class="n">clamped</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"closed solution </span><span class="si">{</span><span class="n">rigid</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> N</span><span class="se">\n</span><span class="s2">elements per course   moment read   corrected with the estimate"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">si</span><span class="o">.</span><span class="n">AccuracyWarning</span><span class="p">)</span>          <span class="c1"># they say the same as the table</span>
+    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">8</span><span class="p">):</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="n">ring_wall</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">static</span><span class="p">()</span>
+        <span class="n">read</span> <span class="o">=</span> <span class="o">-</span><span class="n">s</span><span class="o">.</span><span class="n">resultants</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">at</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mf">1e-9</span><span class="p">),</span> <span class="n">shell</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">)[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="n">error</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">si</span><span class="o">.</span><span class="n">checks</span><span class="o">.</span><span class="n">support_moments</span><span class="p">(</span><span class="n">result</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="n">e</span><span class="p">[</span><span class="s2">"size"</span><span class="p">])[</span><span class="s2">"error"</span><span class="p">]</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">:</span><span class="s2">12d</span><span class="si">}{</span><span class="n">read</span><span class="si">:</span><span class="s2">21.0f</span><span class="si">}{</span><span class="p">(</span><span class="mi">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">read</span><span class="si">:</span><span class="s2">20.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">abs</span><span class="p">((</span><span class="mi">1</span> <span class="o">+</span> <span class="n">error</span><span class="p">)</span> <span class="o">*</span> <span class="n">read</span> <span class="o">/</span> <span class="n">rigid</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.01</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The sand gives way: the corner of the real tank carries </span><span class="si">{</span><span class="n">corner</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">rigid</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> of the moment on a rigid ring."</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>closed solution 6245 N
+elements per course   moment read   corrected with the estimate
+           4                 4611                6278
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>           6                 5829                6244
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>           8                 6116                6245
+The sand gives way: the corner of the real tank carries 14% of the moment on a rigid ring.
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="does-the-bottom-lift-off">
+<h2>Does the bottom lift off?<a class="headerlink" href="#does-the-bottom-lift-off" title="Link to this heading">#</a></h2>
+<p>The bed of the model pulls as well as it pushes, and real ground does not pull. So the sign of its pressure must be looked at. On a harder ground the edge rests on a narrower strip, and the bottom beside it is bent up. The bending also gets shorter, <span class="math notranslate nohighlight">\((4D/k)^{1/4}\)</span>, so the elements must shrink with it.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">8.0</span><span class="p">,</span> <span class="mf">3.2</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+<span class="n">r</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.2</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="mi">400</span><span class="p">),</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">color</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">((</span><span class="n">SAND</span><span class="p">,</span> <span class="n">BLUE</span><span class="p">,</span> <span class="s2">"sand, 50 MN/m³"</span><span class="p">),</span> <span class="p">(</span><span class="mf">2e8</span><span class="p">,</span> <span class="n">GREEN</span><span class="p">,</span> <span class="s2">"gravel, 200 MN/m³"</span><span class="p">),</span> <span class="p">(</span><span class="mf">2e9</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="s2">"concrete on rock, 2 GN/m³"</span><span class="p">)):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">tank</span><span class="p">(</span><span class="n">soil</span><span class="o">=</span><span class="n">k</span><span class="p">,</span> <span class="n">fine</span><span class="o">=</span><span class="nb">round</span><span class="p">(</span><span class="mi">12</span> <span class="o">*</span> <span class="p">(</span><span class="n">k</span> <span class="o">/</span> <span class="n">SAND</span><span class="p">)</span><span class="o">**</span><span class="mf">0.25</span><span class="p">))</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">foundation_results</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">q</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">f</span><span class="p">])</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"pressure"</span><span class="p">))</span>
+    <span class="n">exact</span><span class="p">,</span> <span class="n">seen</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">k</span> <span class="o">*</span> <span class="n">closed</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="n">k</span><span class="p">)[</span><span class="mi">1</span><span class="p">](</span><span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e3</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">min</span><span class="p">()</span> <span class="o">/</span> <span class="mf">1e3</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">exact</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">on</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="n">x</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">r</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="n">x</span><span class="p">[</span><span class="n">on</span><span class="p">,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">),</span> <span class="n">p</span><span class="p">[</span><span class="n">on</span><span class="p">]</span> <span class="o">/</span> <span class="mf">1e3</span><span class="p">,</span> <span class="s2">"o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mf">2.5</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">28s</span><span class="si">}</span><span class="s2"> smallest pressure of the ground </span><span class="si">{</span><span class="n">seen</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="si">:</span><span class="s2">8.1f</span><span class="si">}</span><span class="s2"> kPa, closed solution </span><span class="si">{</span><span class="n">exact</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="si">:</span><span class="s2">8.1f</span><span class="si">}</span><span class="s2"> kPa"</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">seen</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">-</span> <span class="n">exact</span><span class="o">.</span><span class="n">min</span><span class="p">())</span> <span class="o">&lt;</span> <span class="mf">0.08</span> <span class="o">*</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">H</span> <span class="o">/</span> <span class="mf">1e3</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">axhspan</span><span class="p">(</span><span class="o">-</span><span class="mi">400</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ORANGE</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.08</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.18</span><span class="p">,</span> <span class="o">-</span><span class="mi">30</span><span class="p">,</span> <span class="s2">"the ground would have to pull"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ORANGE</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"top"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Pressure of the ground under the full tank (kPa); lines: closed solution, dots: structiga"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"distance from the axis (m)"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">250</span><span class="p">,</span> <span class="mi">700</span><span class="p">))</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s2">"upper left"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+<span class="k">assert</span> <span class="n">seen</span><span class="p">[</span><span class="s2">"sand, 50 MN/m³"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="o">&gt;</span> <span class="n">seen</span><span class="p">[</span><span class="s2">"concrete on rock, 2 GN/m³"</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>sand, 50 MN/m³               smallest pressure of the ground    101.6 kPa, closed solution    101.6 kPa
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>gravel, 200 MN/m³            smallest pressure of the ground     71.6 kPa, closed solution     71.5 kPa
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>concrete on rock, 2 GN/m³    smallest pressure of the ground   -114.4 kPa, closed solution   -114.4 kPa
+</pre></div>
+</div>
+<img alt="../_images/c0f63292793e2c5d95598640c17a4b7ba7478e4aece2bb07088cb14ef1945982.png" src="../_images/c0f63292793e2c5d95598640c17a4b7ba7478e4aece2bb07088cb14ef1945982.png" />
+</div>
+</div>
+<p>On sand the full tank presses everywhere, and the linear bed is right. On concrete the pressure is negative in a narrow ring: there the bottom lifts off, and moment and deflection near it are those of a glued bottom, not of a real one.</p>
+</section>
+<section id="earthquake-water-as-an-added-mass">
+<h2>Earthquake: water as an added mass<a class="headerlink" href="#earthquake-water-as-an-added-mass" title="Link to this heading">#</a></h2>
+<p>The ground shakes sideways with 0.2 g. The water that moves with the wall acts on the tank as a pressure <span class="math notranslate nohighlight">\(\rho\, a_g \cos\theta \sum_n \frac{2 (-1)^n}{\lambda_n H} \frac{I_1(\lambda_n r)}{\lambda_n I_1'(\lambda_n R)} \cos \lambda_n z\)</span> with <span class="math notranslate nohighlight">\(\lambda_n = (n + \frac12) \pi / H\)</span>. This is the potential
+flow in a rigid tank with a free surface without waves; sloshing, which is slow, and the vibration of the wall are left out. Steel adds its own inertia.</p>
+<p>Now the ground does have to pull. So the bed is taken away where the bottom has gone up, and put back where it goes down, until nothing changes. This is a short loop, because the stiffness can be a function of the place.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.spatial</span><span class="w"> </span><span class="kn">import</span> <span class="n">cKDTree</span>
+
+<span class="n">SHAKE</span> <span class="o">=</span> <span class="mf">0.2</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">impulse</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">12</span><span class="p">)</span>
+    <span class="n">q</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">H</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">)</span><span class="o">**</span><span class="n">i</span> <span class="o">/</span> <span class="p">(</span><span class="n">l</span> <span class="o">*</span> <span class="n">H</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">l</span> <span class="o">*</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">*</span> <span class="n">iv</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">l</span> <span class="o">*</span> <span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">l</span> <span class="o">*</span> <span class="n">ivp</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">l</span> <span class="o">*</span> <span class="n">R</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">l</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">q</span><span class="p">))</span>
+    <span class="k">return</span> <span class="o">-</span><span class="n">WATER</span> <span class="o">*</span> <span class="n">SHAKE</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">p</span> <span class="o">*</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="mf">1e-9</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">shaken</span><span class="p">(</span><span class="n">soil</span><span class="p">,</span> <span class="n">around</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">tank</span><span class="p">(</span><span class="n">soil</span><span class="o">=</span><span class="n">soil</span><span class="p">,</span> <span class="n">turn</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">,</span> <span class="n">around</span><span class="o">=</span><span class="n">around</span><span class="p">,</span> <span class="n">sideways</span><span class="o">=</span><span class="n">SHAKE</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="n">GROUND</span><span class="p">,</span> <span class="n">impulse</span><span class="p">,</span> <span class="n">along</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)),</span> <span class="n">s</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="n">WALL</span><span class="p">,</span> <span class="n">impulse</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">s</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">on_bed</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">d</span><span class="p">):</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">foundation_results</span><span class="p">(</span><span class="n">d</span><span class="p">)</span>
+    <span class="n">place</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">q</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">f</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"area"</span><span class="p">,</span> <span class="s2">"pressure"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">place</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">s</span><span class="o">.</span><span class="n">shells</span><span class="p">[</span><span class="n">q</span><span class="p">[</span><span class="s2">"shell"</span><span class="p">]]</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">_places</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="s2">"shell"</span><span class="p">])],</span> <span class="n">q</span><span class="p">[</span><span class="s2">"uv"</span><span class="p">])[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">f</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">settle</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="n">tell</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The tank on the bed that pulls, and on ground that only pushes."""</span>
+    <span class="n">half</span> <span class="o">=</span> <span class="n">shaken</span><span class="p">(</span><span class="n">SAND</span><span class="p">,</span> <span class="n">around</span><span class="p">)</span>
+    <span class="n">glued</span> <span class="o">=</span> <span class="n">result</span> <span class="o">=</span> <span class="n">half</span><span class="o">.</span><span class="n">static</span><span class="p">()</span>
+    <span class="n">place</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">on_bed</span><span class="p">(</span><span class="n">half</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+    <span class="n">first</span><span class="p">,</span> <span class="n">contact</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">12</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">contact</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">contact</span><span class="p">,</span> <span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">half</span><span class="p">,</span> <span class="n">glued</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">min</span><span class="p">()</span>
+        <span class="n">contact</span> <span class="o">=</span> <span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span>
+        <span class="k">if</span> <span class="n">tell</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"step </span><span class="si">{</span><span class="n">step</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">area</span><span class="p">[</span><span class="o">~</span><span class="n">contact</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">:</span><span class="s2">5.2f</span><span class="si">}</span><span class="s2"> m2 of the half are in the air, smallest pressure </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mf">1e3</span><span class="si">:</span><span class="s2">7.1f</span><span class="si">}</span><span class="s2"> kPa, edge </span><span class="si">{</span><span class="mf">1e3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">half</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">R</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">))[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="si">:</span><span class="s2">6.1f</span><span class="si">}</span><span class="s2"> mm up"</span><span class="p">)</span>
+        <span class="n">half</span> <span class="o">=</span> <span class="n">shaken</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">,</span> <span class="n">near</span><span class="o">=</span><span class="n">cKDTree</span><span class="p">(</span><span class="n">place</span><span class="p">),</span> <span class="n">on</span><span class="o">=</span><span class="n">contact</span><span class="p">:</span> <span class="n">SAND</span> <span class="o">*</span> <span class="n">on</span><span class="p">[</span><span class="n">near</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">x</span><span class="p">)[</span><span class="mi">1</span><span class="p">]],</span> <span class="n">around</span><span class="p">)</span>        <span class="c1"># asked at the same points again</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">half</span><span class="o">.</span><span class="n">static</span><span class="p">()</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">on_bed</span><span class="p">(</span><span class="n">half</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"the lifted part does not settle"</span><span class="p">)</span>
+
+
+<span class="n">rise</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">s</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">s</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+<span class="n">coarse</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">rough</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">settle</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+<span class="n">half</span><span class="p">,</span> <span class="n">glued</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">pull</span><span class="p">,</span> <span class="n">least</span> <span class="o">=</span> <span class="n">settle</span><span class="p">(</span><span class="mi">16</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+<span class="n">free</span><span class="p">,</span> <span class="n">stuck</span> <span class="o">=</span> <span class="n">rise</span><span class="p">(</span><span class="n">half</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">),</span> <span class="n">rise</span><span class="p">(</span><span class="n">half</span><span class="p">,</span> <span class="n">glued</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">pull</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">least</span> <span class="o">&gt;</span> <span class="o">-</span><span class="mi">1</span> <span class="ow">and</span> <span class="n">free</span> <span class="o">&gt;</span> <span class="mi">5</span> <span class="o">*</span> <span class="n">stuck</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The edge rises by </span><span class="si">{</span><span class="n">free</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> mm; the bed that pulls says </span><span class="si">{</span><span class="n">stuck</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> mm, and 6 elements around the half instead of 16 say </span><span class="si">{</span><span class="n">rise</span><span class="p">(</span><span class="n">coarse</span><span class="p">,</span><span class="w"> </span><span class="n">rough</span><span class="o">.</span><span class="n">d</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> mm."</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"von Mises stress over the allowed one, bottom at the edge: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">von_mises</span><span class="p">(),</span><span class="w"> </span><span class="n">shell</span><span class="o">=</span><span class="n">half</span><span class="o">.</span><span class="n">shells_at</span><span class="p">(</span><span class="s1">'rim'</span><span class="p">))</span><span class="o">.</span><span class="n">index</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">, foot of the wall: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">von_mises</span><span class="p">(),</span><span class="w"> </span><span class="n">shell</span><span class="o">=</span><span class="n">half</span><span class="o">.</span><span class="n">shells_at</span><span class="p">(</span><span class="s1">'foot'</span><span class="p">))</span><span class="o">.</span><span class="n">index</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 0:  2.54 m2 of the half are in the air, smallest pressure  -174.3 kPa, edge    3.5 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 1:  4.03 m2 of the half are in the air, smallest pressure  -274.5 kPa, edge   17.3 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 2:  4.85 m2 of the half are in the air, smallest pressure  -224.9 kPa, edge   31.2 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 3:  5.39 m2 of the half are in the air, smallest pressure  -132.0 kPa, edge   39.6 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 4:  5.54 m2 of the half are in the air, smallest pressure   -62.0 kPa, edge   42.9 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>step 5:  5.61 m2 of the half are in the air, smallest pressure    -6.1 kPa, edge   43.3 mm up
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>The edge rises by 43.3 mm; the bed that pulls says 3.5 mm, and 6 elements around the half instead of 16 say 28.9 mm.
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>von Mises stress over the allowed one, bottom at the edge: 3.7, foot of the wall: 1.7
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">picture</span><span class="p">(</span><span class="n">half</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="p">(</span><span class="mi">24</span><span class="p">,</span> <span class="o">-</span><span class="mi">120</span><span class="p">),</span> <span class="n">limits</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">240</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/679be0352b58e6b204fadb23178ab97053179ba0f55209c902e254c0def6743d.jpg" src="../_images/679be0352b58e6b204fadb23178ab97053179ba0f55209c902e254c0def6743d.jpg" />
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">r</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">R</span> <span class="o">-</span> <span class="mf">1.8</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="mi">73</span><span class="p">)</span>
+<span class="n">line</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">c_</span><span class="p">[</span><span class="n">r</span><span class="p">,</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">r</span><span class="p">,</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">r</span><span class="p">]</span>
+<span class="n">lift</span> <span class="o">=</span> <span class="p">[</span><span class="n">half</span><span class="o">.</span><span class="n">displacement</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">line</span><span class="p">)[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="p">(</span><span class="n">glued</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">d</span><span class="p">)]</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">8.0</span><span class="p">,</span> <span class="mf">3.1</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">push</span><span class="p">,</span> <span class="n">color</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">((</span><span class="n">lift</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">SAND</span> <span class="o">*</span> <span class="n">lift</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="s2">"bed that pulls"</span><span class="p">),</span> <span class="p">(</span><span class="n">lift</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">SAND</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="o">-</span><span class="n">lift</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">),</span> <span class="n">BLUE</span><span class="p">,</span> <span class="s2">"ground that only pushes"</span><span class="p">)):</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">w</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">push</span> <span class="o">/</span> <span class="mf">1e3</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">axhspan</span><span class="p">(</span><span class="o">-</span><span class="mi">200</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ORANGE</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.08</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bottom at the side that lifts, deflection (mm)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"distance from the axis (m)"</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Pressure of the ground (kPa)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"distance from the axis (m)"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">200</span><span class="p">,</span> <span class="mi">200</span><span class="p">))</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="n">INK</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/d2b029fbae49f414ef4d9bd2183ce8242a71fde837ffcd146f79f7fb66c74cab.png" src="../_images/d2b029fbae49f414ef4d9bd2183ce8242a71fde837ffcd146f79f7fb66c74cab.png" />
+</div>
+</div>
+<p>The bed that pulls hides the uplift: it holds the edge with a pressure that no ground has. Without it the edge rises about ten times as far, and the bottom is bent beyond its allowed stress, and beyond the yield stress of ordinary steel. The number is not a prediction then, but the
+message is: this tank needs anchors or a thicker edge of the bottom. The mesh around the tank matters as well, although the load is a simple cosine: the uplift gathers at one place. Six elements around the half miss a third of it; with 32 the edge rises by 45 mm. The streaks in the picture at the lifted edge come from the bed, which is either there or not at each point of the quadrature.</p>
+</section>
+<section id="thickness-of-the-courses">
+<h2>Thickness of the courses<a class="headerlink" href="#thickness-of-the-courses" title="Link to this heading">#</a></h2>
+<p>For the weight of steel only the full tank counts here. All derivatives come from one analysis; the check shows them beside central differences.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">analyse</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Steel of the whole tank (kg), stress over the allowed one for the four courses and the bottom, and their derivatives per mm."""</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">tank</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">NAMES</span><span class="p">,</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="n">x</span><span class="p">)),</span> <span class="n">around</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">result</span><span class="p">,</span> <span class="n">row</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">static</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">g</span><span class="p">:</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">g</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">NAMES</span><span class="p">])</span>
+    <span class="n">groups</span> <span class="o">=</span> <span class="p">[[</span><span class="s2">"foot"</span><span class="p">,</span> <span class="s2">"course1"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"course2"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"course3"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"course4"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"rim"</span><span class="p">]]</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="p">[</span><span class="n">result</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">von_mises</span><span class="p">(),</span> <span class="s2">"pnorm"</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="n">shell</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">shells_at</span><span class="p">(</span><span class="n">g</span><span class="p">))</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">s</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">s</span><span class="o">.</span><span class="n">mass</span><span class="p">(),</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">row</span><span class="p">(</span><span class="n">d_mass</span><span class="p">(</span><span class="n">s</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">q</span><span class="o">.</span><span class="n">index</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">r</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">q</span><span class="o">.</span><span class="n">bound</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">r</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">row</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">gradient</span><span class="p">())</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">r</span><span class="p">])</span>
+
+
+<span class="n">x</span> <span class="o">=</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">START</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">NAMES</span><span class="p">])</span>
+<span class="n">s</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">mass</span><span class="p">,</span> <span class="n">d_mass_</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">bound</span><span class="p">,</span> <span class="n">slope</span> <span class="o">=</span> <span class="n">analyse</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<span class="n">step</span> <span class="o">=</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="n">x</span> <span class="o">*</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.8</span><span class="p">]</span>
+<span class="n">numbers</span> <span class="o">=</span> <span class="p">(</span><span class="n">analyse</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">step</span><span class="p">)[</span><span class="mi">5</span><span class="p">]</span> <span class="o">-</span> <span class="n">analyse</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">step</span><span class="p">)[</span><span class="mi">5</span><span class="p">])</span> <span class="o">/</span> <span class="mi">2</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">([</span><span class="s2">"course 1"</span><span class="p">,</span> <span class="s2">"course 2"</span><span class="p">,</span> <span class="s2">"course 3"</span><span class="p">,</span> <span class="s2">"course 4"</span><span class="p">,</span> <span class="s2">"bottom"</span><span class="p">],</span> <span class="n">slope</span> <span class="o">@</span> <span class="n">step</span><span class="p">,</span> <span class="n">numbers</span><span class="p">):</span>
+    <span class="n">compare</span><span class="p">(</span><span class="sa">f</span><span class="s2">"stress in </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">, derivative along a direction"</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="mf">1e-3</span><span class="p">)</span>
+<span class="n">g</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">displacement_gradient</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">at</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)[</span><span class="mi">0</span><span class="p">]),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">parameters</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"settlement under the wall per mm of thickness (mm):"</span><span class="p">,</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">g</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>stress in course 1, derivative along a direction     -0.00096171 -0.00096172   difference 1.1e-06
+stress in course 2, derivative along a direction      0.00034984  0.00034984   difference 1.4e-05
+stress in course 3, derivative along a direction     -0.00042906 -0.00042906   difference 3.5e-06
+stress in course 4, derivative along a direction     -0.00020114 -0.00020114   difference 4.3e-07
+stress in bottom, derivative along a direction        -0.0007893  -0.0007893   difference 3.4e-06
+settlement under the wall per mm of thickness (mm): {'t1': 0.162, 't2': -0.034, 't3': -0.034, 't4': -0.034, 'tb': 0.002}
+</pre></div>
+</div>
+</div>
+</div>
+<p>Every step replaces mass and stresses by their linear parts and changes no thickness by more than 20 %. No course becomes thinner than 5 mm, for corrosion and wind, and the bottom keeps 8 mm, since the earthquake asks for more and not for less. The smooth bound that gives the derivatives lies a few per cent above the largest stress; it is scaled to it in every step.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">history</span><span class="p">,</span> <span class="n">move</span><span class="p">,</span> <span class="n">LEAST</span> <span class="o">=</span> <span class="p">[],</span> <span class="mf">0.2</span><span class="p">,</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">8</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">step</span><span class="p">:</span>
+        <span class="n">q</span> <span class="o">=</span> <span class="n">linprog</span><span class="p">(</span><span class="n">d_mass_</span><span class="p">,</span> <span class="n">A_ub</span><span class="o">=</span><span class="n">slope</span> <span class="o">*</span> <span class="p">(</span><span class="n">index</span> <span class="o">/</span> <span class="n">bound</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">b_ub</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">index</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">[</span><span class="o">*</span><span class="nb">zip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">LEAST</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">move</span><span class="p">)</span> <span class="o">*</span> <span class="n">x</span><span class="p">)</span> <span class="o">-</span> <span class="n">x</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">move</span><span class="p">)</span> <span class="o">*</span> <span class="n">x</span> <span class="o">-</span> <span class="n">x</span><span class="p">)])</span>
+        <span class="n">x</span><span class="p">,</span> <span class="n">move</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">q</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="mf">0.8</span> <span class="o">*</span> <span class="n">move</span>
+        <span class="n">s</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">mass</span><span class="p">,</span> <span class="n">d_mass_</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">bound</span><span class="p">,</span> <span class="n">slope</span> <span class="o">=</span> <span class="n">analyse</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="n">history</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">mass</span><span class="p">,</span> <span class="o">*</span><span class="n">index</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mass</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mf">1e3</span><span class="si">:</span><span class="s2">6.2f</span><span class="si">}</span><span class="s2"> t   courses </span><span class="si">{</span><span class="n">x</span><span class="p">[:</span><span class="mi">4</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="si">}</span><span class="s2"> mm, bottom </span><span class="si">{</span><span class="n">x</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> mm   stress / allowed </span><span class="si">{</span><span class="n">index</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">index</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">1.001</span> <span class="ow">and</span> <span class="n">mass</span> <span class="o">&lt;</span> <span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">fine</span> <span class="o">=</span> <span class="n">tank</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">NAMES</span><span class="p">,</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="n">x</span><span class="p">)),</span> <span class="n">fine</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span> <span class="n">around</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">check</span> <span class="o">=</span> <span class="n">fine</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">strength</span><span class="p">(</span><span class="n">von_mises</span><span class="p">())</span><span class="o">.</span><span class="n">index</span>
+<span class="n">hoop</span> <span class="o">=</span> <span class="n">WATER</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="p">(</span><span class="n">H</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span> <span class="o">*</span> <span class="mf">3.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">R</span> <span class="o">/</span> <span class="n">ALLOWED</span> <span class="o">*</span> <span class="mf">1e3</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"largest stress on a finer mesh: </span><span class="si">{</span><span class="n">check</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> of the allowed one"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">check</span> <span class="o">&lt;</span> <span class="mf">1.01</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>124.29 t   courses [12. 10.  8.  6.] mm, bottom 8.00 mm   stress / allowed [0.976 0.795 0.651 0.415 0.588]
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>113.36 t   courses [11.67  8.    6.4   5.  ] mm, bottom 8.00 mm   stress / allowed [1.001 0.999 0.816 0.501 0.618]
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>111.07 t   courses [11.68  7.99  5.38  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    0.978 0.532 0.619]
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>110.80 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.001 0.537 0.62 ]
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>110.81 t   courses [11.67  7.99  5.26  5.  ] mm, bottom 8.00 mm   stress / allowed [1.    1.    1.    0.537 0.62 ]
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>largest stress on a finer mesh: 1.000 of the allowed one
+</pre></div>
+</div>
+</div>
+</div>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">8.0</span><span class="p">,</span> <span class="mf">3.1</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">,</span> <span class="n">width_ratios</span><span class="o">=</span><span class="p">(</span><span class="mf">1.35</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+<span class="n">place</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">place</span> <span class="o">-</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">START</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">NAMES</span><span class="p">]),</span> <span class="mf">0.38</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">GRID</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"start"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">place</span> <span class="o">+</span> <span class="mf">0.2</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="mf">0.38</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"lightest"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">place</span><span class="p">[:</span><span class="mi">4</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.2</span><span class="p">,</span> <span class="n">hoop</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ORANGE</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">22</span><span class="p">,</span> <span class="n">mew</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"hoop stress alone, p R / allowed"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Thickness (mm)"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">16.5</span><span class="p">))</span>
+<span class="n">a</span><span class="o">.</span><span class="n">set_xticks</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="p">[</span><span class="s2">"course 1"</span><span class="p">,</span> <span class="s2">"course 2"</span><span class="p">,</span> <span class="s2">"course 3"</span><span class="p">,</span> <span class="s2">"course 4"</span><span class="p">,</span> <span class="s2">"bottom"</span><span class="p">])</span>
+<span class="n">a</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">visible</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">labelcolor</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">ncols</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s2">"upper right"</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">history</span><span class="p">)[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mf">1e3</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">mec</span><span class="o">=</span><span class="s2">"white"</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Steel (t)"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"step"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="../_images/8ede8d28926fc94242dad4d15386f1080f21a4fc6b4bc068ccaf9b0a0fff28fd.png" src="../_images/8ede8d28926fc94242dad4d15386f1080f21a4fc6b4bc068ccaf9b0a0fff28fd.png" />
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>33 s
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="what-the-numbers-mean">
+<h2>What the numbers mean<a class="headerlink" href="#what-the-numbers-mean" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>The settlement of the bottom is <span class="math notranslate nohighlight">\(p / k\)</span> and needs no model. What needs one is the last metre: the strip below the wall, the corner and the foot of the wall.</p></li>
+<li><p>The orange marks are the thickness by the hoop stress at the lower edge of every course. The lowest course must be thicker, because the bending above the corner adds to the hoop stress. The next two may be a little thinner: the thicker course below holds their lower edge.</p></li>
+<li><p>The bed of Winkler has no memory of its neighbours: real soil also settles beside a load, and a tank settles more in the middle than at the edge. This model does not show that.</p></li>
+<li><p>A pressure of the ground below zero is a message, not a result. The loop above answers it for one load case; with uplift the large displacements of the thin bottom would come next.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="pressurised_fuselage_panel.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">A fuselage panel under cabin pressure</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../api.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">API</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-model">The model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#settlement-and-corner-against-a-closed-solution">Settlement and corner, against a closed solution</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-good-is-a-moment-that-is-read-at-an-edge">How good is a moment that is read at an edge?</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#does-the-bottom-lift-off">Does the bottom lift off?</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#earthquake-water-as-an-added-mass">Earthquake: water as an added mass</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#thickness-of-the-courses">Thickness of the courses</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-the-numbers-mean">What the numbers mean</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/notebooks/tank_on_soil.ipynb.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  
+  <script defer src="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
