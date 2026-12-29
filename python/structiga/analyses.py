@@ -20,7 +20,7 @@ from .joints import _held
 from .model import LinearState, SmallState, _marked
 from .view import Shown
 from .measures import smooth_maximum
-from .checks import bent
+from .checks import bent, seldom
 from .contact import _faces_from, _passed
 from .resolution import STATIC, coarse, own_points, pressed, refine, state_errors, tell, worst
 from .patch import EDGES
@@ -1408,7 +1408,8 @@ class Buckling(Eigenvalues):
 
     def __init__(self, shell, k=5, displacements=False):
         _count(k)
-        self.shell, self.prebuckling, self._with = shell, shell.static(), bool(displacements)
+        with seldom():
+            self.shell, self.prebuckling, self._with = shell, shell.static(), bool(displacements)
         Z = shell.reduction[0]
         d = self.prebuckling.d
         if not np.any(d):

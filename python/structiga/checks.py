@@ -20,9 +20,13 @@ Of ``buckling`` and ``frequencies`` all values that were asked for are looked at
 *Stresses.* The integral does not see the rim of a hole. For the strength the same difference is taken at the point with the largest strain energy, as :math:`\sqrt{\cdot}`, with the limit 5 %: at a hole whose radius has two cubic elements or less. It is above the limit on every mesh where stresses have no limit, as beside a point force or a
 re-entrant corner; this is worth knowing as well.
 
+*Few elements.* Inside of one element strains are always smooth, so a shell of one or two elements shows nothing: a box beam whose webs are one element of degree 2 has a deflection 23 % too small, the quarter that a parabola misses of a cubic line, and the ratio above is zero. Models up to 3000 unknowns, and up to 10 000 with four elements
+or less for each shell, are therefore compared with the same model with halved elements: the displacements of ``static``, with :func:`mesh_error`, and all load factors and frequencies that were asked for; for ``nonlinear`` the linear solution under the same loads. The limit is 2 %. In 130 cases, plates, webs, box, I and T beams, stiffened panels, arches, roofs, tanks and tubes
+with degree 2 to 4, the change was 0.4 to 1 times the true error where this was above 2 %, and no warning was false; errors up to about 3 %, or 5 % in shells of one element, can pass. A singular stress, as beside holes smaller than the elements, hides more: a channel with three holes was 2.1 % too stiff and changed by 0.9 %.
+It takes up to four times the time of the analysis, once for each size of the mesh.
+
 *Layers at supports.* In a curved shell the bending beside a clamped edge dies out over about :math:`\sqrt{R h}`. Elements that are much larger smooth it away, and the smooth field with it: the work of the loads is right to 1 %, but the ring forces and the displacements
-nearby are not. The reaction of the clamp gives it away, see the next paragraph: if more than 45 % of the moment, in the measure `share`, is missing, ``static`` says so. In tanks, plates, arches and box beams with 57 meshes of degree 2 to 4, displacements or forces were wrong by 0.2 to 85 % above this limit,
-and in tanks by less than 0.6 % below 0.25.
+nearby are not. The reaction of the clamp gives it away, see the next paragraph: more than 45 % of the moment, in the measure `share`, is missing. In flat webs this is a peak at a corner that harms nothing, so it is the reason that is named if the comparison with halved elements finds an error, and a sign of its own only where there is no such comparison.
 
 *Moments at clamped edges.* An edge is the worst place to read a moment: the strains come from the elements on one side only, their error is there of the order p - 1, and a layer at the edge is steepest there. The two estimates above do not see it, since the smooth field has the same error and the layer
 has little energy. But the moment is known a second time, as the reaction :math:`r = K d - f` of the clamp: for any displacement v that turns the edge by :math:`\theta` without moving it or breaking another support, :math:`r \cdot v = \int M_n \theta\, dL`, with an error of about the order 2 (p - 1). :func:`support_moments` takes the turn that is nearest to
@@ -51,10 +55,11 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 
-MESH, STRESS, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.05, 0.02, 0.03, 0.45, 0.03, 0.03              # limits
+MESH, HALF, STRESS, SOFT, EDGE, LAYER, BED, BENT = 0.015, 0.02, 0.05, 0.02, 0.03, 0.45, 0.03, 0.03  # limits
+SMALL = 3000                                                    # unknowns up to which a result is compared with that of halved elements
 FINE = 10_000                                                   # unknowns up to which a result on a foundation is compared with that of halved elements
 LARGE = 40_000                                                  # unknowns above which nobody is surprised by a coarse mesh, and the time counts
-_seen, _off = set(), [False]
+_seen, _off, _seldom = set(), [False], [False]
 
 
 class AccuracyWarning(UserWarning):
@@ -69,6 +74,16 @@ def quiet():
         yield
     finally:
         _off[0] = before
+
+
+@contextlib.contextmanager
+def seldom():
+    """No comparison with halved elements inside this block, for solutions on which another one is built that is compared itself."""
+    before, _seldom[0] = _seldom[0], True
+    try:
+        yield
+    finally:
+        _seldom[0] = before
 
 
 def _wanted():
@@ -398,13 +413,15 @@ def read(model, d, shell, uv, level=4):
         _told(rows, "the moments and bending stresses at", level)
 
 
-def foundation_error(result):
+def mesh_error(result):
     """How much the displacements of a static solution change with halved elements.
+
+    This shows an error that no look at one solution can show, for the price of a model with about four times the unknowns. ``foundation_error`` is another name for it.
 
     Parameters
     ----------
     result : structiga.analyses.Static
-        Result of ``static()``, on an elastic foundation or not.
+        Result of ``static()``.
 
     Returns
     -------
@@ -430,7 +447,7 @@ def foundation_error(result):
     >>> plate.add_foundation(1e8)
     >>> plate.add_point_force((1.03, 0.47, 0), (0, 0, -500))
     >>> with si.checks.quiet():
-    ...     error, place = si.checks.foundation_error(plate.static())
+    ...     error, place = si.checks.mesh_error(plate.static())
     >>> error > 0.1
     True
     """
@@ -447,6 +464,37 @@ def foundation_error(result):
         if x.max() > worst:
             worst, place = float(x.max()), tuple(s.patch.evaluate(uv[[x.argmax()]])[0].tolist())
     return worst / max(size, 1e-300), place
+
+
+foundation_error = mesh_error                                   # its name for results on a foundation
+
+
+def _finer(result, what):
+    """Largest change of a result with halved elements, and in words what changes; None if there is no such model."""
+    from .analyses import Nonlinear, Static
+    from .refinement import rebuilt
+    model, state = result.shell, getattr(result, "state", None)
+    if model._contacts or isinstance(state, Nonlinear):
+        return None
+    try:
+        with quiet():
+            if what in ("static", "nonlinear"):
+                x, place = mesh_error(result if what == "static" else Static(model))
+                return x, f"{'' if what == 'static' else 'in the linear solution '}the displacement near ({', '.join(f'{c:.4g}' for c in place)}) changes by {100 * x:.0f} % of the largest one"
+            fine = rebuilt(model, [s._divided(np.arange(len(s.patch.boxes))) for s in model.shells])
+            k = len(result.values)
+            if what == "buckling":
+                pair = [np.sort(r.values[r.values > 0]) for r in (result, type(result)(fine, k, result._with))]
+            else:
+                pair = [r.values[r.values > r._zero] for r in (result, type(result)(fine, k, result.rotary, None if state is None else type(state)(fine)))]
+            k = min(map(len, pair))
+            if not k:
+                return None
+            x = np.abs(pair[1][:k] / pair[0][:k] - 1)
+            i = int(np.argmax(x > HALF)) if np.any(x > HALF) else 0
+            return x[i], f"the {'load factor' if what == 'buckling' else 'frequency'} number {i + 1} changes by {100 * x[i]:.0f} %"
+    except (ValueError, RuntimeError):                          # supports or loads by numbers of unknowns, a second analysis that fails
+        return None
 
 
 def _outside():
@@ -521,7 +569,7 @@ def _on_bed(result, what, level):
     if x > BED:
         _seen.add(mesh)
         warnings.warn(f"the mesh is coarse for the elastic foundation: with halved elements {text}. A foundation is felt over the length (4 D / k)^(1/4), and elements where the displacements change, "
-                      "as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.foundation_error(static) or refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level + 1)
+                      "as beside loads, edges and lifted parts and in the waves of buckling, must not be much larger. Use smaller elements there, and check with checks.mesh_error(static) or refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level + 1)
 
 
 def look(result, what, d, linear=True, level=3):
@@ -580,23 +628,39 @@ def look(result, what, d, linear=True, level=3):
             rows = [x for x in _edges(model, d, d._reactions) if abs(x["share"]) > EDGE and x["size"] > 0.5]
             if rows:
                 _told(rows, "the strength may be judged by stresses that are wrong: the moments at", level + 1)
-    elif whole > MESH:
+        return result
+    if whole > MESH:
         number = {"static": "work of the loads is too small", "buckling": "load factor is too large", "frequencies": "square of the frequency is too large", "nonlinear": "strain energy is wrong"}[what]
         warnings.warn(f"the mesh is coarse for this result: the {number} by about {100 * whole:.0f} % or, on a very coarse mesh, much more. Use smaller elements or degree 4, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
-    elif what == "static" and getattr(d, "_reactions", None) is not None:
-        rows = _edges(model, d, d._reactions, LAYER, top)
-        if rows:
-            x = max(rows, key=lambda x: abs(x["share"]))
-            where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
-            warnings.warn(f"the elements are too large for the bending beside {where}, where it is held against rotation: the moment there is wrong by about {100 * abs(x['error']):.0f} %, and displacements and forces can be wrong by several percent or much more, in curved shells also far from it. "
-                          "Use smaller elements there, as model.refined('supports', distance=..., levels=2): in a curved shell of the radius R and the thickness h the layer is about sqrt(R h) wide", AccuracyWarning, stacklevel=level)
-    elif what in ("buckling", "frequencies"):
+        return result
+    if what in ("buckling", "frequencies"):
         k = np.flatnonzero(result.values > 1e-4 * np.max(result.values, initial=0.0))      # not a rigid motion; the first one is that of above
         x = [(roughness(model, result.modes[:, i])[0], i) for i in _some(k[1:], model)]
         if x and max(x)[0] > MESH:
             x, i = max(x)
             warnings.warn(f"the mesh is coarse for the higher ones of these results: the {'load factor' if what == 'buckling' else 'square of the frequency'} number {i + 1} is too large by about {100 * x:.0f} % or, on a very coarse mesh, much more. The first one shows no such sign, which is no proof. "
                           "Use smaller elements or degree 4 if it matters, and check with refinement.estimate(model, goal)", AccuracyWarning, stacklevel=level)
+            return result
+    # smooth strains are no proof: inside of one element they are always smooth
+    layer = lambda: _edges(model, d, d._reactions, LAYER, top) if what == "static" and getattr(d, "_reactions", None) is not None else []
+    few, rows = model.n <= SMALL, None
+    if not few:
+        rows = layer()
+        few = model.n <= FINE and (rows or sum(len(s.patch.boxes) for s in model.shells) <= 4 * len(model.shells))
+    if few and _seldom[0]:                                      # the result that is built on this one is compared; this one is looked at when it is asked for
+        _seen.discard(mesh)
+        return result
+    change = _finer(result, what) if few and not model._bedded else None
+    if change is None or change[0] > HALF:
+        rows = layer() if rows is None else rows
+        if rows:
+            x = max(rows, key=lambda x: abs(x["share"]))
+            where = f"the edge {x['edge']} of shell {x['shell']}" if x["edge"] else f"a support of shell {x['shell']}"
+            warnings.warn(f"the elements are too large for the bending beside {where}, where it is held against rotation: the moment there is wrong by about {100 * abs(x['error']):.0f} %, and displacements and forces can be wrong by several percent or much more, in curved shells also far from it. "
+                          "Use smaller elements there, as model.refined('supports', distance=..., levels=2): in a curved shell of the radius R and the thickness h the layer is about sqrt(R h) wide", AccuracyWarning, stacklevel=level)
+        elif change:
+            warnings.warn(f"the mesh is coarse for this result: with halved elements {change[1]}, and the error can be larger. The strains are smooth all the same, as always in shells with few elements. Use smaller elements or degree 4 until this change is small; "
+                          "checks.mesh_error(static) gives it for displacements, refinement.estimate(model, goal) for other results", AccuracyWarning, stacklevel=level)
     return result
 
 

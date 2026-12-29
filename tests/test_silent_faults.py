@@ -120,6 +120,7 @@ def test_places_in_cutouts_of_a_single_shell():
         s.locate((0.55, 0.5, 0))
     with warnings.catch_warnings():                             # points of the means over the area, some beyond the outline, are no places that somebody asked for
         warnings.simplefilter("error")
+        warnings.simplefilter("ignore", si.AccuracyWarning)      # the mesh is coarse, but that is not the matter here
         t = si.Structure.from_shape(s_shape, si.isotropic(70e9, 0.3, 0.01), size=0.25)
         t.clamp(lambda e: abs(e.midpoint[0]) < 1e-9), t.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (1e3, 0, 0))
         t.static().measure_gradient(si.measures.von_mises(1.0), how="integral")

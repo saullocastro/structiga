@@ -92,7 +92,7 @@ def prepared(page):
         p.add_edge_force(lambda e: abs(e.midpoint[0] - 1) < 1e-9, (-100., 0, 0))
         tank = flat()
         tank.clamp("u0"), tank.add_pressure(10.)
-        return [dict(panel=p, shell=s, panel_of_next_design=cad(120.)), dict(s=flat(), path=type("Path", (), dict(d=[np.zeros(flat().n)]))), dict(tank=tank), {}]
+        return [dict(panel=p, shell=s, panel_of_next_design=cad(120.)), dict(s=flat(), path=type("Path", (), dict(d=[np.zeros(flat().n)]))), {}, dict(tank=tank), {}]
     if page == "postbuckling":
         from post_shapes import sector
         s = plate(-1e3, section=si.isotropic(70e9, .3, .01, 2700))
