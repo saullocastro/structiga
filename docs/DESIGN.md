@@ -6,6 +6,7 @@
   (degrees, knots, control points, weights).
 - **C++17 kernel with a Python interface**, as structCAD. The strain and energy functions are templates of the number type, so that the derivatives with
   respect to the geometry come from the same code as the matrices. Matrices are returned in SciPy sparse form.
+- **Checks of the documentation**: `doc/check_docs.py` holds docstrings, defaults and the API page together, `tests/test_docs.py` runs the examples and looks for files and lists, `tests/test_supported.py` tries every cell of the tables in `doc/source/supported.md`. The numbers of the other tables come from the script that the text names; nothing compares them by itself.
 - **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages with one folder for each release and one for the development version (`doc/deploy.py`, the same in structfea and structCAD).
 
 ## Rules of the public interface
@@ -105,7 +106,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Poles**: linear constraints between the shear variables of the side; their coefficients depend on the geometry and are differentiated.
 - **Interlaminar stresses**: resultants interpolated at Greville points, then differentiated. This is smoother than derivatives inside the elements and gives a linear map with an exact adjoint.
 - **Contact**: the penalty is the missing stiffness across the thickness, plus a term of the element for curved opponents. Cut elements are watched at fixed cells whose area changes, because moving points have no simple derivative.
-- **Left out**: friction, large sliding between shells, contact in linear analyses, Nitsche, shear theory at the tips of cones.
+- **Left out**: contact in linear analyses, shear theory at the tips of cones. Friction and large sliding came with `iga_contact`, Nitsche's method with `iga_joints`.
 
 ## How the sixth step is built (`iga_postbuckling`)
 - **Imperfections** (`imperfect.py`) move control points; the kernel copies the model with its joints and rules. Conditions that depend on the geometry (clamps, poles) are made again. Amplitudes are ordinary design parameters. On trimmed shells functions are fitted inside the material.
@@ -117,7 +118,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Temperature**: a load, linear in the strains, so all derivatives of the energy serve it as well. Its load stiffness is symmetric.
 - **Inertia relief**: orthogonality to the rigid motions in the mass instead of a chosen support.
 - **Plane of symmetry**: the penalty of a clamp also held the turn of the normal in the plane, with an energy of the fourth order. Linear results did not show it; limit loads were 3 to 4 % too high and grew with the penalty. The comparison with finite elements found it.
-- **Left out**: edge moments in the expansions, gradients of the buckling load about a loaded state with a follower pressure, laminates whose angle or thickness varies along the shell (this needs a material per integration point in the kernel).
+- **Left out**: edge moments in the expansions, gradients of the buckling load about a loaded state with a follower pressure. Laminates that vary along the shell came with the seventh step.
 
 ## How the seventh step is built (`iga_tailored`)
 - **A law at every point**: a table of 33 numbers for each quadrature point (21 of A, B, D, 3 of the transverse shear, 3 of the density, 6 of the temperature) takes the place of the one law of a patch; without a table nothing changes. The kernel does not know fields.
@@ -171,7 +172,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Flow as a load**: piston theory gives a load stiffness and a load damping without symmetry, and `flutter` was generalised for the damping. So trimmed, stiffened and heated panels needed nothing of their own, and limit cycles come from the integration in time.
 - **Transfer by rigid arms** and not by the shape functions of the source: the resultant, the moment and the work are exact for any two meshes. Measured pressures have no areas; they get a smooth function through the points instead.
 - **Quadrature rules for means of stresses are kept** (`analyses._finer`): the states of a motion ask for the same divided rules again and again.
-- **Left out**: friction and energy conservation in contact, prescribed motions in time, derivatives by the size of the steps, loss factors that depend on the frequency, linear potential flow around Mach 1.
+- **Left out**: energy conservation in contact, prescribed motions of the supports in time, derivatives by the size of the steps, loss factors that depend on the frequency, linear potential flow around Mach 1.
 
 ## How the contact with sliding is built (`iga_contact`)
 - **Distance to a surface with its borders**, not a projection that ends at the border. It is continuous, so the force is, over joints, trimmed edges and free ends. The tangent changes there, which Newton's method with a line search bears.
@@ -192,7 +193,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Left out**: friction with a coefficient that depends on the speed, contact of rigid bodies with each other, their deformation after Hertz, derivatives by a given way, opponents with varying thickness, contact in linear analyses, an energy-conserving scheme.
 
 ## How the accuracy was examined (`iga_accuracy`)
-- **Joints stay with the penalty, and its error is removed afterwards.** One step of the method of multipliers, to the first order in 1 / alpha, needs only the stiffness of the joints and known vectors. A larger factor locks meshes that do not fit; a Nitsche term needs third derivatives in every kind of analysis. Results themselves keep the penalty, so
+- **Joints stay with the penalty, and its error is removed afterwards** (until `iga_joint3`, which made Nitsche's method the default). One step of the method of multipliers, to the first order in 1 / alpha, needs only the stiffness of the joints and known vectors. A larger factor locks meshes that do not fit; a Nitsche term needs third derivatives in every kind of analysis. Results themselves keep the penalty, so
   no gradient changes.
 - **Estimates solve the eigenvalue problem of the finer mesh.** The first version iterated from the coarse mode and found the finer version of that mode, not the lowest one. For coarse meshes of tubes and boxes it gave a hundredth of the error.
 - **`margin` separates elements and joints**, because their errors have opposite signs and can cancel on one mesh and not on the next.
@@ -218,7 +219,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **One function and a tape** (`src/flux.hpp`) in place of a reverse sweep by hand. Columns that follow from linearity are not computed.
 - **One side, not a mean**: with three shells on a line the forces of two are not equal. The side must be a leaf among all joints of the line; the first version chose it joint by joint, and the blade converged at first order.
 - **Stiffness of the stresses**: the product of strain, turn and opening may count once only; the sum over the three permutations must give the third derivative of the energy.
-- **Left out**: transverse shear, varying sections, two trimmed sides (the local quotient in cut elements), supports, a mean force for the energy-momentum scheme.
+- **Left out** at this step: transverse shear, varying sections, two trimmed sides and a mean force for the energy-momentum scheme, which came with `iga_joint2`, and supports, which came with `iga_joint4`.
 
 ## The default joints and the assembly made faster (`iga_speed3`)
 - **Operations at a point are recorded once and followed for four points at a time** (`src/program.hpp`). The functions of the joints and shells are templates. Run once with a symbol as the number they give a list of operations: equal ones are found by their hash, products with zero or one vanish, and what no result needs is dropped.
@@ -282,7 +283,7 @@ Unknowns q, control points P, design parameters p. All are exact derivatives of 
 - **Second derivatives by a compiled list.** The forward sweep, the terms of second order and the backward sweep are one list of sums. It is made once from the structure of the record; multiples and numbers used once are folded away. A quarter of the time before. It must not use which numbers happen to be zero: then the rounding depends on what a
   thread has done before. Products of four points at once, one half of the symmetric matrix.
 - **`coupling=None`** means Nitsche unless `penalty` is given: a factor that is asked for is never ignored without a word.
-- **Left out**: joints at which both shells go on, a method for the supports, a wider vector unit.
+- **Left out**: joints at which both shells go on, a wider vector unit. Supports came with `iga_joint4`.
 - **Energy-momentum scheme in fast rotations** was open here; see the next section.
 
 ## Joints by Nitsche's method everywhere (`iga_joint4`)

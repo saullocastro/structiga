@@ -102,7 +102,7 @@ class ShapeGradient:
 
     See Also
     --------
-    Patch.pull_back, Patch.chain
+    structiga.Patch.pull_back, structiga.Patch.chain
     StructureGradient : The same for several shells.
 
     Notes
@@ -510,7 +510,7 @@ def _embed(model, i, value, P, w, d=None, own=None, moved=None, fields=None):
 
 def _no_contact(model, what):
     if model._contacts:
-        raise ValueError(f"{what}: contact is only possible in the nonlinear static analysis and its gradients")
+        raise ValueError(f"{what}: contact is only possible in the nonlinear static analysis, in quasistatic() and in transient(), and in their gradients")
 
 
 def d_fint(shell, d, a):

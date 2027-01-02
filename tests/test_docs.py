@@ -14,6 +14,28 @@ def test_docstrings():
     assert n > 60 and not bad and ran > 5 and failed == 0
 
 
+def test_lists():
+    """All public names are on the API page, all notebooks and pages in the lists, and the files of the repository that the pages name exist."""
+    import glob
+    import inspect
+    import re
+    import check_docs
+    import structiga as si
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    read = lambda *name: open(os.path.join(root, *name), encoding="utf-8").read()
+    listed = check_docs.listed()
+    for name in si.__all__:
+        o = getattr(si, name)
+        assert (name if inspect.ismodule(o) else f"{o.__module__}.{o.__name__}".replace("structiga.", "", 1)) in listed, name
+    names = lambda *pattern: {os.path.splitext(os.path.basename(x))[0] for x in glob.glob(os.path.join(root, *pattern))}
+    assert names("notebooks", "*.ipynb") == set(re.findall(r"^notebooks/(\w+)$", read("doc", "source", "examples.md"), re.M))
+    assert names("doc", "source", "*.md") | {"api"} == set(re.findall(r"^(\w+)$", read("doc", "source", "index.md").split("toctree}")[1], re.M)) | {"index"}
+    texts = [os.path.join("doc", "source", x + ".md") for x in names("doc", "source", "*.md")] + ["README.md", os.path.join("docs", "DESIGN.md"), os.path.join("docs", "RELEASE.md")]
+    for text in texts:
+        for x in re.findall(r"`(?:python )?((?:tests|verification|notebooks|docs?|jobs)/[\w/.-]*\w)", read(text)):
+            assert os.path.exists(os.path.join(root, x)), (text, x)
+
+
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="older versions refuse such a file themselves")
 def test_syntax_of_older_versions():
     """Quotes inside a text f"..{x["a"]}.." are an error before Python 3.12."""

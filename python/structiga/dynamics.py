@@ -305,13 +305,13 @@ class Transient(Shown):
     step : float or array_like, optional
         Largest size of the steps, or the times of all steps, as ``other.steps`` of an earlier result. By default the size is chosen such that the estimated error is below `tolerance`.
     tolerance : float, optional
-        Estimated error of the displacements in one step, relative to the largest displacement so far.
+        Estimated error of the displacements in one step, relative to the largest displacement so far. 0.001 by default.
     scheme : str, optional
         ``"generalized-alpha"`` or ``"energy-momentum"``.
     dissipation : float, optional
-        Ratio :math:`\rho` between 0 and 1 by which a step of the generalized-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once.
+        Ratio :math:`\rho` between 0 and 1 by which a step of the generalized-alpha scheme multiplies vibrations much faster than the steps. 1 keeps them, 0 removes them at once. 0.8 by default.
     damping : tuple of float, optional
-        Factors (a, b) of the damping forces: a times the mass, and b times the stiffness of the material. For large rotations the second acts on the rates of the strains, so that a rigid motion is not damped.
+        Factors (a, b) of the damping forces: a times the mass, and b times the stiffness of the material. For large rotations the second acts on the rates of the strains, so that a rigid motion is not damped. (0, 0) by default.
     start : Static, Nonlinear, tuple or array_like, optional
         Displacements at the start: a loaded state of the same model, as ``(path, i)`` the step i, or a vector, shape (n,). By default zero.
     velocity : tuple or array_like, optional
@@ -325,7 +325,7 @@ class Transient(Shown):
     rotary : bool, optional
         Rotary inertia for small displacements, as in ``Shell.frequencies``. With large displacements it is neglected.
     memory : float, optional
-        Memory for the states of all steps in megabytes. If it does not suffice, some are kept and those between them are computed again for the gradients.
+        Memory for the states of all steps in megabytes. If it does not suffice, some are kept and those between them are computed again for the gradients. 256 by default.
 
     Attributes
     ----------

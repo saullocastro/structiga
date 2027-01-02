@@ -79,12 +79,12 @@ class Factor:
     ----------
     A : sparse matrix, shape (n, n)
         Real matrix. Symmetric ones take half the time and memory.
-    last : int, default 0
-        Number of rows and columns at the end that border the matrix. They are eliminated last, so they do not spoil the ordering.
+    last : int, optional
+        0 by default. Number of rows and columns at the end that border the matrix. They are eliminated last, so they do not spoil the ordering.
+    pivoting : bool, optional
+        True by default: choose pivots in the last block. Then a matrix whose leading part is singular, as that of a bordered system at a critical point, is solved accurately. Without it, `negative` is known.
     like : Factor, optional
         Factors of a matrix with nearly the same pattern. Their order is used if it suits.
-    pivoting : bool, default True
-        Choose pivots in the last block. Then a matrix whose leading part is singular, as that of a bordered system at a critical point, is solved accurately. Without it, `negative` is known.
 
     Attributes
     ----------
@@ -131,12 +131,24 @@ class Factor:
 
     @property
     def pivots(self):
-        """The diagonal D in the order of the unknowns; their signs are those of the eigenvalues if the matrix is symmetric and no pivots were chosen."""
+        """The diagonal D in the order of the unknowns; their signs are those of the eigenvalues if the matrix is symmetric and no pivots were chosen.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (n,).
+        """
         return self._f.pivots
 
     @property
     def sign(self):
-        """Sign of the determinant."""
+        """Sign of the determinant.
+
+        Returns
+        -------
+        int
+            1 or -1.
+        """
         return self._f.sign
 
     def _other(self):
@@ -145,14 +157,38 @@ class Factor:
         return self._lu
 
     def once(self, b, trans="N"):
-        """Solution without the check, for iterations that check their results themselves. Several right-hand sides are columns."""
+        """Solution without the check, for iterations that check their results themselves.
+
+        Parameters
+        ----------
+        b : array_like
+            Right-hand side, shape (n,), or several as columns, shape (n, m).
+        trans : str, optional
+            "N" by default; "T" solves with the transposed matrix.
+
+        Returns
+        -------
+        numpy.ndarray
+            Solution in the shape of `b`.
+        """
         b = np.asarray(b, float)
         if self.fallback:
             return self._other().solve(b, trans)
         return self._f.solve(b[None], trans != "N")[0] if b.ndim == 1 else self._f.solve(np.ascontiguousarray(b.T), trans != "N").T
 
     def flexibility(self, at):
-        """Rows and columns of the inverse matrix, for the unknowns with the numbers `at`: the displacements there by unit forces there. Needs factors without pivoting."""
+        """Rows and columns of the inverse matrix for some unknowns: the displacements there by unit forces there.
+
+        Parameters
+        ----------
+        at : numpy.ndarray of int
+            Numbers of the k unknowns. The factors must be made without pivoting.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (k, k).
+        """
         if self.fallback:
             E = np.zeros((self.shape[0], len(at)))
             E[at, np.arange(len(at))] = 1.0
@@ -160,7 +196,20 @@ class Factor:
         return self._f.flexibility(at)
 
     def solve(self, b, trans="N"):
-        """Solution of A x = b, or of A' x = b with trans = "T", with the smallest backward error that refinement gives."""
+        """Solution of A x = b with the smallest backward error that refinement gives.
+
+        Parameters
+        ----------
+        b : array_like
+            Right-hand side, shape (n,), or several as columns, shape (n, m).
+        trans : str, optional
+            "N" by default; "T" solves with the transposed matrix.
+
+        Returns
+        -------
+        numpy.ndarray
+            Solution in the shape of `b`.
+        """
         b = np.asarray(b, float)
         if self.fallback or not b.size:
             return self._other().solve(b, trans) if b.size else b.copy()

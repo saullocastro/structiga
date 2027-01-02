@@ -441,7 +441,7 @@ class Extension:
     held : numpy.ndarray of bool
         Unknowns in given constraints, which are left as they are, shape (n,).
     share : float, optional
-        Functions are extended if their share of the shell, as a length relative to the elements, is smaller.
+        Functions are extended if their share of the shell, as a length relative to the elements, is smaller. 0.02 by default.
 
     Attributes
     ----------

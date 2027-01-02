@@ -167,7 +167,7 @@ def panel_sections(model, panel, E, nu, rho=0.0):
     panel : dict
         What ``stiffened_panel(..., idealization="shell")`` returns: thicknesses and offsets by tag.
     E, nu, rho : float
-        Isotropic material, as in :func:`structiga.isotropic`.
+        Isotropic material, as in :func:`structiga.isotropic`. 0 by default.
 
     Returns
     -------
@@ -882,7 +882,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : str, tuple, callable, list or entity of structCAD
-            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
+            Edges as in :meth:`edges_at`; or, if no edge has this tag, faces; or a vertex; or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`~structiga.Shell.locate`.
         directions : str or array_like, optional
             Any of the letters x, y, z; all by default. Or a vector: only the displacement along it. Or a direction of the shell itself: ``"normal"`` to the surface, for edges and flat faces; ``"across"`` the edge in the surface, or ``"along"`` the edge.
             These three need edges that cover a whole side of their face.
@@ -1107,7 +1107,7 @@ class CadStructure(Structure):
         Parameters
         ----------
         where : structcad.api.Vertex or tuple
-            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`locate`.
+            Vertex, or the position (x, y, z) of a vertex or any other point of a face, which stays there when the design changes, see :meth:`~structiga.Shell.locate`.
         force : array_like
             Force, shape (3,).
 
@@ -1208,7 +1208,7 @@ class CadStructure(Structure):
         where : str, callable or list
             What chooses the faces, see :meth:`shells_at`.
         normal, tangential : float, Value, Field or callable
-            Stiffness per area along the normal of the undeformed face and along the face, as in :meth:`structiga.Shell.add_foundation`. The side of the normal does not matter.
+            Stiffness per area along the normal of the undeformed face and along the face, as in :meth:`structiga.Shell.add_foundation`. The side of the normal does not matter. 0 by default.
 
         Raises
         ------

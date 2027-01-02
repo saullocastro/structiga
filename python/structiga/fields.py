@@ -2,7 +2,7 @@ r"""Fields over a shell: fibre angles, thicknesses and offsets that change from 
 
 A field takes the place of a number in :class:`structiga.Ply`: ``Ply(h, ..., angle=field)``. A laminate with a field has other stiffnesses at every point, see :class:`structiga.section.VaryingLaminate`.
 :class:`SplineField` is given by control values, :class:`FunctionField` by a function of the position. Fields can be added and multiplied, with numbers and with each other, so that the plies of a laminate can share
-one field: ``theta`` and ``-theta``. :func:`steered_thickness` gives the thickness that belongs to steered tows.
+one field: ``theta`` and ``-theta``. :func:`structiga.steered_thickness` gives the thickness that belongs to steered tows.
 
 Notes
 -----
@@ -260,9 +260,9 @@ class PlaneChart:
     Parameters
     ----------
     origin : array_like
-        Point with the coordinates (0, 0), shape (3,).
+        Point with the coordinates (0, 0), shape (3,). (0, 0, 0) by default.
     e1, e2 : array_like
-        Unit vectors of the two coordinates, shape (3,).
+        Unit vectors of the two coordinates, shape (3,). By default e1 is (1, 0, 0), e2 is (0, 1, 0).
     """
 
     def __init__(self, origin=(0, 0, 0), e1=(1, 0, 0), e2=(0, 1, 0)):
@@ -294,11 +294,11 @@ class CylinderChart:
     Parameters
     ----------
     origin : array_like
-        Point on the axis with the distance 0, shape (3,).
+        Point on the axis with the distance 0, shape (3,). (0, 0, 0) by default.
     axis : array_like
-        Direction of the axis, shape (3,).
+        Direction of the axis, shape (3,). (0, 1, 0) by default.
     zero : array_like
-        Direction of the angle 0; its part normal to the axis counts, shape (3,).
+        Direction of the angle 0; its part normal to the axis counts, shape (3,). (0, 0, 1) by default.
     """
 
     def __init__(self, origin=(0, 0, 0), axis=(0, 1, 0), zero=(0, 0, 1)):
@@ -360,7 +360,7 @@ class SplineField(Field):
     domain : tuple, optional
         With a chart: ``((first, last), (first, last))`` of the coordinates that belong to the ends of the splines.
     periodic : tuple of bool, optional
-        Close the field along a coordinate, as around a cylinder: the splines then have no ends there, and `knots` are not possible.
+        Close the field along a coordinate, as around a cylinder: the splines then have no ends there, and `knots` are not possible. (False, False) by default.
 
     Raises
     ------

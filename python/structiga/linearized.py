@@ -51,7 +51,7 @@ class Pairs:
     Parameters
     ----------
     limit : float, optional
-        Parts smaller than this share of the largest are left out.
+        Parts smaller than this share of the largest are left out. 1e-13 by default.
     """
 
     def __init__(self, limit=1e-13):
@@ -65,7 +65,7 @@ class Pairs:
         x, y : numpy.ndarray
             Vectors.
         f : float, optional
-            Factor.
+            Factor. 1 by default.
         """
         if f and np.any(x) and np.any(y):
             self.x.append(f * x), self.y.append(y)

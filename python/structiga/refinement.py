@@ -523,7 +523,7 @@ class Estimate:
     residual times its coefficient. These terms are given to the elements in the support of the function. The functions have the sum 1, so no derivatives and no jumps of forces are needed, and joints and supports are contained.
 
     **This is not a bound.** It is the distance to the finer model. If the error falls by the factor q with halved elements, the estimate is the share 1 - 1/q of the true error: nearly all of it for smooth solutions, a half for an error
-    of the first order. At re-entrant corners the order can be lower: a third was measured for a supported plate with a corner of 270 degrees. :attr:`margin` is twice the estimate for this reason. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory is not
+    of the first order. At re-entrant corners the order can be lower: a third was measured for a supported plate with a corner of 270 degrees. `margin` is twice the estimate for this reason. A buckle or a stress peak that neither mesh sees is missed. The bound of the failure index is taken at fixed points. The error of the shell theory is not
     contained. That by the penalty of the joints is, see :func:`joint_error`.
 
     References
@@ -549,7 +549,7 @@ class Estimate:
         Parameters
         ----------
         share : float, optional
-            Between 0 and 1.
+            Between 0 and 1. 0.6 by default.
 
         Returns
         -------
@@ -631,6 +631,11 @@ def joint_error(model, goal, state=None):
     float
         What has to be added to the result; 0 without joints.
 
+    Raises
+    ------
+    ValueError
+        For a buckling load under loads that follow the shell and are not conservative.
+
     Notes
     -----
     A joint with the stiffness :math:`k = \alpha D / h` opens by its force divided by k. For smooth solutions this is an error of the first order in h whatever the degree, about :math:`h / (\alpha L)`, and the elements have the order 2 (p - 1). Let :math:`K_j` be
@@ -700,6 +705,8 @@ def estimate(model, goal, state=None):
 
     Raises
     ------
+    TypeError
+        If `goal` is none of the results.
     ValueError
         If the model has contacts or cannot be repeated on a finer mesh.
 
@@ -815,11 +822,11 @@ def adapt(model, goal, tolerance, share=0.6, most=12, unknowns=200_000, safety=2
     tolerance : float
         Relative error of the result.
     share : float, optional
-        Share of the indicators of the elements that are divided in each step.
+        Share of the indicators of the elements that are divided in each step. 0.6 by default.
     most : int, optional
-        Largest number of meshes.
+        Largest number of meshes. 12 by default.
     unknowns : int, optional
-        No mesh with more unknowns than this is made.
+        No mesh with more unknowns than this is made. 200000 by default.
     safety : float, optional
         The estimate times this number is compared with the tolerance, as in the `margin` of :class:`Estimate`. 2 is right for an error that halves with the elements, the slowest that is common.
 

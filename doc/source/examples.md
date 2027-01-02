@@ -4,6 +4,7 @@
 :maxdepth: 1
 
 notebooks/linear_analyses
+notebooks/closed_answers
 notebooks/large_rotations
 notebooks/shape_gradients
 notebooks/stiffened_panel

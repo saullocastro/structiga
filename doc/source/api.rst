@@ -17,6 +17,11 @@ Model
 
 .. autofunction:: structiga.isotropic
 
+.. autoclass:: structiga.Value
+   :members:
+
+.. automodule:: structiga.varying
+
 .. autoclass:: structiga.varying.VaryingLaminate
    :members:
 
@@ -30,6 +35,8 @@ Model
 .. autoclass:: structiga.Structure
    :members:
    :inherited-members:
+
+.. automodule:: structiga.cad
 
 .. autoclass:: structiga.cad.CadStructure
    :members:
@@ -70,6 +77,10 @@ Warnings
 .. autofunction:: structiga.checks.crimping
 
 .. autofunction:: structiga.checks.bent
+
+.. autofunction:: structiga.checks.foundation_error
+
+.. autofunction:: structiga.checks.motion
 
 .. autofunction:: structiga.checks.read
 

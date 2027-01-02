@@ -142,6 +142,20 @@ def _lanczos(solve, K, B, m, start=None, most=240, tol=1e-11):
 def frequencies(K, M, m):
     r"""The m lowest eigenvalues :math:`\omega^2` of :math:`K x = \omega^2 M x` and their modes.
 
+    Parameters
+    ----------
+    K, M : sparse matrix
+        Stiffness and mass, symmetric, shape (n, n).
+    m : int
+        Number of eigenvalues.
+
+    Returns
+    -------
+    values : numpy.ndarray
+        Squares of the angular frequencies, shape (m,).
+    modes : numpy.ndarray
+        Shape (n, m).
+
     Notes
     -----
     The method of Lanczos with blocks of vectors [1]_ and the factors of K, that is with the shift zero, because the lowest values are wanted. The number of eigenvalues below a value between two results is the number of negative pivots of
@@ -185,6 +199,13 @@ def buckling(K, G, m, factor=None):
         Number of load factors.
     factor : Factor, optional
         Factors of K that are known already.
+
+    Returns
+    -------
+    values : numpy.ndarray
+        Load factors, shape (m,).
+    modes : numpy.ndarray
+        Shape (n, m).
 
     Notes
     -----

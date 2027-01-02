@@ -422,7 +422,7 @@ class Sliding(Levels):
     other : structiga.contact.Plane, structiga.contact.Sphere, structiga.contact.Cylinder or list of int
         Rigid body, or the numbers of shells that are joined smoothly and have the same faces. The shell `a` itself may be among them.
     friction : float or structiga.Value
-        Coefficient of friction.
+        Coefficient of friction. 0 by default.
     shear_limit : float, structiga.Value or None
         Largest shear traction.
     density : str, int or tuple of int

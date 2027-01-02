@@ -66,7 +66,7 @@ class Joint:
 
     See Also
     --------
-    Structure.add_joint : Join the patches at these points.
+    structiga.Structure.add_joint : Join the patches at these points.
     Curve : Points on one patch, for loads and supports.
 
     Notes
@@ -125,7 +125,7 @@ class Curve:
 
     See Also
     --------
-    Structure.add_support, Structure.add_curve_force
+    structiga.Structure.add_support, structiga.Structure.add_curve_force
     """
 
     def __init__(self, patch, uv, tangents=None, weights=None, elements=None, names=(), d_uv=None, d_tangents=None, d_weights=None):

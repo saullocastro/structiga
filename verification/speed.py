@@ -88,7 +88,7 @@ def task(s, what):
 
 def one(case, threads):
     import warnings
-    warnings.simplefilter("ignore")
+    warnings.simplefilter("always" if os.environ.get("SPEED_CHECKS") else "ignore")       # ignored warnings of coarse meshes are not computed
     sys.path.insert(0, os.path.join(HERE, "..", "tests"))
     import structiga as si
     import cad_shapes  # noqa: F401  its paths come after the package that was chosen
@@ -115,7 +115,10 @@ def main():
     p.add_argument("what", choices=["run", "one", "table"]), p.add_argument("words", nargs="*")
     p.add_argument("--threads", type=int, default=4), p.add_argument("--package", default=os.path.join(HERE, "..", "python")), p.add_argument("--out"), p.add_argument("--limit", type=float, default=280)
     p.add_argument("--coupling", choices=["nitsche", "penalty"]), p.add_argument("--repeat", type=int, default=1, help="the shortest time of so many runs")
+    p.add_argument("--checks", action="store_true", help="with the estimates behind the warnings of coarse meshes, as a user has them by default")
     a = p.parse_args()
+    if a.checks:
+        os.environ["SPEED_CHECKS"] = "1"
     if a.what == "one":
         return one(a.words[0], a.threads)
     if a.what == "table":

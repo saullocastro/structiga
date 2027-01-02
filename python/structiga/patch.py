@@ -488,7 +488,7 @@ class Patch(Fixed):
         elements : int or (int, int), optional
             Number of equal parts into which every element is divided along u and v. 1 by default.
         knots : tuple of array_like, optional
-            Further knots to insert along u and v; a value given twice is inserted twice.
+            Further knots to insert along u and v; a value given twice is inserted twice. No further ones by default.
 
         Returns
         -------

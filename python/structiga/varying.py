@@ -24,7 +24,7 @@ class VaryingLaminate(Laminate):
     plies : sequence of Ply
         The plies from the bottom to the top. Plies can have fields in common, also with a factor, such as ``theta`` and ``-theta``.
     direction, angle : optional
-        Material direction 1, from which the angles of the plies count, as in :class:`structiga.Section`.
+        Material direction 1, from which the angles of the plies count, as in :class:`structiga.Section`. 0 by default.
     offset : float, Value or Field, optional
         As in :class:`structiga.Laminate`. With ``h * 0.5`` for the total thickness h, the plies lie on the surface everywhere.
 
@@ -35,9 +35,9 @@ class VaryingLaminate(Laminate):
 
     See Also
     --------
-    Shell.section_at : The laminate at given points.
-    Shell.fiber_curvature : Curvature of the steered paths.
-    structiga.model.Model.with_fields : The same model with other control values.
+    structiga.Shell.section_at : The laminate at given points.
+    structiga.Shell.fiber_curvature : Curvature of the steered paths.
+    structiga.Shell.with_fields : The same model with other control values.
 
     Notes
     -----
@@ -110,7 +110,7 @@ class VaryingLaminate(Laminate):
         Parameters
         ----------
         strains, temperature : object
-            Not used.
+            Not used. (0, 0) by default.
 
         Raises
         ------

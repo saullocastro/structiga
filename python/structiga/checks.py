@@ -382,7 +382,7 @@ def support_moments(result):
 
     See Also
     --------
-    refinement.estimate : Solves on a finer mesh, for any result.
+    structiga.refinement.estimate : Solves on a finer mesh, for any result.
 
     Examples
     --------
@@ -481,7 +481,7 @@ def read(model, d, shell, uv, level=4):
     uv : numpy.ndarray
         Parameters of the places, shape (m, 2).
     level : int, optional
-        `stacklevel` of the warning.
+        `stacklevel` of the warning. 4 by default.
 
     Warns
     -----
@@ -546,7 +546,7 @@ def mesh_error(result):
 
     See Also
     --------
-    refinement.estimate : The error of one result, for any analysis that is linear.
+    structiga.refinement.estimate : The error of one result, for any analysis that is linear.
 
     Examples
     --------
@@ -841,7 +841,7 @@ def look(result, what, d, linear=True, level=3):
     linear : bool, optional
         Take the linear strains. True by default.
     level : int, optional
-        `stacklevel` of the warnings.
+        `stacklevel` of the warnings. 3 by default.
 
     Returns
     -------
@@ -931,7 +931,7 @@ def crimped(result, what, level=3):
     what : str
         ``"buckling"`` or ``"nonlinear"``.
     level : int, optional
-        `stacklevel` of the warning.
+        `stacklevel` of the warning. 3 by default.
 
     Returns
     -------
@@ -1061,7 +1061,7 @@ def motion(result, what, states, linear=True, together=False, level=3):
     together : bool, optional
         Whether the states are parts of one result, whose energies are added, as those of a random vibration. False by default: each one is judged.
     level : int, optional
-        `stacklevel` of the warnings.
+        `stacklevel` of the warnings. 3 by default.
 
     Returns
     -------

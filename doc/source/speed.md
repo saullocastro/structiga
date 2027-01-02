@@ -113,6 +113,9 @@ Seconds for the whole task without making the model, and the largest memory of t
 
 The wing box has no contact case.
 
+**The look at the mesh** behind an {class}`~structiga.AccuracyWarning` is not in the table: `speed.py` ignores the warnings, and then it is left out. With `--checks` it is measured. In the three models of about 10 000 unknowns, with one thread, a static analysis takes 1.3 to 1.7 times as long with it, five frequencies or load factors 1.4 to 1.9 times;
+with about 50 000 unknowns the static analysis takes up to 1.2 times. In an optimisation, where the mesh was judged before, leave it out with `warnings.simplefilter("ignore", si.AccuracyWarning)` or inside `with si.checks.quiet():`.
+
 **What the default joints cost** against penalties (`coupling="penalty"`) depends on the share of the points at joints. In the smallest stiffened panel, with four joint lines in few elements, one thread takes 1.3 times as long for the internal force, 1.5 times for a tangent, and 1.26 times for a static analysis or for the gradients. In larger models this is less.
 
 ## Against flat shell elements at equal accuracy

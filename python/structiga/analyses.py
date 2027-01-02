@@ -433,7 +433,7 @@ class Static(Shown):
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.model.Model.locate`. Its `value` is the displacement.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.Shell.locate`. Its `value` is the displacement.
         """
         return _point_gradient(self, uv, direction, self.d, shell)
 
@@ -449,7 +449,7 @@ class Static(Shown):
         direction : array_like
             Vector, shape (3,); the result is its product with the force per length.
         shell : int, optional
-            Number of the shell in a structure.
+            Number of the shell in a structure. 0 by default.
         gradient : bool, optional
             If True, a gradient whose `value` is the force. False by default: the number alone.
 
@@ -465,7 +465,7 @@ class Static(Shown):
 
         See Also
         --------
-        Structure.joint_results : Force and moment at the points of a joint, from its opening.
+        structiga.Structure.joint_results : Force and moment at the points of a joint, from its opening.
         measure_gradient : Derivatives of stresses, membrane forces and moments per length at points of the shells, also on the line of a joint.
 
         Notes
@@ -1233,7 +1233,7 @@ class Eigenvalues(Shown):
         Parameters
         ----------
         i : int, optional
-            Number of any eigenvalue of the group.
+            Number of any eigenvalue of the group. 0 by default.
         gap : float, optional
             As in :meth:`cluster`.
 
@@ -1283,7 +1283,7 @@ class Frequencies(Eigenvalues):
     shell : Shell
         Model; loads are not used.
     k : int
-        Number of frequencies.
+        Number of frequencies. 5 by default.
     rotary : bool, optional
         Include rotary inertia. By default only in shells with transverse shear.
     state : Static, Nonlinear or tuple, optional
@@ -1394,7 +1394,7 @@ class Buckling(Eigenvalues):
     shell : Shell
         Model with loads or prescribed displacements.
     k : int
-        Number of load factors.
+        Number of load factors. 5 by default.
     displacements : bool, optional
         Include the linear effect of the prebuckling displacements, see the Notes. False by default.
 
@@ -1524,7 +1524,7 @@ class Nonlinear(Shown):
     shell : Shell
         Model with loads or prescribed displacements, both multiplied by the load factor.
     method : str
-        ``NL_method`` of ``structsolve.Analysis``.
+        ``NL_method`` of ``structsolve.Analysis``. ``"NR"`` by default.
     options : dict
         Attributes of ``structsolve.Analysis``.
     mixed : bool, optional
@@ -2208,7 +2208,7 @@ class Nonlinear(Shown):
         Returns
         -------
         structiga.gradients.ShapeGradient
-            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.model.Model.locate`. Its `value` is the displacement.
+            Derivative of ``direction . u(uv)``, for a point that keeps its parameters (u, v), or its position (x, y, z), when the design changes, see :meth:`structiga.Shell.locate`. Its `value` is the displacement.
         """
         step = _Step(self, i)
         return _point_gradient(step, uv, direction, self.d[i], shell)
@@ -2365,7 +2365,7 @@ class Nonlinear(Shown):
 
         Returns
         -------
-        LimitPoint
+        structiga.analyses.LimitPoint
             Limit load, state, modes and gradient.
 
         Raises
