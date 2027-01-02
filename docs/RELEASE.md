@@ -60,4 +60,4 @@ identifiers:
 
 If the first release is yanked, `pip install structiga` has nothing else to take: release `0.1.1` soon. Never move a tag whose files are on PyPI.
 
-GitHub Pages allows about 1 GB for all versions together, and one version has 10 MB. Pages of old versions go with `python doc/deploy.py --remove 0.1.0 --base https://saullocastro.github.io/structiga/`.
+GitHub Pages allows about 1 GB for all versions together, and one version has about 15 MB. Pages of old versions go with `python doc/deploy.py --remove 0.1.0 --base https://saullocastro.github.io/structiga/`.

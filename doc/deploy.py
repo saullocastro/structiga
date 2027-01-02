@@ -1,10 +1,10 @@
 """Put the documentation of one version on the branch gh-pages, next to that of the other versions.
 
-    python doc/deploy.py doc/build/html main            # after every push to the main branch
-    python doc/deploy.py doc/build/html 1.2.0           # after the tag 1.2.0
-    python doc/deploy.py --remove 1.2.0                 # takes a withdrawn release from the site
+    python doc/deploy.py doc/build/html main --base URL          # after every push to the main branch
+    python doc/deploy.py doc/build/html 1.2.0 --base URL         # after the tag 1.2.0
+    python doc/deploy.py --remove 1.2.0 --base URL               # takes a withdrawn release from the site
 
-The site has one folder for each release, which stays as it is unless its tag is built again, and the folder `main`, which is replaced. At its root are
+URL is the address of the site, such as https://name.github.io/package/. The site has one folder for each release, which stays as it is unless its tag is built again, and the folder `main`, which is replaced. At its root are
 
 - ``versions.json``, from which the menu of versions on every page is made, also on the pages of old releases;
 - ``index.html``, which leads to the latest release, or to `main` as long as there is none;
