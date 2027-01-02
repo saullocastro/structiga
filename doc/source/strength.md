@@ -66,9 +66,9 @@ Largest index of an L-shaped plate in tension with a sharp corner, and of a skin
 | farther than 20 | 0.161 | 0.167 | 0.170 | 0.171 |
 | mean over 10 | | | 0.213 | 0.215 |
 | mean over 20 | | 0.181 | 0.183 | 0.185 |
-| Joint, everywhere | 0.347 | 0.404 | 0.473 | 0.561 |
-| farther than 10 | 0.269 | 0.289 | 0.274 | 0.273 |
-| farther than 20 | 0.267 | 0.264 | 0.264 | 0.262 |
+| Joint, everywhere | 0.348 | 0.405 | 0.474 | 0.560 |
+| farther than 10 | 0.266 | 0.288 | 0.274 | 0.273 |
+| farther than 20 | 0.266 | 0.264 | 0.264 | 0.262 |
 | mean over 10 | | | 0.330 | 0.334 |
 | mean over 20 | | 0.290 | 0.294 | 0.295 |
 

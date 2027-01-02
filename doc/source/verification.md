@@ -110,7 +110,7 @@ Trimmed shells (`tests/test_trimmed.py`, `verification/trimmed.py`). The first f
 |---|---|---|
 | Plate with a hole (Kirsch), stresses, error in the norm of the energy, 8, 16, 32 elements per side | p = 3: 16 %, 4.0 %, 0.18 %; p = 4: 11 %, 3.6 %, 0.08 % | 0 |
 | The same, largest stress | 2.970, 3.022 | 3 |
-| Clamped disk cut from a square, 16 elements: deflection, frequencies | 0.99995, 10.216, 21.269 | 1, 10.2158, 21.2604 |
+| Clamped disk cut from a square, degree 3, 16 elements: deflection, frequencies | 1.000005, 10.2159, 21.2615 | 1, 10.2158, 21.2604 |
 | Supported square cut obliquely, 16 elements, degree 3: deflection, frequency, buckling | 2e-5, -9e-6, -6e-5 | 0 |
 | Thick circular plate with a pole, load x, degree 4, 8 elements, deflection | 6e-8 | closed Reissner-Mindlin solution |
 | Cantilever 4 m long with an I section of 50 mm, compliance | 4.70174e-5 | beam: 4.6999e-5 without, 4.7032e-5 with shear of the web |
@@ -166,13 +166,13 @@ remedies of {func}`structiga.supports.condition` the condition number has no lim
 
 | Part of the elements inside | condition number | frequency 1, 2 | load factor | condition number without scaling | load factor without extension |
 |---|---|---|---|---|---|
-| 1e-7 | 2.1e4 | 80.416, 190.40 | 31700 | > 1e15 | 356 |
-| 1e-5 | 2.1e4 | 80.416, 190.40 | 31700 | > 1e15 | 3550 |
-| 1e-3 | 2.1e4 | 80.414, 190.36 | 31692 | > 1e15 | 31363 |
-| 0.01 | 2.1e4 | 80.399, 189.95 | 31614 | 7e13 | 31605 |
-| 0.1 | 1.5e4 | 80.207, 186.00 | 30846 | 8e8 | 30846 |
-| 0.5 | 1.5e4 | 78.652, 171.77 | 27727 | 5e6 | 27727 |
-| 0.999 | 1.4e4 | 74.957, 159.24 | 24432 | 5e6 | 24432 |
+| 1e-7 | 2.1e4 | 80.417, 190.40 | 31779 | > 1e15 | 355 |
+| 1e-5 | 2.1e4 | 80.417, 190.40 | 31779 | > 1e15 | 3540 |
+| 1e-3 | 2.1e4 | 80.415, 190.36 | 31771 | > 1e15 | 31399 |
+| 0.01 | 2.1e4 | 80.400, 189.95 | 31692 | 4e13 | 31683 |
+| 0.1 | 1.5e4 | 80.208, 186.00 | 30919 | 5e8 | 30919 |
+| 0.5 | 1.5e4 | 78.654, 171.76 | 27780 | 3e6 | 27780 |
+| 0.999 | 1.4e4 | 74.959, 159.23 | 24468 | 3e6 | 24468 |
 
 All gradients are compared with structures built again (`tests/test_trimmed_gradients.py`): a hole that moves and grows, a blade that slides over a skin, a blade on arms, a curved panel whose weights change, and a wing box with moving ribs, spar and
 hole. The differences are 1e-5 to 1e-9 of the results, down to the precision of the linear equations.
@@ -237,17 +237,17 @@ Times on the same computer with one thread: on 100 x 100 cubic elements the thir
 |---|---|---|
 | Column with a constant pull of 0.4 of Euler's load, load factor for the pressure | 1.40003 | 1.4 |
 | Plate on four supports, constant force along one side, buckling along the other | within 2e-4 | {math}`N_x (m/a)^2 + N_y (n/b)^2 = \pi^2 D\, ((m/a)^2 + (n/b)^2)^2`, from the differential equation |
-| Cylinder with constant pressure inside, axial force; without pressure and with it | within 2e-3 | own solution by single waves with the exact change of the curvature; its limit is the axisymmetric mode, which no pressure moves [5] |
+| Cylinder with constant pressure inside, axial force; without pressure and with it | within 2e-3 | own solution by single waves with the exact change of the curvature; its limit is the axisymmetric mode, which no pressure moves [8] |
 | Beck's column with a constant dead force at its tip | within 1e-3 | own beam elements, which give 20.051 without that force |
-| Long beam on a foundation, force at a free end, deflection; energy of the foundation | within 2e-4 of the largest; 3/4 of the whole to 1e-3 | {math}`w = 2 P \beta / k\; e^{-\beta x} \cos \beta x`, from {math}`E I\, w'''' + k w = 0` [6] |
+| Long beam on a foundation, force at a free end, deflection; energy of the foundation | within 2e-4 of the largest; 3/4 of the whole to 1e-3 | {math}`w = 2 P \beta / k\; e^{-\beta x} \cos \beta x`, from {math}`E I\, w'''' + k w = 0` [9] |
 | Its bending moment | within 1 % of the largest, but 8 % at the free end, where it should be zero | the same |
 | Plate on a foundation, deflection, frequencies, buckling load | within 1e-5, 1e-3, 2e-3 | Navier's solutions of {math}`D \nabla^4 w + k w = p` |
 | Strip pulled along its bed, displacement of the end | within 1e-6 | {math}`F / (E h c)\, \coth c L` with {math}`c^2 = k_t / (E h)` |
-| Beck's column on a foundation: critical force, square of the frequency | the same to 1e-4; larger by {math}`k / m` to 1e-3 | Smith and Herrmann [7]: the foundation does not change the critical force |
+| Beck's column on a foundation: critical force, square of the frequency | the same to 1e-4; larger by {math}`k / m` to 1e-3 | Smith and Herrmann [10]: the foundation does not change the critical force |
 | Open tank full of water, degree 4, moment at the base as read; with the error from the reactions | about -4 %; within 0.4 % | Timoshenko's formula for a long wall |
 
-[5] NACA Report 1027, opened: the buckling stress never exceeds {math}`0.605\, E h / R`, whatever the pressure. [6] The equation and the solution for the infinite beam were read in lecture notes of NPTEL (lecture 11); the solution for the beam that begins at the force was derived for the test. Hetenyi's book was not opened.
-[7] T. E. Smith and G. Herrmann, "Stability of a beam on an elastic foundation subjected to a follower force", 1972; only the abstract was read.
+[8] NACA Report 1027, opened: the buckling stress never exceeds {math}`0.605\, E h / R`, whatever the pressure. [9] The equation and the solution for the infinite beam were read in lecture notes of NPTEL (lecture 11); the solution for the beam that begins at the force was derived for the test. Hetenyi's book was not opened.
+[10] T. E. Smith and G. Herrmann, "Stability of a beam on an elastic foundation subjected to a follower force", 1972; only the abstract was read.
 
 Derivatives of buckling loads, frequencies, limit points, states and stresses by the constant loads, the stiffnesses of the foundation, the shape and the thickness agree with models built again (`tests/test_hold_loads.py`, `tests/test_foundation.py`). The errors of moments at clamps: `tests/test_support_moments.py`.
 

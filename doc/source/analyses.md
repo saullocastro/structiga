@@ -39,7 +39,7 @@ If the rotations before buckling are large, linear buckling is the wrong questio
 (constant-loads)=
 ### Loads that stay while others grow
 
-A shell carries a pressure that does not change, and then an axial force grows until it buckles. {meth}`~structiga.model.Model.hold_loads` keeps the loads that the model has at that moment; those added afterwards grow:
+A shell carries a pressure that does not change, and then an axial force grows until it buckles. {meth}`~structiga.Shell.hold_loads` keeps the loads that the model has at that moment; those added afterwards grow:
 
 ```python
 shell.add_pressure(2e4)                 # stays
@@ -99,12 +99,14 @@ the results. Tangent matrices until the final load (`verification/convergence.py
 | | 1 | 15 | 8 |
 | Cantilever rolled up to a circle | 0.1 | 125 | 69 |
 | | 0.25 | 111 | 101 |
-| | 1 | 67 | 145 |
+| | 1 | 67 | 135 |
 | Hemisphere | 0.1 | 72 | 50 |
-| | 1 | 94 | 39 |
+| | 1 | 141 | 38 |
 | Slit ring | 0.1 | 162 | 61 |
-| | 0.25 | 233 | 126 |
-| | 1 | 393 | 144 |
+| | 0.25 | 233 | 131 |
+| | 1 | 393 | 202 |
+
+Where steps are cut, as with the increment 1, the number depends on rounding.
 
 The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try `mixed=False`.
 The residual of a thin shell may go up and down before it falls. By default load control takes this for a failure and cuts the step, since near a limit point it is one; with `too_slow_TOL=-1e9, maxNumIter=80` the iterations go on, as in this table. The slit ring needs it.
