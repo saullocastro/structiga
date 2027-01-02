@@ -96,7 +96,7 @@
     "\n",
     "**Buckling.** The function $-\\frac1\\rho \\ln \\sum_i e^{-\\rho \\lambda_i}$ of the lowest six load factors is smooth and never above the smallest one.\n",
     "\n",
-    "**Flutter.** {meth}`~structiga.model.Model.panel_flutter` finds the factor of the density of the flow at which a vibration of the compressed panel starts to grow.\n",
+    "**Flutter.** {meth}`~structiga.Shell.panel_flutter` finds the factor of the density of the flow at which a vibration of the compressed panel starts to grow.\n",
     "\n",
     "**Blast.** The panel starts from its state under the compression and moves for 10 ms, with displacements larger than its thickness. The bound of the stress is the p-norm of order 40 over all points and all times, a few per cent above the largest value."
    ]

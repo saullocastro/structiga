@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -406,6 +413,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -538,6 +552,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_analyses.html">Linear analyses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="closed_answers.html">Analyses with closed answers</a></li>
 <li class="toctree-l1"><a class="reference internal" href="large_rotations.html">Large rotations</a></li>
 <li class="toctree-l1"><a class="reference internal" href="shape_gradients.html">Gradients with respect to the shape of a CAD part</a></li>
 <li class="toctree-l1"><a class="reference internal" href="stiffened_panel.html">A stiffened panel: joints, buckling, postbuckling and design gradients</a></li>
@@ -890,7 +905,7 @@ steered, varying thickness       thickness times 1.02:  559 g (-29%), load facto
 </div>
 <p>Steering alone saves about a tenth of the mass, steering and local thickness together more than a quarter, at the same load factor and after the correction.</p>
 <p>What the comparison leaves out: the strength of the material, imperfections, which matter where several modes buckle together, and the cost of dropping plies. The thickness is a smooth field here; a real laminate changes it in steps of one ply. The constraints for all these can be added in the same way, as every
-result has its derivatives with respect to the fields. If the thickness should follow from the steering itself, as with overlapping tows of constant width, use <code class="xref py py-func docutils literal notranslate"><span class="pre">steered_thickness()</span></code> in the place of the field <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
+result has its derivatives with respect to the fields. If the thickness should follow from the steering itself, as with overlapping tows of constant width, use <a class="reference internal" href="../api.html#structiga.steered_thickness" title="structiga.steered_thickness"><code class="xref py py-func docutils literal notranslate"><span class="pre">steered_thickness()</span></code></a> in the place of the field <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
 </section>
 </section>
 

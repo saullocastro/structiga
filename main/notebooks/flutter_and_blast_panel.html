@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -406,6 +413,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -538,6 +552,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_analyses.html">Linear analyses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="closed_answers.html">Analyses with closed answers</a></li>
 <li class="toctree-l1"><a class="reference internal" href="large_rotations.html">Large rotations</a></li>
 <li class="toctree-l1"><a class="reference internal" href="shape_gradients.html">Gradients with respect to the shape of a CAD part</a></li>
 <li class="toctree-l1"><a class="reference internal" href="stiffened_panel.html">A stiffened panel: joints, buckling, postbuckling and design gradients</a></li>
@@ -695,7 +710,7 @@ no damping, which is on the safe side here.</p>
 <section id="one-design-three-constraints-and-their-derivatives">
 <h2>One design: three constraints and their derivatives<a class="headerlink" href="#one-design-three-constraints-and-their-derivatives" title="Link to this heading">#</a></h2>
 <p><strong>Buckling.</strong> The function <span class="math notranslate nohighlight">\(-\frac1\rho \ln \sum_i e^{-\rho \lambda_i}\)</span> of the lowest six load factors is smooth and never above the smallest one.</p>
-<p><strong>Flutter.</strong> <code class="xref py py-meth docutils literal notranslate"><span class="pre">panel_flutter()</span></code> finds the factor of the density of the flow at which a vibration of the compressed panel starts to grow.</p>
+<p><strong>Flutter.</strong> <a class="reference internal" href="../api.html#structiga.Shell.panel_flutter" title="structiga.Shell.panel_flutter"><code class="xref py py-meth docutils literal notranslate"><span class="pre">panel_flutter()</span></code></a> finds the factor of the density of the flow at which a vibration of the compressed panel starts to grow.</p>
 <p><strong>Blast.</strong> The panel starts from its state under the compression and moves for 10 ms, with displacements larger than its thickness. The bound of the stress is the p-norm of order 40 over all points and all times, a few per cent above the largest value.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">

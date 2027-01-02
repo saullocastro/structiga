@@ -149,10 +149,10 @@ With degree 4 the errors end at some 1e-9, the second order in the penalty.
 
 | Mesh of the panel | Unknowns | Load, N | Error |
 |---|---|---|---|
-| uniform, 16 x 24 | 2 910 | 72 128 | 1.3e-3 |
-| uniform, 32 x 48 | 8 506 | 72 082 | 6.4e-4 |
-| 16 x 24, halved 3 and 2 times at the corners | 5 178 | 72 055 | 2.7e-4 |
-| halved 5 and 4 times | 7 570 | 72 041 | 6e-5 |
+| uniform, 16 x 24 | 2 910 | 72 136 | 1.4e-3 |
+| uniform, 32 x 48 | 8 506 | 72 086 | 6.9e-4 |
+| 16 x 24, halved 3 and 2 times at the corners | 5 178 | 72 056 | 2.8e-4 |
+| halved 5 and 4 times | 7 570 | 72 041 | 7e-5 |
 | halved 9 and 8 times | 13 650 | 72 036 | |
 
 `refined("corners", levels=4)` does the same with fewer elements.

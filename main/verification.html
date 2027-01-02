@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
   </a>
@@ -401,6 +408,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="analyses.html">
     Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="supported.html">
+    What works with what
   </a>
 </li>
 
@@ -966,8 +980,8 @@ series, polynomials or differential equations. It prints the errors on several m
 <td><p>2.970, 3.022</p></td>
 <td><p>3</p></td>
 </tr>
-<tr class="row-even"><td><p>Clamped disk cut from a square, 16 elements: deflection, frequencies</p></td>
-<td><p>0.99995, 10.216, 21.269</p></td>
+<tr class="row-even"><td><p>Clamped disk cut from a square, degree 3, 16 elements: deflection, frequencies</p></td>
+<td><p>1.000005, 10.2159, 21.2615</p></td>
 <td><p>1, 10.2158, 21.2604</p></td>
 </tr>
 <tr class="row-odd"><td><p>Supported square cut obliquely, 16 elements, degree 3: deflection, frequency, buckling</p></td>
@@ -1180,52 +1194,52 @@ remedies of <a class="reference internal" href="api.html#structiga.supports.cond
 <tbody>
 <tr class="row-even"><td><p>1e-7</p></td>
 <td><p>2.1e4</p></td>
-<td><p>80.416, 190.40</p></td>
-<td><p>31700</p></td>
+<td><p>80.417, 190.40</p></td>
+<td><p>31779</p></td>
 <td><p>&gt; 1e15</p></td>
-<td><p>356</p></td>
+<td><p>355</p></td>
 </tr>
 <tr class="row-odd"><td><p>1e-5</p></td>
 <td><p>2.1e4</p></td>
-<td><p>80.416, 190.40</p></td>
-<td><p>31700</p></td>
+<td><p>80.417, 190.40</p></td>
+<td><p>31779</p></td>
 <td><p>&gt; 1e15</p></td>
-<td><p>3550</p></td>
+<td><p>3540</p></td>
 </tr>
 <tr class="row-even"><td><p>1e-3</p></td>
 <td><p>2.1e4</p></td>
-<td><p>80.414, 190.36</p></td>
-<td><p>31692</p></td>
+<td><p>80.415, 190.36</p></td>
+<td><p>31771</p></td>
 <td><p>&gt; 1e15</p></td>
-<td><p>31363</p></td>
+<td><p>31399</p></td>
 </tr>
 <tr class="row-odd"><td><p>0.01</p></td>
 <td><p>2.1e4</p></td>
-<td><p>80.399, 189.95</p></td>
-<td><p>31614</p></td>
-<td><p>7e13</p></td>
-<td><p>31605</p></td>
+<td><p>80.400, 189.95</p></td>
+<td><p>31692</p></td>
+<td><p>4e13</p></td>
+<td><p>31683</p></td>
 </tr>
 <tr class="row-even"><td><p>0.1</p></td>
 <td><p>1.5e4</p></td>
-<td><p>80.207, 186.00</p></td>
-<td><p>30846</p></td>
-<td><p>8e8</p></td>
-<td><p>30846</p></td>
+<td><p>80.208, 186.00</p></td>
+<td><p>30919</p></td>
+<td><p>5e8</p></td>
+<td><p>30919</p></td>
 </tr>
 <tr class="row-odd"><td><p>0.5</p></td>
 <td><p>1.5e4</p></td>
-<td><p>78.652, 171.77</p></td>
-<td><p>27727</p></td>
-<td><p>5e6</p></td>
-<td><p>27727</p></td>
+<td><p>78.654, 171.76</p></td>
+<td><p>27780</p></td>
+<td><p>3e6</p></td>
+<td><p>27780</p></td>
 </tr>
 <tr class="row-even"><td><p>0.999</p></td>
 <td><p>1.4e4</p></td>
-<td><p>74.957, 159.24</p></td>
-<td><p>24432</p></td>
-<td><p>5e6</p></td>
-<td><p>24432</p></td>
+<td><p>74.959, 159.23</p></td>
+<td><p>24468</p></td>
+<td><p>3e6</p></td>
+<td><p>24468</p></td>
 </tr>
 </tbody>
 </table>
@@ -1358,7 +1372,7 @@ Values of the finite elements: <code class="docutils literal notranslate"><span 
 </tr>
 <tr class="row-even"><td><p>Cylinder with constant pressure inside, axial force; without pressure and with it</p></td>
 <td><p>within 2e-3</p></td>
-<td><p>own solution by single waves with the exact change of the curvature; its limit is the axisymmetric mode, which no pressure moves [5]</p></td>
+<td><p>own solution by single waves with the exact change of the curvature; its limit is the axisymmetric mode, which no pressure moves [8]</p></td>
 </tr>
 <tr class="row-odd"><td><p>Beck’s column with a constant dead force at its tip</p></td>
 <td><p>within 1e-3</p></td>
@@ -1366,7 +1380,7 @@ Values of the finite elements: <code class="docutils literal notranslate"><span 
 </tr>
 <tr class="row-even"><td><p>Long beam on a foundation, force at a free end, deflection; energy of the foundation</p></td>
 <td><p>within 2e-4 of the largest; 3/4 of the whole to 1e-3</p></td>
-<td><p><span class="math notranslate nohighlight">\(w = 2 P \beta / k\; e^{-\beta x} \cos \beta x\)</span>, from <span class="math notranslate nohighlight">\(E I\, w'''' + k w = 0\)</span> [6]</p></td>
+<td><p><span class="math notranslate nohighlight">\(w = 2 P \beta / k\; e^{-\beta x} \cos \beta x\)</span>, from <span class="math notranslate nohighlight">\(E I\, w'''' + k w = 0\)</span> [9]</p></td>
 </tr>
 <tr class="row-odd"><td><p>Its bending moment</p></td>
 <td><p>within 1 % of the largest, but 8 % at the free end, where it should be zero</p></td>
@@ -1382,7 +1396,7 @@ Values of the finite elements: <code class="docutils literal notranslate"><span 
 </tr>
 <tr class="row-even"><td><p>Beck’s column on a foundation: critical force, square of the frequency</p></td>
 <td><p>the same to 1e-4; larger by <span class="math notranslate nohighlight">\(k / m\)</span> to 1e-3</p></td>
-<td><p>Smith and Herrmann [7]: the foundation does not change the critical force</p></td>
+<td><p>Smith and Herrmann [10]: the foundation does not change the critical force</p></td>
 </tr>
 <tr class="row-odd"><td><p>Open tank full of water, degree 4, moment at the base as read; with the error from the reactions</p></td>
 <td><p>about -4 %; within 0.4 %</p></td>
@@ -1391,8 +1405,8 @@ Values of the finite elements: <code class="docutils literal notranslate"><span 
 </tbody>
 </table>
 </div>
-<p>[5] NACA Report 1027, opened: the buckling stress never exceeds <span class="math notranslate nohighlight">\(0.605\, E h / R\)</span>, whatever the pressure. [6] The equation and the solution for the infinite beam were read in lecture notes of NPTEL (lecture 11); the solution for the beam that begins at the force was derived for the test. Hetenyi’s book was not opened.
-[7] T. E. Smith and G. Herrmann, “Stability of a beam on an elastic foundation subjected to a follower force”, 1972; only the abstract was read.</p>
+<p>[8] NACA Report 1027, opened: the buckling stress never exceeds <span class="math notranslate nohighlight">\(0.605\, E h / R\)</span>, whatever the pressure. [9] The equation and the solution for the infinite beam were read in lecture notes of NPTEL (lecture 11); the solution for the beam that begins at the force was derived for the test. Hetenyi’s book was not opened.
+[10] T. E. Smith and G. Herrmann, “Stability of a beam on an elastic foundation subjected to a follower force”, 1972; only the abstract was read.</p>
 <p>Derivatives of buckling loads, frequencies, limit points, states and stresses by the constant loads, the stiffnesses of the foundation, the shape and the thickness agree with models built again (<code class="docutils literal notranslate"><span class="pre">tests/test_hold_loads.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_foundation.py</span></code>). The errors of moments at clamps: <code class="docutils literal notranslate"><span class="pre">tests/test_support_moments.py</span></code>.</p>
 </section>
 <section id="laminates-that-vary-loads-without-a-potential-symmetry-classes">
@@ -1577,11 +1591,11 @@ a moving hole and a moving blade (<code class="docutils literal notranslate"><sp
 </tr>
 <tr class="row-even"><td><p>Tumbling flexible cylinder: total energy after the loads</p></td>
 <td><p>438.6 to 438.9</p></td>
-<td><p>438.660 (Fourier and Legendre series, explicit steps, <code class="docutils literal notranslate"><span class="pre">verification/tumbling_cylinder.py</span></code>)</p></td>
+<td><p>438.660 (Fourier and Legendre series, explicit steps, <code class="docutils literal notranslate"><span class="pre">verification/tumbling_cylinder.py</span> <span class="pre">10</span> <span class="pre">4</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p>Its strain energy at 0.83 s, 1 s, 1.25 s</p></td>
 <td><p>93.7, and within 1 %</p></td>
-<td><p>93.614, 73.626, 4.322 (the same)</p></td>
+<td><p>93.614, 73.626, 4.322 (the same; 93.50 to 93.62, 73.6 to 73.9 and 4.3 to 4.5 with more waves or a higher degree)</p></td>
 </tr>
 <tr class="row-even"><td><p>The same on 32 x 3 cubic elements: total and strain energy at 0.83 s</p></td>
 <td><p>434.1, 88.3</p></td>

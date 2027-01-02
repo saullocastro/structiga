@@ -2,7 +2,7 @@
 
 Not on PyPI yet: the first release is planned for January 2027. Until then the commands with `pip install structiga` do not work; install the development version, which needs a compiler (below): `pip install git+https://github.com/saullocastro/structiga`, and for structures from CAD shapes structCAD from `git+https://github.com/saullocastro/structCAD`. Install structCAD first if you want `[cad]` or `[test]`: pip does not find it by its name yet.
 
-structiga needs Python 3.10 or later. NumPy, SciPy and [structsolve](https://github.com/saullocastro/structsolve) are installed with it:
+structiga needs Python 3.10 or later. NumPy 1.21, SciPy 1.8 and [structsolve](https://github.com/saullocastro/structsolve) 0.14 or later are installed with it:
 
 ```
 pip install structiga
@@ -10,7 +10,7 @@ pip install structiga
 
 There are wheels for Linux (x86_64 and ARM, glibc 2.28 or newer), macOS (Intel and ARM) and Windows (x86_64). The kernel chooses the instructions of the processor when it is loaded; none newer than SSE2 is required. From the sources, `pip install .` builds the kernel and needs a C++17 compiler: GCC 9 or later, Clang, or on Windows the toolset ClangCL of Visual Studio. The environment variable `CXX` selects it. On Linux with a glibc older than 2.28 add `--only-binary=numpy,scipy`: the newest NumPy and SciPy have no wheels there, and pip then takes the last ones that do.
 
-[structCAD](https://github.com/saullocastro/structCAD) makes the geometry. It is needed only for
+[structCAD](https://github.com/saullocastro/structCAD) makes the geometry; its first release, 0.1.0, is the oldest that fits. It is needed only for
 {meth}`structiga.Structure.from_shape`, {meth}`structiga.Patch.from_face` and {meth}`structiga.Patch.to_structcad`; without it, patches come from arrays and all analyses work:
 
 ```

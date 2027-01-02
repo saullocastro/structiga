@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
   </a>
@@ -406,6 +413,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="refinement.html">
     Local refinement and error estimates
   </a>
@@ -613,7 +627,7 @@ name, <code class="docutils literal notranslate"><span class="pre">si.isotropic(
 derivatives. A thickness and a length with the same name are one parameter. The direct form exists for the shape only.</p>
 <section id="loads">
 <h3>Loads<a class="headerlink" href="#loads" title="Link to this heading">#</a></h3>
-<p>Forces, moments, pressures and accelerations are per length, area and mass, and the gradients contain the change of these. Their numbers are constants unless they are given as a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code>: a total force F on an edge of the length b is <code class="docutils literal notranslate"><span class="pre">si.cad.value(m,</span> <span class="pre">F</span> <span class="pre">/</span> <span class="pre">m[&quot;b&quot;])</span></code>. With the plain number <code class="docutils literal notranslate"><span class="pre">F</span> <span class="pre">/</span> <span class="pre">b</span></code> the derivative by b is that of a load that grows with the edge.
+<p>Forces, moments, pressures and accelerations are per length, area and mass, and the gradients contain the change of these. Their numbers are constants unless they are given as a <a class="reference internal" href="api.html#structiga.Value" title="structiga.Value"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code></a>: a total force F on an edge of the length b is <code class="docutils literal notranslate"><span class="pre">si.cad.value(m,</span> <span class="pre">F</span> <span class="pre">/</span> <span class="pre">m[&quot;b&quot;])</span></code>. With the plain number <code class="docutils literal notranslate"><span class="pre">F</span> <span class="pre">/</span> <span class="pre">b</span></code> the derivative by b is that of a load that grows with the edge.
 Values can be computed with, <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">si.Value(...)</span></code>, except by functions such as <code class="docutils literal notranslate"><span class="pre">math.sqrt</span></code>; numbers for which the gradients have no term, as a prescribed displacement or a damping, refuse them.
 A force that turns with the shell can change its size but not its direction. Pressures and forces along edges and on surfaces can be functions of the place, see <a class="reference internal" href="analyses.html"><span class="std std-doc">Analyses</span></a>; see <a class="reference internal" href="dynamics.html"><span class="std std-doc">Dynamics</span></a> for pressures and forces at given points.</p>
 </section>

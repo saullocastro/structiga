@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="refinement.html">
     Local refinement and error estimates
   </a>
@@ -401,6 +408,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="analyses.html">
     Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="supported.html">
+    What works with what
   </a>
 </li>
 
@@ -666,7 +680,7 @@ last step before may have cut a bend: states are put between until the turn is r
 \[(1 - \Lambda)^2 \approx 4\, |a \bar\xi|\, \Lambda \quad (a \ne 0), \qquad (1 - \Lambda)^{3/2} = \tfrac{3 \sqrt 3}{2} \sqrt{-b}\; |\bar\xi|\, \Lambda \quad (a = 0,\ b &lt; 0) .\]</div>
 <p>The powers 1/2 and 2/3 are the reason why a tiny imperfection matters: the first thousandth of a thickness costs the most. They are also the reason why the critical load has no derivative with respect to the amplitude at zero; it is refused there.</p>
 <p>There are two ways to the coefficients. <code class="docutils literal notranslate"><span class="pre">BranchPoint.expansion()</span></code> takes a point of the nonlinear path, with all rotations before buckling. <code class="docutils literal notranslate"><span class="pre">Koiter(model,</span> <span class="pre">modes)</span></code> starts from linear buckling, or from a state of a path, and takes several modes, which can interact although each alone is harmless.
-Its reduced energy has one unknown for each mode, and <code class="docutils literal notranslate"><span class="pre">limit()</span></code> gives the load for any imperfection at once. It holds for small amplitudes. The derivatives of the energy are exact, no shallow shell theory is used. The second order fields resolve membrane stresses with twice the wave number of the mode, so b needs a finer
+Its reduced energy has one unknown for each mode, and <code class="docutils literal notranslate"><span class="pre">limit()</span></code> gives the load for any imperfection at once. It holds for small amplitudes. The derivatives of the energy are exact, no shallow shell theory is used. The coefficients themselves have no gradients here. The second order fields resolve membrane stresses with twice the wave number of the mode, so b needs a finer
 mesh than the critical load.</p>
 </section>
 <section id="load-carrying-capacity">

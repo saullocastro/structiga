@@ -128,7 +128,7 @@ energy differs from the series of Navier by
 |---|---|---|---|
 | 2 | -1.2e-2, -3.3e-3, -8.2e-4 | -1.3e-2, -3.4e-3, -8.7e-4 | -1.3e-2, -3.3e-3, -8.3e-4 |
 | 3 | -8.6e-5, 5.6e-5, 3.4e-5 | -2.5e-4, -1.5e-5, -9.1e-7 | -2.3e-4, -1.5e-5, -8.6e-7 |
-| 4 (4, 8, 16 elements) | 1.8e-4, 1.0e-4, 5.2e-5 | -2.7e-5, -5.8e-7, -1.7e-8 | -2.6e-5, -5.6e-7, -1.6e-8 |
+| 4 (4, 8, 16 elements) | 1.8e-4, 1.0e-4, 5.2e-5 | -2.7e-5, -5.8e-7, -1e-8 | -2.6e-5, -5.6e-7, -1e-8 |
 
 (`verification/joint_orders.py`.) If the plate is five times as thick as the disc, the first meshes give no better results with either method: the edge of the disc is then nearly clamped, and a plate with a clamped hole and no joint has the same errors. From 24 elements on the order is back
 (degree 3, 36 elements: -1.1e-5 against 9.1e-5 with the penalty).

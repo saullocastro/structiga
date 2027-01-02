@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Local refinement and error estimates" href="refinement.html" />
+    <link rel="next" title="What works with what" href="supported.html" />
     <link rel="prev" title="Structures of several patches" href="structures.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -187,6 +187,13 @@
 <li class=" current active">
   <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
     Analyses
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="supported.html">
+    What works with what
   </a>
 </li>
 
@@ -401,6 +408,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="#" aria-current="page">
     Analyses
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="supported.html">
+    What works with what
   </a>
 </li>
 
@@ -670,7 +684,7 @@ part of an effect whose quadratic part is as large:</p>
 <p>If the rotations before buckling are large, linear buckling is the wrong question, and the nonlinear path answers the right one.</p>
 <section id="constant-loads">
 <span id="loads-that-stay-while-others-grow"></span><h3>Loads that stay while others grow<a class="headerlink" href="#constant-loads" title="Link to this heading">#</a></h3>
-<p>A shell carries a pressure that does not change, and then an axial force grows until it buckles. <code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code> keeps the loads that the model has at that moment; those added afterwards grow:</p>
+<p>A shell carries a pressure that does not change, and then an axial force grows until it buckles. <a class="reference internal" href="api.html#structiga.Shell.hold_loads" title="structiga.Shell.hold_loads"><code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code></a> keeps the loads that the model has at that moment; those added afterwards grow:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">shell</span><span class="o">.</span><span class="n">add_pressure</span><span class="p">(</span><span class="mf">2e4</span><span class="p">)</span>                 <span class="c1"># stays</span>
 <span class="n">shell</span><span class="o">.</span><span class="n">hold_loads</span><span class="p">()</span>
 <span class="n">shell</span><span class="o">.</span><span class="n">add_edge_force</span><span class="p">(</span><span class="s2">"v1"</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e5</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>   <span class="c1"># grows with the load factor</span>
@@ -768,7 +782,7 @@ the results. Tangent matrices until the final load (<code class="docutils litera
 <tr class="row-even"><td><p></p></td>
 <td><p>1</p></td>
 <td><p>67</p></td>
-<td><p>145</p></td>
+<td><p>135</p></td>
 </tr>
 <tr class="row-odd"><td><p>Hemisphere</p></td>
 <td><p>0.1</p></td>
@@ -777,8 +791,8 @@ the results. Tangent matrices until the final load (<code class="docutils litera
 </tr>
 <tr class="row-even"><td><p></p></td>
 <td><p>1</p></td>
-<td><p>94</p></td>
-<td><p>39</p></td>
+<td><p>141</p></td>
+<td><p>38</p></td>
 </tr>
 <tr class="row-odd"><td><p>Slit ring</p></td>
 <td><p>0.1</p></td>
@@ -788,16 +802,17 @@ the results. Tangent matrices until the final load (<code class="docutils litera
 <tr class="row-even"><td><p></p></td>
 <td><p>0.25</p></td>
 <td><p>233</p></td>
-<td><p>126</p></td>
+<td><p>131</p></td>
 </tr>
 <tr class="row-odd"><td><p></p></td>
 <td><p>1</p></td>
 <td><p>393</p></td>
-<td><p>144</p></td>
+<td><p>202</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p>Where steps are cut, as with the increment 1, the number depends on rounding.</p>
 <p>The exception is the cantilever that rolls up in one step: there the mixed iteration fails and the step is cut, while the plain one goes through. If steps are cut, try <code class="docutils literal notranslate"><span class="pre">mixed=False</span></code>.
 The residual of a thin shell may go up and down before it falls. By default load control takes this for a failure and cuts the step, since near a limit point it is one; with <code class="docutils literal notranslate"><span class="pre">too_slow_TOL=-1e9,</span> <span class="pre">maxNumIter=80</span></code> the iterations go on, as in this table. The slit ring needs it.</p>
 </section>
@@ -812,7 +827,7 @@ which contain the change of the state.</p>
 </section>
 <section id="elastic-foundation">
 <h2>Elastic foundation<a class="headerlink" href="#elastic-foundation" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">shell.add_foundation(normal,</span> <span class="pre">tangential)</span></code> spreads springs over a shell, <code class="docutils literal notranslate"><span class="pre">panel.add_foundation(&quot;skin&quot;,</span> <span class="pre">normal,</span> <span class="pre">tangential)</span></code> over faces from CAD. Both numbers are forces per area and displacement, along the normal of the undeformed surface and along the surface. Each is a number, a <code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code>, a field or a function of the place:</p>
+<p><code class="docutils literal notranslate"><span class="pre">shell.add_foundation(normal,</span> <span class="pre">tangential)</span></code> spreads springs over a shell, <code class="docutils literal notranslate"><span class="pre">panel.add_foundation(&quot;skin&quot;,</span> <span class="pre">normal,</span> <span class="pre">tangential)</span></code> over faces from CAD. Both numbers are forces per area and displacement, along the normal of the undeformed surface and along the surface. Each is a number, a <a class="reference internal" href="api.html#structiga.Value" title="structiga.Value"><code class="xref py py-class docutils literal notranslate"><span class="pre">structiga.Value</span></code></a>, a field or a function of the place:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">slab</span><span class="o">.</span><span class="n">add_foundation</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mf">5e7</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="mf">1e7</span><span class="p">)</span>
 <span class="n">r</span> <span class="o">=</span> <span class="n">slab</span><span class="o">.</span><span class="n">foundation_results</span><span class="p">(</span><span class="n">slab</span><span class="o">.</span><span class="n">static</span><span class="p">()</span><span class="o">.</span><span class="n">d</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
 <span class="n">r</span><span class="p">[</span><span class="s2">"pressure"</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s2">"force"</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s2">"energy"</span><span class="p">]</span>               <span class="c1"># at the points r["x"], and the resultants</span>
@@ -937,11 +952,11 @@ change of the mass. Supports may hold some of the motions, as planes of symmetry
       </div>
     </a>
     <a class="right-next"
-       href="refinement.html"
+       href="supported.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Local refinement and error estimates</p>
+        <p class="prev-next-title">What works with what</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

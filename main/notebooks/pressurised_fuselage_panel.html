@@ -192,6 +192,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -406,6 +413,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../supported.html">
+    What works with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../refinement.html">
     Local refinement and error estimates
   </a>
@@ -538,6 +552,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_analyses.html">Linear analyses</a></li>
+<li class="toctree-l1"><a class="reference internal" href="closed_answers.html">Analyses with closed answers</a></li>
 <li class="toctree-l1"><a class="reference internal" href="large_rotations.html">Large rotations</a></li>
 <li class="toctree-l1"><a class="reference internal" href="shape_gradients.html">Gradients with respect to the shape of a CAD part</a></li>
 <li class="toctree-l1"><a class="reference internal" href="stiffened_panel.html">A stiffened panel: joints, buckling, postbuckling and design gradients</a></li>
@@ -616,7 +631,7 @@
   <section class="tex2jax_ignore mathjax_ignore" id="a-fuselage-panel-under-cabin-pressure">
 <h1>A fuselage panel under cabin pressure<a class="headerlink" href="#a-fuselage-panel-under-cabin-pressure" title="Link to this heading">#</a></h1>
 <p>In flight the pressure in the cabin stretches the skin of a fuselage, while bending compresses it and shears it. The pressure is there first and stays, and the other loads grow. How much does it help against buckling, what happens beyond, and which skin and stringers are lightest?
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code> separates the load that stays from those that grow.</p>
+<a class="reference internal" href="../api.html#structiga.Shell.hold_loads" title="structiga.Shell.hold_loads"><code class="xref py py-meth docutils literal notranslate"><span class="pre">hold_loads()</span></code></a> separates the load that stays from those that grow.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
