@@ -216,9 +216,9 @@ class Harmonic:
     state : Static, Nonlinear or tuple, optional
         Loaded state about which the shell vibrates, as in ``Shell.frequencies``.
     damping : tuple of float, optional
-        Factors (a, b) of the viscous damping: of the mass, and of the stiffness of the material.
+        Factors (a, b) of the viscous damping: of the mass, and of the stiffness of the material. (0, 0) by default.
     structural : float, optional
-        Loss factor of the structural damping, the same at all frequencies.
+        Loss factor of the structural damping, the same at all frequencies. 0 by default.
     modes : int, optional
         Number of natural modes for a solution by modes, with a static correction. By default the equations are solved directly at every frequency.
     rotary, lumped : optional

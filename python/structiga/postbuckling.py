@@ -205,7 +205,7 @@ class BranchPoint:
 
     See Also
     --------
-    LimitPoint : The other kind of critical point, where the load does work on the mode.
+    structiga.analyses.LimitPoint : The other kind of critical point, where the load does work on the mode.
     critical_points : Finds both on a path.
 
     Notes
@@ -1078,7 +1078,7 @@ class Koiter:
         step : float, optional
             Length of a step, in amplitudes and in parts of the critical load. 0.02 by default.
         count : int, optional
-            Largest number of steps.
+            Largest number of steps. 2000 by default.
 
         Returns
         -------
@@ -1339,7 +1339,7 @@ def knockdown(model, shape, amplitudes, reference=None, name="imperfection", ini
     reference : float, optional
         Critical load factor of the perfect shell. By default the first one of linear buckling.
     name : str, optional
-        Name of the amplitude as a design parameter.
+        Name of the amplitude as a design parameter. ``"imperfection"`` by default.
     initialInc, maxInc : float, optional
         First and largest step of the paths, in parts of `reference`: 0.1 and 0.2 by default.
     most : float, optional

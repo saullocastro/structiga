@@ -1,7 +1,8 @@
 """Check the docstrings of structiga (levels 1 and 2 of the documentation) and run their examples: python doc/check_docs.py
 
 Every public class, method and function needs a one-line summary, all parameters with types, the returned values, the exceptions raised in its own code,
-known sections in the order of numpydoc, and references that are cited and listed. The exit code is 1 if something is missing or an example fails."""
+known sections in the order of numpydoc, and references that are cited and listed. An optional parameter says its default, and a number that is called the default is that of the signature.
+Objects of other modules are checked if doc/source/api.rst lists them. The exit code is 1 if something is missing or an example fails."""
 import ast
 import doctest
 import importlib
@@ -20,12 +21,25 @@ MODULES = ["patch", "section", "supports", "measures", "model", "shell", "joints
 SECTIONS = ["Parameters", "Attributes", "Returns", "Raises", "Warns", "See Also", "Notes", "References", "Examples"]
 
 
+def listed():
+    """The classes, functions and modules in doc/source/api.rst, as module.name or module."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "source", "api.rst"), encoding="utf-8") as f:
+        found = set()
+        for name in re.findall(r"^\.\. auto\w+:: structiga\.([\w.]+)", f.read(), re.M):
+            o = importlib.import_module("structiga")
+            for part in name.split("."):
+                o = getattr(o, part, None) or importlib.import_module(f"structiga.{name}")
+            found.add(name if inspect.ismodule(o) else f"{o.__module__}.{o.__name__}".replace("structiga.", "", 1))
+    return found
+
+
 def public():
-    for m in MODULES:
+    api = listed()
+    for m in MODULES + sorted({x.split(".")[0] for x in api} - {*MODULES, "threads"}):
         mod = importlib.import_module("structiga." + m)
         yield m, mod
         for n, o in vars(mod).items():
-            if n.startswith("_") or getattr(o, "__module__", "") != mod.__name__ or not callable(o):
+            if n.startswith("_") or getattr(o, "__module__", "") != mod.__name__ or not callable(o) or m not in MODULES and f"{m}.{n}" not in api:
                 continue
             yield f"{m}.{n}", o
             if inspect.isclass(o):
@@ -57,6 +71,33 @@ def names(lines):
     return r
 
 
+def default_fault(name, text, default):
+    """What is wrong with the description of an optional parameter, or None."""
+    if default is None or isinstance(default, bool) or not isinstance(default, (int, float, str, tuple)) or default in ((), ""):
+        return None
+    if isinstance(default, (int, float)):
+        said = re.findall(r"(?<!\band )(?<![\w.,])(?<!\d )(-?\d[\d.]*(?:e[-+]?\d+)?) by default", text)
+        if said and float(default) not in [float(x.rstrip(".")) for x in said]:
+            return f"{name} is {said[0]} by default in the text and {default} in the signature"
+    number = isinstance(default, (int, float))
+    if str(default) in text or "default" in text or re.search(r"\b(As (in|for|of)|See) ", text) or number and re.search(rf"(?<![\w.]){re.escape(format(default, 'g'))}(?![\w.]*\d)", text):
+        return None
+    return f"the default {default!r} of {name} is not in the text"
+
+
+def texts(lines):
+    """{parameter: its type and description}."""
+    r, now = {}, []
+    for x in lines:
+        if x and not x[0].isspace():
+            a, _, kind = x.partition(" : ")
+            now = [n.strip() for n in a.split(",")]
+            r.update({n: kind for n in now})
+        else:
+            r.update({n: r[n] + " " + x.strip() for n in now})
+    return r
+
+
 def faults(name, o):
     if not (o.__doc__ or "").strip():
         return ["no docstring"]
@@ -77,19 +118,24 @@ def faults(name, o):
         f = o.__func__ if isinstance(o, (classmethod, staticmethod)) else o.__init__ if inspect.isclass(o) else o
         want = [{p.VAR_KEYWORD: "**", p.VAR_POSITIONAL: "*"}.get(p.kind, "") + p.name for p in inspect.signature(f).parameters.values() if p.name not in ("self", "cls")]
         have = names(sec.get("Parameters", []))
-        if list(have) != want:
+        if list(have) != want and not (inspect.isclass(o) and "Attributes" in sec and not have):       # a result that only the package makes
             bad.append(f"parameters {list(have)}, but the signature has {want}")
         bad += [f"no type for {a}" for a, t in have.items() if not t and not a.startswith("*")]
+        said = texts(sec.get("Parameters", []))
+        bad += filter(None, (default_fault(p.name, said[p.name], p.default) for p in inspect.signature(f).parameters.values() if p.name in said and p.default is not p.empty))
     if inspect.isclass(o):
         return bad
     f = o.fget if isinstance(o, property) else o.__func__ if isinstance(o, (classmethod, staticmethod)) else o
-    todo, value, raised = list(ast.parse(textwrap.dedent(inspect.getsource(f))).body[0].body), False, set()
+    todo, value, raised, caught = list(ast.parse(textwrap.dedent(inspect.getsource(f))).body[0].body), False, set(), set()
     while todo:
         n = todo.pop()
         if isinstance(n, (ast.FunctionDef, ast.Lambda)):
             continue
+        if isinstance(n, ast.Try):                  # what the function catches itself
+            own = {x.id for h in n.handlers if h.type is not None for x in ast.walk(h.type) if isinstance(x, ast.Name)}
+            caught |= {id(x) for b in n.body for x in ast.walk(b) if isinstance(x, ast.Raise) and isinstance(x.exc, ast.Call) and getattr(x.exc.func, "id", None) in own}
         value |= isinstance(n, ast.Return) and n.value is not None
-        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and isinstance(n.exc.func, ast.Name):
+        if isinstance(n, ast.Raise) and id(n) not in caught and isinstance(n.exc, ast.Call) and isinstance(n.exc.func, ast.Name):
             raised.add(n.exc.func.id)
         todo.extend(ast.iter_child_nodes(n))
     if value != ("Returns" in sec):

@@ -678,7 +678,7 @@ class Model(Fixed):
         Parameters
         ----------
         ply : int, optional
-            Number of the ply.
+            Number of the ply. 0 by default.
         uv : array_like, optional
             Points, shape (m, 2). By default all quadrature points.
         shell : int, optional
@@ -1079,7 +1079,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`~structiga.Shell.locate`.
         stiffness : float or Value
             Force per displacement.
         directions : str or array_like, optional
@@ -1136,7 +1136,7 @@ class Model(Fixed):
         Parameters
         ----------
         place : array_like
-            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`locate`.
+            Point (x, y, z) or parameters (u, v), or in a structure from CAD a vertex. When the design changes, (x, y, z) stay in space and (u, v) on the surface, see :meth:`~structiga.Shell.locate`.
         mass : float or Value
             The mass. It has no rotary inertia.
         shell : int or str, optional
@@ -1236,7 +1236,7 @@ class Model(Fixed):
         return [a[0], *((q - p) / (2 * e) for p, q in zip(a[1:5], b[1:5])), (a[5] + b[5]) / (2 * e**2), a[6]]      # e is the last, negative one
 
     def support_results(self, d, load_factor=1.0):
-        """Forces of the supports made by :meth:`add_support`, and of the springs among them.
+        """Forces of the supports made by :meth:`structiga.Structure.add_support`, and of the springs among them.
 
         Parameters
         ----------
@@ -1444,7 +1444,7 @@ class Model(Fixed):
         size : float, optional
             Elements there are divided until no side is longer. By default they are divided `levels` times.
         levels : int, optional
-            How many times elements are divided, if no `size` is given.
+            How many times elements are divided, if no `size` is given. 1 by default.
         elements : array_like or dict, optional
             In the place of `where`: numbers of the elements to be divided once, as in ``shell.patch.boxes``. For a structure a dict from the number of the shell.
         like : Shell or Structure, optional

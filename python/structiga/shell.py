@@ -332,7 +332,7 @@ class Shell(Model):
         Parameters
         ----------
         ply : int, optional
-            Number of the ply.
+            Number of the ply. 0 by default.
         uv : array_like, optional
             Points, shape (m, 2). By default all quadrature points.
         kind : str, optional
@@ -710,7 +710,7 @@ class Shell(Model):
         sliding : bool, optional
             True for the forces of :mod:`structiga.sliding`, which are used with friction and for contact of the shell with itself. Without friction both forms agree in the limit of fine meshes.
         friction : float or structiga.Value, optional
-            Coefficient of friction. The analysis must then follow the steps: ``quasistatic`` or ``transient``.
+            Coefficient of friction. The analysis must then follow the steps: ``quasistatic`` or ``transient``. 0 by default.
         shear_limit : float or structiga.Value, optional
             Largest traction by friction. No limit by default.
         density : str, int or tuple of int, optional

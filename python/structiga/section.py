@@ -375,7 +375,7 @@ class Laminate(Section):
         The plies from the bottom to the top, that is along the normal :math:`X_{,u} \times X_{,v}`. A sandwich has a thick soft ply as its core. The reference
         surface lies in the middle of the total thickness, unless there is an offset.
     direction, angle : optional
-        Material direction 1 of the section, as in :class:`Section`.
+        Material direction 1 of the section, as in :class:`Section`. 0 by default.
     offset : float, Value or Field, optional
         Distance from the reference surface to the middle of the total thickness, along the normal; 0 by default. With half the thickness, the plies lie on the surface.
 
@@ -395,7 +395,7 @@ class Laminate(Section):
     --------
     Section : Sections given by their matrices.
     structiga.measures : Stresses and failure indices with gradients.
-    VaryingLaminate : What this becomes if the angle or thickness of a ply, or the offset, is a field.
+    structiga.varying.VaryingLaminate : What this becomes if the angle or thickness of a ply, or the offset, is a field.
 
     Notes
     -----

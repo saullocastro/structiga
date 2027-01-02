@@ -79,7 +79,7 @@ class Quasistatic(Transient):
     step : float or array_like, optional
         Largest step, or the times of all steps, such as `steps` of another result. By default a twentieth of the whole time.
     tolerance : float, optional
-        Largest unbalanced force relative to the largest force at a control point.
+        Largest unbalanced force relative to the largest force at a control point. 1e-09 by default.
     memory : float, optional
         As for :class:`structiga.dynamics.Transient`.
 

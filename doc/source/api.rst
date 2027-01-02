@@ -71,6 +71,10 @@ Warnings
 
 .. autofunction:: structiga.checks.bent
 
+.. autofunction:: structiga.checks.foundation_error
+
+.. autofunction:: structiga.checks.motion
+
 .. autofunction:: structiga.checks.read
 
 .. autofunction:: structiga.checks.look

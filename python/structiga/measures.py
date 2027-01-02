@@ -752,7 +752,7 @@ def fiber_curvature(ply=0, kind="curvature"):
     Parameters
     ----------
     ply : int, optional
-        Number of the ply.
+        Number of the ply. 0 by default.
     kind : str, optional
         ``"curvature"``, the default: the curvature in the surface, one over the radius to which a tow is steered. ``"divergence"``: the relative change of the distance of neighbouring paths per length.
 
@@ -768,7 +768,7 @@ def fiber_curvature(ply=0, kind="curvature"):
 
     See Also
     --------
-    structiga.fields.steered_thickness
+    structiga.steered_thickness
 
     Notes
     -----

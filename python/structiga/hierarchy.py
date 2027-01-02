@@ -379,11 +379,6 @@ class LocalPatch(Patch):
     def greville(self):
         """Refused: the control points have no rows and columns. :meth:`centers` gives one point for every function.
 
-        Returns
-        -------
-        tuple
-            Never.
-
         Raises
         ------
         ValueError
@@ -477,24 +472,23 @@ class LocalPatch(Patch):
         return self.as_tensor().to_structcad(model)
 
     def refine(self, degree=None, elements=(1, 1), knots=((), ())):
-        """Refused: the degree and the uniform mesh belong to the patch before the local refinement. :meth:`split` divides more elements.
+        """Refused: the degree and the uniform mesh belong to the patch before the local refinement. :meth:`structiga.Shell.refined` divides more elements.
 
         Parameters
         ----------
-        degree, elements, knots
+        degree : int or tuple of int, optional
             As in :meth:`structiga.Patch.refine`.
-
-        Returns
-        -------
-        Patch
-            Never.
+        elements : int or tuple of int, optional
+            As in :meth:`structiga.Patch.refine`.
+        knots : tuple of array_like, optional
+            As in :meth:`structiga.Patch.refine`.
 
         Raises
         ------
         ValueError
             Always.
         """
-        raise ValueError("a locally refined patch: raise the degree and refine uniformly before, or divide more elements with split()")
+        raise ValueError("a locally refined patch: raise the degree and refine uniformly before, or divide more elements with refined() of the shell")
 
     def _marks(self):
         return self.coarse, [m.copy() for m in self.divided]

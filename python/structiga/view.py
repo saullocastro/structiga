@@ -115,7 +115,7 @@ class Grid:
         linear : bool, optional
             Take the linear strains, True by default.
         load_factor : float, optional
-            Load factor of the state, which multiplies the temperature.
+            Load factor of the state, which multiplies the temperature. 1 by default.
         model : Shell or Structure, optional
             A load case of the model with the temperature that acts. By default the model itself.
 
@@ -360,7 +360,7 @@ class Shown:
         legend : str, optional
             Title of the legend, with the unit; ``""`` for none. By default the name of the field, or no legend where matplotlib is missing, with which structCAD writes texts.
         view : tuple of float, optional
-            Elevation and azimuth of the eye in degrees.
+            Elevation and azimuth of the eye in degrees. (25, -55) by default.
         **options
             Of ``structcad.render.Scene.add``, for example `limits`, `cmap`, `levels`.
 

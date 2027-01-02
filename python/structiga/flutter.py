@@ -383,7 +383,7 @@ class PanelFlutter(Flutter):
     state : Static, Nonlinear or tuple, optional
         Loaded state, as in ``Shell.frequencies``: stresses by loads in the plane or a temperature, or a curved or buckled shape under pressure.
     damping : tuple of float, optional
-        Factors (a, b) of the damping of the structure: of the mass, and of the stiffness of the material.
+        Factors (a, b) of the damping of the structure: of the mass, and of the stiffness of the material. (0, 0) by default.
     vary : str, optional
         ``"density"``: the slope and the damping of the flow are both multiplied by the factor, as for a flow of a given speed and Mach number. ``"slope"``: the damping of the flow is kept.
     most, modes, rotary : optional

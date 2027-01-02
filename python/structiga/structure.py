@@ -423,7 +423,7 @@ class Structure(Model):
             True to find the closest points again in every state, with the forces of :mod:`structiga.sliding`. Then `a` and `b` may contain the same shells, for contact of a shell with itself. With False the opponent of every point is the closest
             point of the other shell before the load, and stays the same: the shells may move and turn as far as they like together, but slide little.
         friction : float or structiga.Value, optional
-            Coefficient of friction. The shells then slide (`sliding` is not needed), and the analysis must follow the steps: ``quasistatic`` or ``transient``.
+            Coefficient of friction. The shells then slide (`sliding` is not needed), and the analysis must follow the steps: ``quasistatic`` or ``transient``. 0 by default.
         shear_limit : float or structiga.Value, optional
             Largest traction by friction. No limit by default.
         density : str, int or tuple of int, optional

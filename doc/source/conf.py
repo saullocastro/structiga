@@ -17,6 +17,8 @@ extensions = ['sphinx.ext.autodoc', 'numpydoc', 'sphinx.ext.mathjax', 'myst_nb']
 myst_enable_extensions = ['dollarmath', 'amsmath', 'deflist']
 nb_execution_mode = 'off'                       # notebooks are stored with their outputs, see notebooks/run_all.py
 default_role = 'math'
+nitpicky = True                                 # a link to a name that is not in the API is a warning; the types of parameters are words, not links
+nitpick_ignore_regex = [('py:class', '.*')]
 exclude_patterns = ['**.ipynb_checkpoints', '**/run_all.py']
 
 autodoc_member_order = 'bysource'

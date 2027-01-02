@@ -182,7 +182,7 @@ def imperfect(model, shapes, amplitudes=1.0, names=None, normalize=None):
     shapes : array_like, callable or list
         One shape or several.
     amplitudes : float, Value or list, optional
-        Factor of every shape.
+        Factor of every shape. 1 by default.
     names : str or list of str, optional
         Names of the amplitudes as design parameters.
     normalize : bool, optional
