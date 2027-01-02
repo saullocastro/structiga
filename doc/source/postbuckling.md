@@ -57,7 +57,7 @@ If {math}`a = 0` and {math}`b > 0`, as for plates, the shell carries more after 
 The powers 1/2 and 2/3 are the reason why a tiny imperfection matters: the first thousandth of a thickness costs the most. They are also the reason why the critical load has no derivative with respect to the amplitude at zero; it is refused there.
 
 There are two ways to the coefficients. `BranchPoint.expansion()` takes a point of the nonlinear path, with all rotations before buckling. `Koiter(model, modes)` starts from linear buckling, or from a state of a path, and takes several modes, which can interact although each alone is harmless.
-Its reduced energy has one unknown for each mode, and `limit()` gives the load for any imperfection at once. It holds for small amplitudes. The derivatives of the energy are exact, no shallow shell theory is used. The second order fields resolve membrane stresses with twice the wave number of the mode, so b needs a finer
+Its reduced energy has one unknown for each mode, and `limit()` gives the load for any imperfection at once. It holds for small amplitudes. The derivatives of the energy are exact, no shallow shell theory is used. The coefficients themselves have no gradients here. The second order fields resolve membrane stresses with twice the wave number of the mode, so b needs a finer
 mesh than the critical load.
 
 ## Load-carrying capacity

@@ -36,6 +36,7 @@
 - `theory="shear"` for sandwiches and thick laminates. A simple support as in handbooks is then `fix(edges, "z", hard=True)`; without it the support is soft, and a warning gives the effect.
 - Transverse stresses 13, 23 of thin shells are `nan` in `stresses`; use `interlaminar` or `theory="shear"`.
 - `measures.von_mises()` uses the `limit` of the sections; `von_mises(1.0)` is the stress itself.
+- Which analysis takes which loads, contacts and states: the tables of https://saullocastro.github.io/structiga/main/supported.html.
 - Errors name the argument and the value. Read them, do not guess other names.
 
 ## One plate from arrays

@@ -11,7 +11,7 @@ arrays; nonlinear paths and some eigenvalues are solved by [structsolve](https:/
 - stresses, limit loads and the strength of laminates (Tsai-Wu, Tsai-Hill, Hashin, largest stress and strain): reserve factors, first ply failure on nonlinear paths, one bound for all plies and points, zones and means where stresses have no limit, with gradients as well
 - stability under forces that turn with the shell: flutter and divergence, with damping
 - response in time with large displacements, with a scheme that damps fast vibrations or, without contact, with one that conserves momentum and energy; harmonic and random vibration of loaded shells; flutter of panels in supersonic flow; pressures and forces from measurements or from another mesh; all with gradients
-- post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, with derivatives
+- post-buckling: imperfections, limit and branch points told apart, branches, Koiter's coefficients with several modes, load-carrying capacity against the size of an imperfection, with derivatives (not of Koiter's coefficients)
 - laminates whose fibre angles and thicknesses vary over the shell, as fields with control values: all analyses, stresses between the plies, contact, and gradients for a thousand values in the time of ten; thickness and curvature of steered tows
 - local refinement at holes, joints, supports or anywhere else without a change of the geometry, error estimates for displacements, buckling loads, frequencies and the failure index, and refinement to a tolerance
 - frequencies and buckling about loaded states, temperatures, inertia relief
@@ -69,7 +69,7 @@ https://saullocastro.github.io/structiga/main/, built after every push. The menu
 
 ## State
 
-All of the above works and is tested; the pages say for each analysis what is refused and where no gradient exists. The package is young: the interface may still change before version 1.0, and `CHANGELOG.md` says so when it does. The comparisons with closed solutions and published values, also those that differ, are on the page [Verification](https://saullocastro.github.io/structiga/main/verification.html). The design is in `docs/DESIGN.md`.
+All of the above works and is tested; the page [What works with what](https://saullocastro.github.io/structiga/main/supported.html) has the tables of analyses, loads and refusals. The package is young: the interface may still change before version 1.0, and `CHANGELOG.md` says so when it does. The comparisons with closed solutions and published values, also those that differ, are on the page [Verification](https://saullocastro.github.io/structiga/main/verification.html). The design is in `docs/DESIGN.md`.
 
 ## Build from the source
 
