@@ -1,5 +1,5 @@
 """Second solution for the tumbling cylinder of tests/test_dynamics.py that shares nothing with structiga: Fourier series around the ring and Legendre polynomials along its axis, the energy of a Kirchhoff-Love shell with
-the exact strains and curvatures of the mid-surface, and explicit central differences in time. Run as a script it prints the energies and positions that the test contains (some minutes)."""
+the exact strains and curvatures of the mid-surface, and explicit central differences in time. Run as a script it prints energies and positions (some minutes): python verification/tumbling_cylinder.py [waves] [degree]. The test contains those of 10 waves and degree 4."""
 import numpy as np
 from numpy.polynomial import legendre
 

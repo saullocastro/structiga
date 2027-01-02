@@ -321,8 +321,8 @@ The critical load of a column by flutter takes 0.1 s.
 |---|---|---|
 | Square plate under a pulse, deflection | second order in the step, down to 1.2e-4 of the mesh | Navier's series with the exact solution in time |
 | Free piece of a tube, some turns: momentum, angular momentum, energy (energy-momentum scheme) | constant to 1e-12 | conservation laws |
-| Tumbling flexible cylinder: total energy after the loads | 438.6 to 438.9 | 438.660 (Fourier and Legendre series, explicit steps, `verification/tumbling_cylinder.py`) |
-| Its strain energy at 0.83 s, 1 s, 1.25 s | 93.7, and within 1 % | 93.614, 73.626, 4.322 (the same) |
+| Tumbling flexible cylinder: total energy after the loads | 438.6 to 438.9 | 438.660 (Fourier and Legendre series, explicit steps, `verification/tumbling_cylinder.py 10 4`) |
+| Its strain energy at 0.83 s, 1 s, 1.25 s | 93.7, and within 1 % | 93.614, 73.626, 4.322 (the same; 93.50 to 93.62, 73.6 to 73.9 and 4.3 to 4.5 with more waves or a higher degree) |
 | The same on 32 x 3 cubic elements: total and strain energy at 0.83 s | 434.1, 88.3 | about 435 and 88, read from a figure [5] |
 | Plate under a harmonic pressure, direct and with 8 modes | within 2.4e-5 and 1.5e-4 | Navier's series |
 | Plate under white noise, root mean square | within 4e-5 | {math}`\pi S / (2 c k)` for each mode |

@@ -6,6 +6,7 @@
   (degrees, knots, control points, weights).
 - **C++17 kernel with a Python interface**, as structCAD. The strain and energy functions are templates of the number type, so that the derivatives with
   respect to the geometry come from the same code as the matrices. Matrices are returned in SciPy sparse form.
+- **Checks of the documentation**: `doc/check_docs.py` holds docstrings, defaults and the API page together, `tests/test_docs.py` runs the examples and looks for files and lists, `tests/test_supported.py` tries every cell of the tables in `doc/source/supported.md`. The numbers of the other tables come from the script that the text names; nothing compares them by itself.
 - **Documentation**: Sphinx with MyST-NB, four levels as in structfea, hosted on GitHub Pages with one folder for each release and one for the development version (`doc/deploy.py`, the same in structfea and structCAD).
 
 ## Rules of the public interface
